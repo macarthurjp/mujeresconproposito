@@ -236,10 +236,26 @@ export function parseScheduleForEdit(horario: string): { days: string[]; hour: n
   return { days, hour, minute };
 }
 
+// Last events seen by the admin list, so the editor opens already filled in
+// (no blank form while the network catches up).
+const eventoCache = new Map<string, AdminEvento>();
+export const cachedEvento = (id: string) => eventoCache.get(id) ?? null;
+
 export async function listEventos() {
   const { data, error } = await supabase.from('eventos').select('*').order('orden', { ascending: true });
   if (error) throw error;
-  return (data ?? []) as AdminEvento[];
+  const rows = (data ?? []) as AdminEvento[];
+  eventoCache.clear();
+  rows.forEach((row) => eventoCache.set(row.id, row));
+  return rows;
+}
+
+export async function getEvento(id: string) {
+  const { data, error } = await supabase.from('eventos').select('*').eq('id', id).maybeSingle();
+  if (error) throw error;
+  if (!data) throw new Error('Este evento ya no existe. Puede que otra persona lo haya eliminado.');
+  eventoCache.set(id, data as AdminEvento);
+  return data as AdminEvento;
 }
 
 export async function saveEvento(values: Omit<AdminEvento, 'id' | 'creado_at' | 'creado_por_nombre' | 'modificado_at' | 'modificado_por_nombre'>, id?: string) {
