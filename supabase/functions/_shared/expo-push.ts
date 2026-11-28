@@ -2,7 +2,11 @@
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
 const BATCH = 100;
 
-export type PushMessage = { to: string; title: string; body: string; data?: Record<string, unknown>; channelId?: string };
+export type PushMessage = {
+  to: string; title: string; body: string; data?: Record<string, unknown>; channelId?: string;
+  // Big picture in the notification (Android out of the box; iOS needs a Notification Service Extension).
+  richContent?: { image: string };
+};
 
 /** Sends messages in batches; returns how many were accepted and which tokens are dead. */
 export async function sendExpoPush(messages: PushMessage[]) {

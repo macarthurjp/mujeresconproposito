@@ -157,8 +157,8 @@ Deno.serve(async (req) => {
       const titulo = evento.titulo?.trim() || "Reunión de Mujeres con Propósito";
       const minutes = Math.max(1, Math.round((inicio.getTime() - now.getTime()) / 60_000));
       const content = kind === "soon"
-        ? { title: `${titulo} empieza en ${minutes} minutos`, body: link ? "Prepárate. Te avisaremos cuando empiece para que te unas." : "Prepárate, comenzamos pronto." }
-        : { title: "La reunión ha comenzado", body: link ? `${titulo} está en vivo. Toca para unirte.` : `${titulo} está comenzando.` };
+        ? { title: `⏰ ${titulo} · en ${minutes} min`, body: link ? "Prepárate: te avisaremos cuando empiece para que te unas con un toque." : "Prepárate, comenzamos pronto." }
+        : { title: `🔴 En vivo: ${titulo}`, body: link ? "La reunión ha comenzado. Toca «Unirme» para entrar." : "La reunión está comenzando." };
       let sent = 0;
 
       for (let i = 0; i < recipients.length; i += EXPO_BATCH) {
