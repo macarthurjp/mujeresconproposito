@@ -2,7 +2,7 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Chips, FieldRow, Group, InputRow, Row, SwitchRow } from '@/components/form';
@@ -11,7 +11,7 @@ import { tapFeedback } from '@/components/ui';
 import { AdminLogin } from '@/components/admin-login';
 import { WheelPicker } from '@/components/wheel-picker';
 import { C, sans } from '@/constants/theme';
-import { buildSchedule, canAdmin, deleteEvento, type AdminEvento, EVENT_TIMEZONES, listEventos, parseScheduleForEdit, saveEvento, uploadImage, WEEK_DAYS } from '@/lib/admin';
+import { buildSchedule, cachedEvento, canAdmin, deleteEvento, type AdminEvento, EVENT_TIMEZONES, getEvento, parseScheduleForEdit, saveEvento, uploadImage, WEEK_DAYS } from '@/lib/admin';
 import { useAdmin } from '@/lib/use-admin';
 
 const LETTERS: Record<string, string> = { Lunes: 'L', Martes: 'M', 'Miércoles': 'X', Jueves: 'J', Viernes: 'V', 'Sábado': 'S', Domingo: 'D' };
@@ -61,41 +61,59 @@ export default function AdminEventoScreen() {
   const { access, ready } = useAdmin();
   const { id } = useLocalSearchParams<{ id?: string }>();
   const editing = typeof id === 'string' && id.length > 0;
-  const [loaded, setLoaded] = useState(!editing);
+  // The list's copy fills the form instantly; the server copy then refreshes it.
+  const [cached] = useState(() => (editing ? cachedEvento(id) : null));
+  const [loaded, setLoaded] = useState(!editing || !!cached);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const [titulo, setTitulo] = useState('');
-  const [icono, setIcono] = useState('🙏');
-  const [days, setDays] = useState<string[]>(['Martes']);
-  const [hour, setHour] = useState('19');
-  const [minute, setMinute] = useState('00');
-  const [zona, setZona] = useState('Europe/Luxembourg');
-  const [link, setLink] = useState('');
-  const [activa, setActiva] = useState(true);
-  const [notificar, setNotificar] = useState(true);
-  const [orden, setOrden] = useState('1');
-  const [audit, setAudit] = useState<AdminEvento | null>(null);
+  const [titulo, setTitulo] = useState(cached?.titulo.trim() ?? '');
+  const [icono, setIcono] = useState(cached?.icono || (cached ? '✦' : '🙏'));
+  const [days, setDays] = useState<string[]>(() => { const d = cached ? parseScheduleForEdit(cached.horario).days : []; return d.length ? d : ['Martes']; });
+  const [hour, setHour] = useState(cached ? String(parseScheduleForEdit(cached.horario).hour) : '19');
+  const [minute, setMinute] = useState(cached ? String(parseScheduleForEdit(cached.horario).minute).padStart(2, '0') : '00');
+  const [zona, setZona] = useState(cached?.zona_horaria || 'Europe/Luxembourg');
+  const [link, setLink] = useState(cached?.link ?? '');
+  const [activa, setActiva] = useState(cached?.activa ?? true);
+  const [notificar, setNotificar] = useState(cached ? cached.notificar !== false : true);
+  const [orden, setOrden] = useState(String(cached?.orden || 1));
+  const [audit, setAudit] = useState<AdminEvento | null>(cached);
   const [pickedIcon, setPickedIcon] = useState<{ uri: string; width: number; height: number } | null>(null);
+  // Fill the form from the server once; later refreshes must not wipe what is being typed.
+  const filled = useRef(!!cached);
+  const [attempt, setAttempt] = useState(0);
+  const canEdit = canAdmin(access, 'events', 'edit');
 
   useEffect(() => {
-    if (!editing || !canAdmin(access,'events','edit')) return;
-    listEventos().then((rows) => {
-      const e = rows.find((r) => r.id === id);
-      if (!e) return;
-      const sched = parseScheduleForEdit(e.horario);
-      setTitulo(e.titulo.trim());
-      setIcono(e.icono || '✦');
-      setDays(sched.days.length ? sched.days : ['Martes']);
-      setHour(String(sched.hour));
-      setMinute(String(sched.minute).padStart(2, '0'));
-      setZona(e.zona_horaria || 'Europe/Luxembourg');
-      setLink(e.link || '');
-      setActiva(e.activa);
-      setNotificar(e.notificar !== false);
-      setOrden(String(e.orden || 1));
+    if (!editing || !canEdit) return;
+    let active = true;
+    getEvento(id).then((e) => {
+      if (!active) return;
+      if (!filled.current) {
+        const sched = parseScheduleForEdit(e.horario);
+        setTitulo(e.titulo.trim());
+        setIcono(e.icono || '✦');
+        setDays(sched.days.length ? sched.days : ['Martes']);
+        setHour(String(sched.hour));
+        setMinute(String(sched.minute).padStart(2, '0'));
+        setZona(e.zona_horaria || 'Europe/Luxembourg');
+        setLink(e.link || '');
+        setActiva(e.activa);
+        setNotificar(e.notificar !== false);
+        setOrden(String(e.orden || 1));
+        filled.current = true;
+      }
       setAudit(e);
-    }).catch(() => {}).finally(() => setLoaded(true));
-  }, [access, editing, id]);
+      setLoadError(null);
+      setLoaded(true);
+    }).catch((e: unknown) => {
+      if (!active) return;
+      // Never show an empty form that could be saved over the real event.
+      if (!filled.current) setLoadError(e instanceof Error && e.message ? e.message : 'Revisa tu conexión e inténtalo de nuevo.');
+      setLoaded(true);
+    });
+    return () => { active = false; };
+  }, [attempt, canEdit, editing, id]);
 
   const preview = useMemo(() => (days.length ? buildSchedule(days, Number(hour), Number(minute)) : ''), [days, hour, minute]);
   const platform = meetingPlatform(/^https?:\/\//i.test(link.trim()) ? link.trim() : null);
@@ -141,6 +159,17 @@ export default function AdminEventoScreen() {
   if (!access) return <AdminLogin />;
   if (!canAdmin(access,'events',editing ? 'edit' : 'create')) return <View style={{ flex: 1, padding: 18 }}><Text style={s.cancel}>No tienes permiso para esta acción de eventos y reuniones.</Text></View>;
   if (!loaded) return <ActivityIndicator color={C.wine} style={{ marginTop: 40 }} />;
+  if (loadError) {
+    return (
+      <View style={s.errorBox}>
+        <Stack.Screen options={{ title: 'Editar evento', headerLeft: () => <Pressable hitSlop={10} onPress={() => router.back()}><Text style={s.cancel}>Cerrar</Text></Pressable>, headerRight: () => null }} />
+        <Ionicons name="cloud-offline-outline" size={40} color={C.muted} />
+        <Text style={s.errorTitle}>No se pudo cargar el evento</Text>
+        <Text style={s.errorText}>{loadError}</Text>
+        <Pressable accessibilityRole="button" onPress={() => { tapFeedback(); setLoadError(null); setLoaded(false); setAttempt((n) => n + 1); }} style={s.retry}><Text style={s.retryText}>Reintentar</Text></Pressable>
+      </View>
+    );
+  }
 
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
@@ -225,8 +254,9 @@ export default function AdminEventoScreen() {
         <Group header="Publicación">
           <SwitchRow icon="eye" label="Visible" sub="En la web y la app" value={activa} disabled={!canAdmin(access,'events','edit')} onValueChange={setActiva} />
           <SwitchRow icon="notifications" tint="#d64545" label="Avisar por notificación" sub="15 min antes y al empezar" value={notificar} onValueChange={setNotificar} />
-          <InputRow label="Orden" value={orden} onChangeText={(v) => setOrden(v.replace(/\D/g, ''))} keyboardType="number-pad" />
+          {editing ? <InputRow label="Orden" value={orden} onChangeText={(v) => setOrden(v.replace(/\D/g, ''))} keyboardType="number-pad" /> : null}
         </Group>
+        {!editing ? <Text style={s.firstNote}>Al guardarlo se publicará en primera posición. Luego puedes cambiar el orden desde la lista.</Text> : null}
 
         {editing && audit ? (
           <View style={s.audit}>
@@ -251,6 +281,12 @@ export default function AdminEventoScreen() {
 }
 
 const s = StyleSheet.create({
+  errorBox: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32, paddingBottom: 60, backgroundColor: C.bg },
+  errorTitle: { fontFamily: sans, fontSize: 19, fontWeight: '700', color: C.ink, marginTop: 14, textAlign: 'center' },
+  errorText: { fontFamily: sans, fontSize: 15, lineHeight: 21, color: C.muted, marginTop: 6, textAlign: 'center' },
+  retry: { marginTop: 18, paddingHorizontal: 22, paddingVertical: 11, borderRadius: 999, backgroundColor: C.wine },
+  retryText: { fontFamily: sans, fontSize: 15, fontWeight: '700', color: '#fff' },
+  firstNote: { fontFamily: sans, fontSize: 13, lineHeight: 18, color: C.muted, marginTop: -12, marginBottom: 22, paddingHorizontal: 16 },
   page: { padding: 16, paddingBottom: 80 },
   previewCard: { borderRadius: 20, padding: 16, backgroundColor: C.card, boxShadow: '0 1px 2px rgba(63,38,35,0.04), 0 10px 26px rgba(63,38,35,0.07)', gap: 10 },
   previewKicker: { fontFamily: sans, fontSize: 11, fontWeight: '800', letterSpacing: 1.2, color: C.wine },
