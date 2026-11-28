@@ -10,6 +10,7 @@ import { liveActivitiesSupported, loadLiveActivitiesPreference, setLiveActivitie
 import { COMMUNITIES, disableMeetingAlerts, enableMeetingAlerts, getDevicePrefs, getMeetingAlertsEnabled, getPushStatus, saveDevicePrefs, type DevicePrefs, type PushStatus } from '@/lib/notifications';
 import { WheelPicker } from '@/components/wheel-picker';
 import { canAdmin } from '@/lib/admin';
+import { versionLabel } from '@/lib/app-updates';
 import { useAdmin } from '@/lib/use-admin';
 import { usePullToRefresh } from '@/components/pull-refresh';
 
@@ -245,6 +246,7 @@ export default function Mas() {
           <Text style={s.footer}>Mujeres con Propósito 930 a.s.b.l.</Text>
         </Pressable>
         <Text style={s.credit}>Crafted by MatMax Consulting SARL-S</Text>
+        <Text style={s.credit}>{versionLabel()}</Text>
       </View>
     </Screen>
   );

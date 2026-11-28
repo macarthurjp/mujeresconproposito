@@ -9,6 +9,7 @@ import { AppState, Platform } from 'react-native';
 import { CelebrationConfetti } from '@/components/celebration-confetti';
 import { LaunchScreen } from '@/components/launch-screen';
 import { C } from '@/constants/theme';
+import { startUpdateWatcher } from '@/lib/app-updates';
 import { loadLiveActivitiesPreference } from '@/lib/live-activity';
 import { recordNotification, syncFromTray } from '@/lib/notification-inbox';
 import { configureNotificationChannels, handleNotificationResponse, refreshNotificationRegistration } from '@/lib/notifications';
@@ -59,6 +60,9 @@ export default function RootLayout() {
     const timer = setTimeout(() => { void SplashScreen.hideAsync().catch(() => {}); }, 2500);
     return () => clearTimeout(timer);
   }, []);
+
+  // New app updates apply on the next return to the app instead of two restarts later.
+  useEffect(() => startUpdateWatcher(), []);
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
