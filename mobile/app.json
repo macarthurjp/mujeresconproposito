@@ -103,6 +103,7 @@
       [
         "expo-notifications",
         {
+          "icon": "./assets/images/notification-icon.png",
           "color": "#7A2E42",
           "defaultChannel": "reuniones",
           "enableRemoteNotifications": true,

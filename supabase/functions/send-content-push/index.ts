@@ -5,11 +5,38 @@
 //
 // Secrets: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, MEETING_CRON_SECRET.
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
+import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 import { sendExpoPush, timingSafeEqual } from "../_shared/expo-push.ts";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+
+// Title with an emoji per kind, and the item's picture (poster, cover or video thumbnail).
+const TITLES: Record<string, string> = { devocional: "📖 Nuevo devocional", video: "🎬 Nuevo video", destacada: "✨ Nuevo evento" };
+
+async function contentLook(supabase: SupabaseClient, tipo: string, ref: string): Promise<{ title: string; image: string | null }> {
+  const title = TITLES[tipo] ?? "✨ Novedad";
+  try {
+    if (tipo === "devocional") {
+      const { data } = await supabase.from("devocionales").select("imagen_url").eq("id", ref).maybeSingle();
+      return { title, image: httpsOrNull(data?.imagen_url) };
+    }
+    if (tipo === "video") {
+      const { data } = await supabase.from("youtube").select("video_id").eq("id", ref).maybeSingle();
+      const id = String(data?.video_id || "");
+      return { title, image: /^[\w-]{6,20}$/.test(id) ? `https://i.ytimg.com/vi/${id}/hqdefault.jpg` : null };
+    }
+    if (tipo === "destacada") {
+      const { data } = await supabase.from("destacadas").select("foto_url").eq("id", ref).maybeSingle();
+      return { title, image: httpsOrNull(data?.foto_url) };
+    }
+  } catch (error) {
+    console.error("contentLook", tipo, ref, error);
+  }
+  return { title, image: null };
+}
+
+const httpsOrNull = (value: unknown) => (typeof value === "string" && /^https:\/\//.test(value) ? value : null);
 
 Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
@@ -31,7 +58,7 @@ Deno.serve(async (req) => {
     }
 
     const { data: queue, error } = await supabase.from("content_push_queue")
-      .select("id,tipo,titulo,cuerpo,ruta").is("sent_at", null).order("created_at").limit(5);
+      .select("id,tipo,ref,titulo,cuerpo,ruta").is("sent_at", null).order("created_at").limit(5);
     if (error) throw error;
     if (!queue?.length) return json({ ok: true, sent: 0 });
 
@@ -43,12 +70,14 @@ Deno.serve(async (req) => {
     let total = 0;
     const dead = new Set<string>();
     for (const item of queue) {
+      const look = await contentLook(supabase, item.tipo, item.ref);
       // Mark first so a slow run never sends the same item twice.
       await supabase.from("content_push_queue").update({ sent_at: new Date().toISOString() }).eq("id", item.id);
       if (!tokens.length) continue;
       const { sent, dead: d } = await sendExpoPush(tokens.map((to) => ({
-        to, title: item.titulo, body: item.cuerpo || "", channelId: "reuniones",
-        data: { type: "content", tipo: item.tipo, ruta: item.ruta },
+        to, title: look.title, body: item.cuerpo || "", channelId: "reuniones",
+        ...(look.image ? { richContent: { image: look.image } } : {}),
+        data: { type: "content", tipo: item.tipo, ruta: item.ruta, ...(look.image ? { imagen: look.image } : {}) },
       })));
       total += sent;
       d.forEach((t) => dead.add(t));

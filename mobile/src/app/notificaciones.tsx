@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import { router, Stack, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -16,6 +17,13 @@ const KIND: Record<InboxKind, { icon: keyof typeof Ionicons.glyphMap; tint: stri
   birthday: { icon: 'gift', tint: '#c0567a', label: 'Cumpleaños' },
   other: { icon: 'notifications', tint: '#6b5b95', label: 'Aviso' },
 };
+// New content: say which kind (book / play / star) instead of a generic "Nuevo".
+const CONTENT_KIND: Record<string, { icon: keyof typeof Ionicons.glyphMap; tint: string; label: string }> = {
+  devocional: { icon: 'book', tint: '#b8864a', label: 'Devocional' },
+  video: { icon: 'play', tint: '#c0392b', label: 'Video' },
+  destacada: { icon: 'star', tint: '#c08a3e', label: 'Evento' },
+};
+const kindOf = (item: InboxItem) => (item.kind === 'content' && typeof item.data.tipo === 'string' && CONTENT_KIND[item.data.tipo]) || KIND[item.kind];
 
 const DAY = 24 * 60 * 60 * 1000;
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
@@ -50,26 +58,39 @@ function destination(item: InboxItem): (() => void) | null {
   return null;
 }
 
+// The coloured icon already says what it is: drop a leading emoji from the push title.
+const cleanTitle = (title: string) => title.replace(/^(?:\p{Extended_Pictographic}\uFE0F?\s*)+/u, '').trim();
+const imageOf = (item: InboxItem) => (typeof item.data.imagen === 'string' && /^https:\/\//.test(item.data.imagen) ? item.data.imagen : null);
+
 function InboxRow({ item, unread }: { item: InboxItem; unread: boolean }) {
-  const kind = KIND[item.kind];
+  const kind = kindOf(item);
   const go = destination(item);
   const [expanded, setExpanded] = useState(false);
+  const title = cleanTitle(item.title);
+  const image = imageOf(item);
+  const notice = item.kind === 'broadcast';
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${unread ? 'Nueva. ' : ''}${kind.label}: ${item.title}. ${item.body}`}
+      accessibilityLabel={`${unread ? 'Nueva. ' : ''}${kind.label}: ${title}. ${item.body}`}
       onPress={() => { tapFeedback(); if (go) go(); else setExpanded((v) => !v); }}
-      style={({ pressed }) => [s.row, pressed && { backgroundColor: C.fill }]}>
+      style={({ pressed }) => [s.row, notice && s.rowNotice, pressed && { backgroundColor: C.fill }]}>
       <View style={[s.icon, { backgroundColor: kind.tint }]}><Ionicons name={kind.icon} size={18} color="#fff" /></View>
       <View style={{ flex: 1, minWidth: 0 }}>
         <View style={s.rowTop}>
-          <Text style={s.kind} numberOfLines={1}>{kind.label}</Text>
+          {unread ? <View style={s.dot} accessibilityElementsHidden /> : null}
+          <Text style={[s.kind, { color: notice ? C.wine : C.muted }]} numberOfLines={1}>{kind.label}</Text>
           <Text style={s.time}>{timeLabel(item.date)}</Text>
         </View>
-        {item.title ? <Text style={[s.title, unread && { fontWeight: '700' }]} numberOfLines={2}>{item.title}</Text> : null}
-        {item.body ? <Text style={s.body} numberOfLines={expanded ? undefined : 3}>{item.body}</Text> : null}
+        <View style={s.content}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            {title ? <Text style={[s.title, unread && { fontWeight: '700' }]} numberOfLines={2}>{title}</Text> : null}
+            {item.body ? <Text style={s.body} numberOfLines={expanded || notice ? undefined : 3}>{item.body}</Text> : null}
+          </View>
+          {image ? <Image source={{ uri: image }} style={s.thumb} contentFit="cover" transition={150} accessibilityIgnoresInvertColors /> : null}
+        </View>
       </View>
-      {unread ? <View style={s.dot} accessibilityElementsHidden /> : go ? <Ionicons name="chevron-forward" size={16} color="rgba(60,40,38,0.3)" style={{ alignSelf: 'center' }} /> : null}
+      {go && !image ? <Ionicons name="chevron-forward" size={16} color="rgba(60,40,38,0.3)" style={{ alignSelf: 'center' }} /> : null}
     </Pressable>
   );
 }
@@ -149,14 +170,17 @@ const s = StyleSheet.create({
   sectionTitle: { fontFamily: sans, fontSize: 13, fontWeight: '600', color: C.muted, textTransform: 'uppercase', letterSpacing: 0.4, marginLeft: 16, marginBottom: 7 },
   card: { backgroundColor: C.card, borderRadius: 16, overflow: 'hidden', boxShadow: '0 1px 2px rgba(63,38,35,0.04)' },
   sep: { height: StyleSheet.hairlineWidth, backgroundColor: C.separator, marginLeft: 64 },
-  row: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingHorizontal: 16, paddingVertical: 13, backgroundColor: C.card },
+  row: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingHorizontal: 16, paddingVertical: 14, backgroundColor: C.card },
+  rowNotice: { backgroundColor: '#fdf3f1' },
+  content: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginTop: 2 },
+  thumb: { width: 56, height: 56, borderRadius: 12, backgroundColor: C.sand, marginTop: 2 },
   icon: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center', marginTop: 1 },
-  rowTop: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 },
+  rowTop: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   kind: { flex: 1, fontFamily: sans, fontSize: 12, fontWeight: '600', color: C.muted, textTransform: 'uppercase', letterSpacing: 0.3 },
   time: { fontFamily: sans, fontSize: 13, color: C.muted },
   title: { fontFamily: sans, fontSize: 16, fontWeight: '600', color: C.ink, letterSpacing: -0.2, marginTop: 2 },
   body: { fontFamily: sans, fontSize: 15, lineHeight: 20, color: 'rgba(63,38,35,0.82)', marginTop: 2 },
-  dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: C.wine, alignSelf: 'center' },
+  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: C.wine },
   footer: { fontFamily: sans, fontSize: 13, color: C.muted, textAlign: 'center', marginTop: 4, paddingHorizontal: 24 },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32, paddingBottom: 80 },
   emptyIcon: { width: 68, height: 68, borderRadius: 34, backgroundColor: C.blush, alignItems: 'center', justifyContent: 'center', marginBottom: 16 },
