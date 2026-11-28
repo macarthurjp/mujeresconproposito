@@ -3,13 +3,14 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Agenda } from '@/components/agenda';
 import { BirthdayWeek } from '@/components/birthday-week';
 import { EventDetailsSheet, SignupBadge } from '@/components/event-signup';
 import { PrayerCard } from '@/components/prayer-card';
+import { usePullToRefresh } from '@/components/pull-refresh';
 import { SnapCarousel } from '@/components/snap-carousel';
 import { reportScroll } from '@/lib/scroll-activity';
 import { AlbumCard, PosterCard } from '@/components/media';
@@ -48,6 +49,8 @@ export default function Home() {
   const galeria = useAsync(api.galeria);
   const videos = useAsync(api.videos);
   const birthdays = useAsync(api.birthdays);
+  // Pull down: reload every section and keep the spinner until they all answer.
+  const pull = usePullToRefresh(() => Promise.all([eventos.reload(), destacadas.reload(), galeria.reload(), videos.reload(), birthdays.reload()]));
   const [selectedGalleryRegion, setSelectedGalleryRegion] = useState<RegionKey>('usa');
   const [openAlbum, setOpenAlbum] = useState<Album<Foto> | null>(null);
   const [signupId, setSignupId] = useState<string | null>(null);
@@ -70,13 +73,7 @@ export default function Home() {
       contentContainerStyle={{ paddingBottom: insets.bottom + TAB_BAR_SPACE }}
       onScroll={reportScroll}
       scrollEventThrottle={100}
-      refreshControl={
-        <RefreshControl
-          refreshing={false}
-          tintColor={C.wine} colors={[C.wine]}
-          onRefresh={() => { eventos.reload(); destacadas.reload(); galeria.reload(); videos.reload(); birthdays.reload(); }}
-        />
-      }>
+      refreshControl={pull.control}>
       {/* Hero */}
       <View style={[s.hero, { paddingTop: insets.top + 20 }]}>
         <Reveal index={0}><View style={s.brandRow}>
