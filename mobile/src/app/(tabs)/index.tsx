@@ -50,7 +50,7 @@ export default function Home() {
   const videos = useAsync(api.videos);
   const birthdays = useAsync(api.birthdays);
   // Pull down: reload every section and keep the spinner until they all answer.
-  const pull = usePullToRefresh(() => Promise.all([eventos.reload(), destacadas.reload(), galeria.reload(), videos.reload(), birthdays.reload()]));
+  const pull = usePullToRefresh(() => Promise.all([eventos.reload(), destacadas.reload(), galeria.reload(), videos.reload(), birthdays.reload()]), { topInset: insets.top });
   const [selectedGalleryRegion, setSelectedGalleryRegion] = useState<RegionKey>('usa');
   const [openAlbum, setOpenAlbum] = useState<Album<Foto> | null>(null);
   const [signupId, setSignupId] = useState<string | null>(null);
