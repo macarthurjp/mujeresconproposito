@@ -40,47 +40,47 @@ DTSTAMP:20260619T204957Z
 DTSTART;TZID=America/Santo_Domingo:20260104T160000
 DURATION:PT1H
 RRULE:FREQ=WEEKLY;BYDAY=SU
-SUMMARY:Reunión Dominical
+SUMMARY:Reunión Dominical - América
 DESCRIPTION:Únete aquí: https://meet.google.com/hoi-rdok-sym\nHorario: Do
- mingos · 4:00 PM\nMás información: https://mcp930.org/#events
-URL:https://meet.google.com/hoi-rdok-sym
-LOCATION:https://meet.google.com/hoi-rdok-sym
-END:VEVENT
-BEGIN:VEVENT
-UID:evento-2@mcp930.org
-DTSTAMP:20260619T204957Z
-DTSTART;TZID=America/Santo_Domingo:20260101T050000
-DURATION:PT1H
-RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR
-SUMMARY:Oración Matutina
-DESCRIPTION:Únete aquí: https://meet.google.com/hoi-rdok-sym\nHorario: Lu
- nes a Viernes · 5:00 AM\nMás información: https://mcp930.org/#events
-URL:https://meet.google.com/hoi-rdok-sym
-LOCATION:https://meet.google.com/hoi-rdok-sym
-END:VEVENT
-BEGIN:VEVENT
-UID:evento-3@mcp930.org
-DTSTAMP:20260619T204957Z
-DTSTART;TZID=America/Santo_Domingo:20260101T150000
-DURATION:PT1H
-RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR
-SUMMARY:Oración Vespertina
-DESCRIPTION:Únete aquí: https://meet.google.com/hoi-rdok-sym\nHorario: Lu
- nes a Viernes · 3:00 PM\nMás información: https://mcp930.org/#events
+ mingo · 16h\nMás información: https://mcp930.org/#events
 URL:https://meet.google.com/hoi-rdok-sym
 LOCATION:https://meet.google.com/hoi-rdok-sym
 END:VEVENT
 BEGIN:VEVENT
 UID:evento-11@mcp930.org
 DTSTAMP:20260624T094847Z
-DTSTART;TZID=Europe/Luxembourg:20260106T190000
+DTSTART;TZID=Europe/Luxembourg:20260106T200000
 DURATION:PT1H
 RRULE:FREQ=WEEKLY;BYDAY=TU
-SUMMARY:Estudio Bíblico Europa
+SUMMARY:Estudio Bíblico - Europa
 DESCRIPTION:Únete aquí: https://meet.google.com/wwi-brjz-upq\nHorario: Ma
- rtes · 19h\nMás información: https://mcp930.org/#events
+ rtes · 20h\nMás información: https://mcp930.org/#events
 URL:https://meet.google.com/wwi-brjz-upq
 LOCATION:https://meet.google.com/wwi-brjz-upq
+END:VEVENT
+BEGIN:VEVENT
+UID:evento-2@mcp930.org
+DTSTAMP:20260619T204957Z
+DTSTART;TZID=America/Santo_Domingo:20260101T050000
+DURATION:PT1H
+RRULE:FREQ=WEEKLY;BYDAY=SU,MO,TU,WE,TH,FR,SA
+SUMMARY:Oración Matutina - América
+DESCRIPTION:Horario: Diario · 5h\nMás información: https://mcp930.org/#e
+ vents
+LOCATION:En línea
+END:VEVENT
+BEGIN:VEVENT
+UID:evento-3@mcp930.org
+DTSTAMP:20260619T204957Z
+DTSTART;TZID=America/Santo_Domingo:20260101T150000
+DURATION:PT1H
+RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR,SA
+SUMMARY:Oración Vespertina - América
+DESCRIPTION:Únete aquí: https://meet.google.com/wmq-swuc-iza\nHorario: Lu
+ nes\, Martes\, Miércoles\, Jueves\, Viernes y Sábado · 15h\nMás inform
+ ación: https://mcp930.org/#events
+URL:https://meet.google.com/wmq-swuc-iza
+LOCATION:https://meet.google.com/wmq-swuc-iza
 END:VEVENT
 BEGIN:VEVENT
 UID:evento-13@mcp930.org
@@ -88,7 +88,7 @@ DTSTAMP:20260829T233432Z
 DTSTART;TZID=Europe/Luxembourg:20260101T200000
 DURATION:PT1H
 RRULE:FREQ=WEEKLY;BYDAY=TH
-SUMMARY:Oración Europa
+SUMMARY:Oración - Europa
 DESCRIPTION:Únete aquí: https://meet.google.com/wwi-brjz-upq\nHorario: Ju
  eves · 20h\nMás información: https://mcp930.org/#events
 URL:https://meet.google.com/wwi-brjz-upq
@@ -100,9 +100,9 @@ DTSTAMP:20260619T204957Z
 DTSTART;TZID=Europe/Luxembourg:20260102T200000
 DURATION:PT1H
 RRULE:FREQ=WEEKLY;BYDAY=FR
-SUMMARY:Reunión de la Comunidad Europea
+SUMMARY:Reunión - Comunidad Europa
 DESCRIPTION:Únete aquí: https://meet.google.com/hoi-rdok-sym\nHorario: Vi
- ernes · 20:00\nMás información: https://mcp930.org/#events
+ ernes · 20h\nMás información: https://mcp930.org/#events
 URL:https://meet.google.com/hoi-rdok-sym
 LOCATION:https://meet.google.com/hoi-rdok-sym
 END:VEVENT
@@ -129,21 +129,6 @@ DESCRIPTION:Únete aquí: https://meet.google.com/hoi-rdok-sym\nHorario: S
  ábado · 14h\nMás información: https://mcp930.org/#events
 URL:https://meet.google.com/hoi-rdok-sym
 LOCATION:https://meet.google.com/hoi-rdok-sym
-END:VEVENT
-BEGIN:VEVENT
-UID:cumple-20261129-angela@mcp930.org
-DTSTAMP:20260101T000000Z
-DTSTART;VALUE=DATE:20261129
-DTEND;VALUE=DATE:20261130
-SUMMARY:🎂 Cumpleaños de Angela
-DESCRIPTION:Hoy celebramos el cumpleaños de Angela. ¡No olvides felicitar
- la!
-TRANSP:TRANSPARENT
-BEGIN:VALARM
-ACTION:DISPLAY
-DESCRIPTION:Mañana es el cumpleaños de Angela
-TRIGGER:-PT15H
-END:VALARM
 END:VEVENT
 BEGIN:VEVENT
 UID:cumple-20261205-angelical@mcp930.org
