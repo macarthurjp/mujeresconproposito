@@ -10,6 +10,7 @@ import { Agenda } from '@/components/agenda';
 import { BirthdayWeek } from '@/components/birthday-week';
 import { EventDetailsSheet, SignupBadge } from '@/components/event-signup';
 import { PrayerCard } from '@/components/prayer-card';
+import { CommunityPrompt } from '@/components/community-prompt';
 import { usePullToRefresh } from '@/components/pull-refresh';
 import { SnapCarousel } from '@/components/snap-carousel';
 import { reportScroll } from '@/lib/scroll-activity';
@@ -295,6 +296,7 @@ export default function Home() {
         </ScrollView>
       </View>
     </SheetModal>
+    <CommunityPrompt />
     </>
   );
 }

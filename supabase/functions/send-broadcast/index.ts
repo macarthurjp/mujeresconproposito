@@ -8,6 +8,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 import { sendEmail } from "../_shared/email.ts";
 import { esc, paragraph, renderEmail } from "../_shared/email-layout.ts";
+import { COMMUNITIES, reachesDevice } from "../_shared/community.ts";
 import { sendExpoPush } from "../_shared/expo-push.ts";
 import { unsubscribeLinks } from "../_shared/unsubscribe.ts";
 
@@ -18,19 +19,6 @@ const cors = {
 };
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
-const COMMUNITIES = ["Europa", "Estados Unidos", "República Dominicana"];
-
-// IANA time zones of the United States (incl. Hawaii, Alaska and Puerto Rico).
-const US_ZONES = /^(US\/|America\/(New_York|Chicago|Denver|Los_Angeles|Phoenix|Anchorage|Juneau|Sitka|Yakutat|Nome|Metlakatla|Adak|Boise|Detroit|Indiana\/|Kentucky\/|North_Dakota\/|Menominee|Puerto_Rico)|Pacific\/Honolulu)/;
-
-function communityFromTimeZone(tz?: string | null): string | null {
-  const zone = String(tz || "");
-  if (zone === "America/Santo_Domingo") return "República Dominicana";
-  if (/^Europe\//.test(zone) || /^Atlantic\/(Canary|Madeira|Azores)$/.test(zone)) return "Europa";
-  if (US_ZONES.test(zone)) return "Estados Unidos";
-  return null;
-}
-
 type Person = { email: string; nombre: string };
 
 /** Registered people (Únete) of a community, or all; one per email; minus unsubscribed. */
@@ -110,7 +98,7 @@ Deno.serve(async (req) => {
     // A device belongs to the community chosen in the app; if none was chosen,
     // it is inferred from the phone's time zone (most people never pick one).
     const tokens = (devices ?? [])
-      .filter((d) => !comunidad || (d.comunidad ? d.comunidad === comunidad : communityFromTimeZone(d.zona_horaria) === comunidad))
+      .filter((d) => reachesDevice(comunidad, d))
       .map((d) => d.token as string);
     const people = await emailRecipients(admin, comunidad);
     if (body.dryRun) return json({ ok: true, dryRun: true, destinatarios: tokens.length, correos: people.length });

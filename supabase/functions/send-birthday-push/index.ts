@@ -13,13 +13,14 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 import { addDaysISO, birthdayMatches } from "../_shared/birthdays.ts";
+import { deviceCommunity } from "../_shared/community.ts";
 
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
 const EXPO_BATCH = 100;
 const FALLBACK_ZONE = "Europe/Luxembourg";
 
-type Device = { token: string; zona_horaria: string | null; cumple_avisos: number[] | null; cumple_hora: number; cumple_minuto: number };
-type Member = { nombre: string | null; apellido: string | null; fecha_nacimiento: string };
+type Device = { token: string; comunidad: string | null; zona_horaria: string | null; cumple_avisos: number[] | null; cumple_hora: number; cumple_minuto: number };
+type Member = { nombre: string | null; apellido: string | null; fecha_nacimiento: string; comunidad: string | null };
 type ExpoTicket = { status: "ok" | "error"; details?: { error?: string } };
 
 function json(body: unknown, status = 200) {
@@ -90,7 +91,7 @@ Deno.serve(async (req) => {
 
     const { data: devices, error: deviceError } = await supabase
       .from("push_tokens")
-      .select("token,zona_horaria,cumple_avisos,cumple_hora,cumple_minuto")
+      .select("token,comunidad,zona_horaria,cumple_avisos,cumple_hora,cumple_minuto")
       .eq("activo", true)
       .neq("cumple_avisos", "{}");
     if (deviceError) throw deviceError;
@@ -102,7 +103,7 @@ Deno.serve(async (req) => {
 
     const { data: memberRows, error: memberError } = await supabase
       .from("unirse")
-      .select("nombre,apellido,fecha_nacimiento")
+      .select("nombre,apellido,fecha_nacimiento,comunidad")
       .not("fecha_nacimiento", "is", null);
     if (memberError) throw memberError;
     const members = (memberRows || []) as Member[];
@@ -111,7 +112,9 @@ Deno.serve(async (req) => {
     for (const { device, local } of due) {
       for (const dias of [...new Set(device.cumple_avisos || [])].sort()) {
         const target = addDaysISO(local.iso, dias);
-        const people = members.filter((m) => birthdayMatches(m.fecha_nacimiento, target));
+        // Only members of this phone's community (all of them if the community is unknown).
+        const mine = deviceCommunity(device);
+        const people = members.filter((m) => birthdayMatches(m.fecha_nacimiento, target) && (!mine || m.comunidad === mine));
         if (!people.length) continue;
 
         const keyed = people.map((m) => ({

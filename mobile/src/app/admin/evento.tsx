@@ -41,6 +41,10 @@ function localTimeLabel(hour: number, minute: number, zone: string) {
   }
 }
 
+// Who the meeting is for: its alerts only reach that community's phones.
+const ALL = 'all';
+const AUDIENCES = [{ value: ALL, label: 'Todas las comunidades' }, ...['Europa', 'Estados Unidos', 'República Dominicana'].map((c) => ({ value: c, label: c }))];
+
 const HOURS = Array.from({ length: 24 }, (_, h) => ({ value: String(h), label: String(h).padStart(2, '0') }));
 const MINUTES = ['00', '15', '30', '45'].map((m) => ({ value: m, label: m }));
 // Values remain stable because existing events store the selected emoji.
@@ -73,6 +77,7 @@ export default function AdminEventoScreen() {
   const [hour, setHour] = useState(cached ? String(parseScheduleForEdit(cached.horario).hour) : '19');
   const [minute, setMinute] = useState(cached ? String(parseScheduleForEdit(cached.horario).minute).padStart(2, '0') : '00');
   const [zona, setZona] = useState(cached?.zona_horaria || 'Europe/Luxembourg');
+  const [comunidad, setComunidad] = useState(cached?.comunidad || ALL);
   const [link, setLink] = useState(cached?.link ?? '');
   const [activa, setActiva] = useState(cached?.activa ?? true);
   const [notificar, setNotificar] = useState(cached ? cached.notificar !== false : true);
@@ -97,6 +102,7 @@ export default function AdminEventoScreen() {
         setHour(String(sched.hour));
         setMinute(String(sched.minute).padStart(2, '0'));
         setZona(e.zona_horaria || 'Europe/Luxembourg');
+        setComunidad(e.comunidad || ALL);
         setLink(e.link || '');
         setActiva(e.activa);
         setNotificar(e.notificar !== false);
@@ -144,6 +150,7 @@ export default function AdminEventoScreen() {
         orden: Math.max(1, Number(orden) || 1),
         activa,
         zona_horaria: zona,
+        comunidad: comunidad === ALL ? null : comunidad,
         notificar,
       }, editing ? id : undefined);
       tapFeedback();
@@ -253,7 +260,10 @@ export default function AdminEventoScreen() {
 
         <Group header="Publicación">
           <SwitchRow icon="eye" label="Visible" sub="En la web y la app" value={activa} disabled={!canAdmin(access,'events','edit')} onValueChange={setActiva} />
-          <SwitchRow icon="notifications" tint="#d64545" label="Avisar por notificación" sub="15 min antes y al empezar" value={notificar} onValueChange={setNotificar} />
+          <FieldRow label="Para">
+            <WheelPicker title="Comunidad" value={comunidad} options={AUDIENCES} onChange={setComunidad} />
+          </FieldRow>
+          <SwitchRow icon="notifications" tint="#d64545" label="Avisar por notificación" sub={comunidad === ALL ? '15 min antes y al empezar · a todas' : `15 min antes y al empezar · solo ${comunidad}`} value={notificar} onValueChange={setNotificar} />
           {editing ? <InputRow label="Orden" value={orden} onChangeText={(v) => setOrden(v.replace(/\D/g, ''))} keyboardType="number-pad" /> : null}
         </Group>
         {!editing ? <Text style={s.firstNote}>Al guardarlo se publicará en primera posición. Luego puedes cambiar el orden desde la lista.</Text> : null}

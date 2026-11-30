@@ -11,6 +11,7 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 import { isValidTimeZone, parseSchedule, startedOccurrence } from "../_shared/schedule.ts";
+import { reachesDevice } from "../_shared/community.ts";
 
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
 const EXPO_BATCH = 100;
@@ -22,6 +23,7 @@ type Evento = {
   horario: string | null;
   link: string | null;
   zona_horaria: string | null;
+  comunidad: string | null;
   ultimo_aviso_inicio: string | null;
   ultimo_aviso_previo: string | null;
 };
@@ -89,7 +91,7 @@ Deno.serve(async (req) => {
 
     const { data: eventos, error: eventosError } = await supabase
       .from("eventos")
-      .select("id,titulo,horario,link,zona_horaria,ultimo_aviso_inicio,ultimo_aviso_previo")
+      .select("id,titulo,horario,link,zona_horaria,comunidad,ultimo_aviso_inicio,ultimo_aviso_previo")
       .eq("activa", true)
       .eq("notificar", true);
     if (eventosError) throw eventosError;
@@ -135,9 +137,9 @@ Deno.serve(async (req) => {
 
     if (due.length === 0) return json({ ok: true, notified: 0 });
 
-    const { data: tokens, error: tokensError } = await supabase.from("push_tokens").select("token").eq("activo", true).eq("avisos_reuniones", true);
+    const { data: tokens, error: tokensError } = await supabase.from("push_tokens").select("token,comunidad,zona_horaria").eq("activo", true).eq("avisos_reuniones", true);
     if (tokensError) throw tokensError;
-    const recipients = (tokens || []).map((row: { token: string }) => row.token);
+    const devices = (tokens || []) as { token: string; comunidad: string | null; zona_horaria: string | null }[];
 
     const results = [];
     const deadTokens = new Set<string>();
@@ -154,6 +156,8 @@ Deno.serve(async (req) => {
       if (claimError) throw claimError;
       if (!claimed?.length) continue;
 
+      // A meeting for one community only reaches that community's phones; "Todas" (null) reaches everyone.
+      const recipients = devices.filter((d) => reachesDevice(evento.comunidad, d)).map((d) => d.token);
       const titulo = evento.titulo?.trim() || "Reunión de Mujeres con Propósito";
       const minutes = Math.max(1, Math.round((inicio.getTime() - now.getTime()) / 60_000));
       const content = kind === "soon"

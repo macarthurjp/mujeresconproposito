@@ -144,6 +144,34 @@ export async function saveDevicePrefs(prefs: DevicePrefs): Promise<PushStatus> {
   return 'granted';
 }
 
+// ---------- Which community this phone belongs to ----------
+/**
+ * Saves the phone's community without asking for notification permission.
+ * If notifications are already allowed it is sent to the server right away;
+ * otherwise refreshNotificationRegistration sends it once they are.
+ */
+export async function setDeviceCommunity(comunidad: string | null) {
+  const prefs = await getDevicePrefs();
+  const next = { ...prefs, comunidad };
+  await AsyncStorage.setItem(DEVICE_PREFS_KEY, JSON.stringify(next));
+  if ((await getPushStatus()) !== 'granted') return;
+  const token = await deviceToken().catch(() => null);
+  if (token) await api.setDevicePrefs(token, next.avisosContenido, comunidad).catch(() => {});
+}
+
+/** After registering in Únete from the app: adopt that community if the phone has none yet. */
+export async function adoptCommunityIfUnset(comunidad: string) {
+  if (!(COMMUNITIES as readonly string[]).includes(comunidad)) return;
+  if ((await getDevicePrefs()).comunidad) return;
+  await setDeviceCommunity(comunidad);
+}
+
+/** Choosing a community is required: every phone without one is asked until it picks one. */
+export async function shouldAskCommunity() {
+  if (Platform.OS === 'web' || !Device.isDevice) return false;
+  return !(await getDevicePrefs()).comunidad;
+}
+
 export async function refreshNotificationRegistration() {
   const [meetingsEnabled, birthdays, device] = await Promise.all([getMeetingAlertsEnabled(), getBirthdayPushPrefs(), getDevicePrefs()]);
   if (!meetingsEnabled && !birthdays.avisos.length && !device.avisosContenido) return;

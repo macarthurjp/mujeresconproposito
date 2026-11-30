@@ -10,6 +10,7 @@ import { DEFAULT_DIAL, DIAL_CODES, flag } from '@/lib/dial-codes';
 import { formOptions } from '@/lib/form-options';
 import { WheelPicker } from '@/components/wheel-picker';
 import { DateField } from '@/components/date-field';
+import { adoptCommunityIfUnset } from '@/lib/notifications';
 
 type FieldName = 'nombre' | 'apellido' | 'email' | 'telefono' | 'fecha_nacimiento' | 'estatus_matrimonial' | 'pais_nacimiento' | 'pais_residencia' | 'cristiana' | 'comunidad' | 'hijos' | 'comments';
 type FormValues = Record<FieldName, string>;
@@ -93,6 +94,8 @@ export default function Unirse() {
     try {
       await api.submitJoin({ turnstileToken, id: createId(), action: 'register', nombre, apellido, email, telefono, fecha_nacimiento: form.fecha_nacimiento, estatus_matrimonial: form.estatus_matrimonial, pais_nacimiento: form.pais_nacimiento, pais_residencia: form.pais_residencia, cristiana: form.cristiana, comunidad: form.comunidad, comments: form.comments.trim(), hijos: form.hijos || '0' });
       setForm(initial);
+      // The phone now follows this community's notices, meetings and birthdays (unless it already chose one).
+      void adoptCommunityIfUnset(form.comunidad).catch(() => {});
       Alert.alert('Solicitud recibida', 'Gracias por unirte a Mujeres con Propósito. Recibirás una confirmación por correo.');
     } catch (error) {
       const message = error instanceof Error ? error.message : '';

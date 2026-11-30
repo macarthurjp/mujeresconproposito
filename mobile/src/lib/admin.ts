@@ -183,6 +183,8 @@ export type AdminEvento = {
   activa: boolean;
   zona_horaria: string | null;
   notificar: boolean | null;
+  /** Community the meeting is for; null = all communities. */
+  comunidad?: string | null;
   creado_at?: string | null;
   creado_por_nombre?: string | null;
   modificado_at?: string | null;
