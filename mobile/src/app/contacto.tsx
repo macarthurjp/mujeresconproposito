@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { HumanCheck } from '@/components/human-check';
 import { Button, Card, Eyebrow, Screen, Title, styles as ui } from '@/components/ui';
@@ -59,7 +59,6 @@ export default function Contacto() {
 
   return (
     <Screen>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={s.container}>
           <Eyebrow>{prayer ? 'Oramos contigo' : 'Escríbenos'}</Eyebrow>
           <Title>{prayer ? '¿Necesitas oración?' : 'Contacto'}</Title>
@@ -86,7 +85,6 @@ export default function Contacto() {
             onError={() => { setChecking(false); Alert.alert('No se pudo verificar', 'Revisa tu conexión e inténtalo de nuevo.'); }}
           />
         </View>
-      </KeyboardAvoidingView>
     </Screen>
   );
 }

@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
-import { Alert, KeyboardAvoidingView, Linking, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Linking, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { HumanCheck } from '@/components/human-check';
 import { Button, Card, Screen, Eyebrow, Title, styles as ui } from '@/components/ui';
@@ -103,8 +103,7 @@ export default function Unirse() {
   }
 
   return <Screen>
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <View style={s.container}>
+    <View style={s.container}>
         <View style={s.intro}>
           <View style={s.icon}><Ionicons name="heart" size={22} color={C.wine} /></View>
           <Eyebrow>Tu comunidad, tu propósito</Eyebrow>
@@ -147,8 +146,7 @@ export default function Unirse() {
           onError={() => { setChecking(false); Alert.alert('No se pudo verificar', 'Revisa tu conexión e inténtalo de nuevo.'); }}
         />
         <Text style={s.footnote}>Al enviar, aceptas que el equipo de Mujeres con Propósito se comunique contigo sobre tu registro. <Text style={s.footnoteLink} accessibilityRole="link" onPress={() => { void Linking.openURL(`${SITE_URL}/privacidad.html`); }}>Política de privacidad</Text></Text>
-      </View>
-    </KeyboardAvoidingView>
+    </View>
   </Screen>;
 }
 

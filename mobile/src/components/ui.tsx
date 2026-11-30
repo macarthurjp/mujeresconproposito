@@ -99,6 +99,11 @@ export function Screen({
       contentContainerStyle={{ paddingTop: (topInset ? insets.top : 0) + 16, paddingBottom: insets.bottom + TAB_BAR_SPACE }}
       onScroll={reportScroll}
       scrollEventThrottle={100}
+      // Forms: the scroll itself makes room for the keyboard (exactly its height, once).
+      // A KeyboardAvoidingView *inside* a ScrollView kept adding padding while scrolling.
+      automaticallyAdjustKeyboardInsets
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
       refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={C.wine} colors={[C.wine]} progressBackgroundColor="#ffffff" {...(Platform.OS === 'android' && topInset ? { progressViewOffset: insets.top + 8 } : {})} /> : undefined}>
       {Children.toArray(children).map((child, index) => <Reveal key={index} index={index}>{child}</Reveal>)}
     </ScrollView>
