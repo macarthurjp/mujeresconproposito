@@ -81,7 +81,7 @@ export function Agenda({ eventos, limit = 5 }: { eventos: Evento[]; limit?: numb
             }}
             style={({ pressed }) => [s.row, index > 0 && s.rowDivider, pressed && { backgroundColor: C.fill }]}>
             <View style={s.when}>
-              <Text style={[s.time, live && { color: C.live }]}>{timeLabel(next!)}</Text>
+              <Text style={[s.time, live && { color: C.live }]} numberOfLines={1}>{timeLabel(next!)}</Text>
               <Text style={[s.day, live && { color: C.live }]}>{live ? 'Ahora' : dayLabel(next!, now)}</Text>
             </View>
             <View style={[s.accent, live && { backgroundColor: C.live }]} />
@@ -120,7 +120,8 @@ const s = StyleSheet.create({
   },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 14 },
   rowDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.separator },
-  when: { width: 58 },
+  // Minimum (not fixed) width: with larger iPhone text sizes the time must not wrap.
+  when: { minWidth: 58 },
   time: { fontFamily: sans, fontSize: 20, fontWeight: '700', letterSpacing: -0.5, color: C.ink, fontVariant: ['tabular-nums'] },
   day: { fontFamily: sans, fontSize: 12, fontWeight: '600', color: C.muted, marginTop: 1 },
   accent: { width: 3, alignSelf: 'stretch', borderRadius: 2, backgroundColor: C.rose },
