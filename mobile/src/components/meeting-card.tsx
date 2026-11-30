@@ -227,7 +227,7 @@ export function AgendaRow({ evento, start, live, now }: { evento: Evento; start:
   return (
     <View style={[a.row, live && a.rowLive, past && { opacity: 0.5 }]}>
       <View style={a.timeCol}>
-        <Text style={[a.time, live && { color: C.live }]}>{time(start)}</Text>
+        <Text style={[a.time, live && { color: C.live }]} numberOfLines={1}>{time(start)}</Text>
         <Text style={[a.sub, live && { color: C.live }]}>{live ? 'En vivo' : past ? 'Terminó' : relative(start, now).replace(/^(Lunes|Martes|Miércoles|Jueves|Viernes|Sábado|Domingo)$/i, '')}</Text>
       </View>
       <View style={[a.rule, live && { backgroundColor: C.live }]} />
@@ -275,7 +275,7 @@ const h = StyleSheet.create({
 const a = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 18, backgroundColor: C.card, boxShadow: '0 1px 2px rgba(63,38,35,0.04), 0 6px 18px rgba(63,38,35,0.05)' },
   rowLive: { borderWidth: 1.5, borderColor: 'rgba(214,69,69,0.4)' },
-  timeCol: { width: 54, alignItems: 'flex-start' },
+  timeCol: { minWidth: 54, alignItems: 'flex-start' },
   time: { fontFamily: sans, fontSize: 17, fontWeight: '700', color: C.ink, fontVariant: ['tabular-nums'], letterSpacing: -0.3 },
   sub: { fontFamily: sans, fontSize: 11, fontWeight: '600', color: C.muted, marginTop: 1 },
   rule: { width: 3, alignSelf: 'stretch', borderRadius: 2, backgroundColor: C.blush },

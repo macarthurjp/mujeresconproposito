@@ -152,7 +152,7 @@ export default function Home() {
         <View style={s.timeline}>{[
           ['2023', 'Nacimiento', 'Nace Mujeres con Propósito.'], ['2024', 'Primer retiro', 'Primer retiro espiritual.'],
           ['2025', 'Expansión', 'Expansión a nuevas ciudades.'], ['2026', 'Comunidad', 'Fortalecimiento de la comunidad y crecimiento digital.'],
-        ].map(([year, title, copy]) => <View key={year} style={s.timelineItem}><Text style={s.timelineYear}>{year}</Text><View style={s.timelineRule} /><View style={{ flex: 1 }}><Text style={s.timelineTitle}>{title}</Text><Text style={s.timelineText}>{copy}</Text></View></View>)}</View>
+        ].map(([year, title, copy]) => <View key={year} style={s.timelineItem}><Text style={s.timelineYear} numberOfLines={1}>{year}</Text><View style={s.timelineRule} /><View style={{ flex: 1 }}><Text style={s.timelineTitle}>{title}</Text><Text style={s.timelineText}>{copy}</Text></View></View>)}</View>
       </Section>
 
       {/* Ministry */}
@@ -319,7 +319,7 @@ const s = StyleSheet.create({
   verseText: { fontFamily: serif, fontStyle: 'italic', fontSize: 22, lineHeight: 30, color: C.ink, textAlign: 'center' },
   timeline: { gap: 16 },
   timelineItem: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  timelineYear: { fontFamily: serif, fontSize: 24, color: C.wine, width: 56 },
+  timelineYear: { fontFamily: serif, fontSize: 24, color: C.wine, minWidth: 64 },
   timelineRule: { width: 2, alignSelf: 'stretch', backgroundColor: C.rose, borderRadius: 1 },
   timelineTitle: { color: C.ink, fontSize: 15, fontWeight: '700' },
   timelineText: { color: C.muted, fontSize: 13, lineHeight: 18, marginTop: 2 },
