@@ -2756,7 +2756,7 @@ function renderContactCalendar(apiData = {}) {
     ["America/Santo_Domingo", "República Dominicana / Puerto Rico"]
   ];
 
-  window.mcpSaveEvento = async function ({ icono, titulo, horario, link, orden, activa, zona_horaria, notificar }) {
+  window.mcpSaveEvento = async function ({ icono, titulo, horario, link, orden, activa, zona_horaria, notificar, comunidad }) {
     const client = getAdminSupabaseClient();
     const { error } = await client.from("eventos").insert({
       icono: icono || "✦",
@@ -2766,7 +2766,8 @@ function renderContactCalendar(apiData = {}) {
       orden: Number(orden || 1),
       activa: activa !== false,
       zona_horaria: zona_horaria || "Europe/Luxembourg",
-      notificar: notificar !== false
+      notificar: notificar !== false,
+      comunidad: comunidad || null
     });
     if (error) throw error;
     return true;
@@ -3472,6 +3473,7 @@ function renderContactCalendar(apiData = {}) {
 	        { name: "horario", label: "Horario", type: "schedule", value: row.horario || "" },
 	        { name: "link", label: "Link", value: row.link || "" },
 	        { name: "zona_horaria", label: "Zona horaria", type: "select-options", options: window.MCP_EVENT_TIMEZONES || [["Europe/Luxembourg", "Europa (CET)"]], value: row.zona_horaria || "Europe/Luxembourg" },
+	        { name: "comunidad", label: "Para (comunidad de los avisos)", type: "select-options", options: [["", "Todas las comunidades"], ["Europa", "Europa"], ["Estados Unidos", "Estados Unidos"], ["República Dominicana", "República Dominicana"]], value: row.comunidad || "" },
 	        { name: "notificar", label: "Notificación push al empezar", type: "switch", onLabel: "Avisar en la app cuando empiece", offLabel: "Sin aviso", value: row.notificar === false ? "false" : "true" },
 	        { name: "orden", label: "Orden", type: "number", value: row.orden || 1 },
 	        { name: "activa", label: "Publicado", type: "select", value: row.activa === false ? "false" : "true" }
@@ -3742,6 +3744,7 @@ function renderContactCalendar(apiData = {}) {
 	        link: values.link || "",
 	        zona_horaria: values.zona_horaria || row.zona_horaria || "Europe/Luxembourg",
 	        notificar: values.notificar !== "false",
+	        comunidad: values.comunidad || null,
 	        orden: Number(values.orden || 1),
 	        activa: values.activa !== "false"
 	      });
@@ -4832,7 +4835,8 @@ function renderContactCalendar(apiData = {}) {
         activa: document.getElementById("adminEventoActiva")?.checked !== false,
         orden: document.getElementById("adminEventoOrden")?.value || 1,
         zona_horaria: document.getElementById("adminEventoZona")?.value || "Europe/Luxembourg",
-        notificar: document.getElementById("adminEventoNotificar")?.checked !== false
+        notificar: document.getElementById("adminEventoNotificar")?.checked !== false,
+        comunidad: document.getElementById("adminEventoComunidad")?.value || null
 	      });
 
 	      this.reset();

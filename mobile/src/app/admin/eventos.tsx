@@ -154,7 +154,7 @@ export default function AdminEventos() {
                                   ) : (
                                     <><Ionicons name="alert-circle" size={12} color="#c0612b" /><Text style={[s.metaText, { color: '#c0612b' }]}>Sin enlace</Text></>
                                   )}
-                                  {item.notificar !== false ? <><Text style={s.metaDot}>·</Text><Ionicons name="notifications" size={11} color={C.muted} /><Text style={s.metaText}>Aviso</Text></> : null}
+                                  {item.notificar !== false ? <><Text style={s.metaDot}>·</Text><Ionicons name="notifications" size={11} color={C.muted} /><Text style={s.metaText}>{item.comunidad ? `Aviso: ${item.comunidad}` : 'Aviso: todas'}</Text></> : null}
                                   {!item.activa ? <><Text style={s.metaDot}>·</Text><Text style={[s.metaText, s.hiddenText]}>Oculta</Text></> : null}
                                 </View>
                               </View>

@@ -201,7 +201,7 @@ export default function Mas() {
               <View style={s.communityIcon}><Ionicons name="earth-outline" size={20} color={C.wine} /></View>
               <View style={{ flex: 1 }}>
                 <Text style={s.communityLabel}>Mi comunidad</Text>
-                <Text style={s.communityHint}>Para recibir los avisos de tu comunidad.</Text>
+                <Text style={s.communityHint}>Solo recibirás los avisos, reuniones y cumpleaños de tu comunidad (y los que son para todas).</Text>
                 <View style={{ marginTop: 8 }}>
                   <WheelPicker title="Mi comunidad" value={device.comunidad ?? ''} placeholder="Elige tu comunidad" options={[{ value: '', label: 'Sin indicar' }, ...COMMUNITIES.map((c) => ({ value: c, label: c }))]} onChange={(v) => { void updateDevice({ ...device, comunidad: v || null }); }} />
                 </View>
