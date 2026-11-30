@@ -203,7 +203,7 @@ export default function Mas() {
                 <Text style={s.communityLabel}>Mi comunidad</Text>
                 <Text style={s.communityHint}>Solo recibirás los avisos, reuniones y cumpleaños de tu comunidad (y los que son para todas).</Text>
                 <View style={{ marginTop: 8 }}>
-                  <WheelPicker title="Mi comunidad" value={device.comunidad ?? ''} placeholder="Elige tu comunidad" options={[{ value: '', label: 'Sin indicar' }, ...COMMUNITIES.map((c) => ({ value: c, label: c }))]} onChange={(v) => { void updateDevice({ ...device, comunidad: v || null }); }} />
+                  <WheelPicker title="Mi comunidad" value={device.comunidad ?? ''} placeholder="Elige tu comunidad" options={COMMUNITIES.map((c) => ({ value: c, label: c }))} onChange={(v) => { if (v) void updateDevice({ ...device, comunidad: v }); }} />
                 </View>
               </View>
             </View>

@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { tapFeedback } from '@/components/ui';
 import { C, sans } from '@/constants/theme';
-import { COMMUNITIES, dismissCommunityQuestion, setDeviceCommunity, shouldAskCommunity } from '@/lib/notifications';
+import { COMMUNITIES, setDeviceCommunity, shouldAskCommunity } from '@/lib/notifications';
 
 const ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
   Europa: 'earth',
@@ -15,9 +15,9 @@ const ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
 };
 
 /**
- * Asked once, when notifications are on and the phone has no community yet:
- * notices, meetings and birthdays then follow that community instead of a
- * guess from the phone's time zone. Changeable any time in Más → Mi comunidad.
+ * Required: a phone without a community is asked until it picks one (it cannot
+ * be dismissed). Notices, meetings and birthdays then follow that community
+ * instead of a guess from the phone's time zone. Changeable in Más → Mi comunidad.
  */
 export function CommunityPrompt() {
   const insets = useSafeAreaInsets();
@@ -32,19 +32,20 @@ export function CommunityPrompt() {
     return () => { active = false; clearTimeout(timer); };
   }, []));
 
-  const choose = (comunidad: string | null) => {
+  const choose = (comunidad: string) => {
     tapFeedback();
     setVisible(false);
-    void (comunidad ? setDeviceCommunity(comunidad) : dismissCommunityQuestion()).catch(() => {});
+    void setDeviceCommunity(comunidad).catch(() => {});
   };
 
+  // onRequestClose does nothing: Android's back button must not skip the choice.
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={() => choose(null)}>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={() => {}}>
       <View style={s.backdrop}>
         <View style={[s.card, { marginBottom: insets.bottom + 12 }]} accessibilityViewIsModal>
           <View style={s.badge}><Ionicons name="notifications" size={24} color="#fff" /></View>
           <Text style={s.title}>¿De qué comunidad eres?</Text>
-          <Text style={s.text}>Así te llegarán solo los avisos, reuniones y cumpleaños de tu comunidad, además de los que son para todas.</Text>
+          <Text style={s.text}>Elige tu comunidad para recibir sus avisos, reuniones y cumpleaños, además de los que son para todas.</Text>
           <View style={s.options}>
             {COMMUNITIES.map((c) => (
               <Pressable key={c} accessibilityRole="button" onPress={() => choose(c)} style={({ pressed }) => [s.option, pressed && s.optionPressed]}>
@@ -54,9 +55,6 @@ export function CommunityPrompt() {
               </Pressable>
             ))}
           </View>
-          <Pressable accessibilityRole="button" onPress={() => choose(null)} hitSlop={8} style={s.skip}>
-            <Text style={s.skipText}>Prefiero no decirlo</Text>
-          </Pressable>
           <Text style={s.note}>Puedes cambiarlo cuando quieras en Más → Mi comunidad.</Text>
         </View>
       </View>
@@ -74,7 +72,5 @@ const s = StyleSheet.create({
   option: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, minHeight: 52, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.separator },
   optionPressed: { backgroundColor: C.fill },
   optionText: { flex: 1, fontFamily: sans, fontSize: 17, color: C.ink },
-  skip: { marginTop: 14, paddingVertical: 6 },
-  skipText: { fontFamily: sans, fontSize: 16, fontWeight: '600', color: C.wine },
-  note: { fontFamily: sans, fontSize: 12.5, color: C.muted, marginTop: 6, textAlign: 'center' },
+  note: { fontFamily: sans, fontSize: 12.5, color: C.muted, marginTop: 14, textAlign: 'center' },
 });

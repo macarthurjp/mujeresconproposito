@@ -145,8 +145,6 @@ export async function saveDevicePrefs(prefs: DevicePrefs): Promise<PushStatus> {
 }
 
 // ---------- Which community this phone belongs to ----------
-const COMMUNITY_ASKED_KEY = 'mcp930:community-asked';
-
 /**
  * Saves the phone's community without asking for notification permission.
  * If notifications are already allowed it is sent to the server right away;
@@ -156,7 +154,6 @@ export async function setDeviceCommunity(comunidad: string | null) {
   const prefs = await getDevicePrefs();
   const next = { ...prefs, comunidad };
   await AsyncStorage.setItem(DEVICE_PREFS_KEY, JSON.stringify(next));
-  await AsyncStorage.setItem(COMMUNITY_ASKED_KEY, 'true');
   if ((await getPushStatus()) !== 'granted') return;
   const token = await deviceToken().catch(() => null);
   if (token) await api.setDevicePrefs(token, next.avisosContenido, comunidad).catch(() => {});
@@ -169,16 +166,10 @@ export async function adoptCommunityIfUnset(comunidad: string) {
   await setDeviceCommunity(comunidad);
 }
 
-/** Ask once (with notifications allowed and no community yet), so few phones depend on the time zone. */
+/** Choosing a community is required: every phone without one is asked until it picks one. */
 export async function shouldAskCommunity() {
   if (Platform.OS === 'web' || !Device.isDevice) return false;
-  if ((await AsyncStorage.getItem(COMMUNITY_ASKED_KEY)) === 'true') return false;
-  if ((await getDevicePrefs()).comunidad) return false;
-  return (await getPushStatus()) === 'granted';
-}
-
-export async function dismissCommunityQuestion() {
-  await AsyncStorage.setItem(COMMUNITY_ASKED_KEY, 'true');
+  return !(await getDevicePrefs()).comunidad;
 }
 
 export async function refreshNotificationRegistration() {
