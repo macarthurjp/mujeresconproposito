@@ -182,6 +182,29 @@ test("administración: confirmar pago, completar, entregar, finanzas, exportacio
   ctx.liquidado = Number(liq[0].importe_aporte);
 });
 
+test("concurrencia real: 8 órdenes simultáneas por 3 unidades → exactamente 3 se crean y no hay sobreventa", async () => {
+  const [art] = await svc("POST", "/rest/v1/tienda_articulos", { sku: `${SKU}-C`, nombre: `${ART} C`, descripcion: "concurrencia", categoria_id: ctx.cat, precio: 100, aporte_pct: 10, usa_variantes: true, estado: "borrador" });
+  const [v] = await svc("POST", "/rest/v1/tienda_variantes", { articulo_id: art.id, talla: "U", color: "Único", cantidad: 3 });
+  await svc("PATCH", `/rest/v1/tienda_articulos?id=eq.${art.id}`, { estado: "publicado" }).catch(() => {});
+  const pedir = (i) => fetch(`${API}/functions/v1/submit-store-order`, { method: "POST",
+    headers: { apikey: ANON, Authorization: `Bearer ${ANON}`, "Content-Type": "application/json", Origin: "https://mcp930.org" },
+    body: JSON.stringify({ turnstileToken: "XXXX.DUMMY.TOKEN.XXXX", idempotencyKey: `conc-${RUN}-${i}`,
+      comprador: { nombre: "Concurrente", apellido: String(i), email: "", telefono: `+1 809 7${String(i).padStart(2, "0")} ${RUN.slice(-4).replace(/\D/g, "1").padEnd(4, "0")}`, whatsapp: false, observaciones: "", privacidad: true },
+      items: [{ variante_id: v.id, cantidad: 1 }] }) }).then(async (r) => ({ status: r.status, body: await r.text() }));
+  const res = await Promise.all(Array.from({ length: 8 }, (_, i) => pedir(i)));
+  const ok = res.filter((r) => r.status === 200).length;
+  const [fin] = await svc("GET", `/rest/v1/tienda_variantes?id=eq.${v.id}&select=cantidad,reservada`);
+  ctx.concurrencia = { ok, rechazadas: res.length - ok, reservada: fin.reservada, estados: res.map((r) => r.status) };
+  expect(ok).toBe(3);
+  expect(fin.reservada).toBe(3);
+  expect(fin.reservada).toBeLessThanOrEqual(fin.cantidad);
+  // Repetir la misma clave de idempotencia no crea otra orden.
+  const rep = await pedir(0);
+  const ords = await svc("GET", `/rest/v1/tienda_ordenes?idempotency_key=eq.conc-${RUN}-0&select=id`).catch(() => null);
+  if (Array.isArray(ords)) expect(ords.length).toBeLessThanOrEqual(1);
+  ctx.repeticionMismaClave = rep.status;
+});
+
 test.afterAll(async () => {
   if (REAL) fs.writeFileSync(path.join(os.tmpdir(), "mcp930-e2e-real.json"), JSON.stringify(ctx, null, 1));
 });
