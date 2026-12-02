@@ -66,5 +66,20 @@ r, out, log = escenario(OK_DUMP)
 psql_calls = [l for l in open(log).read().splitlines() if l.startswith("psql ")]
 check("psql: solo lectura con SET en sesión y sin PGOPTIONS (pooler)", psql_calls and all("SET default_transaction_read_only = on" in l and l.endswith("PGOPTIONS=") for l in psql_calls), psql_calls[:1])
 
+# Regresión (volcado real de producción, 2026-12-02): `insert into` dentro de funciones plpgsql se tomaba
+# por filas de datos -> código 4 y se BORRABA un volcado válido de solo esquema.
+CUERPOS = ("CREATE FUNCTION public.f() RETURNS trigger LANGUAGE plpgsql AS $$\nbegin\n  insert into public.log(x) values (1);\n"
+           "INSERT INTO public.log(x) values (2);\n  return new;\nend $$;\n"
+           "CREATE FUNCTION public.g() RETURNS void LANGUAGE plpgsql AS $fn$\nbegin\n  insert into public.t select 1;\nend $fn$;\n"
+           "CREATE TABLE public.log (x int);")
+r, out, log = escenario(CUERPOS)
+check("insert dentro de cuerpos de función ($$ y $tag$) no es dato: APTO", r.returncode == 0 and os.path.exists(os.path.join(out, "public.sql")), str(r.returncode) + r.stdout[-200:])
+r, out, log = escenario(CUERPOS + "\nCOPY public.log (x) FROM stdin;\n1\n\\.")
+check("COPY fuera de funciones sigue siendo dato: se descarta (4)", r.returncode == 4 and not os.path.exists(os.path.join(out, "public.sql")), str(r.returncode))
+r, out, log = escenario(CUERPOS + '\nINSERT INTO "public"."log" ("x") VALUES (7);')
+check("INSERT de datos (formato CLI) fuera de funciones: se descarta (4)", r.returncode == 4, str(r.returncode))
+r, out, log = escenario("CREATE FUNCTION public.h() RETURNS void LANGUAGE sql AS $$ select net.http_post(headers:=jsonb_build_object('Authorization','Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoic2VydmljZSJ9.abcdefghijk1234')) $$;")
+check("secreto DENTRO de un cuerpo de función: sigue bloqueando (5)", r.returncode == 5, str(r.returncode))
+
 fails = [x for x in results if not x[0]]
 print(f"\n{len(results) - len(fails)}/{len(results)} pruebas sintéticas del volcado OK"); sys.exit(1 if fails else 0)

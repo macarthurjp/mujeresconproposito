@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Validación integral de la Tienda Solidaria con UN comando.
-  python3 supabase/scripts/validar_todo.py --modo unit|emulacion|real-local|todo [--json informe.json] [--md informe.md]
+  python3 supabase/scripts/validar_todo.py --modo unit|emulacion|baseline|real-local|todo [--json informe.json] [--md informe.md]
 Modos (el TIPO DE ENTORNO queda registrado en cada prueba):
   unit        pruebas unitarias/estáticas: móvil (node, jest, tsc, lint), Deno con servicios simulados, autopruebas de herramientas
   emulacion   PostgreSQL nativo + capa que imita Supabase (store_audit, rbac_audit) y Playwright con red simulada
+  baseline    PostgreSQL nativo + BASELINE REAL de producción (estrategia A): BASELINE=ruta CORTE=versión;
+              store_audit y rbac_audit sobre la estructura real (preparar_baseline.py + seed_referencia.sql)
   real-local  Supabase LOCAL real (Docker): requiere `supabase start`; si no está disponible las pruebas quedan BLOCKED
 Reglas: BLOCKED / NOT_TESTED nunca cuentan como superadas. Cada resultado guarda nombre, entorno, resultado, duración, evidencia y motivo.
 Guarda anti-producción: aborta si alguna variable apunta a *.supabase.co/.com, a la referencia de producción o a un host no local."""
@@ -35,17 +37,23 @@ def pg_local():
 def supabase_local():
     if not (tiene("docker") and tiene("supabase")): return False, "faltan docker o supabase CLI"
     if subprocess.run(["docker", "info"], capture_output=True).returncode != 0: return False, "el daemon de Docker no responde"
-    r = subprocess.run(["supabase", "status", "-o", "env"], capture_output=True, text=True, cwd=RAIZ)
+    wd = os.environ.get("SUPABASE_WORKDIR")  # copia aislada de local_up.sh
+    r = subprocess.run(["supabase", "status", "-o", "env"] + (["--workdir", wd] if wd else []), capture_output=True, text=True, cwd=RAIZ)
     if r.returncode != 0: return False, "Supabase local no está iniciado (supabase start)"
     return True, r.stdout
+
+def baseline_listo():
+    b = os.environ.get("BASELINE", ""); c = os.environ.get("CORTE", "")
+    return bool(b) and os.path.isfile(b) and bool(re.fullmatch(r"\d{14}", c)) and pg_local()
 
 def paso(id, nombre, modo, entorno, cmd, cwd, parse=None, requiere=None, env=None):
     return dict(id=id, nombre=nombre, modo=modo, entorno=entorno, cmd=cmd, cwd=cwd, parse=parse, requiere=requiere, env=env or {})
 
 def pasos():
+    # Node ≥ 23 resume con «ℹ pass N»; versiones anteriores con «# pass N».
     dn = deno()
     return [
-      paso("mov-node", "Lógica móvil (node --test)", "unit", "unitaria", "npm test", MOV, ("pass", r"# pass (\d+)", "fail", r"# fail (\d+)")),
+      paso("mov-node", "Lógica móvil (node --test)", "unit", "unitaria", "npm test", MOV, ("pass", r"(?:#|ℹ) pass (\d+)", "fail", r"(?:#|ℹ) fail (\d+)")),
       paso("mov-jest", "Componentes móviles (jest-expo)", "unit", "componente", "npm run test:components", MOV, ("pass", r"Tests:\s+(?:\d+ failed, )?(\d+) passed", "fail", r"Tests:\s+(\d+) failed")),
       paso("mov-tsc", "TypeScript móvil", "unit", "estática", "npx tsc --noEmit", MOV),
       paso("mov-lint", "Lint móvil (0 errores)", "unit", "estática", "npm run lint", MOV, ("lint", r"(\d+) errors?", "", "")),
@@ -53,9 +61,12 @@ def pasos():
       paso("tools-volcado", "Autopruebas del script de volcado estructural", "unit", "sintética", "python3 tests/tools/selftest_volcado.py", SB, ("pass", r"(\d+)/\d+ pruebas", "fail", None)),
       paso("tools-local-up", "Autopruebas de local_up.sh (guardas, con CLI simulada)", "unit", "sintética", "python3 tests/tools/selftest_local_up.py", SB, ("pass", r"(\d+)/\d+ pruebas", "fail", None)),
       paso("tools-reconc", "Autopruebas de comparar_esquemas y migraciones_aplicadas (esquemas sintéticos)", "emulacion", "sintética (PostgreSQL nativo)", "python3 tests/tools/selftest_reconciliacion.py", SB, ("pass", r"(\d+)/\d+ pruebas", "fail", None), requiere=("PostgreSQL local", pg_local)),
+      paso("tools-baseline", "Autopruebas de preparar_baseline (privilegios por defecto F-4AR-2, storage, guardas)", "emulacion", "sintética (PostgreSQL nativo)", "python3 tests/tools/selftest_baseline.py", SB, ("pass", r"(\d+)/\d+ pruebas", "fail", None), requiere=("PostgreSQL local", pg_local)),
       paso("db-store", "Base de datos de la tienda (store_audit)", "emulacion", "emulada (PostgreSQL nativo)", "bash tests/store/reload.sh >/dev/null && PSQL='psql -d mcp_store' python3 tests/store_audit.py", SB, ("pass", r"(\d+)/\d+ pruebas OK", "fail", None), requiere=("PostgreSQL local", pg_local)),
       paso("rbac-emul", "RBAC (rbac_audit) sobre base emulada", "emulacion", "emulada (PostgreSQL nativo)", "bash tests/store/build_full.sh >/dev/null && PSQL='psql -d mcp_full' python3 tests/rbac_audit.py", SB, ("pass", r"(\d+)/\d+ PASS", "fail", None), requiere=("PostgreSQL local", pg_local)),
-      paso("web-pw", "Web Playwright (red simulada)", "emulacion", "e2e con red simulada", "npx playwright test", RAIZ, ("pass", r"(\d+) passed", "fail", r"(\d+) failed")),
+      paso("db-store-base", "Tienda (store_audit) sobre el baseline REAL de producción", "baseline", "PostgreSQL nativo + estructura real de producción", "DB=mcp_base bash tests/store/build_full.sh >/dev/null && PSQL='psql -d mcp_base' python3 tests/store_audit.py", SB, ("pass", r"(\d+)/\d+ pruebas OK", "fail", None), requiere=("BASELINE, CORTE y PostgreSQL local", baseline_listo)),
+      paso("rbac-base", "RBAC (rbac_audit) sobre el baseline REAL de producción", "baseline", "PostgreSQL nativo + estructura real de producción", "DB=mcp_base_rbac bash tests/store/build_full.sh >/dev/null && PSQL='psql -d mcp_base_rbac' python3 tests/rbac_audit.py", SB, ("pass", r"(\d+)/\d+ PASS", "fail", None), requiere=("BASELINE, CORTE y PostgreSQL local", baseline_listo)),
+      paso("web-pw", "Web Playwright (red simulada)", "emulacion", "e2e con red simulada", "bash tests/preparar-deps-web.sh >/dev/null && npx playwright test", RAIZ, ("pass", r"(\d+) passed", "fail", r"(\d+) failed")),
       paso("real-suite", "Suite real local: Auth, PostgREST, Storage, Edge, cron", "real-local", "Supabase local real", "python3 tests/real/real_local_suite.py", SB, ("pass", r"(\d+)/\d+ comprobaciones OK", "fail", None), requiere=("Supabase local real", lambda: supabase_local()[0])),
     ]
 
@@ -79,7 +90,7 @@ def ejecutar(p):
     return r
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument("--modo", default="unit", choices=["unit", "emulacion", "real-local", "todo"])
+    ap = argparse.ArgumentParser(); ap.add_argument("--modo", default="unit", choices=["unit", "emulacion", "baseline", "real-local", "todo"])
     ap.add_argument("--json"); ap.add_argument("--md"); ap.add_argument("--lista", action="store_true")
     a = ap.parse_args()
     ok, motivo = guarda_produccion(a.modo)

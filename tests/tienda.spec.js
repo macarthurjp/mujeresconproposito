@@ -1,8 +1,11 @@
+const os = require("os");
+const path = require("path");
 const { test, expect } = require("@playwright/test");
 const fs = require("fs");
 
 const API = "http://127.0.0.1:54321";
-const PDF_LIBS = process.env.PDF_LIBS_DIR || "/tmp/pdfdeps/node_modules";
+const DEPS = path.join(process.env.DEPS_WEB || path.join(os.homedir(), ".cache", "mcp930-test-deps"), "node_modules"); // bash tests/preparar-deps-web.sh
+const PDF_LIBS = process.env.PDF_LIBS_DIR || DEPS;
 const V = { m: "55555555-5555-5555-5555-000000000001", l: "55555555-5555-5555-5555-000000000002", taza: "55555555-5555-5555-5555-000000000003" };
 
 const CONFIG = {

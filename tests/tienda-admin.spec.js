@@ -1,9 +1,12 @@
+const os = require("os");
+const path = require("path");
 const { test, expect } = require("@playwright/test");
 const fs = require("fs");
 
 const API = "http://127.0.0.1:54321";
-const SB_JS = process.env.SB_JS || "/tmp/sbjs/node_modules/@supabase/supabase-js/dist/umd/supabase.js";
-const PDF_LIBS = process.env.PDF_LIBS_DIR || "/tmp/pdfdeps/node_modules";
+const DEPS = path.join(process.env.DEPS_WEB || path.join(os.homedir(), ".cache", "mcp930-test-deps"), "node_modules"); // bash tests/preparar-deps-web.sh
+const SB_JS = process.env.SB_JS || path.join(DEPS, "@supabase/supabase-js/dist/umd/supabase.js");
+const PDF_LIBS = process.env.PDF_LIBS_DIR || DEPS;
 const UID = "99999999-9999-9999-9999-999999999999";
 const ALL = ["store_articles.view", "store_articles.create", "store_articles.edit", "store_articles.delete", "store_articles.publish",
   "store_orders.view", "store_orders.status", "store_orders.confirm_payment", "store_orders.cancel", "store_orders.deliver",

@@ -79,7 +79,7 @@ def setup():
       select u.user_id, r.id from public.user_roles u, public.admin_roles r
       where lower(u.email)='appreview@matmaxconsulting.com' and not u.is_revoked and lower(r.name)=lower('Revisión App Store')
       on conflict (user_id) do nothing;
-      insert into public.eventos(id,titulo,horario,icono,link,activa,orden) values (1,'Oración','Martes 20:00','🙏','https://meet.google.com/x',true,1);
+      insert into public.eventos(id,titulo,horario,icono,link,activa,orden) overriding system value values (1,'Oración','Martes 20:00','🙏','https://meet.google.com/x',true,1);
       insert into public.galeria(foto_url,categoria,texto,activa,orden) values ('https://x/1.webp','Europa','Picnic',true,1);
       insert into public.destacadas(id,nombre,foto_url,activa,orden) values ('11111111-1111-1111-1111-111111111111','Retiro','https://x/d.webp',true,1);
       insert into auth.users(id,email) values ('{U['NOAUTH']}','noauth@test.local') on conflict do nothing;
@@ -173,13 +173,13 @@ def main():
     check("overrides", "anon no puede consultar permisos", False, eff.format(m="events", a="view"), None, "anon")
 
     # --- Eventos ------------------------------------------------------------------
-    check("eventos", "Viewer no crea", False, "insert into public.eventos(id,titulo,horario,icono,link,activa,orden) values (9,'x','Lunes 10:00','x','https://x',true,9);", "VWR")
+    check("eventos", "Viewer no crea", False, "insert into public.eventos(id,titulo,horario,icono,link,activa,orden) overriding system value values (9,'x','Lunes 10:00','x','https://x',true,9);", "VWR")
     check("eventos", "Viewer no edita (0 filas)", True, "with u as (update public.eventos set titulo='hack' where id=1 returning 1) select count(*) from u;", "VWR", must_contain="0")
     check("eventos", "Viewer no elimina (0 filas)", True, "with d as (delete from public.eventos where id=1 returning 1) select count(*) from d;", "VWR", must_contain="0")
-    check("eventos", "Manager crea", True, "insert into public.eventos(id,titulo,horario,icono,link,activa,orden) values (9,'x','Lunes 10:00','x','https://x',true,9);", "MGR_A")
+    check("eventos", "Manager crea", True, "insert into public.eventos(id,titulo,horario,icono,link,activa,orden) overriding system value values (9,'x','Lunes 10:00','x','https://x',true,9);", "MGR_A")
     check("eventos", "Manager elimina", True, "with d as (delete from public.eventos where id=1 returning 1) select count(*) from d;", "MGR_A", must_contain="1")
-    check("eventos", "Revocado no crea", False, "insert into public.eventos(id,titulo,horario,icono,link,activa,orden) values (9,'x','Lunes 10:00','x','https://x',true,9);", "REV")
-    check("eventos", "anon no crea", False, "insert into public.eventos(id,titulo,horario,icono,link,activa,orden) values (9,'x','Lunes 10:00','x','https://x',true,9);", None, "anon")
+    check("eventos", "Revocado no crea", False, "insert into public.eventos(id,titulo,horario,icono,link,activa,orden) overriding system value values (9,'x','Lunes 10:00','x','https://x',true,9);", "REV")
+    check("eventos", "anon no crea", False, "insert into public.eventos(id,titulo,horario,icono,link,activa,orden) overriding system value values (9,'x','Lunes 10:00','x','https://x',true,9);", None, "anon")
 
     # --- Galería --------------------------------------------------------------------
     gins = "insert into public.galeria(foto_url,categoria,texto,activa,orden) values ('https://x/2.webp','Europa','t',true,2);"
@@ -295,7 +295,7 @@ def main():
       select set_config('request.jwt.claims', '{{"sub":"{U['SA']}","role":"authenticated"}}', true);
       select public.admin_save_user_overrides('{U['MGR_A']}', '{{"events.create":false}}'::jsonb);
       select set_config('request.jwt.claims', '{{"sub":"{U['MGR_A']}","role":"authenticated"}}', true);
-      insert into public.eventos(id,titulo,horario,icono,link,activa,orden) values (19,'x','Lunes 10:00','x','https://x',true,9);""", "MGR_A")
+      insert into public.eventos(id,titulo,horario,icono,link,activa,orden) overriding system value values (19,'x','Lunes 10:00','x','https://x',true,9);""", "MGR_A")
 
     # --- Funcional: reemplazar imagen con permiso de editar -------------------------------
     check("funcional", "Editor de eventos (sin crear) puede subir icono nuevo al editar", True,

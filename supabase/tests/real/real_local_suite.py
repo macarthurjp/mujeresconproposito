@@ -11,7 +11,7 @@ RES = []
 def rec(nombre, estado, ev=""): RES.append((nombre, estado, ev)); print(f"{estado:8} {nombre}" + (f"  [{ev}]" if ev and estado != "PASS" else ""))
 
 def entorno_local():
-    try: r = subprocess.run(["supabase", "status", "-o", "env"], capture_output=True, text=True, timeout=60)
+    try: wd = os.environ.get("SUPABASE_WORKDIR"); r = subprocess.run(["supabase", "status", "-o", "env"] + (["--workdir", wd] if wd else []), capture_output=True, text=True, timeout=60)
     except (FileNotFoundError, subprocess.TimeoutExpired): print("BLOCKED: no hay Supabase CLI utilizable."); sys.exit(0)
     if r.returncode != 0: print("BLOCKED: Supabase local no está iniciado (supabase start)."); sys.exit(0)
     env = {k: v.strip('"') for k, v in (l.split("=", 1) for l in r.stdout.splitlines() if "=" in l)}

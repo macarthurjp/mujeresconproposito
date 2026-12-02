@@ -60,7 +60,8 @@ fi
 unset SUPABASE_DB_URL
 
 # Sin datos: el volcado no debe contener filas.
-if grep -Eiq '^\s*(COPY\s+\S+.*FROM\s+stdin|INSERT\s+INTO)\b' "$OUT"/public.sql "$OUT"/storage-policies.sql 2>/dev/null; then echo "ERROR: el volcado contiene filas; se descarta."; exit 4; fi
+# (Se ignoran los `insert into` dentro de cuerpos de funciones: no son filas.)
+if ! python3 -I "$HERE/revisar_volcado.py" --solo-datos "$OUT"/public.sql "$OUT"/storage-policies.sql; then echo "ERROR: el volcado contiene filas; se descarta."; exit 4; fi
 set +e; python3 -I "$HERE/revisar_volcado.py" "$OUT"/public.sql "$OUT"/storage-policies.sql | tee "$OUT/revision.txt"; REV=${PIPESTATUS[0]}; set -e
 chmod 600 "$OUT"/* 2>/dev/null || true
 HASH="$( (cd "$OUT" && { command -v sha256sum >/dev/null && sha256sum public.sql || shasum -a 256 public.sql; }) | cut -d' ' -f1)"
