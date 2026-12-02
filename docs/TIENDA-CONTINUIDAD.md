@@ -1,6 +1,6 @@
 # Tienda Solidaria · Continuidad entre sesiones
 
-**Fase 4A (2026-12-02): BLOQUEADA** por egress a registros (ver `TIENDA-INFORME-FINAL-FASE4A.md`). Comandos: BD `PSQL="psql -d mcp_store" python3 tests/store_audit.py` → 53/53; revisor de volcado `python3 supabase/scripts/revisar_volcado.py archivo.sql`; respaldo adicional `/home/claude/backups/tienda-estado-inicial-fase4a.tgz`.
+**Traslado: ver `TIENDA-TRASLADO-LOCAL.md`.** **Fase 4A (2026-12-02): BLOQUEADA** por egress a registros (ver `TIENDA-INFORME-FINAL-FASE4A.md`). Comandos: BD `PSQL="psql -d mcp_store" python3 tests/store_audit.py` → 53/53; revisor de volcado `python3 supabase/scripts/revisar_volcado.py archivo.sql`; respaldo adicional `/home/claude/backups/tienda-estado-inicial-fase4a.tgz`.
 
 **Estado (2026-12-02, fin de Fase 3):** código local completo (BD + Edge + web + app). **Nada commiteado, desplegado ni aplicado a ninguna base remota.**
 Respaldos del estado inicial: `/home/claude/backups/` (con `SHA256SUMS.txt`).
