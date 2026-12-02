@@ -9,7 +9,7 @@ results = []
 
 def check(name, ok, ev=""): results.append((ok, name, ev)); print(("PASS " if ok else "FAIL ") + name + (f"  [{ev}]" if ev and not ok else ""))
 
-def escenario(dump_public, extra_env=None, ref="abcdefghijklmnopqrst", outdir=None):
+def escenario(dump_public, extra_env=None, ref="abcdefghijklmnopqrst", outdir=None, psql_falla=False):
     tmp = tempfile.mkdtemp(); bin_ = os.path.join(tmp, "bin"); os.makedirs(bin_)
     log = os.path.join(tmp, "calls.log")
     open(os.path.join(bin_, "supabase"), "w").write(textwrap.dedent(f"""\
@@ -23,7 +23,8 @@ SQL
         """))
     open(os.path.join(bin_, "psql"), "w").write(textwrap.dedent(f"""\
         #!/usr/bin/env bash
-        echo "psql $*" >> {log}
+        echo "psql $* | PGOPTIONS=$PGOPTIONS" >> {log}
+        {"echo 'psql: error: FATAL: unsupported startup parameter: options' >&2; exit 2" if psql_falla else ""}
         case "$*" in *server_version*) echo "17.6";; *schema_migrations*) printf '20260712185900\\n20261114120000\\n';; esac
         """))
     for n in ("supabase", "psql"): os.chmod(os.path.join(bin_, n), 0o755)
@@ -56,6 +57,14 @@ repo = subprocess.run(["git", "-C", os.path.dirname(SCRIPT), "rev-parse", "--sho
 r, out, log = escenario(OK_DUMP, outdir=os.path.join(repo, "tmp-volcado-prueba"))
 check("salida dentro del repositorio: rechazada (2)", r.returncode == 2 and not os.path.exists(log), str(r.returncode))
 import shutil; shutil.rmtree(os.path.join(repo, "tmp-volcado-prueba"), ignore_errors=True)
+
+# Regresión: un fallo de psql (paso opcional) borraba el volcado ya hecho por set -e + pipefail.
+r, out, log = escenario(OK_DUMP, psql_falla=True)
+check("psql falla: se conserva el volcado y termina INCOMPLETO (6)", r.returncode == 6 and os.path.exists(os.path.join(out, "public.sql")) and os.path.exists(os.path.join(out, "MANIFEST.txt")), str(r.returncode) + r.stdout[-200:])
+check("psql falla: el manifiesto lo indica y no hay historial a medias", "no se pudo leer el historial" in open(os.path.join(out, "MANIFEST.txt")).read() and not os.path.exists(os.path.join(out, "migraciones-aplicadas.txt")))
+r, out, log = escenario(OK_DUMP)
+psql_calls = [l for l in open(log).read().splitlines() if l.startswith("psql ")]
+check("psql: solo lectura con SET en sesión y sin PGOPTIONS (pooler)", psql_calls and all("SET default_transaction_read_only = on" in l and l.endswith("PGOPTIONS=") for l in psql_calls), psql_calls[:1])
 
 fails = [x for x in results if not x[0]]
 print(f"\n{len(results) - len(fails)}/{len(results)} pruebas sintéticas del volcado OK"); sys.exit(1 if fails else 0)

@@ -39,12 +39,23 @@ export PGOPTIONS="-c default_transaction_read_only=on -c statement_timeout=12000
 
 supabase db dump --db-url "$SUPABASE_DB_URL" --schema public -f "$OUT/public.sql"
 supabase db dump --db-url "$SUPABASE_DB_URL" --schema storage -f "$OUT/storage-policies.sql" || echo "(storage: opcional, omitido)"
-PGV="(no disponible: instala psql)"; MIG="(no disponible)"
+PGV="(no disponible: instala psql)"; MIG="(no disponible)"; FALTA_HISTORIAL=1
+# psql de Homebrew suele no estar en el PATH (keg-only).
+if ! command -v psql >/dev/null 2>&1; then
+  for d in /opt/homebrew/opt/postgresql@*/bin /usr/local/opt/postgresql@*/bin; do [ -x "$d/psql" ] && { PATH="$d:$PATH"; break; }; done
+fi
 if command -v psql >/dev/null 2>&1; then
-  PGV="$(psql "$SUPABASE_DB_URL" -X -A -t -c "show server_version" | head -1)"
+  # Solo lectura DENTRO de la sesión (SET), sin PGOPTIONS: el pooler de Supabase puede rechazar opciones de arranque.
+  # Un fallo aquí NO debe abortar ni borrar el volcado ya hecho (antes set -e + pipefail lo eliminaban).
+  consulta() { env -u PGOPTIONS psql "$SUPABASE_DB_URL" -X -q -A -t -v ON_ERROR_STOP=1 \
+    -c "SET default_transaction_read_only = on" -c "SET statement_timeout = '120s'" -c "$1"; }
+  if V="$(consulta "show server_version")"; then PGV="$(printf '%s\n' "$V" | head -1)"; else PGV="(error al consultar con psql)"; fi
   # Solo la columna 'version' (marcas de tiempo). Nunca 'statements' ni 'name'.
-  psql "$SUPABASE_DB_URL" -X -A -t -c "select version from supabase_migrations.schema_migrations order by 1" > "$OUT/migraciones-aplicadas.txt" || echo "(historial de migraciones: no se pudo leer)"
-  [ -f "$OUT/migraciones-aplicadas.txt" ] && MIG="$(wc -l < "$OUT/migraciones-aplicadas.txt") versiones"
+  if consulta "select version from supabase_migrations.schema_migrations order by 1" > "$OUT/migraciones-aplicadas.txt"; then
+    MIG="$(wc -l < "$OUT/migraciones-aplicadas.txt" | tr -d ' ') versiones"; FALTA_HISTORIAL=0
+  else
+    rm -f "$OUT/migraciones-aplicadas.txt"; MIG="(ERROR: no se pudo leer el historial)"
+  fi
 fi
 unset SUPABASE_DB_URL
 
@@ -64,3 +75,5 @@ cat "$OUT/MANIFEST.txt"
 echo "Carpeta: $OUT   (NO la subas a Git ni la compartas completa). Revisión manual pendiente: funciones, comentarios, defaults, cron."
 KEEP=1
 [ "$REV" = 0 ] || { echo "REVISAR: hay hallazgos que bloquean; corrige a mano antes de entregar."; exit 5; }
+# El volcado es válido, pero sin la lista de migraciones aplicadas no se puede reconciliar el baseline (DR-13).
+[ "$FALTA_HISTORIAL" = 0 ] || { echo "INCOMPLETO: el volcado se conservó, pero falta migraciones-aplicadas.txt (necesario para la reconciliación). Instala/añade psql al PATH y repite."; exit 6; }
