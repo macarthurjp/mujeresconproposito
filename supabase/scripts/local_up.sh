@@ -67,7 +67,9 @@ chmod 600 "$WORK/.env.funciones"
 cp "$BASELINE" "$WORK/supabase/migrations/00000000000000_baseline.sql"
 cp supabase/seed_referencia.sql "$WORK/supabase/migrations/00000000000001_referencia.sql"
 n=0
+# SOLO_BASELINE=1: estado de producción ANTES de la tienda (escenario B de actualización en Supabase real).
 for f in supabase/migrations/*.sql; do
+  [ "${SOLO_BASELINE:-0}" = 1 ] && break
   v=$(basename "$f"); [[ "${v:0:14}" > "$CORTE" ]] || continue
   cp "$f" "$WORK/supabase/migrations/$v"; n=$((n+1))
 done
@@ -80,6 +82,11 @@ DB_URL="$(printf '%s\n' "$ENVTXT" | sed -n 's/^DB_URL="\{0,1\}\([^"]*\)"\{0,1\}$
 API_URL="$(printf '%s\n' "$ENVTXT" | sed -n 's/^API_URL="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' | head -1)"
 [[ "$DB_URL" =~ @(127\.0\.0\.1|localhost):[0-9]+/ ]] || fallo "la base no es local ($(printf '%s' "$DB_URL" | sed 's/.*@//'))"
 [[ "$API_URL" =~ ^https?://(127\.0\.0\.1|localhost)[:/] ]] || fallo "la API no es local ($API_URL)"
+
+if [ "${SOLO_BASELINE:-0}" = 1 ]; then
+  echo "Instancia SOLO_BASELINE lista (sin tienda, sin pruebas): $API_URL — escenario B: tests/store/escenario_actualizacion.py con DB_B_URL"
+  exit 0
+fi
 
 # Edge Runtime real con los secretos de prueba (en segundo plano; se detiene al final)
 supabase functions serve --workdir "$WORK" --env-file "$WORK/.env.funciones" >"$OUT/functions-serve.log" 2>&1 &

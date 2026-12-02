@@ -3,13 +3,15 @@
 Uso: python3 comparar_esquemas.py "<psql A>" "<psql B>" [--json salida.json]
   Ej.: python3 comparar_esquemas.py "psql -d mcp_full" "psql -d referencia"
 Solo ejecuta SELECT sobre pg_catalog/information_schema del esquema public (y storage.policies).
-Clasifica: AUSENTE_EN_B, ADICIONAL_EN_B, DEFINICION_DISTINTA. Sin efectos secundarios."""
+Clasifica: AUSENTE_EN_B, ADICIONAL_EN_B, DEFINICION_DISTINTA. Sin efectos secundarios.
+Las funciones de extensiones (pgcrypto, pg_trgm…) se excluyen: dependen de en qué esquema las instala cada entorno
+(Supabase: `extensions`; PostgreSQL nativo: `public`) y no son objetos del proyecto."""
 import subprocess, sys, json, shlex, hashlib
 
 QUERIES = {
  "tabla":   "select c.relname, c.relkind::text from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind in ('r','p','v','m','S') order by 1",
  "columna": "select table_name||'.'||column_name, data_type||'|'||coalesce(udt_name,'')||'|'||is_nullable||'|'||replace(coalesce(column_default,''), E'\n', ' ') from information_schema.columns where table_schema='public' order by 1",
- "funcion": "select p.oid::regprocedure::text, md5(pg_get_functiondef(p.oid))||'|secdef='||p.prosecdef||'|cfg='||coalesce(array_to_string(p.proconfig,','),'') from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.prokind='f' order by 1",
+ "funcion": "select p.oid::regprocedure::text, md5(pg_get_functiondef(p.oid))||'|secdef='||p.prosecdef||'|cfg='||coalesce(array_to_string(p.proconfig,','),'') from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.prokind='f' and not exists (select 1 from pg_depend d where d.objid=p.oid and d.deptype='e') order by 1",
  "trigger": "select c.relname||'.'||t.tgname, md5(pg_get_triggerdef(t.oid)) from pg_trigger t join pg_class c on c.oid=t.tgrelid join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and not t.tgisinternal order by 1",
  "indice":  "select tablename||'.'||indexname, md5(indexdef) from pg_indexes where schemaname='public' order by 1",
  "restriccion": "select c.conrelid::regclass::text||'.'||c.conname, md5(pg_get_constraintdef(c.oid)) from pg_constraint c join pg_namespace n on n.oid=c.connamespace where n.nspname='public' order by 1",
@@ -17,7 +19,7 @@ QUERIES = {
  "politica_storage": "select policyname, md5(coalesce(qual,'')||'|'||coalesce(with_check,'')||'|'||cmd) from pg_policies where schemaname='storage' order by 1",
  "rls_activa": "select relname, relrowsecurity::text||'|force='||relforcerowsecurity::text from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind='r' order by 1",
  "permiso_tabla": "select table_name||'.'||grantee||'.'||privilege_type, '1' from information_schema.role_table_grants where table_schema='public' and grantee in ('anon','authenticated','service_role') order by 1",
- "permiso_funcion": "select p.oid::regprocedure::text||'.'||g.grantee, '1' from pg_proc p join pg_namespace n on n.oid=p.pronamespace, lateral (select (aclexplode(coalesce(p.proacl, acldefault('f', p.proowner)))).grantee::regrole::text as grantee) g where n.nspname='public' and g.grantee in ('anon','authenticated','service_role','public','-') order by 1",
+ "permiso_funcion": "select p.oid::regprocedure::text||'.'||g.grantee, '1' from pg_proc p join pg_namespace n on n.oid=p.pronamespace, lateral (select (aclexplode(coalesce(p.proacl, acldefault('f', p.proowner)))).grantee::regrole::text as grantee) g where n.nspname='public' and not exists (select 1 from pg_depend d where d.objid=p.oid and d.deptype='e') and g.grantee in ('anon','authenticated','service_role','public','-') order by 1",
  "extension": "select extname, extversion from pg_extension order by 1",
  "tipo":    "select t.typname, t.typtype::text from pg_type t join pg_namespace n on n.oid=t.typnamespace where n.nspname='public' and t.typtype in ('e','d','c') and not exists (select 1 from pg_class c where c.reltype=t.oid) order by 1",
 }

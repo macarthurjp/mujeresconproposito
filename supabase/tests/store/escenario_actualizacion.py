@@ -2,6 +2,8 @@
 """Escenario B (ACTUALIZACIÓN) de la Fase 4A: producción ANTES de la tienda + datos sintéticos → migraciones de la tienda.
 Solo PostgreSQL LOCAL (shim de Supabase). Nunca producción. Datos 100 % sintéticos (dominio example.org).
 Uso: BASELINE=~/MCP930-volcado/baseline-20261130100000.sql CORTE=20261130100000 python3 tests/store/escenario_actualizacion.py
+     Modo Supabase REAL: DB_B_URL=<instancia local de local_up.sh con SOLO_BASELINE=1>; A (limpia) sigue en PostgreSQL nativo y la
+     comparación de esquemas se limita a public (las diferencias de entorno Supabase/shim se listan y se documentan).
 Comprueba: que las filas previas se conservan idénticas (huella md5 por tabla), que todas las restricciones quedan validadas,
 que las tablas que la tienda modifica aceptan los valores antiguos y los nuevos, y que el esquema final coincide con una
 instalación LIMPIA (escenario A) salvo diferencias justificadas."""
@@ -64,8 +66,14 @@ TABLAS = ["auth.users", "public.user_roles", "public.admin_role_assignments", "p
 def huella(db, t): return q(db, f"select count(*)||':'||coalesce(md5(string_agg(x::text, '|' order by x::text)), '-') from {t} x")
 
 A, B = "escenario_a_limpia", "escenario_b_actualizacion"
+DB_B_URL = os.environ.get("DB_B_URL", "")
+if DB_B_URL and not re.match(r"postgres(ql)?://[^@]+@(127\.0\.0\.1|localhost):\d+/", DB_B_URL): sys.exit("ABORTADO: DB_B_URL no es local")
 construir(A, con_tienda=True)
-construir(B, con_tienda=False)
+if DB_B_URL:
+    B = DB_B_URL
+    check("Supabase REAL: la instancia B está en el estado anterior a la tienda", q(B, "select count(*) from pg_tables where tablename like 'tienda_%'") == "0")
+else:
+    construir(B, con_tienda=False)
 r = psql(B, sql=SEMILLA.format(u1=uuid.uuid4(), u2=uuid.uuid4()))
 check("datos sintéticos previos cargados en el esquema de producción sin la tienda", r.returncode == 0, r.stderr[:200])
 antes = {t: huella(B, t) for t in TABLAS}
@@ -83,7 +91,7 @@ for t in TABLAS:
         check(f"{t}: las {len(claves_previas)} filas previas se conservan y la tienda añade {nuevos} permisos", igual and nuevos == 16, f"igual={igual} nuevos={nuevos}")
     else:
         check(f"{t}: filas conservadas sin cambios", antes[t] == despues[t], f"{antes[t]} → {despues[t]}")
-check("todas las restricciones quedan validadas (ninguna NOT VALID)", q(B, "select count(*) from pg_constraint where not convalidated") == "0")
+check("todas las restricciones del proyecto quedan validadas (ninguna NOT VALID en public)", q(B, "select count(*) from pg_constraint where not convalidated and connamespace = 'public'::regnamespace") == "0")
 check("notification_recipients acepta valores antiguos y el nuevo 'store'",
       psql(B, sql="insert into public.notification_recipients(form, email) values ('join','x@example.org'), ('store','tienda-sint@example.org')").returncode == 0)
 check("form_verification_fallbacks acepta 'store-order' y rechaza valores inválidos",
@@ -95,7 +103,12 @@ check("eventos.comunidad y el orden de eventos siguen operativos tras la tienda"
 # Esquema final de B = esquema final de A (instalación limpia)
 cmp = subprocess.run(["python3", os.path.join(SB, "scripts/comparar_esquemas.py"), f"psql -d {A}", f"psql -d {B}"], capture_output=True, text=True)
 lineas = [l for l in cmp.stdout.splitlines() if re.match(r"^[a-z_]+\s+A=", l)]
-dif = [l for l in lineas if re.search(r"(ausentes_en_B|adicionales_en_B|distintas)=[1-9]", l)]
+# En Supabase real el conjunto de extensiones instaladas es distinto al del shim (entorno): se comprueban aparte.
+dif = [l for l in lineas if re.search(r"(ausentes_en_B|adicionales_en_B|distintas)=[1-9]", l) and not (DB_B_URL and l.startswith("extension"))]
+if DB_B_URL:
+    exts = q(B, "select string_agg(extname, ',' order by extname) from pg_extension")
+    check("Supabase REAL: extensiones necesarias presentes (pg_cron, pg_net, pgcrypto)", all(e in exts.split(",") for e in ("pg_cron", "pg_net", "pgcrypto")), exts)  # pg_trgm solo lo crea el shim
 check("esquema final idéntico a la instalación limpia (escenario A)", cmp.returncode == 0 and lineas and not dif, "; ".join(dif)[:300])
-for db in (A, B): subprocess.run(["dropdb", "--if-exists", db], capture_output=True)
+subprocess.run(["dropdb", "--if-exists", A], capture_output=True)
+if not DB_B_URL: subprocess.run(["dropdb", "--if-exists", B], capture_output=True)
 print(f"\n{sum(R)}/{len(R)} comprobaciones del escenario de actualización OK"); sys.exit(0 if all(R) else 1)

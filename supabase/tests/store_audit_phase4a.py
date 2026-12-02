@@ -53,3 +53,13 @@ def _():
             (estado1 == "recibida/pagado,expirada/pendiente", f"la pagada se conserva y la pendiente expira ({estado1})"),
             (stock1 == "7/0", f"el inventario de la expirada se libera y el de la pagada se consolida ({stock1})"),
             (estado2 == estado1 and stock2 == stock1 and "ERROR" not in t2, "segundo tick idempotente")]
+
+
+@test("P4A-3  Permisos de columna de tienda_ordenes: la administración lee las columnas de reserva; los secretos siguen ocultos (F-4F-2)")
+def _():
+    priv = lambda c: psql(f"select has_column_privilege('authenticated','public.tienda_ordenes','{c}','SELECT')").strip()
+    lista = psql(f"select set_config('request.jwt.claims','{SA_CLAIMS()}',false); set role authenticated; "
+                 "select count(*) from (select id, numero, estado, reserva_vence_at, expirada_at from tienda_ordenes) s; reset role;")
+    return [(priv("reserva_vence_at") == "t" and priv("expirada_at") == "t", "authenticated puede leer reserva_vence_at y expirada_at"),
+            (priv("token_publico") == "f" and priv("idempotency_key") == "f", "token_publico e idempotency_key siguen ocultos"),
+            ("permission denied" not in lista and "ERROR" not in lista, "la consulta de la lista de órdenes (superadmin) no falla por permisos")]

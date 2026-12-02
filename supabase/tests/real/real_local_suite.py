@@ -131,6 +131,20 @@ def limite_abuso():
     return cods[:5] == [200] * 5 and cods[5] == 429, f"códigos={cods}"
 prueba("Edge: protección contra abuso (5 tokens de respaldo por IP y hora; el 6.º → 429)", limite_abuso)
 
+# ---------- F-4F-1: URLs de imágenes (https en producción/Staging; http solo loopback en local) ----------
+def url_imagen(url):
+    """True si la fila se acepta. Todo se deshace: el bloque termina siempre con una excepción marcadora."""
+    rc, o = sql(f"""do $$ declare c uuid; a uuid; begin
+      insert into public.tienda_categorias(nombre) values ('cat-url-prueba') returning id into c;
+      insert into public.tienda_articulos(sku,nombre,descripcion,categoria_id,precio,aporte_pct) values ('URL-PRUEBA','x','x',c,1,1) returning id into a;
+      insert into public.tienda_imagenes(articulo_id,url,orden) values (a,'{url}',0);
+      raise exception 'deshacer-prueba-ok';
+    end $$;""")
+    return "deshacer-prueba-ok" in o
+prueba("F-4F-1: imagen con URL https:// se acepta", lambda: (url_imagen("https://ejemplo.supabase.co/storage/v1/object/public/mcp930-images/tienda/x.png"), ""))
+prueba("F-4F-1: imagen en Storage local (http://127.0.0.1) se acepta", lambda: (url_imagen("http://127.0.0.1:54321/storage/v1/object/public/mcp930-images/tienda/x.png"), ""))
+prueba("F-4F-1: http:// no local sigue RECHAZADO", lambda: (not url_imagen("http://evil.example.org/x.png"), ""))
+
 # ---------- pg_cron real (solo local) ----------
 def cron_real():
     rc, o = sql("select count(*) from pg_extension where extname='pg_cron'")

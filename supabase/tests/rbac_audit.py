@@ -276,7 +276,9 @@ def main():
       select set_config('request.jwt.claims', '{sa_claims}', true);
       select public.admin_save_user_overrides('{U['MGR_A']}', '{{"dashboard.contacts":true}}'::jsonb);
       select set_config('request.jwt.claims', '{mgr_claims}', true);
-      select 'correos=' || count(email) from public.admin_dashboard_members();""", "MGR_A", must_contain="correos=1")
+      -- Ve TODOS los correos (no un número fijo: en una base con datos previos, p. ej. tras una actualización, hay más miembros).
+      select 'correos=' || case when count(email) = (select count(*) from public.unirse) and count(email) > 0 then 'todos' else count(email)::text end
+        from public.admin_dashboard_members();""", "MGR_A", must_contain="correos=todos")
     check("unificado", "Sin 'Seguimiento' no actualiza el seguimiento", False,
           "select public.set_member_followup('22222222-2222-2222-2222-222222222222','contactada','x','');", "MGR_A")
     check("unificado", "Con 'Seguimiento y estadísticas' sí actualiza y ve estadísticas", True, f"""
@@ -284,7 +286,7 @@ def main():
       select public.admin_save_user_overrides('{U['MGR_A']}', '{{"dashboard.followup":true}}'::jsonb);
       select set_config('request.jwt.claims', '{mgr_claims}', true);
       select public.set_member_followup('22222222-2222-2222-2222-222222222222','contactada','x','');
-      select 'stats=' || (public.estadisticas_panel()->>'miembros_total');""", "MGR_A", must_contain="stats=1")
+      select 'stats=' || case when (public.estadisticas_panel()->>'miembros_total')::int = (select count(*) from public.unirse) then 'cuadra' else 'no cuadra' end;""", "MGR_A", must_contain="stats=cuadra")
     check("unificado", "El Viewer no puede tener 'Ver contactos'", False,
           f"select public.admin_save_role_permissions('{R['Viewer']}', array['dashboard.view','dashboard.contacts']::text[]);", "SA")
     check("unificado", "Interruptor antiguo 'editor' sin rol ya no da acceso", True,
