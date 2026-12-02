@@ -58,4 +58,13 @@ check("camino feliz: config con project_id propio (no choca con otros proyectos 
 prohibidas = ("db push", " link", "migration repair", "db reset", "drop database", "supabase stop", "supabase db ")
 check("camino feliz: ninguna operación destructiva ni remota", not any(p in log for p in prohibidas), [p for p in prohibidas if p in log])
 check("camino feliz: todas las conexiones psql son a 127.0.0.1", all("127.0.0.1" in l for l in log.splitlines() if l.startswith("psql postgresql://")))
+r, log, _ = run(extra_env={"ENTORNO": "PRODUCTION"})
+check("ENTORNO distinto de DEV/STAGING_LOCAL: aborta (2) antes de iniciar", r.returncode == 2 and "supabase start" not in log, r.stderr[-150:])
+r, log, _ = run(extra_env={"PROJECT_ID": "x-jkunywiyiyidhyodsbfh"})
+check("PROJECT_ID con la referencia de producción: aborta (2)", r.returncode == 2 and "supabase start" not in log, r.stderr[-150:])
+r, log, work = run(extra_env={"ENTORNO": "STAGING_LOCAL", "PROJECT_ID": "mcp930-tienda-staging-local", "PUERTOS_DESPLAZAMIENTO": "1000"})
+cfg = open(os.path.join(work, "supabase", "config.toml")).read() if os.path.exists(os.path.join(work, "supabase", "config.toml")) else ""
+check("STAGING_LOCAL: project_id propio y puertos desplazados (55321/55322) en la configuración",
+      cfg.startswith('project_id = "mcp930-tienda-staging-local"') and "port = 55321" in cfg and "port = 55322" in cfg
+      and open(os.path.join(work, "ENTORNO")).read().strip() == "ENTORNO=STAGING_LOCAL", cfg[:120])
 print(f"\n{sum(R)}/{len(R)} pruebas sintéticas de local_up OK"); sys.exit(0 if all(R) else 1)

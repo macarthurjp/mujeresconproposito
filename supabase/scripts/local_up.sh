@@ -22,6 +22,12 @@ CORTE="${CORTE:-}"
 WORK="${WORK:-$HOME/mcp930-local-validacion}"
 OUT="${OUT:-$WORK/informe}"
 MIN_GB="${MIN_GB:-8}"
+# Entorno (DEV por defecto; STAGING_LOCAL = versión candidata aislada). PUERTOS_DESPLAZAMIENTO separa los puertos (p. ej. 1000 → 55321…).
+ENTORNO="${ENTORNO:-DEV}"
+case "$ENTORNO" in DEV|STAGING_LOCAL) ;; *) echo "ABORTADO: ENTORNO debe ser DEV o STAGING_LOCAL (nunca producción)" >&2; exit 2;; esac
+DESP="${PUERTOS_DESPLAZAMIENTO:-0}"
+case "$DESP" in ''|*[!0-9]*) echo "ABORTADO: PUERTOS_DESPLAZAMIENTO debe ser un número" >&2; exit 2;; esac
+P_API=$((54321 + DESP)); P_DB=$((54322 + DESP)); P_SHADOW=$((54320 + DESP)); P_STUDIO=$((54323 + DESP)); P_MAIL=$((54324 + DESP)); P_LOGS=$((54327 + DESP)); P_POOL=$((54329 + DESP))
 # Servicios que las pruebas no usan (ahorran disco y descargas). Vacío para arrancarlos todos.
 EXCLUIR="${EXCLUIR-studio,imgproxy,vector,logflare}"
 
@@ -39,7 +45,7 @@ case "$WORK/" in "$REPO"/*) fallo "WORK ($WORK) está dentro del repositorio; us
 docker info >/dev/null 2>&1 || fallo "el daemon de Docker no responde (abre Docker Desktop)"
 LIBRE_GB=$(df -Pk "$HOME" | awk 'NR==2 {print int($4/1048576)}')
 [ "$LIBRE_GB" -ge "$MIN_GB" ] || fallo "solo ${LIBRE_GB} GB libres; se necesitan ≥ ${MIN_GB} GB (Docker sin espacio puede dañar otros volúmenes)"
-for p in 54321 54322 54323 54324 54327; do
+for p in $P_API $P_DB $P_STUDIO $P_MAIL $P_LOGS; do
   if command -v lsof >/dev/null 2>&1 && lsof -nP -iTCP:"$p" -sTCP:LISTEN >/dev/null 2>&1; then fallo "el puerto $p está ocupado (¿otro Supabase local?)"; fi
 done
 echo "Versiones: $(docker --version | cut -d, -f1) | supabase $(supabase --version) | $(psql --version) | ${LIBRE_GB} GB libres"
@@ -48,8 +54,13 @@ echo "Versiones: $(docker --version | cut -d, -f1) | supabase $(supabase --versi
 mkdir -p "$WORK/supabase/migrations" "$OUT"
 # project_id propio por copia: Supabase nombra el volumen de la base con él; repetir el nombre reutilizaría (no limpiaría)
 # una base anterior, y los volúmenes no se borran nunca.
-PID_LOCAL="mcp930-$(basename "$WORK" | tr -c 'a-zA-Z0-9-' '-' | sed 's/-*$//')"
-{ echo "project_id = \"$PID_LOCAL\""; echo; cat supabase/config.toml; } > "$WORK/supabase/config.toml"
+PID_LOCAL="${PROJECT_ID:-mcp930-$(basename "$WORK" | tr -c 'a-zA-Z0-9-' '-' | sed 's/-*$//')}"
+case "$PID_LOCAL" in *jkunywiyiyidhyodsbfh*) fallo "PROJECT_ID no puede contener la referencia de producción";; esac
+{ echo "project_id = \"$PID_LOCAL\""; echo
+  if [ "$DESP" != 0 ]; then printf '[api]\nport = %s\n\n[db]\nport = %s\nshadow_port = %s\n\n[db.pooler]\nport = %s\n\n[studio]\nport = %s\n\n[inbucket]\nport = %s\n\n[analytics]\nport = %s\n\n' \
+    "$P_API" "$P_DB" "$P_SHADOW" "$P_POOL" "$P_STUDIO" "$P_MAIL" "$P_LOGS"; fi
+  cat supabase/config.toml; } > "$WORK/supabase/config.toml"
+echo "ENTORNO=$ENTORNO" > "$WORK/ENTORNO"
 cp -R supabase/functions "$WORK/supabase/functions"
 # Mismas versiones de servicios que producción (ya descargadas). SOLO los *-version: nunca project-ref (no se enlaza a producción).
 mkdir -p "$WORK/supabase/.temp"
@@ -93,6 +104,7 @@ supabase functions serve --workdir "$WORK" --env-file "$WORK/.env.funciones" >"$
 SERVE_PID=$!
 trap 'kill $SERVE_PID 2>/dev/null || true' EXIT
 for i in $(seq 1 60); do curl -s -o /dev/null -X OPTIONS "$API_URL/functions/v1/form-fallback-token" && break; sleep 2; done
+echo "Entorno $ENTORNO · proyecto $PID_LOCAL · API $API_URL"
 
 # 4-5) Pruebas: primero la suite real (servicios), después las auditorías SQL (siembran sus propios datos sintéticos)
 export SUPABASE_WORKDIR="$WORK" PSQL="psql $DB_URL"
