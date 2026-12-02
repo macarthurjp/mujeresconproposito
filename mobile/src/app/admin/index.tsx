@@ -89,7 +89,8 @@ export default function AdminHome() {
   const canBanner = canAdmin(access,'content','edit');
   const canSignups = canAdmin(access,'content','edit');
   const canFollowup = canAdmin(access,'dashboard','followup');
-  const hasAnyModule = access.isSuperAdmin || canEvents || canGallery || canContent || canNotices || canDevotionals || canReadDashboard || canFollowup;
+  const canStore = canAdmin(access,'store_articles','view') || canAdmin(access,'store_orders','view') || canAdmin(access,'store_finance','view') || canAdmin(access,'store_finance','contributions');
+  const hasAnyModule = access.isSuperAdmin || canEvents || canGallery || canContent || canNotices || canDevotionals || canReadDashboard || canFollowup || canStore;
 
   return (
     <ScrollView contentContainerStyle={a.page} refreshControl={pull.control}>
@@ -118,6 +119,9 @@ export default function AdminHome() {
             {canFollowup ? <Row icon="people-circle" tint="#2f7d4f" label="Seguimiento" sub="Nuevas, contactadas e integradas" onPress={() => router.push('/admin/seguimiento')} /> : null}
             {canNotices ? <Row icon="paper-plane" tint="#d64545" label="Avisos push" sub={canAdmin(access,'notices','send') ? 'Enviar notificaciones' : 'Solo acceso de lectura'} onPress={() => router.push('/admin/avisos')} /> : null}
             {canFollowup ? <Row icon="analytics" tint="#2f6db5" label="Estadísticas" sub="Registros, lecturas, reuniones e inscripciones" onPress={() => router.push('/admin/estadisticas')} /> : null}
+          </Group> : null}
+          {canStore ? <Group header="Tienda Solidaria" footer="Órdenes, pagos y aportes a la comunidad.">
+            <Row icon="bag-handle" tint="#a64b43" label="Tienda Solidaria" sub="Órdenes, aportes y artículos" onPress={() => router.push('/admin/tienda' as Href)} />
           </Group> : null}
           {canReadDashboard ? <Group header="Dashboard" footer={canAdmin(access,'dashboard','contacts') ? 'Filtros, exportación y métricas de registros.' : 'Resumen de registros en modo lectura.'}>
             <Row icon="stats-chart" tint="#8e8187" label="Registros y métricas" onPress={() => router.push('/admin/dashboard')} />

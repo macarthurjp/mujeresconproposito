@@ -75,6 +75,29 @@ async function submitContact(payload: { nombre: string; email: string; mensaje: 
   return result;
 }
 
+export type TiendaConfigPublica = { activa: boolean; moneda: string; simbolo: string; contacto_email?: string | null; contacto_telefono?: string | null; mensaje_confirmacion: string; reserva_horas?: number; categorias: { id: string; nombre: string }[] };
+export type TiendaVariante = { id: string; talla: string; color: string; disponible: number };
+export type TiendaArticulo = { id: string; nombre: string; descripcion: string; categoria_id: string | null; precio: number; descuento_pct: number; itbis_pct: number; agotado: boolean; usa_variantes: boolean; imagenes: { url: string; principal: boolean }[]; variantes: TiendaVariante[] };
+export type TiendaOrdenPublica = {
+  numero: string; fecha: string; estado: string; estado_pago: string; moneda: string; reserva_vence_at?: string | null;
+  comprador: { nombre: string; apellido: string; email: string | null; telefono: string; whatsapp: boolean }; observaciones: string | null;
+  subtotal: number; descuento_total: number; itbis_total: number; total: number;
+  lineas: { nombre: string; sku?: string; talla: string; color: string; cantidad: number; precio_unitario: number; descuento: number; itbis: number; total: number }[];
+};
+export type StoreOrderPayload = {
+  turnstileToken: string; idempotencyKey: string;
+  comprador: { nombre: string; apellido: string; email: string; telefono: string; whatsapp: boolean; observaciones: string; privacidad: boolean };
+  items: { variante_id: string; cantidad: number }[];
+};
+
+async function submitStoreOrder(payload: StoreOrderPayload) {
+  assertConfigured();
+  const response = await fetch(`${SUPABASE_URL}/functions/v1/submit-store-order`, { method: 'POST', headers, body: JSON.stringify(payload) });
+  const result = await response.json().catch(() => ({})) as { ok?: boolean; error?: string; orden?: { numero: string; token: string; total: number; moneda: string } };
+  if (!response.ok || result.ok === false || !result.orden) throw new Error(result.error || 'No pudimos registrar tu orden. Inténtalo de nuevo.');
+  return result.orden;
+}
+
 export type Birthday = { nombreCompleto: string; fecha?: string; dias?: number };
 
 // Development-only preview: open the web preview with ?demo=cumple to see
@@ -166,6 +189,10 @@ export const api = {
     );
     return rows[0] ?? null;
   },
+  tiendaConfig: () => rpcJson<TiendaConfigPublica | null>('tienda_publica_config', {}),
+  tiendaCatalogo: (busqueda: string | null = null, categoria: string | null = null) => rpcJson<TiendaArticulo[]>('tienda_catalogo', { p_busqueda: busqueda, p_categoria: categoria }),
+  tiendaOrden: (numero: string, token: string) => rpcJson<TiendaOrdenPublica | null>('tienda_orden_publica', { p_numero: numero, p_token: token }),
+  submitStoreOrder,
   cuentasAporte: () => rest<CuentaAporte[]>('cuentas_aporte?select=id,metodo,titular,detalle,nota,link,qr_url&order=orden.asc'),
   registerPushToken: (token: string, plataforma: 'ios' | 'android', zona: string) =>
     rpc('register_push_token', { p_token: token, p_plataforma: plataforma, p_zona_horaria: zona }),

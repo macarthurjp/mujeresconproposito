@@ -1,0 +1,316 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Alert, Linking, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+
+import { Button } from '@/components/ui';
+import { C, sans } from '@/constants/theme';
+import { canAdmin } from '@/lib/admin';
+import { supabase } from '@/lib/supabase';
+import { accionesOrden, money, restante, shareOrderPdf, whatsappUrl } from '@/lib/tienda';
+import { disponible, esAgotado, filtrarArticulos } from '@/lib/tienda-articulos';
+import { useAdmin } from '@/lib/use-admin';
+import { useFocusEffect, useRouter } from 'expo-router';
+import type { TiendaConfigPublica, TiendaOrdenPublica } from '@/lib/api';
+
+type Cfg = Pick<TiendaConfigPublica, 'simbolo' | 'contacto_email' | 'contacto_telefono' | 'mensaje_confirmacion'> & TiendaConfigPublica;
+type Orden = { id: string; numero: string; nombre: string; apellido: string; telefono: string; whatsapp: boolean; email: string | null; estado: string; estado_pago: string; total: number; aporte_total: number; created_at: string; reserva_vence_at: string | null; expirada_at: string | null; tienda_orden_lineas: { nombre: string; cantidad: number }[] };
+type OrdenDetalle = Omit<TiendaOrdenPublica, 'lineas'> & { id: string; aporte_total: number; expirada_at?: string | null; prorrogas?: { anterior: string; nueva: string; motivo: string; fecha: string }[]; lineas: (TiendaOrdenPublica['lineas'][number] & { aporte?: number })[] };
+type Articulo = { id: string; sku: string; nombre: string; precio: number; aporte_pct: number; estado: string; categoria_id: string | null; tienda_variantes: { cantidad: number; reservada: number }[]; tienda_imagenes: { id: string }[] };
+type Dash = { ordenes: Record<string, number>; ventas_pagadas: number; ventas_pendientes_pago: number; total_descuentos: number; total_itbis: number; aportes: Record<'estimado' | 'confirmado' | 'pendiente_entrega' | 'entregado' | 'ajustes_por_reembolso', number> };
+type Pendiente = { orden_id: string; numero: string; comprador: string; total: number; aporte: number };
+
+const ESTADO: Record<string, string> = { recibida: 'Recibida', en_proceso: 'En proceso', completada: 'Completada', entregada: 'Entregada', cancelada: 'Cancelada', expirada: 'Expirada' };
+const PAGO: Record<string, string> = { pendiente: 'Pago pendiente', pagado: 'Pagado', reembolsado: 'Reembolsado' };
+const ART: Record<string, string> = { borrador: 'Borrador', publicado: 'Publicado', agotado: 'Agotado', desactivado: 'Desactivado' };
+const msg = (e: unknown) => (e instanceof Error ? e.message : (e as { message?: string })?.message) || 'No se pudo completar la acción.';
+
+/** Diálogo con campos (Alert.prompt solo existe en iOS). Devuelve null si se cancela. */
+function useAsk() {
+  const [dlg, setDlg] = useState<null | { title: string; text?: string; confirm: string; danger?: boolean; fields: { key: string; label: string; required?: boolean; multiline?: boolean; value?: string; toggle?: boolean }[]; resolve: (v: Record<string, string | boolean> | null) => void }>(null);
+  const [vals, setVals] = useState<Record<string, string | boolean>>({});
+  const [err, setErr] = useState('');
+  const ask = useCallback((o: { title: string; text?: string; confirm: string; danger?: boolean; fields?: { key: string; label: string; required?: boolean; multiline?: boolean; value?: string; toggle?: boolean }[] }) => new Promise<Record<string, string | boolean> | null>((resolve) => {
+    const fields = o.fields ?? [];
+    setVals(Object.fromEntries(fields.map((f) => [f.key, f.toggle ? false : f.value ?? '']))); setErr('');
+    setDlg({ ...o, fields, resolve });
+  }), []);
+  const close = (v: Record<string, string | boolean> | null) => { dlg?.resolve(v); setDlg(null); };
+  const node = (
+    <Modal visible={!!dlg} transparent animationType="fade" onRequestClose={() => close(null)}>
+      <View style={s.backdrop}><View style={s.sheet}>
+        <Text style={s.h2}>{dlg?.title}</Text>
+        {dlg?.text ? <Text style={s.muted}>{dlg.text}</Text> : null}
+        {dlg?.fields.map((f) => f.toggle ? (
+          <View key={f.key} style={s.switchRow}><Text style={[s.muted, { flex: 1 }]}>{f.label}</Text><Switch value={!!vals[f.key]} onValueChange={(v) => setVals((p) => ({ ...p, [f.key]: v }))} trackColor={{ true: C.wine }} /></View>
+        ) : (
+          <View key={f.key}><Text style={s.label}>{f.label}</Text><TextInput style={[s.input, f.multiline && { height: 80, textAlignVertical: 'top' }]} multiline={f.multiline} value={String(vals[f.key] ?? '')} onChangeText={(v) => setVals((p) => ({ ...p, [f.key]: v }))} accessibilityLabel={f.label} /></View>))}
+        {err ? <Text style={s.err} accessibilityRole="alert">{err}</Text> : null}
+        <View style={s.rowEnd}>
+          <Pressable accessibilityRole="button" onPress={() => close(null)} style={s.btnGhost}><Text style={s.btnGhostText}>Cancelar</Text></Pressable>
+          <Pressable accessibilityRole="button" onPress={() => {
+            const missing = dlg?.fields.find((f) => f.required && !String(vals[f.key] ?? '').trim());
+            if (missing) return setErr(`${missing.label}: campo obligatorio.`);
+            close(Object.fromEntries(Object.entries(vals).map(([k, v]) => [k, typeof v === 'string' ? v.trim() : v])));
+          }} style={[s.btn, dlg?.danger && { backgroundColor: C.live }]}><Text style={s.btnText}>{dlg?.confirm}</Text></Pressable>
+        </View>
+      </View></View>
+    </Modal>);
+  return { ask, node };
+}
+
+export default function TiendaAdmin() {
+  const { access, ready } = useAdmin();
+  const can = useCallback((m: 'store_articles' | 'store_orders' | 'store_finance', a: string) => canAdmin(access, m, a), [access]);
+  const tabs = useMemo(() => [
+    can('store_orders', 'view') && 'ordenes', (can('store_finance', 'view') || can('store_finance', 'contributions')) && 'aportes', can('store_articles', 'view') && 'articulos',
+  ].filter(Boolean) as ('ordenes' | 'aportes' | 'articulos')[], [can]);
+  const [tab, setTab] = useState<'ordenes' | 'aportes' | 'articulos'>('ordenes');
+  const [cfg, setCfg] = useState<Cfg | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [version, setVersion] = useState(0);
+  const { ask, node } = useAsk();
+  const active = tabs.includes(tab) ? tab : tabs[0];
+
+  useEffect(() => { void supabase.from('tienda_config').select('*').maybeSingle().then(({ data }) => setCfg(data as Cfg | null)); }, []);
+  const refresh = async () => { setRefreshing(true); setVersion((v) => v + 1); setTimeout(() => setRefreshing(false), 500); };
+  const guard = async (fn: () => Promise<void>) => { if (busy) return; setBusy(true); try { await fn(); } catch (e) { Alert.alert('No se pudo completar', msg(e)); } finally { setBusy(false); } };
+  const must = async <T,>(p: PromiseLike<{ data: T; error: { message: string } | null }>) => { const { data, error } = await p; if (error) throw new Error(error.message); return data; };
+
+  if (!ready) return <View style={s.center}><ActivityIndicator color={C.wine} /></View>;
+  if (!tabs.length || !active) return <View style={s.center}><Text style={s.muted}>Tu rol no tiene acceso a la tienda.</Text></View>;
+
+  return (
+    <View style={{ flex: 1 }}>
+      <View style={s.tabs}>
+        {tabs.map((t) => <Pressable key={t} accessibilityRole="tab" accessibilityState={{ selected: active === t }} onPress={() => setTab(t)} style={[s.tab, active === t && s.tabOn]}><Text style={[s.tabText, active === t && { color: '#fff' }]}>{{ ordenes: 'Órdenes', aportes: 'Aportes', articulos: 'Artículos' }[t]}</Text></Pressable>)}
+      </View>
+      <ScrollView contentContainerStyle={s.page} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={C.wine} />} keyboardShouldPersistTaps="handled">
+        {active === 'ordenes' ? <Ordenes key={`o${version}`} cfg={cfg} can={can} ask={ask} guard={guard} must={must} /> : null}
+        {active === 'aportes' ? <Aportes key={`a${version}`} cfg={cfg} can={can} ask={ask} guard={guard} must={must} /> : null}
+        {active === 'articulos' ? <Articulos key={`r${version}`} can={can} ask={ask} guard={guard} must={must} /> : null}
+      </ScrollView>
+      {node}
+    </View>
+  );
+}
+
+type Ctx = { can: (m: 'store_articles' | 'store_orders' | 'store_finance', a: string) => boolean; ask: ReturnType<typeof useAsk>['ask']; guard: (fn: () => Promise<void>) => Promise<void>; must: <T>(p: PromiseLike<{ data: T; error: { message: string } | null }>) => Promise<T> };
+
+// ---------------- Órdenes ----------------
+function Ordenes({ cfg, can, ask, guard, must }: Ctx & { cfg: Cfg | null }) {
+  const [rows, setRows] = useState<Orden[] | null>(null);
+  const [estado, setEstado] = useState('');
+  const [text, setText] = useState('');
+  const [desde, setDesde] = useState('');
+  const [hasta, setHasta] = useState('');
+  const [detail, setDetail] = useState<OrdenDetalle | null>(null);
+  const [fail, setFail] = useState('');
+  const [resumen, setResumen] = useState<{ reserva_horas: number; activas: number; proximas: number; vencidas_sin_liberar: number; expiradas: number } | null>(null);
+  const load = useCallback(async () => {
+    try {
+      let q = supabase.from('tienda_ordenes').select('id,numero,nombre,apellido,telefono,whatsapp,email,estado,estado_pago,total,aporte_total,created_at,reserva_vence_at,expirada_at,tienda_orden_lineas(nombre,cantidad)').order('created_at', { ascending: false }).limit(100);
+      if (estado) q = q.eq('estado', estado);
+      const t = text.trim().replace(/[%,()*]/g, '');
+      if (t) q = q.or(`numero.ilike.%${t}%,nombre.ilike.%${t}%,apellido.ilike.%${t}%,telefono.ilike.%${t}%`);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(desde)) q = q.gte('created_at', new Date(`${desde}T00:00:00`).toISOString());
+      if (/^\d{4}-\d{2}-\d{2}$/.test(hasta)) q = q.lte('created_at', new Date(`${hasta}T23:59:59.999`).toISOString());
+      setRows(await must(q) as Orden[]); setFail('');
+      try { setResumen(await must(supabase.rpc('tienda_reservas_resumen', { p_alerta_horas: 24 })) as typeof resumen); } catch { setResumen(null); }
+    } catch (e) { setFail(msg(e)); }
+  }, [estado, text, desde, hasta, must]);
+  useEffect(() => { const t = setTimeout(() => { void load(); }, 350); return () => clearTimeout(t); }, [load]);
+
+  const open = (id: string) => guard(async () => setDetail(await must(supabase.rpc('tienda_orden_admin', { p_orden: id })) as OrdenDetalle));
+  const acc = detail ? accionesOrden(detail, (a) => can('store_orders', a)) : null;
+  const call = (fn: string, args: Record<string, unknown>, done = 'Orden actualizada') => guard(async () => { await must(supabase.rpc(fn, args)); setDetail(null); await load(); Alert.alert(done); });
+
+  return (
+    <View style={{ gap: 10 }}>
+      {resumen ? <View style={s.pills} accessibilityLiveRegion="polite"><Text style={s.pill}>Reservas activas: {resumen.activas}</Text><Text style={[s.pill, resumen.proximas > 0 && s.pillBad]}>Por vencer (24 h): {resumen.proximas}</Text><Text style={s.pill}>Expiradas: {resumen.expiradas}</Text></View> : null}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+        {[['', 'Todas'], ...Object.entries(ESTADO)].map(([k, l]) => <Pressable key={k} accessibilityRole="button" accessibilityState={{ selected: estado === k }} onPress={() => setEstado(k)} style={[s.chip, estado === k && s.chipOn]}><Text style={[s.chipText, estado === k && { color: '#fff' }]}>{l}</Text></Pressable>)}
+      </ScrollView>
+      <TextInput style={s.input} value={text} onChangeText={setText} placeholder="Buscar por número, nombre o teléfono" placeholderTextColor="#a58e88" accessibilityLabel="Buscar órdenes" />
+      <View style={s.rowEnd2}><TextInput style={[s.input, { flex: 1 }]} value={desde} onChangeText={setDesde} placeholder="Desde AAAA-MM-DD" placeholderTextColor="#a58e88" accessibilityLabel="Fecha desde" maxLength={10} /><TextInput style={[s.input, { flex: 1 }]} value={hasta} onChangeText={setHasta} placeholder="Hasta AAAA-MM-DD" placeholderTextColor="#a58e88" accessibilityLabel="Fecha hasta" maxLength={10} /></View>
+      {fail ? <Text style={s.err}>{fail}</Text> : null}
+      {!rows && !fail ? <ActivityIndicator color={C.wine} /> : null}
+      {rows?.length === 0 ? <Text style={s.muted}>No hay órdenes con este filtro.</Text> : null}
+      {rows?.map((o) => (
+        <Pressable key={o.id} accessibilityRole="button" onPress={() => void open(o.id)} style={s.card}>
+          <Text style={s.h3}>{o.numero}</Text>
+          <Text style={s.muted}>{o.nombre} {o.apellido} · {o.telefono}{o.whatsapp ? ' · WhatsApp' : ''}{o.email ? ` · ${o.email}` : ''}</Text>
+          <Text style={s.muted} numberOfLines={2}>{o.tienda_orden_lineas.map((l) => `${l.cantidad}× ${l.nombre}`).join(', ')}</Text>
+          <Text style={s.muted}>{new Date(o.created_at).toLocaleDateString('es-DO')} · {money(o.total, cfg)} · aporte {money(o.aporte_total, cfg)}</Text>
+          {o.estado_pago === 'pendiente' && ['recibida', 'en_proceso'].includes(o.estado) && o.reserva_vence_at ? <Text style={s.muted}>Reserva vence {new Date(o.reserva_vence_at).toLocaleString('es-DO')} · restan {restante(o.reserva_vence_at)}</Text> : null}
+          {o.estado === 'expirada' && o.expirada_at ? <Text style={s.muted}>Expiró {new Date(o.expirada_at).toLocaleString('es-DO')} · inventario liberado</Text> : null}
+          <View style={s.pills}><Text style={s.pill}>{ESTADO[o.estado]}</Text><Text style={[s.pill, o.estado_pago === 'pagado' && s.pillOk, (o.estado_pago === 'reembolsado' || o.estado === 'expirada') && s.pillBad]}>{PAGO[o.estado_pago]}</Text></View>
+        </Pressable>))}
+
+      <Modal visible={!!detail} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setDetail(null)}>
+        {detail ? (
+          <ScrollView contentContainerStyle={s.page}>
+            <Text style={s.h2}>Orden {detail.numero}</Text>
+            <View style={s.pills}><Text style={s.pill}>{ESTADO[detail.estado]}</Text><Text style={s.pill}>{PAGO[detail.estado_pago]}</Text></View>
+            <Text style={s.h3}>{detail.comprador.nombre} {detail.comprador.apellido}</Text>
+            <Text style={s.link} onPress={() => void Linking.openURL(`tel:${detail.comprador.telefono}`)}>{detail.comprador.telefono}</Text>
+            {detail.comprador.whatsapp ? (whatsappUrl(detail.comprador.nombre, detail.numero, detail.comprador.telefono) ? <Button label="Contactar por WhatsApp" icon="logo-whatsapp" onPress={() => void Linking.openURL(whatsappUrl(detail.comprador.nombre, detail.numero, detail.comprador.telefono) as string)} /> : <Text style={s.muted}>El teléfono no tiene un formato válido para WhatsApp.</Text>) : null}
+            {detail.comprador.email ? <Text style={s.link} onPress={() => void Linking.openURL(`mailto:${detail.comprador.email}`)}>{detail.comprador.email}</Text> : null}
+            {detail.observaciones ? <Text style={s.muted}>Observaciones: {detail.observaciones}</Text> : null}
+            {detail.reserva_vence_at && detail.estado_pago === 'pendiente' && ['recibida', 'en_proceso'].includes(detail.estado) ? <View style={s.card}><Text style={s.h3}>Reserva de inventario</Text><Text style={s.muted}>Creada {new Date(detail.fecha).toLocaleString('es-DO')}</Text><Text style={s.muted}>Vence {new Date(detail.reserva_vence_at).toLocaleString('es-DO')} · restan {restante(detail.reserva_vence_at)}</Text></View> : null}
+            {detail.estado === 'expirada' ? <View style={s.card}><Text style={s.h3}>Reserva expirada</Text><Text style={s.muted}>Expiró {detail.expirada_at ? new Date(detail.expirada_at).toLocaleString('es-DO') : ''} y el inventario fue liberado. Si la persona sigue interesada, debe generar una orden nueva.</Text></View> : null}
+            {(detail.prorrogas ?? []).map((p, i) => <Text key={i} style={s.muted}>Prórroga {new Date(p.fecha).toLocaleDateString('es-DO')}: {new Date(p.anterior).toLocaleString('es-DO')} → {new Date(p.nueva).toLocaleString('es-DO')} · {p.motivo}</Text>)}
+            {detail.lineas.map((l, i) => <View key={i} style={s.card}><Text style={s.h3}>{l.nombre}</Text><Text style={s.muted}>{[l.talla, l.color].filter(Boolean).join(' · ') || 'Sin variante'} · x{l.cantidad}</Text><Text style={s.muted}>Total {money(l.total, cfg)} · Aporte {money(l.aporte ?? 0, cfg)}</Text></View>)}
+            <Text style={s.h3}>Total {money(detail.total, cfg)} · Aporte {money(detail.aporte_total, cfg)}</Text>
+            <View style={{ gap: 8, marginTop: 6 }}>
+              {acc?.prorrogar ? <Button label="Prorrogar reserva" variant="ghost" onPress={() => void (async () => {
+                const r = await ask({ title: 'Prorrogar reserva', text: `Orden ${detail.numero} · vence ${new Date(detail.reserva_vence_at as string).toLocaleString('es-DO')} (restan ${restante(detail.reserva_vence_at as string)}). Las horas se suman al vencimiento actual.`, confirm: 'Prorrogar', fields: [{ key: 'horas', label: 'Horas a añadir (1 a 720)', value: '24', required: true }, { key: 'motivo', label: 'Motivo de la prórroga', multiline: true, required: true }] });
+                if (!r) return; const h = Number(r.horas);
+                if (!Number.isInteger(h) || h < 1 || h > 720) return Alert.alert('Horas no válidas', 'Escribe un número entero entre 1 y 720.');
+                await call('tienda_prorrogar_reserva', { p_orden: detail.id, p_horas: h, p_motivo: r.motivo as string }, 'Reserva prorrogada');
+              })()} /> : null}
+              {acc?.enProceso ? <Button label="Marcar en proceso" variant="ghost" onPress={() => void call('tienda_cambiar_estado', { p_orden: detail.id, p_estado: 'en_proceso' })} /> : null}
+              {acc?.confirmarPago ? <Button label="Confirmar pago" onPress={() => void (async () => {
+                const r = await ask({ title: 'Confirmar pago', text: `Confirmas que recibiste ${money(detail.total, cfg)}. El inventario reservado queda descontado.`, confirm: 'Confirmar pago', fields: [{ key: 'ref', label: 'Referencia del pago (opcional)' }] });
+                if (r) await call('tienda_confirmar_pago', { p_orden: detail.id, p_referencia: (r.ref as string) || null });
+              })()} /> : null}
+              {acc?.completar ? <Button label="Marcar completada" variant="ghost" onPress={() => void call('tienda_cambiar_estado', { p_orden: detail.id, p_estado: 'completada' })} /> : null}
+              {acc?.entregar ? <Button label="Marcar entregada" variant="ghost" onPress={() => void (async () => { const r = await ask({ title: 'Marcar entregada', text: `La orden ${detail.numero} pasará a «Entregada».`, confirm: 'Entregada' }); if (r) await call('tienda_entregar_orden', { p_orden: detail.id }); })()} /> : null}
+              {acc?.cancelar ? <Button label="Cancelar orden" variant="ghost" onPress={() => void (async () => {
+                const r = await ask({ title: 'Cancelar orden', text: 'Se liberan las existencias reservadas. No se puede deshacer.', confirm: 'Cancelar orden', danger: true, fields: [{ key: 'motivo', label: 'Motivo', required: true, multiline: true }] });
+                if (r) await call('tienda_cancelar_orden', { p_orden: detail.id, p_motivo: r.motivo });
+              })()} /> : null}
+              {acc?.reembolsar ? <Button label="Reembolsar" variant="ghost" onPress={() => void (async () => {
+                const r = await ask({ title: 'Reembolsar orden', text: 'La orden queda cancelada y reembolsada. Si su aporte ya se entregó, se registra un ajuste negativo.', confirm: 'Reembolsar', danger: true, fields: [{ key: 'nota', label: 'Nota del reembolso', required: true, multiline: true }, { key: 'reponer', label: 'Devolver los artículos al inventario', toggle: true }] });
+                if (r) await call('tienda_reembolsar_orden', { p_orden: detail.id, p_nota: r.nota, p_reponer_inventario: !!r.reponer });
+              })()} /> : null}
+              <Button label="Compartir PDF" icon="document-outline" variant="ghost" onPress={() => void guard(async () => { await shareOrderPdf(detail, cfg, true); })} />
+              <Button label="Cerrar" variant="ghost" onPress={() => setDetail(null)} />
+            </View>
+          </ScrollView>) : null}
+      </Modal>
+    </View>
+  );
+}
+
+// ---------------- Aportes ----------------
+function Aportes({ cfg, can, ask, guard, must }: Ctx & { cfg: Cfg | null }) {
+  const [dash, setDash] = useState<Dash | null>(null);
+  const [pend, setPend] = useState<Pendiente[] | null>(null);
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const [fail, setFail] = useState('');
+  const load = useCallback(async () => {
+    try {
+      if (can('store_finance', 'view')) setDash(await must(supabase.rpc('tienda_dashboard', {})) as Dash);
+      setPend(await must(supabase.rpc('tienda_aportes_pendientes')) as Pendiente[]); setSel(new Set()); setFail('');
+    } catch (e) { setFail(msg(e)); }
+  }, [can, must]);
+  useEffect(() => { const t = setTimeout(() => { void load(); }, 0); return () => clearTimeout(t); }, [load]);
+  const total = (pend ?? []).filter((p) => sel.has(p.orden_id)).reduce((t, p) => t + Number(p.aporte), 0);
+  const stat = (l: string, v: number) => <View key={l} style={s.stat}><Text style={s.muted}>{l}</Text><Text style={s.h3}>{money(v, cfg)}</Text></View>;
+
+  return (
+    <View style={{ gap: 10 }}>
+      {fail ? <Text style={s.err}>{fail}</Text> : null}
+      {dash ? (
+        <>
+          <View style={s.grid}>
+            <View style={s.stat}><Text style={s.muted}>Órdenes</Text><Text style={s.h3}>{dash.ordenes.total}</Text></View>
+            {stat('Ventas pagadas', dash.ventas_pagadas)}{stat('Pendientes de pago', dash.ventas_pendientes_pago)}{stat('ITBIS', dash.total_itbis)}
+            {stat('Aporte estimado', dash.aportes.estimado)}{stat('Aporte confirmado', dash.aportes.confirmado)}{stat('Por entregar', dash.aportes.pendiente_entrega)}{stat('Entregado', dash.aportes.entregado)}{stat('Ajustes reembolso', dash.aportes.ajustes_por_reembolso)}
+          </View>
+        </>) : null}
+      <Text style={s.h2}>Aportes por entregar</Text>
+      {!pend && !fail ? <ActivityIndicator color={C.wine} /> : null}
+      {pend?.length === 0 ? <Text style={s.muted}>No hay aportes confirmados por entregar. Solo cuentan órdenes pagadas y no canceladas.</Text> : null}
+      {pend?.map((p) => (
+        <Pressable key={p.orden_id} accessibilityRole="checkbox" accessibilityState={{ checked: sel.has(p.orden_id) }} disabled={!can('store_finance', 'settle')} onPress={() => setSel((prev) => { const n = new Set(prev); if (n.has(p.orden_id)) n.delete(p.orden_id); else n.add(p.orden_id); return n; })} style={[s.card, sel.has(p.orden_id) && { borderColor: C.wine, borderWidth: 1.5 }]}>
+          <Text style={s.h3}>{p.numero} · {p.comprador}</Text><Text style={s.muted}>Total {money(p.total, cfg)} · Aporte {money(p.aporte, cfg)}</Text>
+        </Pressable>))}
+      {can('store_finance', 'settle') && pend?.length ? (
+        <Button label={sel.size ? `Registrar entrega de ${money(total, cfg)}` : 'Selecciona órdenes'} onPress={() => { if (!sel.size) return; void (async () => {
+          const r = await ask({ title: 'Registrar entrega de aportes', text: `Se registra la entrega de ${money(total, cfg)} de ${sel.size} ${sel.size === 1 ? 'orden' : 'órdenes'}. Una orden entregada no puede incluirse otra vez.`, confirm: 'Registrar entrega', fields: [{ key: 'fecha', label: 'Fecha de entrega (AAAA-MM-DD)', required: true, value: new Date().toISOString().slice(0, 10) }, { key: 'ref', label: 'Referencia (opcional)' }] });
+          if (!r) return;
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(String(r.fecha))) return Alert.alert('Fecha no válida', 'Usa el formato AAAA-MM-DD.');
+          await guard(async () => { await must(supabase.rpc('tienda_liquidar', { p_ordenes: [...sel], p_fecha: r.fecha, p_referencia: (r.ref as string) || null })); await load(); Alert.alert('Entrega registrada'); });
+        })(); }} />) : null}
+    </View>
+  );
+}
+
+// ---------------- Artículos (listado, filtros, alta/edición, publicar / retirar / desactivar / reactivar) ----------------
+function Articulos({ can, ask, guard, must }: Ctx) {
+  const router = useRouter();
+  const [rows, setRows] = useState<Articulo[] | null>(null);
+  const [cats, setCats] = useState<{ id: string; nombre: string }[]>([]);
+  const [fail, setFail] = useState('');
+  const [texto, setTexto] = useState('');
+  const [categoria, setCategoria] = useState('');
+  const [estado, setEstadoF] = useState('');
+  const [agotados, setAgotados] = useState(false);
+  const load = useCallback(async () => {
+    try {
+      setRows(await must(supabase.from('tienda_articulos').select('id,sku,nombre,precio,aporte_pct,estado,categoria_id,tienda_variantes(cantidad,reservada),tienda_imagenes(id)').order('created_at', { ascending: false })) as Articulo[]);
+      setCats(await must(supabase.from('tienda_categorias').select('id,nombre').order('orden').order('nombre')) as { id: string; nombre: string }[]); setFail('');
+    } catch (e) { setFail(msg(e)); }
+  }, [must]);
+  useFocusEffect(useCallback(() => { void load(); }, [load]));
+  const setEstado = (a: Articulo, estado: string, confirm?: boolean) => guard(async () => {
+    if (confirm) { const r = await ask({ title: 'Desactivar artículo', text: `«${a.nombre}» dejará de mostrarse en la tienda. Las órdenes anteriores se conservan.`, confirm: 'Desactivar', danger: true }); if (!r) return; }
+    await must(supabase.from('tienda_articulos').update({ estado }).eq('id', a.id)); await load();
+  });
+  const visibles = rows ? filtrarArticulos(rows, { texto, categoria, estado, soloAgotados: agotados }) : [];
+  return (
+    <View style={{ gap: 10 }}>
+      {can('store_articles', 'create') ? <Button label="Nuevo artículo" icon="add-circle-outline" onPress={() => router.push('/admin/tienda-articulo')} /> : null}
+      <TextInput style={s.input} value={texto} onChangeText={setTexto} placeholder="Buscar por nombre o SKU" placeholderTextColor="#a58e88" accessibilityLabel="Buscar artículos" />
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+        {[{ id: '', nombre: 'Todas las categorías' }, ...cats].map((c) => <Pressable key={c.id || 'all'} accessibilityRole="button" accessibilityState={{ selected: categoria === c.id }} onPress={() => setCategoria(c.id)} style={[s.chip, categoria === c.id && s.chipOn]}><Text style={[s.chipText, categoria === c.id && { color: '#fff' }]}>{c.nombre}</Text></Pressable>)}
+      </ScrollView>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+        {[['', 'Todos los estados'], ...Object.entries(ART)].map(([k, l]) => <Pressable key={k || 'all'} accessibilityRole="button" accessibilityState={{ selected: estado === k }} onPress={() => setEstadoF(k)} style={[s.chip, estado === k && s.chipOn]}><Text style={[s.chipText, estado === k && { color: '#fff' }]}>{l}</Text></Pressable>)}
+        <Pressable accessibilityRole="button" accessibilityState={{ selected: agotados }} onPress={() => setAgotados((v) => !v)} style={[s.chip, agotados && s.chipOn]}><Text style={[s.chipText, agotados && { color: '#fff' }]}>Solo agotados</Text></Pressable>
+      </ScrollView>
+      {fail ? <Text style={s.err}>{fail}</Text> : null}
+      {!rows && !fail ? <ActivityIndicator color={C.wine} /> : null}
+      {rows && visibles.length === 0 ? <Text style={s.muted}>No hay artículos con este filtro.</Text> : null}
+      {visibles.map((a) => {
+        const stock = a.tienda_variantes.reduce((n, v) => n + v.cantidad, 0), res = a.tienda_variantes.reduce((n, v) => n + v.reservada, 0);
+        return (
+          <View key={a.id} style={s.card}>
+            <Text style={s.h3}>{a.nombre}</Text>
+            <Text style={s.muted}>{a.sku} · aporte {Number(a.aporte_pct)}% · {a.tienda_imagenes.length} imágenes</Text>
+            <Text style={s.muted}>Existencias {stock}{res ? ` (${res} reservadas)` : ''} · disponibles {disponible(a)}</Text>
+            <View style={s.pills}><Text style={s.pill}>{ART[a.estado]}</Text>{esAgotado(a) ? <Text style={[s.pill, s.pillBad]}>Agotado</Text> : null}</View>
+            <View style={s.rowEnd}>
+              {can('store_articles', 'edit') || can('store_articles', 'view') ? <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/admin/tienda-articulo', params: { id: a.id } })} style={s.btnGhost}><Text style={s.btnGhostText}>{can('store_articles', 'edit') ? 'Editar' : 'Ver'}</Text></Pressable> : null}
+              {can('store_articles', 'publish') && a.estado === 'borrador' ? <Pressable accessibilityRole="button" onPress={() => void setEstado(a, 'publicado')} style={s.btn}><Text style={s.btnText}>Publicar</Text></Pressable> : null}
+              {can('store_articles', 'publish') && ['publicado', 'agotado'].includes(a.estado) ? <Pressable accessibilityRole="button" onPress={() => void setEstado(a, 'borrador')} style={s.btnGhost}><Text style={s.btnGhostText}>Retirar</Text></Pressable> : null}
+              {can('store_articles', 'delete') && a.estado !== 'desactivado' ? <Pressable accessibilityRole="button" onPress={() => void setEstado(a, 'desactivado', true)} style={s.btnGhost}><Text style={s.btnGhostText}>Desactivar</Text></Pressable> : null}
+              {can('store_articles', 'delete') && a.estado === 'desactivado' ? <Pressable accessibilityRole="button" onPress={() => void setEstado(a, 'borrador')} style={s.btnGhost}><Text style={s.btnGhostText}>Reactivar</Text></Pressable> : null}
+            </View>
+          </View>);
+      })}
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
+  page: { padding: 16, gap: 10, paddingBottom: 60 },
+  tabs: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingBottom: 8 },
+  tab: { paddingHorizontal: 16, paddingVertical: 9, borderRadius: 999, backgroundColor: C.fill }, tabOn: { backgroundColor: C.wine }, tabText: { fontFamily: sans, color: C.wine, fontWeight: '700' },
+  chip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: C.fill }, chipOn: { backgroundColor: C.wine }, chipText: { fontFamily: sans, color: C.wine, fontWeight: '600', fontSize: 13 },
+  card: { backgroundColor: '#fff', borderRadius: 16, padding: 14, gap: 3, borderWidth: 1, borderColor: 'rgba(63,38,35,0.06)' },
+  h2: { fontFamily: sans, fontSize: 20, fontWeight: '700', color: C.ink }, h3: { fontFamily: sans, fontSize: 15, fontWeight: '700', color: C.ink },
+  muted: { fontFamily: sans, fontSize: 13, color: C.muted }, label: { fontFamily: sans, fontSize: 12, fontWeight: '700', color: C.muted, marginTop: 8, marginBottom: 4 },
+  err: { fontFamily: sans, color: C.live, fontSize: 13 }, link: { fontFamily: sans, color: C.wine, fontSize: 15, textDecorationLine: 'underline' },
+  pills: { flexDirection: 'row', gap: 6, marginTop: 4 }, pill: { fontFamily: sans, fontSize: 12, fontWeight: '700', color: C.wine, backgroundColor: C.blush, paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999, overflow: 'hidden' },
+  pillOk: { backgroundColor: '#dff3e6', color: '#2f7d4f' }, pillBad: { backgroundColor: '#fbe0e0', color: C.live },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, stat: { width: '48%', flexGrow: 1, backgroundColor: '#fff', borderRadius: 14, padding: 12, gap: 2 },
+  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'center', padding: 20 }, sheet: { backgroundColor: '#fff', borderRadius: 20, padding: 18, gap: 8 },
+  input: { minHeight: 44, borderRadius: 12, backgroundColor: C.bg, paddingHorizontal: 12, fontFamily: sans, fontSize: 16, color: C.ink },
+  rowEnd2: { flexDirection: 'row', gap: 8 },
+  rowEnd: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, marginTop: 8, flexWrap: 'wrap' }, switchRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  btn: { backgroundColor: C.wine, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 10 }, btnText: { color: '#fff', fontWeight: '700', fontFamily: sans },
+  btnGhost: { backgroundColor: C.fill, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 10 }, btnGhostText: { color: C.wine, fontWeight: '700', fontFamily: sans },
+});

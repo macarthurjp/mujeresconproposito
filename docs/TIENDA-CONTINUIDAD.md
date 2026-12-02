@@ -1,0 +1,21 @@
+# Tienda Solidaria · Continuidad entre sesiones
+
+**Fase 4A (2026-12-02): BLOQUEADA** por egress a registros (ver `TIENDA-INFORME-FINAL-FASE4A.md`). Comandos: BD `PSQL="psql -d mcp_store" python3 tests/store_audit.py` → 53/53; revisor de volcado `python3 supabase/scripts/revisar_volcado.py archivo.sql`; respaldo adicional `/home/claude/backups/tienda-estado-inicial-fase4a.tgz`.
+
+**Estado (2026-12-02, fin de Fase 3):** código local completo (BD + Edge + web + app). **Nada commiteado, desplegado ni aplicado a ninguna base remota.**
+Respaldos del estado inicial: `/home/claude/backups/` (con `SHA256SUMS.txt`).
+
+## Re-ejecutar pruebas
+- BD tienda: `service postgresql start; cd supabase; bash tests/store/reload.sh; PSQL="psql -d mcp_store" python3 tests/store_audit.py` → 53/53
+- RBAC: `bash tests/store/build_full.sh; PSQL="psql -d mcp_full" python3 tests/rbac_audit.py` → 107/107
+- Web: `PDF_LIBS_DIR=/tmp/pdfdeps/node_modules npx playwright test` → 52/52 (requiere supabase-js UMD en `/tmp/sbjs`)
+- Edge: `deno test --allow-env --no-lock supabase/functions/submit-store-order/index.test.ts` → 6/6 (deno vía `npm i deno`)
+- App: `cd mobile; npx tsc --noEmit; npm test` (24) `; npm run test:components` (8) `; npm run lint; npx expo export --platform android`
+
+## Pendiente (Fase 4, requiere al propietario)
+1. Volcado de esquema de producción (solo lectura) → baseline real; ejecutar Docker local en su máquina.
+2. Validación contable de DR-10.
+3. Staging real (Turnstile/Brevo de prueba), simulador/dispositivo iOS/Android, cámara si se quiere.
+4. Solo entonces: commit/push/despliegue con autorización.
+
+Reglas vigentes: sin commit/push/deploy, producción nunca es entorno de pruebas, sin secretos reales, migraciones históricas intactas.

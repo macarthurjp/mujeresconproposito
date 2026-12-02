@@ -12,6 +12,10 @@
     { key: "content", label: "Contenidos y publicaciones", perms: [["view", "Visualizar"], ["create", "Crear"], ["edit", "Editar"], ["delete", "Eliminar"], ["publish", "Publicar"]] },
     { key: "notices", label: "Enviar aviso", perms: [["view", "Acceder al módulo"], ["send", "Enviar avisos"]] },
     { key: "dashboard", label: "Dashboard", perms: [["view", "Visualizar"], ["contacts", "Ver contactos y exportar"], ["followup", "Seguimiento y estadísticas"]] },
+    { key: "store_articles", label: "Tienda Solidaria · Artículos", perms: [["view", "Ver artículos"], ["create", "Crear artículos"], ["edit", "Modificar artículos"], ["delete", "Eliminar o desactivar"], ["publish", "Publicar y retirar"]] },
+    { key: "store_orders", label: "Tienda Solidaria · Órdenes", perms: [["view", "Consultar órdenes"], ["status", "Actualizar estados"], ["confirm_payment", "Confirmar pagos"], ["cancel", "Cancelar órdenes"], ["deliver", "Confirmar entregas"]] },
+    { key: "store_finance", label: "Tienda Solidaria · Finanzas", perms: [["view", "Consultar reportes y aportes"], ["contributions", "Consultar aportes"], ["settle", "Registrar aportes entregados"], ["export", "Exportar reportes"]] },
+    { key: "store_settings", label: "Tienda Solidaria · Configuración", perms: [["recipients", "Destinatarios de notificaciones"], ["params", "Parámetros de la tienda"]] },
   ];
   const PERMISSION_DESCRIPTIONS = {
     "events.view": "Consulta las reuniones publicadas y su información.",
@@ -37,9 +41,25 @@
     "dashboard.view": "Abre el dashboard y consulta sus secciones permitidas.",
     "dashboard.contacts": "Consulta datos de contacto y exporta registros.",
     "dashboard.followup": "Consulta seguimiento, actividad y estadísticas.",
+    "store_articles.view": "Consulta los artículos de la Tienda Solidaria, sus variantes e inventario.",
+    "store_articles.create": "Registra artículos nuevos y sus imágenes.",
+    "store_articles.edit": "Modifica artículos, precios, variantes, imágenes e inventario.",
+    "store_articles.delete": "Desactiva o elimina artículos que nunca se vendieron.",
+    "store_articles.publish": "Publica artículos en el catálogo público y los retira.",
+    "store_orders.view": "Consulta las órdenes y los datos de contacto de los compradores.",
+    "store_orders.status": "Cambia el estado de las órdenes y reintenta notificaciones.",
+    "store_orders.confirm_payment": "Confirma pagos y registra reembolsos.",
+    "store_orders.cancel": "Cancela órdenes y gestiona reembolsos.",
+    "store_orders.deliver": "Confirma que una orden pagada fue entregada.",
+    "store_finance.view": "Consulta el dashboard, los reportes y los aportes de la tienda.",
+    "store_finance.contributions": "Consulta los aportes pendientes de entregar.",
+    "store_finance.settle": "Registra la entrega de aportes a la comunidad.",
+    "store_finance.export": "Exporta los reportes de la tienda a PDF y Excel.",
+    "store_settings.recipients": "Gestiona quién recibe los correos de nuevas órdenes.",
+    "store_settings.params": "Gestiona categorías, moneda, ITBIS y mensajes de la tienda.",
   };
   const CATALOG = MODULES.flatMap((m) => m.perms.map(([a, label]) => ({ key: `${m.key}.${a}`, module: m.key, action: a, label })));
-  const SENSITIVE = new Set(["delete", "publish", "send", "contacts", "followup"]);
+  const SENSITIVE = new Set(["delete", "publish", "send", "contacts", "followup", "confirm_payment", "cancel", "deliver", "settle", "export", "params", "recipients"]);
   const PRESETS = [["Nada", []], ["Solo lectura", ["view"]], ["Editor", ["view", "create", "add", "edit"]], ["Todo", null]];
 
   const $ = (id) => document.getElementById(id);

@@ -83,6 +83,7 @@ export default function RootLayout() {
         <Stack.Screen name="galeria" options={{ title: '', headerShadowVisible: false }} />
         <Stack.Screen name="destacadas" options={{ title: '', headerShadowVisible: false }} />
         <Stack.Screen name="aportar" options={{ title: 'Donar' }} />
+        <Stack.Screen name="tienda" options={{ headerShown: false }} />
         <Stack.Screen name="contacto" options={{ title: 'Contacto' }} />
         <Stack.Screen name="avisos-cumpleanos" options={{ title: 'Avisos de cumpleaños' }} />
         <Stack.Screen name="notificaciones" options={{ title: 'Notificaciones' }} />

@@ -73,6 +73,12 @@ def setup():
         ('{U['REV']}','rev@test.local','R',false,'{{read_only}}',false),
         ('{U['EDT_EVENTS']}','edt_events@test.local','EE',false,'{{read_only}}',false),
         ('{U['APPREV']}','appreview@matmaxconsulting.com','AR',false,'{{read_only}}',false);
+      -- La migración 20261116140000 asigna el rol 'Revisión App Store' a la cuenta existente EN EL MOMENTO de migrar.
+      -- Aquí la cuenta se siembra después, así que se reproduce el mismo paso de datos (estado equivalente al de producción).
+      insert into public.admin_role_assignments (user_id, role_id)
+      select u.user_id, r.id from public.user_roles u, public.admin_roles r
+      where lower(u.email)='appreview@matmaxconsulting.com' and not u.is_revoked and lower(r.name)=lower('Revisión App Store')
+      on conflict (user_id) do nothing;
       insert into public.eventos(id,titulo,horario,icono,link,activa,orden) values (1,'Oración','Martes 20:00','🙏','https://meet.google.com/x',true,1);
       insert into public.galeria(foto_url,categoria,texto,activa,orden) values ('https://x/1.webp','Europa','Picnic',true,1);
       insert into public.destacadas(id,nombre,foto_url,activa,orden) values ('11111111-1111-1111-1111-111111111111','Retiro','https://x/d.webp',true,1);

@@ -34,6 +34,8 @@ export default function AdminLayout() {
       <Stack.Screen name="contenido" options={{ title: 'Contenido' }} />
       <Stack.Screen name="inscripciones" options={{ title: 'Inscripciones' }} />
       <Stack.Screen name="devocionales" options={{ title: 'Devocionales' }} />
+      <Stack.Screen name="tienda" options={{ title: 'Tienda Solidaria' }} />
+      <Stack.Screen name="tienda-articulo" options={{ title: 'Artículo' }} />
     </Stack>
   );
 }

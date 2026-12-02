@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import { Image } from 'expo-image';
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
@@ -149,6 +150,17 @@ export default function Aportar() {
         </View>
 
         {others.map((cuenta) => <OtherMethod key={cuenta.id} cuenta={cuenta} />)}
+
+        <Pressable accessibilityRole="button" onPress={() => { tapFeedback(); router.push('/tienda'); }} style={({ pressed }) => [s.card, s.storeCard, pressed && { opacity: 0.85 }]}>
+          <View style={s.cardHead}>
+            <View style={s.methodIcon}><Ionicons name="bag-handle-outline" size={18} color={C.wine} /></View>
+            <View style={{ flex: 1 }}>
+              <Text style={s.cardTitle}>Tienda Solidaria</Text>
+              <Text style={s.cardSub}>Cada compra apoya a la comunidad</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={C.muted} />
+          </View>
+        </Pressable>
       </View>
     </Screen>
   );
@@ -171,6 +183,7 @@ const s = StyleSheet.create({
   secure: { fontFamily: sans, fontSize: 13, color: C.muted },
   card: { marginTop: 22, borderRadius: 20, backgroundColor: '#fff', padding: 16, gap: 12, boxShadow: '0 1px 2px rgba(63,38,35,0.04), 0 8px 24px rgba(63,38,35,0.06)' },
   cardHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  storeCard: { borderWidth: 1, borderColor: 'rgba(166,75,67,0.25)' },
   qrToggle: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   methodIcon: { width: 36, height: 36, borderRadius: 11, backgroundColor: C.blush, alignItems: 'center', justifyContent: 'center' },
   cardTitle: { fontFamily: sans, fontSize: 16, fontWeight: '600', color: C.ink },

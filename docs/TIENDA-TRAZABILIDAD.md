@@ -1,0 +1,49 @@
+# Tienda Solidaria · Matriz de trazabilidad (fase 2)
+
+Leyenda: PASS = verificado con ejecución real local (BD/navegador simulado/unit); PARTIAL = parte verificada; NOT TESTED = sin ejecución; BLOCKED = requiere entorno que no existe. Un type-check por sí solo nunca es PASS.
+
+| Área | Requisito | Estado | Evidencia / pendiente |
+|---|---|---|---|
+| Artículos | CRUD, estados, imágenes máx., variantes | PASS (BD, web admin mock) | store_audit 1–10; tienda-admin.spec |
+| Artículos | Admin móvil crear/editar/imágenes | NOT TESTED (no implementado) | propuesta en PARIDAD |
+| Inventario | Reserva/consolida/libera/reposición, sin sobreventa | PASS (BD) | P2-1…P2-4 |
+| Inventario | Vencimiento de reservas | NOT IMPLEMENTED (pendiente aprobación) | DECISIONES-PENDIENTES |
+| Órdenes | Crear, idempotencia, Turnstile, freno | PASS (BD + web mock) · BLOCKED (Turnstile/Edge real) | P2-7, tienda.spec |
+| Órdenes | Estados, doble confirmar/cancelar, carrera | PASS (BD) | P2-3, P2-4 |
+| Finanzas | ITBIS/descuento/aporte, liquidación única, reembolso | PASS (BD, unit) | P2-5, P2-6, tienda-pure.test |
+| Finanzas | Redondeo fiscal aceptado | PARTIAL: decisión contable pendiente | |
+| Permisos | 16 permisos, RLS, grants, search_path | PASS (BD local) · BLOCKED `rbac_audit.py` | P2-8; procedimiento en STAGING |
+| Permisos | UI según rol | PASS (web mock) | tienda-admin.spec |
+| Comprador | Flujo completo, PDF, enlace seguro | PASS (web mock) · PARTIAL en app (sin simulador) | tienda.spec |
+| Comprador | Offline, precio cambiado, agotado a mitad | PARTIAL / NOT TESTED en navegador real | |
+| WhatsApp | Enlace y mensaje exactos, solo con WhatsApp | PASS (web unit-browser, app unit) | tienda.spec, tienda-pure.test |
+| Correos | Cola, sin duplicados, fallo no pierde orden | PASS (BD) · BLOCKED Brevo real | P2-10 |
+| PDF | Leyendas, sin aporte al comprador | PASS (unit app, web mock) | |
+| Excel | Export real local | PASS (descarga .xlsx válida) | tienda-admin.spec |
+| Dependencias | SheetJS CDN → local fijado | PASS | assets/vendor |
+| Móvil | tsc, lint, unit, expo export | PASS (iOS/Android simulador NOT TESTED) | |
+| Regresión | form-fallback-token, app-verify, auth, sitio | PASS (site.spec 26) · Edge real BLOCKED | |
+| Staging | Remoto | BLOCKED (sin proyecto) | procedimiento en STAGING |
+
+## Comparación con las 78 pruebas iniciales
+| Suite | Inicial | Ahora |
+|---|---|---|
+| BD | 31 | 41 |
+| Web pública | 8 | 9 |
+| Web admin | 13 | 13 (export ahora real) |
+| Sitio | 26 | 26 |
+| App unitarias | 0 | 6 |
+| **Total** | **78** | **95** |
+
+## Fase 3
+| Lote | Resultado | Evidencia |
+|---|---|---|
+| 3A Expiración de reservas | Implementado; BD y web PASS | `store_audit_phase3.py` P3-1..10, `tienda-admin.spec.js` |
+| 3B Admin de artículos en app | Implementado; unit/componente PASS; dispositivo NOT TESTED | `mobile/tests`, `__tests__` |
+| 3C WhatsApp | PASS web (test wa.me); app por pruebas de lógica | `tienda.spec.js` |
+| 3D Reportes/config | PASS web; app solo lectura | `tienda-admin.spec.js` |
+| 3E Validación financiera | Técnica PASS; contable PENDIENTE | `TIENDA-VALIDACION-FINANCIERA.md` |
+| 3F Docker/Supabase local | BLOCKED (registros 403); emulación nativa | `TIENDA-SUPABASE-LOCAL.md` |
+| 3G RBAC | 107/107 PASS (emulado) | `rbac_audit.py` |
+| 3H Edge Functions | Deno 6/6 PASS simulado; Brevo PARTIAL | `submit-store-order/index.test.ts` |
+| 3I/3J Integral y regresión | PASS donde se indica en el informe final | `TIENDA-INFORME-FINAL-FASE3.md` |

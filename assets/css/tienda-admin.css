@@ -1,0 +1,62 @@
+/* Tienda Solidaria · administración */
+.ta-main { max-width:1180px; margin:0 auto; padding:18px 14px 60px; }
+.ta-card { background:#fff; border:1px solid var(--line); border-radius:20px; padding:18px; box-shadow:var(--shadow); }
+.ta-login { max-width:420px; margin:40px auto; }
+.ta-login h1 { font-family:var(--serif); font-weight:500; margin:0 0 4px; }
+.muted { color:var(--muted); }
+.ta-tabs { display:flex; gap:8px; overflow-x:auto; padding-bottom:6px; margin-bottom:14px; scrollbar-width:none; }
+.ta-tab { flex:0 0 auto; min-height:44px; padding:0 20px; border-radius:999px; border:1px solid var(--line); background:#fff; font-weight:700; color:var(--ink); }
+.ta-tab[aria-selected="true"] { background:var(--wine); color:#fff; border-color:var(--wine); }
+.ta-bar { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-bottom:14px; }
+.ta-bar > * { flex:0 1 auto; }
+.ta-bar .grow { flex:1 1 220px; }
+.ta-input, .ta-select, .ta-bar input, .ta-bar select { min-height:44px; padding:0 14px; border-radius:12px; border:1.5px solid var(--line); background:#fff; font:inherit; font-size:15px; color:var(--ink); max-width:100%; }
+.ta-btn { min-height:44px; padding:0 18px; border-radius:999px; border:0; background:var(--wine); color:#fff; font-weight:700; font-size:14px; }
+.ta-btn:hover { background:var(--wine-dark); }
+.ta-btn:disabled { opacity:.5; cursor:not-allowed; }
+.ta-btn.ghost { background:#fff; color:var(--wine-dark); border:1.5px solid var(--line); }
+.ta-btn.soft { background:var(--blush); color:var(--wine-dark); }
+.ta-btn.danger { background:#a12a22; }
+.ta-btn.small { min-height:36px; padding:0 14px; font-size:13px; }
+.ta-list { display:grid; gap:10px; }
+.ta-row { display:grid; grid-template-columns:56px 1fr auto; gap:12px; align-items:center; background:#fff; border:1px solid var(--line); border-radius:16px; padding:10px 12px; }
+.ta-row.noimg { grid-template-columns:1fr auto; }
+.ta-row img.thumb { width:56px; height:56px; border-radius:12px; object-fit:cover; background:var(--band); }
+.ta-row h3 { margin:0; font-size:15px; font-weight:700; }
+.ta-row small { color:var(--soft); display:block; }
+.ta-row .acts { display:flex; flex-wrap:wrap; gap:6px; justify-content:flex-end; }
+.ta-click { cursor:pointer; text-align:left; width:100%; font:inherit; color:inherit; }
+.pill { display:inline-block; padding:2px 10px; border-radius:999px; font-size:12px; font-weight:700; background:var(--band); color:var(--ink); margin-right:4px; }
+.pill.ok { background:#e2f3e8; color:#1f6b3b; } .pill.warn { background:#fdf0d5; color:#8a5a00; } .pill.bad { background:#fbe0dd; color:#a12a22; } .pill.info { background:var(--blush); color:var(--wine-dark); }
+.ta-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:10px; margin:12px 0 18px; }
+.ta-stat { background:#fff; border:1px solid var(--line); border-radius:16px; padding:12px 14px; }
+.ta-stat span { display:block; font-size:12px; color:var(--muted); font-weight:700; text-transform:uppercase; letter-spacing:.05em; }
+.ta-stat strong { font-size:20px; color:var(--wine-dark); }
+.ta-stat.hl { background:var(--blush); }
+.ta-table-wrap { overflow-x:auto; background:#fff; border:1px solid var(--line); border-radius:16px; }
+.ta-table { border-collapse:collapse; width:100%; font-size:14px; }
+.ta-table th, .ta-table td { padding:10px 12px; text-align:left; border-bottom:1px solid var(--line); white-space:nowrap; }
+.ta-table th { font-size:12px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); }
+.ta-table td.num, .ta-table th.num { text-align:right; }
+h2.ta-h { font-family:var(--serif); font-weight:500; font-size:26px; margin:22px 0 8px; }
+.ta-grid2 { display:grid; gap:14px; }
+@media (min-width:720px) { .ta-grid2 { grid-template-columns:1fr 1fr; } }
+.ta-field { display:grid; gap:6px; font-size:13px; font-weight:700; color:var(--muted); }
+.ta-field input, .ta-field select, .ta-field textarea { width:100%; min-height:46px; padding:8px 12px; border-radius:12px; border:1.5px solid var(--line); background:#fff; font:inherit; font-size:16px; color:var(--ink); font-weight:400; }
+.ta-field textarea { min-height:90px; resize:vertical; }
+.ta-field .err { color:#a12a22; font-weight:600; }
+.ta-img-list { display:grid; grid-template-columns:repeat(auto-fill,minmax(96px,1fr)); gap:10px; }
+.ta-img { position:relative; border:2px solid var(--line); border-radius:14px; overflow:hidden; background:var(--band); }
+.ta-img.main { border-color:var(--wine); }
+.ta-img img { width:100%; aspect-ratio:1/1; object-fit:cover; display:block; }
+.ta-img .tools { display:flex; justify-content:space-between; padding:2px; background:rgba(255,255,255,.9); }
+.ta-img button { min-width:30px; min-height:30px; border:0; background:none; font-size:15px; }
+.ta-img .star { position:absolute; top:4px; left:4px; background:var(--wine); color:#fff; border-radius:999px; font-size:11px; padding:1px 8px; font-weight:700; }
+.ta-var { display:grid; grid-template-columns:1fr 1fr 90px 70px 40px; gap:8px; align-items:end; margin-bottom:8px; }
+@media (max-width:560px) { .ta-var { grid-template-columns:1fr 1fr; } }
+.ta-sheet { max-width:860px; }
+.ta-dialog-actions { display:flex; flex-wrap:wrap; gap:10px; justify-content:flex-end; margin-top:16px; }
+.ta-kv { display:grid; grid-template-columns:auto 1fr; gap:4px 14px; font-size:14px; margin:8px 0 14px; }
+.ta-kv dt { color:var(--muted); font-weight:700; } .ta-kv dd { margin:0; word-break:break-word; }
+.ta-check { display:flex; gap:10px; align-items:center; font-weight:600; font-size:14px; color:var(--ink); }
+.ta-check input { width:22px; height:22px; accent-color:var(--wine); }

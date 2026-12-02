@@ -1,0 +1,29 @@
+# Preparación de Staging · Fase 4B (NO ejecutar todavía)
+
+Sustituye la sección B de `TIENDA-STAGING-Y-RECUPERACION.md`. Requiere autorización expresa; nada de esto se ha ejecutado.
+
+## 1. Requisitos
+- Proyecto Supabase **independiente** (nunca el de producción). Verificar el ref antes de cualquier comando.
+- Coste: el plan gratuito permite pocos proyectos; un proyecto extra puede ser de pago → decisión del propietario.
+- Cuentas de prueba: Brevo (remitente y destinatarios de prueba propios), Turnstile con claves de pruebas de Cloudflare.
+- Un esquema base real (volcado estructural, ver `TIENDA-VOLCADO-ESTRUCTURAL.md`) para reconstruir antes de migrar.
+
+## 2. Orden de publicación
+1. Respaldo del staging vacío/previo (`supabase db dump`).
+2. Baseline reconciliado → migraciones en orden hasta `20261203100000_tienda_reservas`; comprobar `schema_migrations` sin ejecuciones duplicadas.
+3. Auth: URL del sitio y redirecciones de staging; usuarios de prueba (superadmin, gestor tienda, solo lectura).
+4. Storage: bucket `mcp930-images` y sus políticas; probar `tienda/`.
+5. Secretos de staging (`TURNSTILE_SECRET`, `BREVO_API_KEY`, secretos de cron en Vault).
+6. Edge Functions: `form-fallback-token` → `submit-store-order` → `send-store-notifications`.
+7. `app-verify.html` apuntando a staging (copia, no la de producción).
+8. Cron: `tienda_programar_expiracion.sql` solo en staging, con autorización.
+9. Web de staging y build de la app (EAS interno, sin tiendas).
+
+## 3. Pruebas
+Auditorías `store_audit.py` y `rbac_audit.py` contra staging; flujo completo de compra con correos a destinatarios de prueba; PDF; reportes y exportación Excel/PDF; expiración real por cron; regresión de los módulos MCP930; app en simulador y dispositivos.
+
+## 4. Recuperación
+Dump previo restaurable; en staging se puede recrear desde cero; no ejecutar `migration repair`.
+
+## 5. Criterios GO/NO-GO
+GO a staging cuando: volcado entregado y reconciliado, instalación limpia y actualización verdes en Supabase local **real**, RBAC real 107/107 o más, Storage y Edge Runtime validados, sin defectos críticos. GO a producción: staging verde + validación contable + prueba en dispositivos + respaldo y ventana acordados.

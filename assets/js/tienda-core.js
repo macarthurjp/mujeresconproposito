@@ -1,0 +1,183 @@
+/* Tienda Solidaria — utilidades compartidas (tienda pública, página de orden y administración).
+ * Los importes que se muestran aquí son informativos: el servidor recalcula y valida todo. */
+(function () {
+  "use strict";
+
+  const S = window.McpSupabase;
+  const SITE_FALLBACK_CONTACT = "mcp930.org";
+
+  async function rpc(name, args, accessToken) {
+    if (!S || !S.hasSupabaseConfig()) throw new Error("La tienda no está disponible en este momento.");
+    const response = await fetch(`${S.SUPABASE_URL}/rest/v1/rpc/${name}`, {
+      method: "POST",
+      headers: {
+        apikey: S.SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${accessToken || S.SUPABASE_ANON_KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(args || {}),
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok) throw new Error((data && (data.message || data.error)) || "No se pudo completar la operación.");
+    return data;
+  }
+
+  async function callFunction(name, body) {
+    if (!S || !S.hasSupabaseConfig()) throw new Error("La tienda no está disponible en este momento.");
+    const response = await fetch(`${S.SUPABASE_URL}/functions/v1/${name}`, {
+      method: "POST",
+      headers: { apikey: S.SUPABASE_ANON_KEY, Authorization: `Bearer ${S.SUPABASE_ANON_KEY}`, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.ok === false) throw new Error(data.error || "No se pudo completar la operación.");
+    return data;
+  }
+
+  const cents = (value) => Math.round(Number(value) * 100);
+
+  function money(value, config) {
+    const symbol = (config && config.simbolo) || "RD$";
+    return `${symbol} ${Number(value).toLocaleString("es-DO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  }
+
+  /** Misma fórmula que el servidor (redondeo por línea a 2 decimales). Devuelve importes en unidades. */
+  function calcLine(articulo, cantidad) {
+    const sub = cents(articulo.precio) * cantidad;
+    const des = Math.round((sub * Number(articulo.descuento_pct)) / 100);
+    const net = sub - des;
+    const itb = Math.round((net * Number(articulo.itbis_pct)) / 100);
+    return { subtotal: sub / 100, descuento: des / 100, neta: net / 100, itbis: itb / 100, total: (net + itb) / 100 };
+  }
+
+  /** Precio unitario con descuento aplicado (sin ITBIS), solo para mostrar. */
+  function precioConDescuento(articulo) {
+    return Math.round(cents(articulo.precio) * (1 - Number(articulo.descuento_pct) / 100)) / 100;
+  }
+
+  function el(tag, attrs, children) {
+    const node = document.createElement(tag);
+    Object.entries(attrs || {}).forEach(([key, value]) => {
+      if (value === false || value === null || value === undefined) return;
+      if (key === "class") node.className = value;
+      else if (key === "text") node.textContent = value;
+      else if (key.startsWith("on") && typeof value === "function") node.addEventListener(key.slice(2), value);
+      else node.setAttribute(key, value === true ? "" : value);
+    });
+    [].concat(children || []).forEach((child) => {
+      if (child === null || child === undefined || child === false) return;
+      node.appendChild(typeof child === "string" ? document.createTextNode(child) : child);
+    });
+    return node;
+  }
+
+  // ----- PDF de la orden (jsPDF + autotable, los mismos que usa el dashboard) -----
+  async function loadPdfLibs() {
+    if (!window.McpScripts) throw new Error("No se pudo preparar el PDF.");
+    await window.McpScripts.load("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js");
+    await window.McpScripts.load("https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.4/jspdf.plugin.autotable.min.js");
+    if (!window.jspdf || typeof window.jspdf.jsPDF?.API?.autoTable !== "function") throw new Error("Las librerías PDF no se cargaron correctamente.");
+  }
+
+  async function logoDataUrl() {
+    try {
+      const blob = await (await fetch("assets/images/logo.png")).blob();
+      return await new Promise((resolve) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = () => resolve(null); reader.readAsDataURL(blob); });
+    } catch (_) { return null; }
+  }
+
+  function formatDate(iso) {
+    return new Date(iso).toLocaleString("es-DO", { dateStyle: "long", timeStyle: "short" });
+  }
+
+  /** orden: respuesta de tienda_orden_publica / tienda_orden_admin. interno=true añade el aporte (solo administración). */
+  async function buildOrderPdf(orden, config, opciones) {
+    await loadPdfLibs();
+    const interno = !!(opciones && opciones.interno);
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ unit: "pt", format: "a4" });
+    const wine = [166, 75, 67];
+    const ink = [63, 38, 35];
+    const width = doc.internal.pageSize.getWidth();
+    const m = (n) => money(n, config);
+
+    const logo = await logoDataUrl();
+    if (logo) doc.addImage(logo, "PNG", 40, 30, 56, 56);
+    doc.setTextColor(...wine); doc.setFont("times", "bold"); doc.setFontSize(22);
+    doc.text("Mujeres con Propósito", logo ? 108 : 40, 56);
+    doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.setTextColor(122, 96, 93);
+    doc.text("Tienda Solidaria", logo ? 108 : 40, 74);
+
+    doc.setTextColor(...ink); doc.setFont("times", "bold"); doc.setFontSize(26);
+    doc.text("Orden de compra", 40, 130);
+    doc.setFont("helvetica", "normal"); doc.setFontSize(11);
+    doc.text(`Número: ${orden.numero}`, 40, 152);
+    doc.text(`Fecha: ${formatDate(orden.fecha)}`, 40, 168);
+
+    const c = orden.comprador || {};
+    doc.setFont("helvetica", "bold"); doc.text("Comprador", width - 250, 130);
+    doc.setFont("helvetica", "normal");
+    const lines = [`${c.nombre || ""} ${c.apellido || ""}`.trim(), `Tel.: ${c.telefono || ""}${c.whatsapp ? " (WhatsApp)" : ""}`];
+    if (c.email) lines.push(c.email);
+    doc.text(lines, width - 250, 148);
+
+    const head = [["Artículo", "Talla / Color", "Cant.", "Precio unit.", "Desc.", "ITBIS", "Total"]];
+    const body = (orden.lineas || []).map((l) => [
+      `${l.nombre}${l.sku ? `\n${l.sku}` : ""}`, [l.talla, l.color].filter(Boolean).join(" / ") || "—", String(l.cantidad),
+      m(l.precio_unitario), Number(l.descuento) > 0 ? `- ${m(l.descuento)}` : "—", m(l.itbis), m(l.total),
+    ]);
+    doc.autoTable({
+      startY: 200, head, body, theme: "striped", styles: { fontSize: 9, cellPadding: 6, textColor: ink },
+      headStyles: { fillColor: wine, textColor: 255 }, alternateRowStyles: { fillColor: [250, 245, 244] },
+      columnStyles: { 2: { halign: "center" }, 3: { halign: "right" }, 4: { halign: "right" }, 5: { halign: "right" }, 6: { halign: "right" } },
+    });
+
+    let y = doc.lastAutoTable.finalY + 22;
+    const row = (label, value, bold) => {
+      doc.setFont("helvetica", bold ? "bold" : "normal"); doc.setFontSize(bold ? 13 : 11);
+      doc.text(label, width - 250, y); doc.text(value, width - 40, y, { align: "right" }); y += bold ? 24 : 18;
+    };
+    row("Subtotal", m(orden.subtotal));
+    if (Number(orden.descuento_total) > 0) row("Descuentos", `- ${m(orden.descuento_total)}`);
+    row("ITBIS", m(orden.itbis_total));
+    doc.setTextColor(...wine); row("Total a pagar", m(orden.total), true); doc.setTextColor(...ink);
+    if (interno && orden.aporte_total !== undefined) { doc.setFontSize(10); row("Aporte a la comunidad", m(orden.aporte_total)); }
+
+    if (orden.observaciones) {
+      y += 6; doc.setFont("helvetica", "bold"); doc.setFontSize(10); doc.text("Observaciones", 40, y);
+      doc.setFont("helvetica", "normal"); doc.text(doc.splitTextToSize(orden.observaciones, width - 80), 40, y + 14); y += 14 + 12 * Math.ceil(orden.observaciones.length / 90);
+    }
+
+    const pageH = doc.internal.pageSize.getHeight();
+    doc.setDrawColor(239, 227, 224); doc.line(40, pageH - 120, width - 40, pageH - 120);
+    doc.setFont("helvetica", "bold"); doc.setFontSize(9); doc.setTextColor(...wine);
+    doc.text("Este documento no constituye una factura fiscal ni un comprobante de pago.", 40, pageH - 100);
+    doc.setFont("helvetica", "normal"); doc.setTextColor(122, 96, 93);
+    const contacto = [config && config.contacto_email, config && config.contacto_telefono].filter(Boolean).join("  ·  ") || SITE_FALLBACK_CONTACT;
+    doc.text(`Nuestro equipo se pondrá en contacto contigo para coordinar el pago y la entrega.`, 40, pageH - 84);
+    doc.text(`Contacto: ${contacto}  ·  mcp930.org`, 40, pageH - 70);
+    return doc;
+  }
+
+  async function downloadOrderPdf(orden, config, opciones) {
+    const doc = await buildOrderPdf(orden, config, opciones);
+    doc.save(`orden-${orden.numero}.pdf`);
+  }
+
+
+  /** Teléfono listo para wa.me: solo dígitos; «00» inicial se quita; un número dominicano de 10 dígitos (809/829/849) recibe el prefijo 1. */
+  function whatsappNumber(telefono) {
+    let d = String(telefono || "").replace(/\D/g, "").replace(/^00/, "");
+    if (/^(809|829|849)\d{7}$/.test(d)) d = `1${d}`;
+    return d.length >= 8 && d.length <= 15 ? d : "";
+  }
+  /** Enlace wa.me con el mensaje predefinido; el mensaje se abre para revisarlo y enviarlo a mano (sin API ni automatizaciones). */
+  function whatsappUrl(nombre, numeroOrden, telefono) {
+    const n = whatsappNumber(telefono);
+    if (!n) return null;
+    const text = `Hola, ${nombre}. Te contactamos de Mujeres con Propósito en relación con tu orden ${numeroOrden} de nuestra Tienda Solidaria. Nos gustaría coordinar contigo la forma de pago y entrega. Muchas gracias por apoyar nuestra comunidad.`;
+    return `https://wa.me/${n}?text=${encodeURIComponent(text)}`;
+  }
+
+  window.McpTienda = { rpc, callFunction, loadPdfLibs, money, calcLine, precioConDescuento, el, buildOrderPdf, downloadOrderPdf, formatDate, whatsappNumber, whatsappUrl };
+})();

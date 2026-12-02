@@ -41,7 +41,7 @@ export async function getAccess(): Promise<Access | null> {
   };
 }
 
-export type AdminModule = 'events' | 'devotionals' | 'gallery' | 'content' | 'notices' | 'dashboard';
+export type AdminModule = 'events' | 'devotionals' | 'gallery' | 'content' | 'notices' | 'dashboard' | 'store_articles' | 'store_orders' | 'store_finance' | 'store_settings';
 export const ADMIN_MODULES: { key: AdminModule; label: string; permissions: { key: string; label: string }[] }[] = [
   { key: 'events', label: 'Eventos y reuniones', permissions: [{key:'view',label:'Visualizar'},{key:'create',label:'Crear'},{key:'edit',label:'Editar'},{key:'delete',label:'Eliminar'}] },
   { key: 'devotionals', label: 'Devocionales', permissions: [{key:'view',label:'Visualizar'},{key:'create',label:'Crear'},{key:'edit',label:'Editar'},{key:'delete',label:'Eliminar'},{key:'publish',label:'Publicar'}] },
@@ -49,6 +49,10 @@ export const ADMIN_MODULES: { key: AdminModule; label: string; permissions: { ke
   { key: 'content', label: 'Contenidos y publicaciones', permissions: [{key:'view',label:'Visualizar'},{key:'create',label:'Crear'},{key:'edit',label:'Editar'},{key:'delete',label:'Eliminar'},{key:'publish',label:'Publicar'}] },
   { key: 'notices', label: 'Enviar aviso', permissions: [{key:'view',label:'Acceder al módulo'},{key:'send',label:'Enviar avisos'}] },
   { key: 'dashboard', label: 'Dashboard', permissions: [{key:'view',label:'Visualizar'},{key:'contacts',label:'Ver contactos y exportar'},{key:'followup',label:'Seguimiento y estadísticas'}] },
+  { key: 'store_articles', label: 'Tienda · Artículos', permissions: [{key:'view',label:'Visualizar'},{key:'create',label:'Crear'},{key:'edit',label:'Editar'},{key:'delete',label:'Desactivar'},{key:'publish',label:'Publicar'}] },
+  { key: 'store_orders', label: 'Tienda · Órdenes', permissions: [{key:'view',label:'Visualizar'},{key:'status',label:'Cambiar estado'},{key:'confirm_payment',label:'Confirmar pago'},{key:'cancel',label:'Cancelar o reembolsar'},{key:'deliver',label:'Marcar entregada'}] },
+  { key: 'store_finance', label: 'Tienda · Aportes y reportes', permissions: [{key:'view',label:'Ver reportes'},{key:'contributions',label:'Ver aportes'},{key:'settle',label:'Registrar entregas'},{key:'export',label:'Exportar'}] },
+  { key: 'store_settings', label: 'Tienda · Configuración', permissions: [{key:'recipients',label:'Destinatarios'},{key:'params',label:'Parámetros'}] },
 ];
 export const ADMIN_PERMISSION_CATALOG = ADMIN_MODULES.flatMap((module) => module.permissions.map((permission) => ({...permission,module:module.key,key:`${module.key}.${permission.key}`})));
 export const canAdmin = (access: Access | null, module: AdminModule, action: string) => Boolean(access && !access.isRevoked && (access.isSuperAdmin || access.modulePermissions.includes(`${module}.${action}`)));
@@ -291,6 +295,7 @@ const PROFILES: Record<string, { max: number; quality: number }> = {
   devocionales: { max: 1600, quality: 0.82 },
   galeria: { max: 1600, quality: 0.8 },
   uploads: { max: 1600, quality: 0.8 },
+  tienda: { max: 1600, quality: 0.8 },
 };
 
 function base64ToBytes(base64: string) {

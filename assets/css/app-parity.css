@@ -777,3 +777,8 @@ html body.theme-premium[class] .invitee-details i { font-size: 11px; }
 .es-facts .es-map-link { display: grid; gap: 2px; color: inherit; text-decoration: none; }
 .es-facts .es-map-link span { font-size: 13px; font-weight: 600; color: var(--app-wine, #a64b43); }
 .es-facts .es-map-link:hover span { text-decoration: underline; }
+
+/* Tienda Solidaria: acceso desde el modal de donación */
+#donateModal .donate-store-link { display: flex; align-items: center; gap: 12px; margin: 0 0 16px; padding: 12px 16px; border: 1px solid #e8c9c4; border-radius: 14px; background: #fdf3f1; color: #a64b43; font-weight: 700; text-decoration: none; }
+#donateModal .donate-store-link:hover, #donateModal .donate-store-link:focus-visible { background: #f8e4e0; outline: 2px solid #a64b43; outline-offset: 2px; }
+#donateModal .donate-store-link small { display: block; font-weight: 500; color: #6b4a46; }

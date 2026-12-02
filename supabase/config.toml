@@ -82,3 +82,13 @@ entrypoint = "./functions/send-devotional-updates/index.ts"
 enabled = true
 verify_jwt = false
 entrypoint = "./functions/email-unsubscribe/index.ts"
+
+[functions.submit-store-order]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/submit-store-order/index.ts"
+
+[functions.send-store-notifications]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/send-store-notifications/index.ts"

@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Tienda Solidaria · Administración — Mujeres con Propósito</title>
+  <link rel="icon" href="assets/images/favicon.ico?v=3" sizes="48x48" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Manrope:wght@400;500;600;700&display=swap" />
+  <link rel="stylesheet" href="assets/css/tienda.css?v=20261202-1" />
+  <link rel="stylesheet" href="assets/css/tienda-admin.css?v=20261202-1" />
+</head>
+<body class="tienda tadmin">
+  <header class="t-header">
+    <a class="t-back" href="admin.html"><img src="assets/images/logo.png" alt="" width="40" height="40" />
+      <span class="t-brand"><strong>Tienda Solidaria</strong><small>Administración · ← volver al panel</small></span></a>
+    <button class="ta-btn ghost" id="signOut" type="button" hidden>Salir</button>
+  </header>
+
+  <main class="ta-main">
+    <section id="loginBox" class="ta-card ta-login" hidden>
+      <h1>Acceso privado</h1>
+      <p class="muted">Entra con la cuenta de administración.</p>
+      <form id="loginForm" class="t-form">
+        <label class="f">Correo<input type="email" id="loginEmail" autocomplete="username" required /></label>
+        <label class="f">Contraseña<input type="password" id="loginPass" autocomplete="current-password" required /></label>
+        <p class="t-error" id="loginError" role="alert" hidden></p>
+        <button class="t-btn" type="submit">Entrar</button>
+      </form>
+    </section>
+
+    <div id="denied" class="t-empty" hidden><h2>Sin acceso a la tienda</h2><p>Tu cuenta no tiene permisos para este módulo. Pide a quien administra los roles que te los asigne.</p></div>
+    <div id="loading" class="t-empty"><p>Cargando…</p></div>
+
+    <div id="app" hidden>
+      <nav class="ta-tabs" id="tabs" role="tablist" aria-label="Secciones de la tienda"></nav>
+      <section id="panel" aria-live="polite"></section>
+    </div>
+  </main>
+
+  <div class="t-toast" id="toast" role="status" aria-live="polite" hidden></div>
+  <div id="modalRoot"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="assets/js/script-loader.js"></script>
+  <script src="assets/js/supabase.js"></script>
+  <script src="assets/js/tienda-core.js?v=20261202-1"></script>
+  <script src="assets/js/tienda-admin.js?v=20261202-1"></script>
+</body>
+</html>

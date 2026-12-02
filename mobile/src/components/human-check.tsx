@@ -10,7 +10,7 @@ const VERIFY_URL = `${SITE_URL}/app-verify.html`;
 
 type Props = {
   visible: boolean;
-  action?: 'join' | 'contact';
+  action?: 'join' | 'contact' | 'store-order';
   onToken: (token: string) => void;
   onCancel: () => void;
   onError: () => void;
@@ -37,7 +37,7 @@ export function HumanCheck({ visible, action = 'join', onToken, onCancel, onErro
               <Ionicons name="close" size={20} color={C.ink} />
             </Pressable>
           </View>
-          <Text style={s.hint}>{action === 'contact' ? 'Comprobamos que eres una persona antes de enviar tu mensaje.' : 'Comprobamos que eres una persona antes de enviar tu registro.'}</Text>
+          <Text style={s.hint}>{action === 'contact' ? 'Comprobamos que eres una persona antes de enviar tu mensaje.' : action === 'store-order' ? 'Comprobamos que eres una persona antes de enviar tu orden.' : 'Comprobamos que eres una persona antes de enviar tu registro.'}</Text>
           <View style={s.frame}>
             {visible && WebView ? (
               <WebView
