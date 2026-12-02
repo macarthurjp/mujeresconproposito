@@ -68,7 +68,9 @@
 
     function mcpReady() {
       widgetId = window.turnstile.render("#widget", {
-        sitekey: "0x4AAAAAAEh_oJLzQvnRIJsH",
+        // Solo en localhost (pruebas nativas contra Staging Docker): clave de prueba OFICIAL de Cloudflare que siempre pasa.
+        // En mcp930.org se usa siempre la clave real.
+        sitekey: isLocalHost ? "1x00000000000000000000AA" : "0x4AAAAAAEh_oJLzQvnRIJsH",
         action: action,
         retry: "auto",
         "refresh-expired": "auto",
