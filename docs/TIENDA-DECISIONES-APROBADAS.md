@@ -36,3 +36,7 @@ Sustituye a `TIENDA-DECISIONES-PENDIENTES.md`. Aprobadas por Jean Pierre; no se 
 | DR-22 | Cerrar la Fase 4A (flujo web real, actualización real, regresión) | Hecho (`TIENDA-CIERRE-DEFINITIVO-FASE4A.md`) |
 | DR-23 | Staging solo si es gratuito | **No creado**: plan no verificable (`TIENDA-STAGING-COSTES.md`) |
 | DR-24 | Brevo/Turnstile de prueba solo en Staging | Preparado (protecciones con pruebas); envío/widget reales bloqueados |
+
+## Fase 4B-DOCKER (2026-12-02)
+DR-23 **sustituida**: Staging en Supabase Cloud descartado; Staging Docker local `mcp930-tienda-staging-local` (sin coste). DR-24 se ejerce solo
+desde Staging Docker (Turnstile con claves oficiales de prueba; Brevo bloqueado sin credenciales).

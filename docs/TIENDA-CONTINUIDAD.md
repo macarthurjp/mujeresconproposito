@@ -1,5 +1,8 @@
 # Tienda Solidaria · Continuidad entre sesiones
 
+> **Estado 2026-12-02, Fase 4B-DOCKER (leer primero).** Staging Docker `mcp930-tienda-staging-local` (API 55321, candidata `67580b9`) operativo
+> y detenido al terminar (datos conservados). Regresión 697/697. Ver `TIENDA-INFORME-FINAL-FASE4B-DOCKER.md` y `TIENDA-STAGING-DOCKER.md`.
+
 > **Estado 2026-12-02, Fase 4A-CLOSE + 4B (leer primero).** Código preservado en `macarthurjp/mcp930-development` (privado; remoto `development`).
 > Fase 4A GO (689/689; flujo web real 4/4; actualización real 20/20). Staging NO creado (plan no verificable). Ver `TIENDA-INFORME-FINAL-FASE4B.md`.
 > Flujo web real: `MCP_E2E_REAL=1 SB_URL=… SB_ANON=… SB_SERVICE=… npx playwright test tests/tienda-real.spec.js` (Edge con `TURNSTILE_SECRET=1x…AA`
