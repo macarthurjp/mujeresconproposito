@@ -58,3 +58,7 @@ Recuperación del trabajo: paquete `tienda-fase4a-r.bundle` + parche + SHA256 (v
 Respaldos del trabajo: `~/MCP930-respaldos-tienda/<fecha>/` (git bundle verificado + árbol + `SHA256SUMS.txt`), fuera del repo y persistente
 en el Mac. Recuperación: `git clone <bundle> mcp -b feature/tienda-solidaria`. El volcado estructural de producción está en `~/MCP930-volcado/`
 (no se versiona). Orden de reconstrucción de bases: ver `TIENDA-STAGING-FASE4B.md` §7.
+
+## Actualización Fase 4A-FINAL (2026-12-02)
+Respaldos verificados (SHA256 OK): `~/MCP930-respaldos-tienda/20261202-203940/`, `.../20261202-210035-final/` y el bundle de cierre de esta fase.
+Volcado: `~/MCP930-volcado/` (hashes del MANIFEST coinciden). Inventario Docker inicial: `~/MCP930-respaldos-tienda/inventario-20261202-210519.txt`.

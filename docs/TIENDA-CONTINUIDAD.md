@@ -1,5 +1,11 @@
 # Tienda Solidaria · Continuidad entre sesiones
 
+> **Estado 2026-12-02, Fase 4A-FINAL (leer primero).** Cierre técnico local **GO**: Supabase LOCAL real validado (suite real 30/30,
+> RBAC 107/107, tienda 53/53, actualización 18/18). Ver `TIENDA-INFORME-FINAL-FASE4A.md` y `TIENDA-VALIDACION-SUPABASE-REAL.md`.
+> Preservación remota **NO-GO**: repo público (Pages + plan no verificable), commits solo locales. Staging/producción NO-GO.
+> Un comando (Supabase local levantado con `local_up.sh` y PostgreSQL local para los modos nativos):
+> `SUPABASE_WORKDIR=<WORK> BASELINE=~/MCP930-volcado/baseline-20261130100000.sql CORTE=20261130100000 python3 supabase/scripts/validar_todo.py --modo todo`
+
 > **Estado 2026-12-02 (4A-R en el Mac del propietario) — leer primero.** Rama `feature/tienda-solidaria` (commits locales, repo **público** → sin push).
 > Hecho: volcado estructural de producción (lectura, `~/MCP930-volcado/`, fuera del repo) y reconciliación real del baseline (estrategia A):
 > instala limpio; store 53/53 y RBAC 107/107 sobre la estructura de producción. Ver `TIENDA-RECONCILIACION-BASELINE.md`.

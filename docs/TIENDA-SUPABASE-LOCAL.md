@@ -40,3 +40,10 @@ Cron de expiración: NO lo crea ninguna migración; `supabase/scripts/tienda_pro
   y hay otro Supabase local en marcha en 5652x). Ya NO es un problema de registros: las imágenes necesarias están descargadas
   (incluida `postgres:17.6.1.127`, la versión de producción). Con ≥ 8 GB libres se puede ejecutar.
 - Validación estructural real hecha sin Docker: `validar_todo.py --modo baseline` (store 53/53, RBAC 107/107 sobre la estructura de producción).
+
+## Actualización Fase 4A-FINAL (2026-12-02): EJECUTADO
+Supabase local real funcionando con `local_up.sh` (copia aislada). Cambios: `project_id` propio por copia (Supabase nombra el volumen con él;
+repetirlo reutilizaría una base anterior), versiones de servicio = producción (solo `supabase/.temp/*-version`, nunca `project-ref`),
+servicios no usados excluidos (`EXCLUIR`), Edge Runtime servido con secretos de prueba, RBAC antes que store_audit.
+Resultados y límites: `TIENDA-VALIDACION-SUPABASE-REAL.md`. Instancias de prueba detenidas (volúmenes conservados):
+`~/mcp930-local-validacion` y `~/mcp930-local-validacion-2`.

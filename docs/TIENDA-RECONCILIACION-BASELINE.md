@@ -63,3 +63,11 @@ Excluidos del seed a propósito: asignación del rol «Revisión App Store» a u
 - Comparación hecha en PostgreSQL nativo + shim, no en Supabase real (Auth/Storage/PostgREST reales: pendiente, ver `TIENDA-SUPABASE-LOCAL.md`).
 - `comparar_esquemas.py` compara definiciones por hash: diferencias cosméticas (paréntesis) aparecen como distintas.
 - No se leyó ningún dato de producción; el bucket y su carácter público se dedujeron del código.
+
+## 7. Actualización Fase 4A-FINAL (2026-12-02)
+- **F-4AR-6**: el volcado de `public` no incluye extensiones; producción tiene `pg_cron 1.6.4` y `pg_net 0.20.3`. Sin ellas la instalación nueva
+  no tenía tareas programadas. `volcado_estructural.sh` guarda ahora `extensiones.txt` y `preparar_baseline.py --extensiones` las crea.
+  Generación actual: `preparar_baseline.py public.sql baseline-20261130100000.sql --corte 20261130100000 --storage storage-policies.sql --extensiones extensiones.txt`.
+- Bucket `mcp930-images` confirmado en producción (DR-20): público, `file_size_limit` y `allowed_mime_types` nulos → coincide con `seed_referencia.sql`.
+- Validado en **Supabase real** (no solo PostgreSQL nativo): ver `TIENDA-VALIDACION-SUPABASE-REAL.md`.
+- Tabla `user_roles_role_backup_20260904`: **se conserva** (DR-19); la propuesta del §5.1 queda como deuda técnica independiente.

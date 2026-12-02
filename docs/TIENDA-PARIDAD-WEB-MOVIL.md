@@ -13,3 +13,7 @@
 | Configuración general y destinatarios | Sí | **No (intencional)** | DR-11 |
 
 Pruebas móviles: lógica y guardado (node), componente del editor (jest), `tsc` y `lint` sin errores. **No** hay prueba en dispositivo.
+
+## Actualización Fase 4A-FINAL (2026-12-02)
+Sin cambios funcionales. Móvil: TypeScript, lint, 24 pruebas de lógica y 8 de componentes PASS. No se ejecutó en simulador ni dispositivo
+(NOT TESTED); la app en desarrollo exige Supabase local (127.0.0.1), ya disponible con `local_up.sh` para la siguiente sesión.

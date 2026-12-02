@@ -41,3 +41,9 @@ abriría a anon funciones y tablas, F-4AR-2) → `seed_referencia.sql` → migra
 `local_up.sh` hace en local; en Staging se aplica igual (sin `db push` del historial completo, que no reproduce producción).
 Verificar después: permisos de `devocional_apply_pending` (solo service_role), 4 políticas de storage, bucket `mcp930-images`.
 **GO/NO-GO**: sigue **NO-GO** — volcado y reconciliación estructural ya hechos; faltan Supabase local real, Staging, dispositivos y validación contable.
+
+## 8. Actualización Fase 4A-FINAL (2026-12-02)
+Orden validado en Supabase real (local): baseline con `--storage` y `--extensiones` → `seed_referencia.sql` → migraciones posteriores al corte.
+En Staging, además: activar pg_cron y pg_net, configurar secretos de prueba (Turnstile/Brevo de prueba), desplegar las 3 funciones de la
+tienda, ejecutar `tienda_programar_expiracion.sql`, y correr `validar_todo --modo real-local` contra Staging adaptando la guarda (hoy solo 127.0.0.1).
+**Nivel 3: GO para solicitar la autorización de la Fase 4B** (no autoriza crear Staging). Producción: NO-GO.

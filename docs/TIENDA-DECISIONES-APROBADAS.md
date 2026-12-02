@@ -20,3 +20,11 @@ Sustituye a `TIENDA-DECISIONES-PENDIENTES.md`. Aprobadas por Jean Pierre; no se 
 - 2026-12-02: **DR-14 ejercida**: volcado estructural de solo lectura de producción, fuera del repo, revisado (APTO). Nada modificado en producción.
 - 2026-12-02: **DR-13**: estrategia A validada en local con el volcado real (ver `TIENDA-RECONCILIACION-BASELINE.md`); versionar el baseline queda pendiente de que el repo sea privado.
 - **DR-15**: push sigue BLOQUEADO (el repositorio continúa **público**, verificado 2026-12-02). Commits solo locales.
+
+## Decisiones adicionales (Fase 4A-FINAL, 2026-12-02)
+| ID | Decisión | Ejecución |
+|---|---|---|
+| DR-17 | Liberación segura de espacio (cachés, temporales, imágenes Docker verificadas). Excluye datos de proyectos, respaldos, volúmenes y archivos personales | Hecha: `TIENDA-LIMPIEZA-ALMACENAMIENTO.md` |
+| DR-18 | Hacer privado el repo solo si se demuestra que no afecta sitio, Pages, automatizaciones ni costes | **No ejecutada**: Pages sirve mcp930.org desde `main` y el plan no es verificable (`TIENDA-AUDITORIA-GITHUB.md`). Push sigue bloqueado |
+| DR-19 | Conservar `user_roles_role_backup_20260904` intacta; no bloquea la tienda | Respetada: ninguna consulta, cambio ni copia |
+| DR-20 | Leer solo metadatos del bucket `mcp930-images` | Hecha: público, sin límite de tamaño ni tipos MIME |

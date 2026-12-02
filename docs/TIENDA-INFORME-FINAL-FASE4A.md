@@ -1,3 +1,32 @@
+# Informe final Fase 4A — CIERRE (4A-FINAL, 2026-12-02)
+
+| Nivel | Veredicto | Motivo |
+|---|---|---|
+| 1. Cierre técnico de la Fase 4A | **GO** | Supabase LOCAL real: instalación limpia, actualización, Auth/JWT, RBAC, PostgREST, Storage, Edge Runtime y pg_cron validados con pruebas medidas |
+| 2. Preservación remota | **NO-GO** | Repo público; Pages sirve mcp930.org desde `main` y el plan de la cuenta no es verificable → DR-18 no se ejecutó; commits solo locales + bundles verificados |
+| 3. Preparación para Staging | **GO para solicitar la autorización de 4B** | No autoriza crear Staging |
+| 4. Producción | **NO-GO** | Faltan integraciones reales (Turnstile/Brevo), dispositivos, validación contable, auditoría final y autorización |
+
+| Suite | Anterior | Superadas ahora | Fallidas | Bloqueadas | Entorno |
+|---|---:|---:|---:|---:|---|
+| Base de datos emulada | 53 | 53 | 0 | 0 | PostgreSQL nativo + shim |
+| RBAC emulado | 107 | 107 | 0 | 0 | PostgreSQL nativo + shim |
+| Baseline real reconstruido (tienda + RBAC) | 160 | 160 | 0 | 0 | PostgreSQL nativo + estructura de producción |
+| Escenario de actualización | — | 18 | 0 | 0 | PostgreSQL nativo + estructura de producción |
+| Web Playwright | 54 | 54 | 0 | 0 | e2e con red simulada |
+| Herramientas | 53 | 54 | 0 | 0 | sintética (baseline +1: extensiones) |
+| Lógica móvil | 24 | 24 | 0 | 0 | unitaria |
+| Componentes móviles | 8 | 8 | 0 | 0 | componente |
+| Edge simuladas | 6 | 6 | 0 | 0 | Deno con mocks |
+| Suite real (PostgREST, RLS, RPC, Storage, Edge, cron, F-4AR-2, anti-abuso) | 0 | 30 | 0 | 0 | **Supabase local real** |
+| RBAC real local | 0 | 107 | 0 | 0 | **Supabase local real** |
+| Tienda real local (BD: órdenes, finanzas, reservas) | 0 | 53 | 0 | 0 | **Supabase local real** |
+
+Orquestador (`validar_todo --modo todo`, una sola ejecución): 18 pasos PASS, 0 FAIL, 0 BLOCKED, 673 superadas (con la suite real en 29;
+después se añadió la prueba anti-abuso: 30/30 medido dos veces por separado). Las suites repetidas en entornos distintos se cuentan por entorno.
+Detalle: `TIENDA-VALIDACION-SUPABASE-REAL.md`. No probado: flujo por interfaz contra Supabase real, simulador/dispositivos, servicios externos reales.
+
+---
 # Tienda Solidaria · Informe final de la Fase 4A
 Fecha: 2026-12-02. Sin commit, push, despliegue, acceso a producción ni a Supabase remoto.
 

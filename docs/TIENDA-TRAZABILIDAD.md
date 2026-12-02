@@ -71,3 +71,16 @@ Leyenda: PASS = verificado con ejecución real local (BD/navegador simulado/unit
 | Supabase local real (F-4AR-5) | `local_up.sh`, `selftest_local_up.py` 13/13 | Diseño corregido; **BLOCKED por disco** |
 | Web e2e en máquina nueva | `tests/preparar-deps-web.sh` | 54/54 |
 | Orquestador | `validar_todo.py --modo todo` | 14 PASS, 0 FAIL, 1 BLOCKED; 465 pruebas superadas |
+
+## Fase 4A-FINAL (2026-12-02)
+| Requisito | Evidencia | Estado |
+|---|---|---|
+| Espacio y protección de proyectos | `TIENDA-LIMPIEZA-ALMACENAMIENTO.md`, `TIENDA-PROTECCION-PROYECTOS-MATMAX.md` | Hecho (13 GB; 0 volúmenes/imágenes/redes ajenas eliminadas) |
+| GitHub / visibilidad (DR-18) | `TIENDA-AUDITORIA-GITHUB.md` | Repo sigue público (riesgo para Pages); push pendiente |
+| Bucket (DR-20) | metadatos | Confirmado público, sin límites |
+| Supabase local real: Auth, PostgREST, Storage, Edge, cron | `real_local_suite.py` 30/30 | **PASS** |
+| RBAC real | `rbac_audit.py` 107/107 (re-ejecutable) | **PASS** |
+| Tienda real (BD) | `store_audit.py` 53/53 | **PASS** |
+| Instalación limpia / actualización | `local_up.sh` / `escenario_actualizacion.py` 18/18 | **PASS** |
+| Extensiones en el baseline (F-4AR-6) | `preparar_baseline.py --extensiones`, `selftest_baseline` 11/11 | Corregido |
+| E2E por interfaz contra Supabase real | — | NOT TESTED (partes cubiertas por separado) |
