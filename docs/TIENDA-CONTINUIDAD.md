@@ -24,3 +24,6 @@ Reglas vigentes: sin commit/push/deploy, producción nunca es entorno de pruebas
 - `supabase/scripts/comparar_esquemas.py "psql -d A" "psql -d B" [--json f]`: compara estructura (tablas, columnas, funciones, triggers, índices, restricciones, RLS, grants, extensiones) en solo lectura. Probado entre `mcp_full` e `inv_b` (detecta p. ej. `eventos.id`) y consigo mismo (0 diferencias). Úsalo para la matriz del lote 4AR-06 cuando llegue el volcado.
 - `supabase/scripts/local_up.sh` (SIN PROBAR: necesita Docker): `REF_SQL=baseline.sql FROM=<versión> bash supabase/scripts/local_up.sh`.
 - `docs/PLAN-MIGRACION-ALOJAMIENTO.md`: plan, no ejecutado.
+
+## Estado 4A-R (autónoma, sin computador)
+Hecho sin Docker: herramientas de baseline/reconciliación y volcado probadas con datos sintéticos; `validar_todo.py`; suite real-local preparada; 6 pruebas Deno de Edge; corrección de imágenes huérfanas en admin web (+2 pruebas); checklist móvil; docs de staging. Bloqueado: Supabase local real, volcado de producción, push (repo público), dispositivos, Brevo/Turnstile reales, validación contable. Siguiente paso: `TIENDA-ACCIONES-PENDIENTES-PROPIETARIO.md`.

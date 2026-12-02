@@ -1,24 +1,66 @@
 #!/usr/bin/env bash
-# Volcado ESTRUCTURAL (solo esquema, sin datos) de la base de PRODUCCIÓN. Lo ejecuta EL PROPIETARIO en su computadora.
-# Es de solo lectura. NO guarda ni imprime la contraseña. Claude no tiene ni necesita acceso a producción.
-#
-# Requisitos: Supabase CLI instalado y con sesión iniciada (`supabase login`) y el proyecto enlazado (`supabase link`),
-# o bien la cadena de conexión en la variable SUPABASE_DB_URL (se pide sin eco; nunca la pegues en el chat).
-# Resultado: ./volcado-estructural/{public.sql,roles.sql} y un informe de revisión. NO subas esos archivos a Git.
+# Volcado ESTRUCTURAL de solo lectura (DR-14). Lo ejecuta EL PROPIETARIO en su computadora. Claude no ve la contraseña.
+# - Solo estructura del esquema public (+ políticas de storage) y la lista de VERSIONES de migraciones aplicadas.
+# - Sesión en solo lectura con tiempos de espera; no ejecuta INSERT/UPDATE/DELETE/DDL/migraciones.
+# - La salida se guarda FUERA del repositorio, con permisos 600, y se revisa automáticamente.
+# Requisitos: Supabase CLI (supabase db dump), psql (opcional, para versión de PG y migraciones), python3.
+# Uso: bash supabase/scripts/volcado_estructural.sh      (te pedirá la conexión SIN eco y que escribas la referencia del proyecto)
 set -euo pipefail
-OUT="${OUT:-./volcado-estructural}"
-mkdir -p "$OUT"
-if [ -z "${SUPABASE_DB_URL:-}" ]; then
-  read -r -s -p "Cadena de conexión (postgresql://…, no se muestra): " SUPABASE_DB_URL; echo
-fi
-export SUPABASE_DB_URL
-# --schema-only: sin filas. Solo esquema public (lo que construye MCP930). Auth/Storage los crea Supabase.
+umask 077
+HERE="$(cd "$(dirname "$0")" && pwd)"
+OUT="${OUT:-$HOME/mcp930-volcado-$(date +%Y%m%d-%H%M%S)}"
+REPO_TOP="$(git -C "$HERE" rev-parse --show-toplevel 2>/dev/null || true)"
+mkdir -p "$OUT"; OUT="$(cd "$OUT" && pwd)"
+case "$OUT/" in "$REPO_TOP"/*) [ -n "$REPO_TOP" ] && { echo "ERROR: la salida ($OUT) está DENTRO del repositorio. Usa OUT=/ruta/fuera."; exit 2; };; esac
+limpiar() { rc=$?; unset SUPABASE_DB_URL PGPASSWORD; if [ $rc -ne 0 ] && [ "${KEEP:-0}" != 1 ]; then rm -f "$OUT"/*.sql "$OUT"/*.txt 2>/dev/null; echo "Falló (código $rc); se eliminaron los archivos parciales de $OUT."; fi; }
+trap limpiar EXIT
+
+if [ -z "${SUPABASE_DB_URL:-}" ]; then read -r -s -p "Cadena de conexión (no se muestra; no la pegues en el chat): " SUPABASE_DB_URL; echo; fi
+# Identificación del entorno SIN mostrar la contraseña.
+PARSED="$(python3 -I - "$SUPABASE_DB_URL" <<'PY'
+import sys, re
+from urllib.parse import urlsplit
+u = urlsplit(sys.argv[1]); host = u.hostname or ""; user = u.username or ""
+ref = ""
+m = re.match(r"db\.([a-z0-9]{20})\.supabase\.co$", host)
+if m: ref = m.group(1)
+elif "." in user: ref = user.split(".", 1)[1]
+print(f"{host}|{u.port or ''}|{user.split('.')[0]}|{ref}")
+PY
+)"
+IFS='|' read -r H P U REF <<<"$PARSED"
+echo "Host: $H  Puerto: ${P:-?}  Usuario: $U  Referencia del proyecto: ${REF:-(no detectada)}"
+case "$H" in 127.0.0.1|localhost) echo "AVISO: es una base LOCAL (no producción).";; esac
+if [ -z "${EXPECTED_REF:-}" ]; then read -r -p "Escribe la referencia del proyecto que quieres consultar para confirmar: " EXPECTED_REF; fi
+[ -n "$REF" ] && [ "$EXPECTED_REF" = "$REF" ] || { echo "La referencia no coincide o no se pudo detectar. Abortando."; exit 3; }
+
+# Todas las sesiones de psql/pg_dump que lance la CLI heredan estas opciones: solo lectura y tiempos de espera.
+export PGOPTIONS="-c default_transaction_read_only=on -c statement_timeout=120000 -c lock_timeout=5000 -c idle_in_transaction_session_timeout=60000"
+
 supabase db dump --db-url "$SUPABASE_DB_URL" --schema public -f "$OUT/public.sql"
-# Roles: solo nombres/atributos, sin contraseñas (--role-only no incluye datos de tablas).
-supabase db dump --db-url "$SUPABASE_DB_URL" --role-only -f "$OUT/roles.sql" || echo "(roles opcional)"
-# Políticas y configuración de Storage (estructura): se obtienen del esquema storage SOLO como definición de políticas.
-supabase db dump --db-url "$SUPABASE_DB_URL" --schema storage -f "$OUT/storage-policies.sql" || echo "(storage opcional)"
+supabase db dump --db-url "$SUPABASE_DB_URL" --schema storage -f "$OUT/storage-policies.sql" || echo "(storage: opcional, omitido)"
+PGV="(no disponible: instala psql)"; MIG="(no disponible)"
+if command -v psql >/dev/null 2>&1; then
+  PGV="$(psql "$SUPABASE_DB_URL" -X -A -t -c "show server_version" | head -1)"
+  # Solo la columna 'version' (marcas de tiempo). Nunca 'statements' ni 'name'.
+  psql "$SUPABASE_DB_URL" -X -A -t -c "select version from supabase_migrations.schema_migrations order by 1" > "$OUT/migraciones-aplicadas.txt" || echo "(historial de migraciones: no se pudo leer)"
+  [ -f "$OUT/migraciones-aplicadas.txt" ] && MIG="$(wc -l < "$OUT/migraciones-aplicadas.txt") versiones"
+fi
 unset SUPABASE_DB_URL
-echo "Revisando el volcado…"
-python3 "$(dirname "$0")/revisar_volcado.py" "$OUT"/*.sql
-echo "Si el informe dice APTO, comprime y entrega SOLO public.sql (y storage-policies.sql); si dice REVISAR, corrige a mano antes."
+
+# Sin datos: el volcado no debe contener filas.
+if grep -Eiq '^\s*(COPY\s+\S+.*FROM\s+stdin|INSERT\s+INTO)\b' "$OUT"/public.sql "$OUT"/storage-policies.sql 2>/dev/null; then echo "ERROR: el volcado contiene filas; se descarta."; exit 4; fi
+set +e; python3 -I "$HERE/revisar_volcado.py" "$OUT"/public.sql "$OUT"/storage-policies.sql | tee "$OUT/revision.txt"; REV=${PIPESTATUS[0]}; set -e
+chmod 600 "$OUT"/* 2>/dev/null || true
+HASH="$( (cd "$OUT" && { command -v sha256sum >/dev/null && sha256sum public.sql || shasum -a 256 public.sql; }) | cut -d' ' -f1)"
+{
+  echo "fecha=$(date -u +%FT%TZ)"; echo "pg_version=$PGV"; echo "proyecto_ref=$REF"; echo "host=$H"
+  echo "esquemas=public,storage(solo definiciones/politicas)"; echo "migraciones_aplicadas=$MIG"
+  echo "excluidos=datos de todas las tablas, auth, vault, contenido de storage, roles/contraseñas"
+  echo "sha256_public.sql=$HASH"; echo "revision_automatica=$([ "$REV" = 0 ] && echo APTO || echo REVISAR)"
+} > "$OUT/MANIFEST.txt"
+chmod 600 "$OUT/MANIFEST.txt"
+cat "$OUT/MANIFEST.txt"
+echo "Carpeta: $OUT   (NO la subas a Git ni la compartas completa). Revisión manual pendiente: funciones, comentarios, defaults, cron."
+KEEP=1
+[ "$REV" = 0 ] || { echo "REVISAR: hay hallazgos que bloquean; corrige a mano antes de entregar."; exit 5; }

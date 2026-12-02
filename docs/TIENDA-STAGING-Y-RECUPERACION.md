@@ -50,3 +50,6 @@ Los correos NO se envían de verdad con la clave dummy: validar el flujo con la 
 - Rollback manual de la tienda (solo staging/local): `drop table public.tienda_* cascade;` + `drop function public.tienda_*;` + borrar permisos `store_%` del catálogo. No ejecutar en producción sin respaldo.
 - Orden con error de correo: no se pierde; queda en `tienda_notificaciones` con `intentos<5` y se reintenta (reclamos `enviando` >10 min se recuperan).
 - Producción: antes de cualquier despliegue, dump completo y ventana acordada; despliegue de migraciones en orden `20261202100000 → 110000 → 120000 → 130000 → 20261203100000`.
+
+## Actualización 4A-R
+Recuperación del trabajo: paquete `tienda-fase4a-r.bundle` + parche + SHA256 (ver informe). Restaurar: `git clone tienda-fase4a-r.bundle mcp -b feature/tienda-solidaria`. Producción no se toca; staging se recrea desde cero si falla.

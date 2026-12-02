@@ -269,10 +269,30 @@
     return [...new Set(p)];
   }
 
+  // Archivos de Storage: solo se tocan los de la carpeta tienda/ del bucket de imágenes y siempre "a mejor esfuerzo".
+  const storagePath = (url) => { const m = String(url || "").match(/\/object\/public\/mcp930-images\/(tienda\/.+)$/); return m ? decodeURIComponent(m[1]) : null; };
+  async function removeStorageFiles(urls) {
+    const paths = urls.map(storagePath).filter(Boolean); if (!paths.length) return;
+    try { await client().storage.from("mcp930-images").remove(paths); } catch (e) { console.warn("No se pudieron borrar archivos huérfanos", e); }
+  }
+
   async function persistArticle(a, isNew, f, model) {
+    const subidas = [], guardadas = new Set();
+    try { await persistArticleSteps(a, isNew, f, model, subidas, guardadas); }
+    catch (e) {
+      // Si algo falla, las imágenes ya subidas que no llegaron a la base de datos quedarían huérfanas: se borran.
+      await removeStorageFiles(subidas.filter((u) => !guardadas.has(u)));
+      throw e;
+    }
+    // Con todo guardado, las imágenes que la persona quitó también dejan de ocupar espacio.
+    const keepAfter = new Set(model.imagenes.filter((i) => i.id).map((i) => i.id));
+    await removeStorageFiles((a.tienda_imagenes || []).filter((old) => !keepAfter.has(old.id)).map((old) => old.url));
+  }
+
+  async function persistArticleSteps(a, isNew, f, model, subidas, guardadas) {
     const c = client();
     // 1) Subir imágenes nuevas (optimizadas para móvil por el helper existente).
-    for (const im of model.imagenes) { if (im.file) { im.url = await S.uploadImageToSupabaseBucket(im.file, "mcp930-images", "tienda"); } }
+    for (const im of model.imagenes) { if (im.file) { im.url = await S.uploadImageToSupabaseBucket(im.file, "mcp930-images", "tienda"); subidas.push(im.url); } }
     const fields = { sku: f.sku.value.trim(), nombre: f.nombre.value.trim(), descripcion: f.descripcion.value.trim(), categoria_id: f.categoria.value,
       precio: Number(f.precio.value), descuento_pct: Number(f.descuento.value), itbis_pct: Number(f.itbis.value), aporte_pct: Number(f.aporte.value), usa_variantes: model.usa };
     // 2) Artículo.
@@ -293,7 +313,7 @@
     for (let i = 0; i < model.imagenes.length; i++) {
       const im = model.imagenes[i]; const row = { orden: i, principal: !!im.principal };
       if (im.id) await must(c.from("tienda_imagenes").update(row).eq("id", im.id));
-      else await must(c.from("tienda_imagenes").insert({ articulo_id: a.id, url: im.url, ...row }));
+      else { await must(c.from("tienda_imagenes").insert({ articulo_id: a.id, url: im.url, ...row })); guardadas.add(im.url); }
     }
   }
 

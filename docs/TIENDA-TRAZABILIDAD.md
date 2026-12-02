@@ -47,3 +47,14 @@ Leyenda: PASS = verificado con ejecución real local (BD/navegador simulado/unit
 | 3G RBAC | 107/107 PASS (emulado) | `rbac_audit.py` |
 | 3H Edge Functions | Deno 6/6 PASS simulado; Brevo PARTIAL | `submit-store-order/index.test.ts` |
 | 3I/3J Integral y regresión | PASS donde se indica en el informe final | `TIENDA-INFORME-FINAL-FASE3.md` |
+
+## 4A-R
+| Requisito | Evidencia | Estado |
+|---|---|---|
+| Orquestador de validación | `validar_todo.py` | Hecho (unit/emulación); real-local BLOQUEADO |
+| Volcado estructural | `volcado_estructural.sh`, `selftest_volcado.py` | Preparado, probado sintético; sin ejecutar en producción |
+| Supabase local | `local_up.sh`, `selftest_local_up.py` | Preparado, sin Docker real |
+| Reconciliación | `comparar_esquemas.py`, `migraciones_aplicadas.py`, `selftest_reconciliacion.py` | Herramienta lista; reconciliación real pendiente |
+| Edge | `index.test.ts` (6) | Emulado (mocks) |
+| Imágenes huérfanas | `tienda-admin.js` + 2 pruebas | Corregido |
+| Móvil | `TIENDA-CHECKLIST-MOVIL.md` | NOT TESTED en dispositivo |

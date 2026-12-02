@@ -11,3 +11,7 @@ Sustituye a `TIENDA-DECISIONES-PENDIENTES.md`. Aprobadas por Jean Pierre; no se 
 | DR-10 | Redondeo por línea a 2 decimales. **Validación contable PENDIENTE** | Ver `TIENDA-VALIDACION-FINANCIERA.md`. Sin factura fiscal, NCF ni e-factura |
 | DR-11 | Configuración general solo en web | Sin pantalla de parámetros en la app (intencional) |
 | DR-12 | Docker/Supabase local primero, staging después | Ver `TIENDA-SUPABASE-LOCAL.md` y `TIENDA-STAGING-Y-RECUPERACION.md` |
+| DR-13 | Estrategia de baseline A: baseline estructural nuevo + migraciones posteriores a su fecha de corte; historial intacto; nunca `migration repair` | `TIENDA-BASELINE-INVENTARIO.md` §5 (la ejecución espera el volcado estructural) |
+| DR-14 | Acceso a producción solo estructural y de lectura; sin datos personales/financieros | `supabase/scripts/volcado_estructural.sh` + `revisar_volcado.py` |
+| DR-15 | Branch/commit/push solo a `feature/tienda-solidaria` en repositorio **privado**; nunca main, merge, PR ni force push | Push BLOQUEADO mientras el repo siga público (verificado en 4A-R) |
+| DR-16 | Continuar en el computador del propietario | `TIENDA-ACCIONES-PENDIENTES-PROPIETARIO.md` |

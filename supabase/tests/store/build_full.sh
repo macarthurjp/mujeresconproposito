@@ -16,6 +16,15 @@ fail=0
 # user_roles con permisos...). Las migraciones anteriores presuponen un esquema previo que NO está en el repositorio, así que
 # se aplican solo las posteriores (ver docs/TIENDA-SUPABASE-LOCAL.md, hallazgo F-3F-1).
 FROM="${FROM:-20261114120000}"
+# EARLY=1 (hallazgo F-4AR-1): la instantánea NO contiene increment_devocional_share, mcp_keepalive ni un índice de galería que crean
+# migraciones tempranas. Con EARLY=1 se aplican también las migraciones < FROM, una a una y TOLERANDO fallos (las que ya están
+# reflejadas en la instantánea fallan de forma esperada y se listan). Es una estrategia PROVISIONAL de emulación, no definitiva.
+if [ "${EARLY:-1}" = "1" ]; then
+  for f in migrations/*.sql; do
+    [[ "$(basename "$f")" < "$FROM" ]] || continue
+    if sed -E 's/^\s*create extension if not exists (pg_cron|pg_net|supabase_vault)[^;]*;//I' "$f" | psql -q -d "$DB" -v ON_ERROR_STOP=1 --single-transaction >/tmp/full-early.log 2>&1; then echo "early OK       $(basename "$f")"; else echo "early omitida  $(basename "$f"): $(grep -m1 -i error /tmp/full-early.log | cut -c1-90)"; fi
+  done
+fi
 for f in migrations/*.sql; do
   [[ "$(basename "$f")" < "$FROM" ]] && continue
   sed -E 's/^\s*create extension if not exists (pg_cron|pg_net|supabase_vault)[^;]*;//I' "$f" | psql -q -d "$DB" -v ON_ERROR_STOP=1 --single-transaction >/tmp/full-mig.log 2>&1

@@ -33,7 +33,7 @@ async function setup(page, opts = {}) {
     const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" };
     if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
     const json = (b, s = 200) => route.fulfill({ status: s, headers: cors, contentType: "application/json", body: JSON.stringify(b) });
-    const body = req.postData() ? JSON.parse(req.postData()) : {};
+    let body = {}; try { body = req.postData() ? JSON.parse(req.postData()) : {}; } catch { /* subidas de archivos (multipart) */ }
     const single = req.headers().accept && req.headers().accept.includes("vnd.pgrst.object");
     if (path === "/auth/v1/user") return json({ id: UID, email: "admin@x.org", aud: "authenticated" });
     if (path === "/auth/v1/token") return json({ access_token: "tok", refresh_token: "r", token_type: "bearer", expires_in: 3600, user: { id: UID, email: "admin@x.org" } });
@@ -52,6 +52,7 @@ async function setup(page, opts = {}) {
     if (path === "/rest/v1/rpc/tienda_reporte") { log.rpc.reporte = log.rpc.reporte || []; log.rpc.reporte.push(body); return json([{ numero: ORD.numero, fecha: ORD.created_at, comprador: "Ana Pérez", telefono: ORD.telefono, estado: "recibida", estado_pago: "pendiente", subtotal: 1000, descuento: 0, itbis: 180, total: 1180, aporte: 100, aporte_tipo: "estimado" }]); }
     if (path === "/rest/v1/rpc/tienda_aportes_pendientes") return json([]);
     if (path.startsWith("/rest/v1/rpc/")) { log.rpc[path.split("/").pop()] = body; return json(null); }
+    if (opts.failInsert && path === "/rest/v1/tienda_articulos" && req.method() === "POST") return json({ code: "XX000", message: "boom" }, 500);
     if (req.method() !== "GET") { log.writes.push({ method: req.method(), path, body }); return json(body, 201); }
     return json([]);
   });
@@ -236,4 +237,37 @@ test("configuración: la duración de la reserva se guarda como número", async 
   await expect(page.locator("#toast")).toContainText("Parámetros guardados");
   const w = log.writes.find((x) => x.method === "PATCH" && x.path.endsWith("/tienda_config"));
   expect(w.body.reserva_horas).toBe(48);
+});
+
+const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+async function llenarArticuloConImagen(page) {
+  await page.goto("/tienda-admin.html");
+  await page.getByRole("button", { name: "Nuevo artículo" }).click();
+  const dlg = page.getByRole("dialog");
+  await dlg.locator("label:has-text('Nombre') input").fill("Taza");
+  await dlg.locator("label:has-text('SKU') input").fill("TAZ-9");
+  await dlg.locator("label:has-text('Descripción') textarea").fill("Taza solidaria");
+  await dlg.locator("label:has-text('Categoría') select").selectOption("c1");
+  await dlg.locator("label:has-text('Precio unitario') input").fill("500");
+  await dlg.locator("label:has-text('Aporte a la comunidad') input").fill("10");
+  await page.locator("#imgFiles").setInputFiles({ name: "t.png", mimeType: "image/png", buffer: PNG });
+}
+
+test("imágenes: si el guardado falla, las imágenes ya subidas se borran de Storage (sin huérfanos)", async ({ page }) => {
+  const log = await setup(page, { failInsert: true });
+  await llenarArticuloConImagen(page);
+  await page.getByRole("button", { name: "Crear artículo" }).click();
+  await expect.poll(() => log.writes.filter((w) => w.method === "DELETE" && w.path.includes("/storage/v1/object/mcp930-images")).length).toBeGreaterThan(0);
+  const subida = log.writes.find((w) => w.method === "POST" && w.path.includes("/storage/v1/object/mcp930-images/tienda/"));
+  expect(subida).toBeTruthy();
+  expect(log.writes.some((w) => w.path.endsWith("/tienda_imagenes"))).toBe(false);
+});
+
+test("imágenes: un guardado correcto NO borra las imágenes que acaba de subir", async ({ page }) => {
+  const log = await setup(page);
+  await llenarArticuloConImagen(page);
+  await page.getByRole("button", { name: "Crear artículo" }).click();
+  await expect(page.locator("#toast")).toContainText("Artículo creado");
+  expect(log.writes.some((w) => w.path.endsWith("/tienda_imagenes") && w.method === "POST")).toBe(true);
+  expect(log.writes.some((w) => w.method === "DELETE" && w.path.includes("/storage/v1/object/"))).toBe(false);
 });

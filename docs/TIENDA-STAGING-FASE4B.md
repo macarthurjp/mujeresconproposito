@@ -27,3 +27,10 @@ Dump previo restaurable; en staging se puede recrear desde cero; no ejecutar `mi
 
 ## 5. Criterios GO/NO-GO
 GO a staging cuando: volcado entregado y reconciliado, instalación limpia y actualización verdes en Supabase local **real**, RBAC real 107/107 o más, Storage y Edge Runtime validados, sin defectos críticos. GO a producción: staging verde + validación contable + prueba en dispositivos + respaldo y ventana acordados.
+
+## 6. Preparación 4A-R (solo documentación; Staging NO creado)
+**Configuración de ejemplo**: `supabase/local/.env.staging.example` (BREVO_API_KEY, EMAIL_FROM, EMAIL_FROM_NAME, CONTACT_EMAIL, TURNSTILE_SECRET). Brevo: remitente verificado + dominio autenticado (SPF/DKIM). Turnstile: sitekey/secret de **pruebas** primero; el sitekey va en `app-verify.html` de staging.
+**Activar cron** (solo staging, con autorización): ejecutar `supabase/scripts/tienda_programar_expiracion.sql` (idempotente, `*/15 * * * *`). **Desactivar**: `select cron.unschedule('tienda_expirar_reservas');` (confirmar el nombre real del job en el script).
+**Checklist de seguridad**: sin claves en el repo; RLS activo en todas las tablas `tienda_*`; funciones SECURITY DEFINER con `search_path=''`; bucket `mcp930-images` solo carpeta `tienda/`; Edge `submit-store-order` verifica Turnstile; correos a destinatarios de prueba; usuarios de prueba, no reales; verificar que producción no aparece en ninguna variable.
+**Inicialización**: proyecto nuevo → aplicar baseline+migraciones con el procedimiento de `TIENDA-SUPABASE-LOCAL.md` → semilla sintética → secrets → deploy de Edge → auditorías → checklist móvil (`TIENDA-CHECKLIST-MOVIL.md`).
+**GO/NO-GO**: hoy **NO-GO** (sin volcado, sin Supabase real, sin dispositivos, validación contable pendiente).

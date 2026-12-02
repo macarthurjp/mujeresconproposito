@@ -16,3 +16,6 @@ Solo la **estructura** del esquema `public` (tablas, tipos, funciones, triggers,
 
 ## Qué hará Claude al recibirlo
 Reconstruir en local desechable, comparar contra (B) migraciones, (C) esquema emulado y (D) esquema tras la tienda; generar la matriz de diferencias del lote 4A-04 y proponer baseline + migraciones correctivas.
+
+## Actualización 4A-R (script endurecido)
+`volcado_estructural.sh` ahora: rechaza salida dentro del repo (exit 2), verifica el ref esperado (3), borra archivos si detecta filas de datos (4) y conserva los archivos si el revisor bloquea (5). `revisar_volcado.py` distingue claves secretas `sb_secret_` (bloqueo) de publicables y cron/vault (informativos). 11 pruebas sintéticas pasan; **no se ha ejecutado contra producción**. Limitación: en el sandbox no hay Docker utilizable (registros 403), por lo que `pg_dump` vía contenedor no se probó; en el computador del propietario Docker sí funcionará.

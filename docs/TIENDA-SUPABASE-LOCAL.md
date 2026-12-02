@@ -22,3 +22,8 @@ cd supabase && PSQL="$PSQL" python3 tests/store_audit.py && PSQL="$PSQL" python3
 supabase functions serve --env-file supabase/.env.local     # secretos de prueba (Turnstile de prueba de Cloudflare, Brevo ficticio)
 ```
 Cron de expiración: NO lo crea ninguna migración; `supabase/scripts/tienda_programar_expiracion.sql` es manual (cada 15 min).
+
+## Actualización 4A-R
+- `local_up.sh` aborta ante ref de producción, host remoto o credenciales reales (7 pruebas simuladas). **Sin ejecutar contra Docker real.**
+- `supabase/local/.env.local.example` y `.env.staging.example`: solo marcadores.
+- `validar_todo.py --modo unit|emulacion|real-local|todo` centraliza validación; `real-local` queda BLOQUEADO sin Supabase local. `supabase/tests/real/real_local_suite.py` PREPARADA, NO PROBADA.

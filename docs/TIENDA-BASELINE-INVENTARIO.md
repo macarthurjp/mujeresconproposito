@@ -49,3 +49,8 @@ Filas 4–7, 13 y el parche 3 (provisional). **No deben convertirse en migracion
 | C. Compactar/reescribir historial | Repo más limpio | **Prohibido sin aprobación**: riesgo de divergencia con `schema_migrations` remoto |
 
 Recomendación: A (+ B solo si el volcado revela diferencias en producción). Mantener `supabase-schema.sql` actual como baseline de referencia histórico hasta contar con el volcado. Nunca `migration repair` remoto.
+
+## 6. Actualización 4A-R
+- **F-4AR-1**: el snapshot no incluye `increment_devocional_share`, `mcp_keepalive` ni el índice `galeria_categoria_texto_portada_idx`. Mitigado solo en emulación (`EARLY=1`); no se convierte en migración sin volcado de producción.
+- `supabase/scripts/migraciones_aplicadas.py` estima por migración APLICADA/PARCIAL/NO_APLICADA/SIN_OBJETOS contra una BD de referencia (solo lectura, heurístico; ignora objetos eliminados por migraciones posteriores). Es una **estimación**; el estado real lo da el volcado.
+- Herramientas probadas con esquemas sintéticos: `selftest_reconciliacion.py` (12 pruebas). Reconciliación real: PENDIENTE del volcado.
