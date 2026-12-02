@@ -32,11 +32,14 @@ vol = os.path.join(tmp, "public.sql"); open(vol, "w").write(VOLCADO)
 sto = os.path.join(tmp, "storage.sql"); open(sto, "w").write(STORAGE)
 base = os.path.join(fuera, "baseline.sql")
 
-r = sh("python3", SCRIPT, vol, base, "--corte", "20261130100000", "--storage", sto)
+ext = os.path.join(tmp, "extensiones.txt"); open(ext, "w").write("pg_cron|1.6.4|pg_catalog\nplpgsql|1.0|pg_catalog\nmalo;drop|1|x\n")
+r = sh("python3", SCRIPT, vol, base, "--corte", "20261130100000", "--storage", sto, "--extensiones", ext)
 check("genera el baseline fuera del repositorio", r.returncode == 0 and os.path.exists(base), r.stdout[-200:] + r.stderr[-200:])
 txt = open(base).read() if os.path.exists(base) else ""
 check("antepone la revocación de privilegios por defecto antes de crear objetos",
       txt.find("REVOKE ALL ON FUNCTIONS FROM anon") != -1 and txt.find("REVOKE ALL ON FUNCTIONS FROM anon") < txt.find("CREATE TABLE"))
+check("crea las extensiones de producción que faltan (pg_cron) y omite las de serie y las inválidas (F-4AR-6)",
+      'CREATE EXTENSION IF NOT EXISTS "pg_cron" WITH SCHEMA "pg_catalog"' in txt and 'EXTENSION IF NOT EXISTS "plpgsql"' not in txt and "malo" not in txt)
 check("añade solo las políticas de storage.objects (no el resto del esquema storage)", 'CREATE POLICY "leer imagenes"' in txt and '"storage"."otra"' not in txt)
 
 r = sh("python3", SCRIPT, vol, os.path.join(SB, "baseline-prueba.sql"), "--corte", "20261130100000")
@@ -53,7 +56,9 @@ if sh("psql", "-d", "postgres", "-Atc", "select 1").returncode != 0:
 def carga(sql_path):
     db = "selftest_base_" + uuid.uuid4().hex[:8]
     sh("createdb", db)
-    a = sh("psql", "-q", "-d", db, "-v", "ON_ERROR_STOP=1", "-f", SHIM); b = sh("psql", "-q", "-d", db, "-v", "ON_ERROR_STOP=1", "-f", sql_path)
+    a = sh("psql", "-q", "-d", db, "-v", "ON_ERROR_STOP=1", "-f", SHIM)
+    texto = "\n".join(l for l in open(sql_path).read().splitlines() if not l.startswith('CREATE EXTENSION IF NOT EXISTS "pg_cron"'))  # PG nativo
+    b = subprocess.run(["psql", "-q", "-d", db, "-v", "ON_ERROR_STOP=1"], input=texto, capture_output=True, text=True)
     q = lambda s: sh("psql", "-d", db, "-XAtc", s).stdout.strip()
     res = (a.returncode, b.returncode, q("select has_function_privilege('anon','public.solo_servicio()','EXECUTE')"),
            q("select has_table_privilege('anon','public.secreta','SELECT')"), q("select has_table_privilege('anon','public.publica','SELECT')"),

@@ -22,6 +22,8 @@ CORTE="${CORTE:-}"
 WORK="${WORK:-$HOME/mcp930-local-validacion}"
 OUT="${OUT:-$WORK/informe}"
 MIN_GB="${MIN_GB:-8}"
+# Servicios que las pruebas no usan (ahorran disco y descargas). Vacío para arrancarlos todos.
+EXCLUIR="${EXCLUIR-studio,imgproxy,vector,logflare}"
 
 # 1) Requisitos y guardas (antes de tocar nada)
 case "$CORTE" in [0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]) ;; *) fallo "CORTE debe ser una versión de 14 dígitos";; esac
@@ -44,8 +46,24 @@ echo "Versiones: $(docker --version | cut -d, -f1) | supabase $(supabase --versi
 
 # 2) Copia aislada: baseline + datos de referencia + SOLO migraciones posteriores al corte
 mkdir -p "$WORK/supabase/migrations" "$OUT"
-{ echo 'project_id = "mcp930-validacion"'; echo; cat supabase/config.toml; } > "$WORK/supabase/config.toml"
+# project_id propio por copia: Supabase nombra el volumen de la base con él; repetir el nombre reutilizaría (no limpiaría)
+# una base anterior, y los volúmenes no se borran nunca.
+PID_LOCAL="mcp930-$(basename "$WORK" | tr -c 'a-zA-Z0-9-' '-' | sed 's/-*$//')"
+{ echo "project_id = \"$PID_LOCAL\""; echo; cat supabase/config.toml; } > "$WORK/supabase/config.toml"
 cp -R supabase/functions "$WORK/supabase/functions"
+# Mismas versiones de servicios que producción (ya descargadas). SOLO los *-version: nunca project-ref (no se enlaza a producción).
+mkdir -p "$WORK/supabase/.temp"
+for f in supabase/.temp/*-version; do [ -f "$f" ] && cp "$f" "$WORK/supabase/.temp/"; done
+# Secretos de PRUEBA para Edge (nunca reales): clave pública de pruebas de Turnstile que SIEMPRE rechaza; Brevo ficticio (no envía).
+cat > "$WORK/.env.funciones" <<'ENV'
+TURNSTILE_SECRET=2x0000000000000000000000000000000AA
+BREVO_API_KEY=clave-ficticia-local
+EMAIL_FROM=tienda@example.org
+EMAIL_FROM_NAME=Prueba local
+CONTACT_EMAIL=equipo@example.org
+EXPO_ACCESS_TOKEN=
+ENV
+chmod 600 "$WORK/.env.funciones"
 cp "$BASELINE" "$WORK/supabase/migrations/00000000000000_baseline.sql"
 cp supabase/seed_referencia.sql "$WORK/supabase/migrations/00000000000001_referencia.sql"
 n=0
@@ -56,18 +74,25 @@ done
 echo "Copia aislada en $WORK: baseline + referencia + $n migraciones posteriores a $CORTE"
 
 # 3) Supabase local desde la copia (aplica las migraciones con sus propios roles) y comprobación de que es local
-supabase start --workdir "$WORK"
+supabase start --workdir "$WORK" ${EXCLUIR:+-x "$EXCLUIR"}
 ENVTXT="$(supabase status -o env --workdir "$WORK")"
 DB_URL="$(printf '%s\n' "$ENVTXT" | sed -n 's/^DB_URL="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' | head -1)"
 API_URL="$(printf '%s\n' "$ENVTXT" | sed -n 's/^API_URL="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' | head -1)"
 [[ "$DB_URL" =~ @(127\.0\.0\.1|localhost):[0-9]+/ ]] || fallo "la base no es local ($(printf '%s' "$DB_URL" | sed 's/.*@//'))"
 [[ "$API_URL" =~ ^https?://(127\.0\.0\.1|localhost)[:/] ]] || fallo "la API no es local ($API_URL)"
 
+# Edge Runtime real con los secretos de prueba (en segundo plano; se detiene al final)
+supabase functions serve --workdir "$WORK" --env-file "$WORK/.env.funciones" >"$OUT/functions-serve.log" 2>&1 &
+SERVE_PID=$!
+trap 'kill $SERVE_PID 2>/dev/null || true' EXIT
+for i in $(seq 1 60); do curl -s -o /dev/null -X OPTIONS "$API_URL/functions/v1/form-fallback-token" && break; sleep 2; done
+
 # 4-5) Pruebas: primero la suite real (servicios), después las auditorías SQL (siembran sus propios datos sintéticos)
 export SUPABASE_WORKDIR="$WORK" PSQL="psql $DB_URL"
 set +e
 python3 supabase/scripts/validar_todo.py --modo real-local --json "$OUT/real-local.json" --md "$OUT/real-local.md"; RC=$?
-(cd supabase && python3 tests/store_audit.py | tail -2; python3 tests/rbac_audit.py | tail -2) | tee "$OUT/auditorias-supabase-local.txt"
+# RBAC primero: store_audit vacía auth.users y los roles de la base de pruebas al empezar.
+(cd supabase && python3 tests/rbac_audit.py | tail -2; python3 tests/store_audit.py | tail -2) | tee "$OUT/auditorias-supabase-local.txt"
 set -e
 echo "Informe: $OUT/real-local.md"
 echo "Para parar (conserva los datos locales): supabase stop --workdir \"$WORK\""

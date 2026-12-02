@@ -82,7 +82,7 @@ def setup():
     """Reinicia los datos de prueba (usuarios, roles, tablas de la tienda) como superusuario del Postgres local."""
     sql = [RESET_TABLES, "truncate auth.users cascade;", "delete from public.admin_roles;", "delete from public.admin_role_permissions;"]
     for key, uid in U.items():
-        sql.append(f"insert into auth.users values ({lit(uid)}, {lit(key.lower() + '@test.local')});")
+        sql.append(f"insert into auth.users (id, email) values ({lit(uid)}, {lit(key.lower() + '@test.local')});")  # columnas explícitas: en Supabase real auth.users no empieza por id
         sql.append(f"insert into public.user_roles (user_id, email, is_super_admin, is_revoked) values "
                    f"({lit(uid)}, {lit(key.lower() + '@test.local')}, {'true' if key == 'SA' else 'false'}, {'true' if key == 'REV' else 'false'});")
     for name, (perms, view_only) in ROLES.items():

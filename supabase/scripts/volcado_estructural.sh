@@ -50,6 +50,8 @@ if command -v psql >/dev/null 2>&1; then
   consulta() { env -u PGOPTIONS psql "$SUPABASE_DB_URL" -X -q -A -t -v ON_ERROR_STOP=1 \
     -c "SET default_transaction_read_only = on" -c "SET statement_timeout = '120s'" -c "$1"; }
   if V="$(consulta "show server_version")"; then PGV="$(printf '%s\n' "$V" | head -1)"; else PGV="(error al consultar con psql)"; fi
+  # Extensiones (nombre|versión|esquema): el volcado de public no las incluye (F-4AR-6). Solo metadatos.
+  consulta "select e.extname||'|'||e.extversion||'|'||n.nspname from pg_extension e join pg_namespace n on n.oid=e.extnamespace order by 1" > "$OUT/extensiones.txt" || rm -f "$OUT/extensiones.txt"
   # Solo la columna 'version' (marcas de tiempo). Nunca 'statements' ni 'name'.
   if consulta "select version from supabase_migrations.schema_migrations order by 1" > "$OUT/migraciones-aplicadas.txt"; then
     MIG="$(wc -l < "$OUT/migraciones-aplicadas.txt" | tr -d ' ') versiones"; FALTA_HISTORIAL=0

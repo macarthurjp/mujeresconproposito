@@ -58,9 +58,22 @@ def sa(sql):
 
 def setup():
     users = ",".join(f"('{v}','{k.lower()}@test.local')" for k, v in U.items() if k not in ("NOAUTH",))
+    ids = ",".join(f"'{v}'" for v in U.values())  # ids fijos de la prueba (para re-ejecutar sobre Supabase real)
     seed = subprocess.run(PSQL + ["-q", "-v", "ON_ERROR_STOP=1"], input=f"""
       set session_replication_role = replica;  -- seed only: skip triggers
       create table if not exists public.push_tokens (token text primary key, activo boolean not null default true, comunidad text);  -- not in the mirror
+      -- Re-ejecutable (Supabase local real): borra SOLO sus propios datos de prueba (ids fijos y dominio @test.local).
+      delete from public.inscripciones where email like '%@test.local';
+      delete from public.eventos where id = 1;
+      delete from public.galeria where foto_url like 'https://x/%';
+      delete from public.destacadas where id = '11111111-1111-1111-1111-111111111111';
+      delete from public.unirse where email like '%@test.local';
+      delete from public.admin_role_assignments where user_id in ({ids});
+      delete from public.admin_role_permissions where role_id in (select id from public.admin_roles where name = 'Editor de eventos');
+      delete from public.admin_roles where name = 'Editor de eventos';  -- rol que crea la propia prueba
+      delete from public.admin_user_permission_overrides where user_id in ({ids});
+      delete from public.user_roles where user_id in ({ids});
+      delete from auth.users where id in ({ids});
       insert into auth.users(id,email) values {users};
       insert into public.user_roles(user_id,email,nombre,is_super_admin,permissions,is_revoked) values
         ('{U['SA']}','sa@test.local','SA',true,'{{read_only}}',false),

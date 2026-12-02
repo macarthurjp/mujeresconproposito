@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Prepara el BASELINE estructural (estrategia A, DR-13) a partir de un volcado ya revisado (revisar_volcado.py APTO).
 
-Uso: python3 preparar_baseline.py volcado/public.sql salida/baseline.sql --corte 20261130100000 [--storage volcado/storage-policies.sql]
+Uso: python3 preparar_baseline.py volcado/public.sql salida/baseline.sql --corte 20261130100000 [--storage volcado/storage-policies.sql] [--extensiones volcado/extensiones.txt]
 
 Por qué no basta con cargar el volcado tal cual (hallazgo F-4AR-2, 2026-12-02, con el volcado real):
   Supabase (y el shim de emulación) tienen PRIVILEGIOS POR DEFECTO en el esquema public que conceden
@@ -48,7 +48,24 @@ def politicas_storage(ruta):
     return POLITICA_STORAGE.findall(texto)
 
 
-def preparar(origen, destino, corte, storage=None):
+# Extensiones que Supabase ya trae en una instalación nueva; el resto se crea (hallazgo F-4AR-6).
+EXT_BASE = {"plpgsql", "pgcrypto", "uuid-ossp", "pg_stat_statements", "supabase_vault", "pg_graphql"}
+
+
+def extensiones(ruta):
+    """Lee `nombre|versión|esquema` (una por línea; lo guarda volcado_estructural.sh) y devuelve los CREATE EXTENSION
+    necesarios. El volcado de `public` no las incluye: sin pg_cron/pg_net una instalación nueva no tiene tareas programadas."""
+    sql = []
+    for linea in open(ruta, encoding="utf-8").read().splitlines():
+        partes = linea.strip().split("|")
+        if len(partes) != 3 or not all(re.fullmatch(r"[a-z0-9_-]+|[0-9.]+", p) for p in partes): continue
+        nombre, version, esquema = partes
+        if nombre in EXT_BASE: continue
+        sql.append(f'CREATE EXTENSION IF NOT EXISTS "{nombre}" WITH SCHEMA "{esquema}"; -- producción: {version}')
+    return sql
+
+
+def preparar(origen, destino, corte, storage=None, ext=None):
     if not re.fullmatch(r"\d{14}", corte or ""):
         raise SystemExit("ERROR: --corte debe ser una versión de migración de 14 dígitos (p. ej. 20261130100000).")
     repo = subprocess.run(["git", "-C", HERE, "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip()
@@ -66,6 +83,10 @@ def preparar(origen, destino, corte, storage=None):
     os.makedirs(os.path.dirname(os.path.abspath(destino)), exist_ok=True)
     with open(destino, "w", encoding="utf-8") as f:
         f.write(CABECERA.format(corte=corte, origen=os.path.basename(origen), sha=sha, roles=ROLES))
+        if ext:
+            lineas_ext = extensiones(ext)
+            f.write("-- Extensiones de producción que no trae el volcado de public (F-4AR-6).\n" + "\n".join(lineas_ext) + "\n\n")
+            print(f"Extensiones añadidas: {len(lineas_ext)}")
         f.write(texto)
         if storage:
             pols = politicas_storage(storage)
@@ -81,6 +102,9 @@ def preparar(origen, destino, corte, storage=None):
 
 if __name__ == "__main__":
     args = sys.argv[1:]
-    if len(args) not in (4, 6) or args[2] != "--corte" or (len(args) == 6 and args[4] != "--storage"):
+    if len(args) < 4 or args[2] != "--corte" or len(args) % 2:
         print(__doc__); sys.exit(2)
-    preparar(args[0], args[1], args[3], args[5] if len(args) == 6 else None)
+    opc = dict(zip(args[4::2], args[5::2]))
+    if set(opc) - {"--storage", "--extensiones"}:
+        print(__doc__); sys.exit(2)
+    preparar(args[0], args[1], args[3], opc.get("--storage"), opc.get("--extensiones"))

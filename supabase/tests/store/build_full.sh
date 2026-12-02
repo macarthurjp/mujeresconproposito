@@ -14,7 +14,8 @@ dropdb --if-exists "$DB" && createdb "$DB"
 psql -q -d "$DB" -v ON_ERROR_STOP=1 -f tests/store/shim_supabase.sql >/dev/null || exit 1
 if [ -n "${BASELINE:-}" ]; then
   [ -n "${CORTE:-}" ] || { echo "Falta CORTE (versión incluida en el baseline)"; exit 2; }
-  psql -q -d "$DB" -v ON_ERROR_STOP=1 -f "$BASELINE" >/tmp/full-baseline.log 2>&1 || { echo "FALLÓ el baseline"; grep -i error /tmp/full-baseline.log | head -3; exit 1; }
+  # PostgreSQL nativo no trae pg_cron/pg_net (los stubs del shim los sustituyen); en Supabase real no se filtra.
+  sed -E 's/^\s*CREATE EXTENSION IF NOT EXISTS "(pg_cron|pg_net)"[^;]*;//I' "$BASELINE" | psql -q -d "$DB" -v ON_ERROR_STOP=1 >/tmp/full-baseline.log 2>&1 || { echo "FALLÓ el baseline"; grep -i error /tmp/full-baseline.log | head -3; exit 1; }
   echo "baseline OK    $(basename "$BASELINE") (corte $CORTE)"
   # Datos de referencia que el baseline (solo estructura) no trae: catálogo de permisos, roles por defecto, filas únicas.
   SEED="${SEED:-seed_referencia.sql}"

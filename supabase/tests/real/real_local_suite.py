@@ -29,8 +29,8 @@ def http(method, path, token=None, body=None, headers=None, raw=None, key=None):
     if body is not None and raw is None: h.setdefault("Content-Type", "application/json")
     rq = urllib.request.Request(API + path, data=data, headers=h, method=method)
     try:
-        with urllib.request.urlopen(rq, timeout=20) as r: return r.status, r.read().decode(), dict(r.headers)
-    except urllib.error.HTTPError as e: return e.code, e.read().decode(), dict(e.headers)
+        with urllib.request.urlopen(rq, timeout=20) as r: return r.status, r.read().decode("utf-8", "replace"), dict(r.headers)  # imágenes: binario
+    except urllib.error.HTTPError as e: return e.code, e.read().decode("utf-8", "replace"), dict(e.headers)
     except Exception as e: return 0, str(e), {}
 
 def sql(q):
@@ -75,6 +75,18 @@ prueba("RPC: usuaria sin permisos NO ve el dashboard de la tienda", lambda: ((s 
 prueba("RPC: superadmin SÍ ve el dashboard", lambda: ((s := rpc("tienda_dashboard", U["sa"][1]))[0] == 200, f"{s[0]} {s[1][:80]}"))
 prueba("RPC: authenticated NO puede ejecutar la expiración (solo service_role)", lambda: ((s := rpc("tienda_expirar_reservas", U["sa"][1]))[0] in (401, 403), f"{s[0]} {s[1][:80]}"))
 prueba("RPC: service_role SÍ ejecuta la expiración", lambda: ((s := rpc("tienda_expirar_reservas", SVC, key=SVC))[0] == 200, f"{s[0]} {s[1][:80]}"))
+# F-4AR-2 en Supabase REAL: funciones que en producción solo ejecuta service_role (o el cron) no deben quedar abiertas por los
+# privilegios por defecto al cargar el baseline. Esperado: 401/403/404 (PostgREST oculta lo que el rol no puede ejecutar).
+SOLO_SERVIDOR = {"devocional_apply_pending": {"p_id": 1}, "devocional_publish_due": {}, "tienda_expirar_reservas": {}}
+for _fn, _body in SOLO_SERVIDOR.items():
+    prueba(f"F-4AR-2: anónimo NO ejecuta {_fn} (solo servidor)", lambda f=_fn, b=_body: ((s := rpc(f, body=b))[0] in (401, 403, 404), f"{s[0]} {s[1][:80]}"))
+    prueba(f"F-4AR-2: usuaria autenticada NO ejecuta {_fn} (solo servidor)", lambda f=_fn, b=_body: ((s := rpc(f, U["usr"][1], body=b))[0] in (401, 403, 404), f"{s[0]} {s[1][:80]}"))
+def acl_igual_que_produccion():
+    rc, o = sql("select has_function_privilege('anon','public.devocional_apply_pending(bigint)','EXECUTE')::text || ',' || "
+                "has_function_privilege('authenticated','public.devocional_apply_pending(bigint)','EXECUTE')::text || ',' || "
+                "has_function_privilege('service_role','public.devocional_apply_pending(bigint)','EXECUTE')::text")
+    return o.strip() == "false,false,true", f"anon,authenticated,service_role = {o.strip()}"
+prueba("F-4AR-2: permisos de devocional_apply_pending idénticos a producción (solo service_role)", acl_igual_que_produccion)
 prueba("Escalada: usuaria sin permisos no puede insertarse un rol", lambda: ((s := http("POST", "/rest/v1/user_roles", token=U["usr"][1], body={"user_id": U["usr"][0], "email": U["usr"][2], "is_super_admin": True}))[0] in (401, 403), f"{s[0]} {s[1][:80]}"))
 
 # ---------- Storage real ----------
@@ -97,17 +109,27 @@ prueba("Edge: CORS preflight de form-fallback-token", lambda: (edge_vivo(), ((s 
 prueba("Edge: origen no permitido → 403", lambda: (edge_vivo(), ((s := fn("form-fallback-token", body={"action": "store-order"}, headers={"Origin": "https://evil.test"}))[0] == 403, f"{s[0]} {s[1][:80]}"))[1])
 prueba("Edge: acción inválida → 400", lambda: (edge_vivo(), ((s := fn("form-fallback-token", body={"action": "x"}, headers={"Origin": "https://mcp930.org"}))[0] == 400, f"{s[0]} {s[1][:80]}"))[1])
 prueba("Edge: submit-store-order sin verificación → 403", lambda: (edge_vivo(), ((s := fn("submit-store-order", body={"turnstileToken": "no", "idempotencyKey": "clave-real-1", "items": []}))[0] == 403, f"{s[0]} {s[1][:80]}"))[1])
+def limpiar_fallbacks():
+    """Solo en la instancia LOCAL de pruebas (entorno_local() ya abortó si no lo es): el límite anti-abuso (5/IP/hora)
+    hace que ejecuciones repetidas devuelvan 429; se vacían los registros de respaldo para que la suite sea repetible."""
+    sql("delete from public.form_verification_fallbacks")
 def token_fallback():
     st, b, _ = fn("form-fallback-token", body={"action": "store-order", "code": "real-test"}, headers={"Origin": "https://mcp930.org"})
     if st != 200: raise BlockedError(f"no se obtuvo token de respaldo ({st} {b[:60]})")
     return json.loads(b)["token"]
 def token_un_solo_uso():
-    edge_vivo(); t = token_fallback()
+    edge_vivo(); limpiar_fallbacks(); t = token_fallback()
     item = {"variante_id": "00000000-0000-0000-0000-000000000000", "cantidad": 1}
     a = fn("submit-store-order", body={"turnstileToken": t, "idempotencyKey": "clave-real-2", "items": [item], "comprador": {}})
     b = fn("submit-store-order", body={"turnstileToken": t, "idempotencyKey": "clave-real-3", "items": [item], "comprador": {}})
     return (a[0] != 403 and b[0] == 403), f"primer uso={a[0]} segundo uso={b[0]}"
 prueba("Edge: token de respaldo es de un solo uso", token_un_solo_uso)
+def limite_abuso():
+    edge_vivo(); limpiar_fallbacks()
+    cods = [fn("form-fallback-token", body={"action": "store-order", "code": "real-test"}, headers={"Origin": "https://mcp930.org"})[0] for _ in range(6)]
+    limpiar_fallbacks()
+    return cods[:5] == [200] * 5 and cods[5] == 429, f"códigos={cods}"
+prueba("Edge: protección contra abuso (5 tokens de respaldo por IP y hora; el 6.º → 429)", limite_abuso)
 
 # ---------- pg_cron real (solo local) ----------
 def cron_real():

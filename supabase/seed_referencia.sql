@@ -50,7 +50,7 @@ on conflict (id) do nothing;
 insert into public.site_confetti (id) values (1) on conflict (id) do nothing;
 
 -- Bucket de imágenes (hallazgo F-4AR-4). NO lo crea ninguna migración: se creó desde el panel.
--- Nombre y carácter público DERIVADOS DEL CÓDIGO (BUCKET = 'mcp930-images' y uso de getPublicUrl),
--- no leídos de producción (DR-14). Verificar en el panel antes de usarlo como referencia definitiva.
+-- CONFIRMADO con los metadatos de producción (DR-20, 2026-12-02): id/nombre 'mcp930-images', public = true,
+-- file_size_limit = null, allowed_mime_types = null (los límites los aplica la aplicación). Sin leer archivos.
 insert into storage.buckets (id, name, public) values ('mcp930-images', 'mcp930-images', true)
 on conflict (id) do nothing;

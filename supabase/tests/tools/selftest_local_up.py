@@ -54,7 +54,7 @@ check("camino feliz: arranca con --workdir en la copia aislada", f"supabase star
 check("camino feliz: copia = baseline + referencia + SOLO migraciones posteriores al corte",
       mig[:2] == ["00000000000000_baseline.sql", "00000000000001_referencia.sql"] and mig[2:] == repo_post and len(repo_post) > 0, mig)
 check("camino feliz: config con project_id propio (no choca con otros proyectos locales)",
-      open(os.path.join(work, "supabase", "config.toml")).read().startswith('project_id = "mcp930-validacion"'))
+      open(os.path.join(work, "supabase", "config.toml")).read().startswith('project_id = "mcp930-work"'))
 prohibidas = ("db push", " link", "migration repair", "db reset", "drop database", "supabase stop", "supabase db ")
 check("camino feliz: ninguna operación destructiva ni remota", not any(p in log for p in prohibidas), [p for p in prohibidas if p in log])
 check("camino feliz: todas las conexiones psql son a 127.0.0.1", all("127.0.0.1" in l for l in log.splitlines() if l.startswith("psql postgresql://")))
