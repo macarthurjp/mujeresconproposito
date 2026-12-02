@@ -27,3 +27,16 @@ Cron de expiración: NO lo crea ninguna migración; `supabase/scripts/tienda_pro
 - `local_up.sh` aborta ante ref de producción, host remoto o credenciales reales (7 pruebas simuladas). **Sin ejecutar contra Docker real.**
 - `supabase/local/.env.local.example` y `.env.staging.example`: solo marcadores.
 - `validar_todo.py --modo unit|emulacion|real-local|todo` centraliza validación; `real-local` queda BLOQUEADO sin Supabase local. `supabase/tests/real/real_local_suite.py` PREPARADA, NO PROBADA.
+
+## Actualización 4A-R (2026-12-02)
+- **Diseño corregido (F-4AR-5)**: `supabase start` aplica las migraciones de su carpeta a la base `postgres` (la que sirven Auth,
+  PostgREST y Storage). El `local_up.sh` anterior habría fallado (historial F-3F-1) y cargaba el baseline en otra base, dejando a la
+  suite real probando una base vacía. Ahora crea una **copia aislada** fuera del repo (`$WORK`, por defecto `~/mcp930-local-validacion`)
+  con `project_id = "mcp930-validacion"` y migraciones = baseline + `seed_referencia.sql` + migraciones posteriores al corte, y arranca
+  con `supabase start --workdir $WORK`. Guardas nuevas: espacio libre (≥ 8 GB por defecto), puertos 54321-54327, copia ya existente
+  o dentro del repo. `selftest_local_up.py` 13/13 (CLI simulada).
+- **Comando**: `BASELINE=~/MCP930-volcado/baseline-20261130100000.sql CORTE=20261130100000 bash supabase/scripts/local_up.sh`
+- **Estado: BLOCKED por espacio en disco** (≈1 GB libre en el Mac; Docker sin espacio puede dañar los volúmenes de otros proyectos,
+  y hay otro Supabase local en marcha en 5652x). Ya NO es un problema de registros: las imágenes necesarias están descargadas
+  (incluida `postgres:17.6.1.127`, la versión de producción). Con ≥ 8 GB libres se puede ejecutar.
+- Validación estructural real hecha sin Docker: `validar_todo.py --modo baseline` (store 53/53, RBAC 107/107 sobre la estructura de producción).

@@ -54,3 +54,12 @@ Recomendación: A (+ B solo si el volcado revela diferencias en producción). Ma
 - **F-4AR-1**: el snapshot no incluye `increment_devocional_share`, `mcp_keepalive` ni el índice `galeria_categoria_texto_portada_idx`. Mitigado solo en emulación (`EARLY=1`); no se convierte en migración sin volcado de producción.
 - `supabase/scripts/migraciones_aplicadas.py` estima por migración APLICADA/PARCIAL/NO_APLICADA/SIN_OBJETOS contra una BD de referencia (solo lectura, heurístico; ignora objetos eliminados por migraciones posteriores). Es una **estimación**; el estado real lo da el volcado.
 - Herramientas probadas con esquemas sintéticos: `selftest_reconciliacion.py` (12 pruebas). Reconciliación real: PENDIENTE del volcado.
+
+## 7. Actualización 4A-R (2026-12-02): reconciliación con el volcado REAL
+Ver `TIENDA-RECONCILIACION-BASELINE.md`. Respuestas a las filas del §3:
+- Fila 1-2 (prehistoria / instantánea desactualizada): **confirmado**; el repo no reproduce producción. Resuelto por la estrategia A
+  (baseline real con corte `20261130100000`), validada: instala limpio y pasa store 53/53 y RBAC 107/107.
+- Fila 3 (`eventos.id`): en producción es `bigint` **identity** (no uuid). También `contact_messages.id` es `bigint`.
+- Fila 9 (versión PG): producción 17.6.1.127; las pruebas reales se hicieron en PostgreSQL 17.
+- Nuevas: ~19 diferencias de NOT NULL/DEFAULT, 6 índices únicos solo en producción, tabla de respaldo `user_roles_role_backup_20260904`.
+- `baseline_fixes.sql` y `EARLY=1` quedan como emulación **histórica**; el camino recomendado es `BASELINE=… CORTE=…` en `build_full.sh`.

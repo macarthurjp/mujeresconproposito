@@ -34,3 +34,10 @@ GO a staging cuando: volcado entregado y reconciliado, instalación limpia y act
 **Checklist de seguridad**: sin claves en el repo; RLS activo en todas las tablas `tienda_*`; funciones SECURITY DEFINER con `search_path=''`; bucket `mcp930-images` solo carpeta `tienda/`; Edge `submit-store-order` verifica Turnstile; correos a destinatarios de prueba; usuarios de prueba, no reales; verificar que producción no aparece en ninguna variable.
 **Inicialización**: proyecto nuevo → aplicar baseline+migraciones con el procedimiento de `TIENDA-SUPABASE-LOCAL.md` → semilla sintética → secrets → deploy de Edge → auditorías → checklist móvil (`TIENDA-CHECKLIST-MOVIL.md`).
 **GO/NO-GO**: hoy **NO-GO** (sin volcado, sin Supabase real, sin dispositivos, validación contable pendiente).
+
+## 7. Actualización 4A-R (2026-12-02)
+**Orden de inicialización corregido** (sustituye el punto 2 del §2): baseline generado con `preparar_baseline.py` (no el volcado crudo:
+abriría a anon funciones y tablas, F-4AR-2) → `seed_referencia.sql` → migraciones posteriores a `20261130100000`. Es exactamente lo que
+`local_up.sh` hace en local; en Staging se aplica igual (sin `db push` del historial completo, que no reproduce producción).
+Verificar después: permisos de `devocional_apply_pending` (solo service_role), 4 políticas de storage, bucket `mcp930-images`.
+**GO/NO-GO**: sigue **NO-GO** — volcado y reconciliación estructural ya hechos; faltan Supabase local real, Staging, dispositivos y validación contable.

@@ -53,3 +53,8 @@ Los correos NO se envían de verdad con la clave dummy: validar el flujo con la 
 
 ## Actualización 4A-R
 Recuperación del trabajo: paquete `tienda-fase4a-r.bundle` + parche + SHA256 (ver informe). Restaurar: `git clone tienda-fase4a-r.bundle mcp -b feature/tienda-solidaria`. Producción no se toca; staging se recrea desde cero si falla.
+
+## Actualización 4A-R (2026-12-02)
+Respaldos del trabajo: `~/MCP930-respaldos-tienda/<fecha>/` (git bundle verificado + árbol + `SHA256SUMS.txt`), fuera del repo y persistente
+en el Mac. Recuperación: `git clone <bundle> mcp -b feature/tienda-solidaria`. El volcado estructural de producción está en `~/MCP930-volcado/`
+(no se versiona). Orden de reconstrucción de bases: ver `TIENDA-STAGING-FASE4B.md` §7.

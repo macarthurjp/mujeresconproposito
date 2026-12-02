@@ -15,3 +15,8 @@ Sustituye a `TIENDA-DECISIONES-PENDIENTES.md`. Aprobadas por Jean Pierre; no se 
 | DR-14 | Acceso a producción solo estructural y de lectura; sin datos personales/financieros | `supabase/scripts/volcado_estructural.sh` + `revisar_volcado.py` |
 | DR-15 | Branch/commit/push solo a `feature/tienda-solidaria` en repositorio **privado**; nunca main, merge, PR ni force push | Push BLOQUEADO mientras el repo siga público (verificado en 4A-R) |
 | DR-16 | Continuar en el computador del propietario | `TIENDA-ACCIONES-PENDIENTES-PROPIETARIO.md` |
+
+## Registro de ejecución (sin decisiones nuevas)
+- 2026-12-02: **DR-14 ejercida**: volcado estructural de solo lectura de producción, fuera del repo, revisado (APTO). Nada modificado en producción.
+- 2026-12-02: **DR-13**: estrategia A validada en local con el volcado real (ver `TIENDA-RECONCILIACION-BASELINE.md`); versionar el baseline queda pendiente de que el repo sea privado.
+- **DR-15**: push sigue BLOQUEADO (el repositorio continúa **público**, verificado 2026-12-02). Commits solo locales.

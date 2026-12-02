@@ -1,5 +1,13 @@
 # Tienda Solidaria · Continuidad entre sesiones
 
+> **Estado 2026-12-02 (4A-R en el Mac del propietario) — leer primero.** Rama `feature/tienda-solidaria` (commits locales, repo **público** → sin push).
+> Hecho: volcado estructural de producción (lectura, `~/MCP930-volcado/`, fuera del repo) y reconciliación real del baseline (estrategia A):
+> instala limpio; store 53/53 y RBAC 107/107 sobre la estructura de producción. Ver `TIENDA-RECONCILIACION-BASELINE.md`.
+> Validación completa (un comando, requiere PostgreSQL local, p. ej. Homebrew 17):
+> `BASELINE=~/MCP930-volcado/baseline-20261130100000.sql CORTE=20261130100000 python3 supabase/scripts/validar_todo.py --modo todo`
+> → 14 PASS, 0 FAIL, 1 BLOCKED (Supabase local real: falta disco), 465 pruebas superadas.
+> Siguiente: `TIENDA-ACCIONES-PENDIENTES-PROPIETARIO.md` (liberar disco → `local_up.sh`). Las secciones de abajo son históricas (sandbox).
+
 **Traslado: ver `TIENDA-TRASLADO-LOCAL.md`.** **Fase 4A (2026-12-02): BLOQUEADA** por egress a registros (ver `TIENDA-INFORME-FINAL-FASE4A.md`). Comandos: BD `PSQL="psql -d mcp_store" python3 tests/store_audit.py` → 53/53; revisor de volcado `python3 supabase/scripts/revisar_volcado.py archivo.sql`; respaldo adicional `/home/claude/backups/tienda-estado-inicial-fase4a.tgz`.
 
 **Estado (2026-12-02, fin de Fase 3):** código local completo (BD + Edge + web + app). **Nada commiteado, desplegado ni aplicado a ninguna base remota.**

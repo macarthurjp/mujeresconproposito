@@ -58,3 +58,16 @@ Leyenda: PASS = verificado con ejecución real local (BD/navegador simulado/unit
 | Edge | `index.test.ts` (6) | Emulado (mocks) |
 | Imágenes huérfanas | `tienda-admin.js` + 2 pruebas | Corregido |
 | Móvil | `TIENDA-CHECKLIST-MOVIL.md` | NOT TESTED en dispositivo |
+
+## 4A-R (continuación, 2026-12-02, en el computador del propietario)
+| Requisito | Evidencia | Estado |
+|---|---|---|
+| Volcado estructural de producción | `~/MCP930-volcado/MANIFEST.txt` (fuera del repo) | **Hecho** (lectura, APTO) |
+| Reconciliación del baseline (DR-13) | `TIENDA-RECONCILIACION-BASELINE.md`, `comparar_esquemas.py` | **Hecho en local** (PG17 + shim); pendiente en Supabase real |
+| Instalación nueva con baseline real | `build_full.sh BASELINE=… CORTE=…`, `validar_todo --modo baseline` | **PASS**: store 53/53, RBAC 107/107 |
+| Privilegios del baseline (F-4AR-2) | `preparar_baseline.py`, `selftest_baseline.py` 10/10 | Corregido |
+| Detección de datos en volcados (F-4AR-3) | `revisar_volcado.py`, `selftest_volcado.py` 18/18 | Corregido |
+| Datos de referencia (F-4AR-4) | `seed_referencia.sql` | Hecho (bucket a verificar) |
+| Supabase local real (F-4AR-5) | `local_up.sh`, `selftest_local_up.py` 13/13 | Diseño corregido; **BLOCKED por disco** |
+| Web e2e en máquina nueva | `tests/preparar-deps-web.sh` | 54/54 |
+| Orquestador | `validar_todo.py --modo todo` | 14 PASS, 0 FAIL, 1 BLOCKED; 465 pruebas superadas |
