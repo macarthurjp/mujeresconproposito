@@ -1,16 +1,14 @@
-# Acciones pendientes del propietario (actualizado 2026-12-02, cierre de Fase 4A-FINAL)
+# Acciones pendientes del propietario (actualizado 2026-12-02, Fase 4A-CLOSE + 4B)
 
-Resuelto en 4A-FINAL: espacio (13 GB libres), Supabase local real validado, bucket verificado, protección de proyectos comprobada.
+Resuelto: preservación en GitHub privado (`mcp930-development`), cierre técnico de la Fase 4A.
 
 | # | Acción | Desbloquea | Cómo |
 |---|---|---|---|
-| 1 | **Confirmar el plan de GitHub** de la cuenta `macarthurjp` | Hacer privado el repo y el push (DR-15/18) | github.com/settings/billing. Con plan **Pro** (o superior) GitHub Pages sigue sirviendo mcp930.org desde un repo privado. Con plan **gratuito**, hacerlo privado **apagaría el sitio**: alternativa, autorizar un repo privado aparte solo para `feature/tienda-solidaria`. |
-| 2 | Hacer el push (lo hago yo con tu confirmación del punto 1) | Preservación remota (Nivel 2) | 5 commits locales: `b72fb97`, `32cd9d7`, `a17b576`, `7c5f15e` y el de documentación. Respaldo local en bundle mientras tanto. |
-| 3 | Autorizar la Fase 4B (Staging) | Staging | `TIENDA-STAGING-FASE4B.md` §7-8. Proyecto Supabase aparte (posible coste), Turnstile/Brevo de prueba. |
-| 4 | Validación contable del redondeo (DR-10) | GO producción | `TIENDA-RESUMEN-CONTABLE.md` con tu contador. |
-| 5 | Pruebas en iPhone y Android | GO producción | `TIENDA-CHECKLIST-MOVIL.md`; la app de desarrollo ya puede apuntar al Supabase local (`local_up.sh`). |
-| 6 | (Independiente) Decidir sobre `user_roles_role_backup_20260904` | Deuda técnica | DR-19: se conserva; evaluar en una operación aparte. |
-| 7 | Revisión final y decisión de producción | — | Hoy **NO-GO**. |
+| 1 | **Confirmar el plan de la organización Supabase** (`mujeresconproposito930@gmail.com's Org`) | Staging (DR-23) | supabase.com → organización → Billing. Si es **Free**, hay 1 plaza (EventPlanning está inactivo). Si es Pro, autorizar o no el coste de un proyecto adicional. |
+| 2 | Cuenta Cloudflare: crear un widget Turnstile de **Staging** y darme sitekey/secret de ese widget | Turnstile real | Dashboard de Cloudflare → Turnstile → Add widget (hostname de pruebas). |
+| 3 | Brevo: clave de API de prueba y **lista de destinatarios de prueba autorizados** | Brevo real | Se configurará en `EMAIL_ALLOWLIST`; no se enviará a nadie más. |
+| 4 | Validación contable (DR-10) | Producción | `TIENDA-RESUMEN-CONTABLE.md`. |
+| 5 | Pruebas en iPhone y Android | Producción | `TIENDA-CHECKLIST-MOVIL.md`. |
+| 6 | (Independiente) `user_roles_role_backup_20260904` | Deuda técnica | DR-19. |
 
-Opcional: las 2 instancias de prueba (detenidas) ocupan 6 volúmenes Docker `*mcp930*validacion*`; puedes conservarlas o borrarlas tú
-(yo no borro volúmenes).
+Opcional: 18 volúmenes Docker de instancias MCP930 de prueba (detenidas). Yo no borro volúmenes.

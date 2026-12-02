@@ -62,3 +62,7 @@ en el Mac. Recuperación: `git clone <bundle> mcp -b feature/tienda-solidaria`. 
 ## Actualización Fase 4A-FINAL (2026-12-02)
 Respaldos verificados (SHA256 OK): `~/MCP930-respaldos-tienda/20261202-203940/`, `.../20261202-210035-final/` y el bundle de cierre de esta fase.
 Volcado: `~/MCP930-volcado/` (hashes del MANIFEST coinciden). Inventario Docker inicial: `~/MCP930-respaldos-tienda/inventario-20261202-210519.txt`.
+
+## Fase 4A-CLOSE + 4B (2026-12-02)
+Recuperación principal: GitHub privado (`TIENDA-PRESERVACION-GITHUB-PRIVADO.md`). Respaldo local: bundle en `~/MCP930-respaldos-tienda/`.
+Staging no creado; procedimiento en `TIENDA-STAGING-CONFIGURACION.md`.

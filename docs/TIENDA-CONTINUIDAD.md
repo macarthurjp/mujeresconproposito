@@ -1,5 +1,10 @@
 # Tienda Solidaria · Continuidad entre sesiones
 
+> **Estado 2026-12-02, Fase 4A-CLOSE + 4B (leer primero).** Código preservado en `macarthurjp/mcp930-development` (privado; remoto `development`).
+> Fase 4A GO (689/689; flujo web real 4/4; actualización real 20/20). Staging NO creado (plan no verificable). Ver `TIENDA-INFORME-FINAL-FASE4B.md`.
+> Flujo web real: `MCP_E2E_REAL=1 SB_URL=… SB_ANON=… SB_SERVICE=… npx playwright test tests/tienda-real.spec.js` (Edge con `TURNSTILE_SECRET=1x…AA`
+> y `TURNSTILE_TEST_HOSTNAMES=example.com`, solo local). Push SOLO a `development`.
+
 > **Estado 2026-12-02, Fase 4A-FINAL (leer primero).** Cierre técnico local **GO**: Supabase LOCAL real validado (suite real 30/30,
 > RBAC 107/107, tienda 53/53, actualización 18/18). Ver `TIENDA-INFORME-FINAL-FASE4A.md` y `TIENDA-VALIDACION-SUPABASE-REAL.md`.
 > Preservación remota **NO-GO**: repo público (Pages + plan no verificable), commits solo locales. Staging/producción NO-GO.

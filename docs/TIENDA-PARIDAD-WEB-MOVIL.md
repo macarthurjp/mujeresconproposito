@@ -17,3 +17,7 @@ Pruebas móviles: lógica y guardado (node), componente del editor (jest), `tsc`
 ## Actualización Fase 4A-FINAL (2026-12-02)
 Sin cambios funcionales. Móvil: TypeScript, lint, 24 pruebas de lógica y 8 de componentes PASS. No se ejecutó en simulador ni dispositivo
 (NOT TESTED); la app en desarrollo exige Supabase local (127.0.0.1), ya disponible con `local_up.sh` para la siguiente sesión.
+
+## Fase 4A-CLOSE (2026-12-02)
+Web: flujo completo real (UI → Supabase local real) 4/4. Móvil: TypeScript, lint, 24 + 8 pruebas PASS; sin simulador ni dispositivo
+(NOT TESTED). La lista de órdenes de la app usa las mismas columnas: el arreglo F-4F-2 (permisos de columna) también la desbloquea.

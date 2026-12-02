@@ -71,3 +71,7 @@ Excluidos del seed a propósito: asignación del rol «Revisión App Store» a u
 - Bucket `mcp930-images` confirmado en producción (DR-20): público, `file_size_limit` y `allowed_mime_types` nulos → coincide con `seed_referencia.sql`.
 - Validado en **Supabase real** (no solo PostgreSQL nativo): ver `TIENDA-VALIDACION-SUPABASE-REAL.md`.
 - Tabla `user_roles_role_backup_20260904`: **se conserva** (DR-19); la propuesta del §5.1 queda como deuda técnica independiente.
+
+## 8. Fase 4A-CLOSE (2026-12-02)
+`comparar_esquemas.py` excluye funciones de extensiones (Supabase las instala en `extensions`; el shim en `public`). Con ello, el esquema
+final de la actualización en Supabase real es idéntico al de la instalación limpia. `pg_trgm` solo lo crea el shim (no se usa en producción).

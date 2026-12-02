@@ -28,3 +28,11 @@ Sustituye a `TIENDA-DECISIONES-PENDIENTES.md`. Aprobadas por Jean Pierre; no se 
 | DR-18 | Hacer privado el repo solo si se demuestra que no afecta sitio, Pages, automatizaciones ni costes | **No ejecutada**: Pages sirve mcp930.org desde `main` y el plan no es verificable (`TIENDA-AUDITORIA-GITHUB.md`). Push sigue bloqueado |
 | DR-19 | Conservar `user_roles_role_backup_20260904` intacta; no bloquea la tienda | Respetada: ninguna consulta, cambio ni copia |
 | DR-20 | Leer solo metadatos del bucket `mcp930-images` | Hecha: público, sin límite de tamaño ni tipos MIME |
+
+## Fase 4A-CLOSE + 4B (2026-12-02)
+| ID | Decisión | Ejecución |
+|---|---|---|
+| DR-21 | Repositorio privado independiente (sustituye hacer privado el público) | Hecho: `macarthurjp/mcp930-development`, Actions desactivado, solo la rama de la tienda |
+| DR-22 | Cerrar la Fase 4A (flujo web real, actualización real, regresión) | Hecho (`TIENDA-CIERRE-DEFINITIVO-FASE4A.md`) |
+| DR-23 | Staging solo si es gratuito | **No creado**: plan no verificable (`TIENDA-STAGING-COSTES.md`) |
+| DR-24 | Brevo/Turnstile de prueba solo en Staging | Preparado (protecciones con pruebas); envío/widget reales bloqueados |

@@ -84,3 +84,12 @@ Leyenda: PASS = verificado con ejecución real local (BD/navegador simulado/unit
 | Instalación limpia / actualización | `local_up.sh` / `escenario_actualizacion.py` 18/18 | **PASS** |
 | Extensiones en el baseline (F-4AR-6) | `preparar_baseline.py --extensiones`, `selftest_baseline` 11/11 | Corregido |
 | E2E por interfaz contra Supabase real | — | NOT TESTED (partes cubiertas por separado) |
+
+## Fase 4A-CLOSE + 4B (2026-12-02)
+| Requisito | Evidencia | Estado |
+|---|---|---|
+| Preservación privada | `TIENDA-PRESERVACION-GITHUB-PRIVADO.md` | GO |
+| Flujo web real | `tests/tienda-real.spec.js` 4/4 ×3 | PASS |
+| Actualización en Supabase real | `escenario_actualizacion.py` (DB_B_URL) 20/20 | PASS |
+| F-4F-1..4 | `TIENDA-CIERRE-DEFINITIVO-FASE4A.md` | Corregidos |
+| Staging | `TIENDA-STAGING-COSTES.md` | BLOQUEADO |

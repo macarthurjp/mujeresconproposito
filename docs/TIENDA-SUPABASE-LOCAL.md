@@ -47,3 +47,8 @@ repetirlo reutilizaría una base anterior), versiones de servicio = producción 
 servicios no usados excluidos (`EXCLUIR`), Edge Runtime servido con secretos de prueba, RBAC antes que store_audit.
 Resultados y límites: `TIENDA-VALIDACION-SUPABASE-REAL.md`. Instancias de prueba detenidas (volúmenes conservados):
 `~/mcp930-local-validacion` y `~/mcp930-local-validacion-2`.
+
+## Fase 4A-CLOSE (2026-12-02)
+`local_up.sh` admite `SOLO_BASELINE=1` (estado anterior a la tienda, para el escenario de actualización). `functions serve --workdir` sirve
+la COPIA de las funciones hecha al crear la instancia: tras cambiar código, recopiar `supabase/functions` a `$WORK/supabase/functions`.
+Instancias de prueba detenidas (18 volúmenes `*mcp930*`): `~/mcp930-local-validacion{,-2,-3}`, `~/mcp930-local-actualizacion{,-2,-3}`.
