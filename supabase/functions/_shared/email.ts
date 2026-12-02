@@ -9,7 +9,26 @@ type EmailPayload = {
   headers?: Record<string, string>;
 };
 
+/**
+ * Protección de Staging (DR-24): si EMAIL_ALLOWLIST está definida (lista separada por comas de direcciones o de dominios
+ * "@dominio"), solo se envía a esos destinatarios aunque una orden sintética contenga otra dirección. Sin la variable
+ * (producción) no cambia nada.
+ */
+export function filtrarDestinatarios(to: string[], allowlist = Deno.env.get("EMAIL_ALLOWLIST") ?? ""): string[] {
+  const reglas = allowlist.split(",").map((r) => r.trim().toLowerCase()).filter(Boolean);
+  if (!reglas.length) return to;
+  return to.filter((d) => {
+    const e = d.trim().toLowerCase();
+    return reglas.some((r) => (r.startsWith("@") ? e.endsWith(r) : e === r));
+  });
+}
+
 export async function sendEmail({ to, subject, html, text, replyTo, headers }: EmailPayload) {
+  const destinatarios = filtrarDestinatarios(Array.isArray(to) ? to : [to]);
+  if (!destinatarios.length) {
+    console.warn("Correo NO enviado: ningún destinatario está en EMAIL_ALLOWLIST (protección de Staging)");
+    return { skipped: true };
+  }
   const apiKey = requiredEnv("BREVO_API_KEY");
   const sender = parseSender(requiredEnv("EMAIL_FROM"));
 
@@ -21,7 +40,7 @@ export async function sendEmail({ to, subject, html, text, replyTo, headers }: E
     },
     body: JSON.stringify({
       sender,
-      to: (Array.isArray(to) ? to : [to]).map((email) => ({ email })),
+      to: destinatarios.map((email) => ({ email })),
       subject,
       htmlContent: html,
       textContent: text,

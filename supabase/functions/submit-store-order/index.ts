@@ -2,7 +2,7 @@
 // delega TODO el cálculo y la reserva de inventario en tienda_crear_orden() y dispara los correos.
 // Nunca confía en precios ni importes enviados por el cliente: solo recibe variante y cantidad.
 import { corsHeaders, jsonResponse } from "../_shared/http.ts";
-import { getClientIp, serviceRest, verifyHumanToken } from "../_shared/turnstile.ts";
+import { getClientIp, humanoValido, serviceRest, verifyHumanToken } from "../_shared/turnstile.ts";
 
 const ALLOWED_HOSTNAMES = new Set(["macarthurjp.github.io", "mcp930.org", "www.mcp930.org"]);
 const EXPECTED_ACTION = "store-order";
@@ -32,7 +32,7 @@ Deno.serve(async (req) => {
   try {
     const payload = await req.json();
     const human = await verifyHumanToken(payload.turnstileToken, getClientIp(req), EXPECTED_ACTION);
-    if (!human.success || human.action !== EXPECTED_ACTION || !human.hostname || !ALLOWED_HOSTNAMES.has(human.hostname)) {
+    if (!humanoValido(human, EXPECTED_ACTION, ALLOWED_HOSTNAMES)) {
       console.warn("Verificación fallida en submit-store-order", human);
       return jsonResponse({ ok: false, error: "No pudimos verificar que eres una persona. Inténtalo de nuevo." }, 403);
     }

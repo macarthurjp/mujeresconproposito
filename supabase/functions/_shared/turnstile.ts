@@ -96,3 +96,24 @@ export async function verifyHumanToken(token: unknown, remoteip: string | null, 
   return verifyTurnstile(token, remoteip);
 }
 export { serviceRest };
+
+/**
+ * ¿Es válida la verificación para esta acción? En Supabase alojado (producción, Staging: *.supabase.co) SOLO se aceptan los
+ * hostnames reales y la acción exacta. En Supabase LOCAL (SUPABASE_URL interno: kong / 127.0.0.1 / localhost) se aceptan
+ * además los hostnames de TURNSTILE_TEST_HOSTNAMES (p. ej. "example.com", el que devuelven las claves de prueba oficiales de
+ * Cloudflare, que no envían acción). Esa variable se IGNORA en Supabase alojado aunque alguien la configure por error.
+ */
+export function humanoValido(
+  human: { success: boolean; action?: string; hostname?: string },
+  accion: string,
+  permitidos: Set<string>,
+  supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "",
+  hostsPrueba = Deno.env.get("TURNSTILE_TEST_HOSTNAMES") ?? "",
+): boolean {
+  if (!human.success || !human.hostname) return false;
+  if (human.action === accion && permitidos.has(human.hostname)) return true;
+  const local = /^https?:\/\/(kong|127\.0\.0\.1|localhost|host\.docker\.internal)(:\d+)?(\/|$)/.test(supabaseUrl);
+  if (!local) return false;
+  const prueba = new Set(hostsPrueba.split(",").map((h) => h.trim()).filter(Boolean));
+  return prueba.has(human.hostname) && (human.action === accion || !human.action);
+}
