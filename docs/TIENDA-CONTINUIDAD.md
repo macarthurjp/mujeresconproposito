@@ -19,3 +19,8 @@ Respaldos del estado inicial: `/home/claude/backups/` (con `SHA256SUMS.txt`).
 4. Solo entonces: commit/push/despliegue con autorización.
 
 Reglas vigentes: sin commit/push/deploy, producción nunca es entorno de pruebas, sin secretos reales, migraciones históricas intactas.
+
+## Herramientas añadidas (preparatorias, sin Docker)
+- `supabase/scripts/comparar_esquemas.py "psql -d A" "psql -d B" [--json f]`: compara estructura (tablas, columnas, funciones, triggers, índices, restricciones, RLS, grants, extensiones) en solo lectura. Probado entre `mcp_full` e `inv_b` (detecta p. ej. `eventos.id`) y consigo mismo (0 diferencias). Úsalo para la matriz del lote 4AR-06 cuando llegue el volcado.
+- `supabase/scripts/local_up.sh` (SIN PROBAR: necesita Docker): `REF_SQL=baseline.sql FROM=<versión> bash supabase/scripts/local_up.sh`.
+- `docs/PLAN-MIGRACION-ALOJAMIENTO.md`: plan, no ejecutado.
