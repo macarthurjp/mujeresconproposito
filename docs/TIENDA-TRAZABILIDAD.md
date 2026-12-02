@@ -93,3 +93,14 @@ Leyenda: PASS = verificado con ejecución real local (BD/navegador simulado/unit
 | Actualización en Supabase real | `escenario_actualizacion.py` (DB_B_URL) 20/20 | PASS |
 | F-4F-1..4 | `TIENDA-CIERRE-DEFINITIVO-FASE4A.md` | Corregidos |
 | Staging | `TIENDA-STAGING-COSTES.md` | BLOQUEADO |
+
+## Fase final (2026-12-02)
+| Requisito | Evidencia | Estado |
+|---|---|---|
+| DR-25 Staging Docker definitivo | `TIENDA-STAGING-DOCKER.md` | GO |
+| DR-26 iOS nativo | `TIENDA-VALIDACION-IOS.md` (build local, compra real en simulador) | GO CON SALVEDADES |
+| DR-26 Android nativo | `TIENDA-VALIDACION-ANDROID.md` | BLOCKED (disco) |
+| DR-27 Brevo / Turnstile | `TIENDA-INTEGRACIONES-ESTADO-FINAL.md`, `email.test.ts` 8/8 | GO CON SALVEDADES (envío y widget reales bloqueados) |
+| DR-28 Dossier contable | `TIENDA-DOSSIER-CONTABLE.md`, `TIENDA-CASOS-FINANCIEROS.md` (20/20, 9/9), `TIENDA-MATRIZ-FORMULAS.md`, `TIENDA-CUESTIONARIO-CONTABLE.md` | Entregado; DR-10 PENDIENTE |
+| DR-29 Rollback | `tienda_solidaria_completa.down.sql`, `TIENDA-PLAN-ROLLBACK.md` (esquema idéntico, 0 diferencias) | PASS (sintético) |
+| DR-29 RC1 / auditoría | `TIENDA-RELEASE-CANDIDATE.md`, `TIENDA-AUDITORIA-FINAL.md` | Hecho |

@@ -21,3 +21,17 @@ Sin cambios funcionales. Móvil: TypeScript, lint, 24 pruebas de lógica y 8 de 
 ## Fase 4A-CLOSE (2026-12-02)
 Web: flujo completo real (UI → Supabase local real) 4/4. Móvil: TypeScript, lint, 24 + 8 pruebas PASS; sin simulador ni dispositivo
 (NOT TESTED). La lista de órdenes de la app usa las mismas columnas: el arreglo F-4F-2 (permisos de columna) también la desbloquea.
+
+## Fase final (2026-12-02) · Matriz Web / iOS / Android contra Staging Docker
+| Función | Web (E2E real) | iOS (simulador, nativo) | Android |
+|---|---|---|---|
+| Catálogo y detalle desde Staging | PASS | PASS | NOT TESTED (disco) |
+| Carrito y datos del comprador | PASS | PASS | NOT TESTED |
+| Verificación humana (Turnstile de prueba) | PASS (widget simulado) | PASS (widget real de Cloudflare, sitekey de prueba) | NOT TESTED |
+| Crear orden (Edge real) y número | PASS | PASS (MCP-2026-000360, 1 770,00 correcto) | NOT TESTED |
+| PDF del comprador | PASS | Botón visible; descarga no automatizada | NOT TESTED |
+| Admin: pago, estados, entrega | PASS | No automatizado (mismas RPC; cubierto por BD) | NOT TESTED |
+| Admin: artículos con imágenes | PASS (Storage real) | No automatizado | NOT TESTED |
+| Reportes / exportar Excel-PDF | PASS | Ver: no automatizado; exportar: No (DR-09) | NOT TESTED |
+| Concurrencia / idempotencia | PASS (8 órdenes / 3 unidades → 3) | — (servidor común) | — |
+Flujo automatizado: `mobile/tests/maestro/02-compra.yaml`.

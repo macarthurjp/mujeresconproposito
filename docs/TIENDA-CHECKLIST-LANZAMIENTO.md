@@ -1,0 +1,43 @@
+# Tienda Solidaria · Checklist de lanzamiento
+
+Marcar en orden. **Un solo «No» en las secciones A-C = NO-GO.** Producción hoy: **NO-GO** (faltan A1, A3, A4, A5 y la autorización).
+
+## A. Requisitos previos (bloqueantes)
+| # | Requisito | Estado 2026-12-02 | Evidencia |
+|---|---|---|---|
+| A1 | Cuestionario contable firmado (DR-10) | ☐ Pendiente | `TIENDA-CUESTIONARIO-CONTABLE.md` |
+| A2 | Regresión integral verde sobre el RC | ☑ | `TIENDA-AUDITORIA-FINAL.md` |
+| A3 | Prueba en iPhone físico (compra + administración) | ☐ Pendiente (simulador ☑) | `TIENDA-VALIDACION-IOS.md` |
+| A4 | Prueba Android (emulador o teléfono) | ☐ Bloqueada por disco | `TIENDA-VALIDACION-ANDROID.md` |
+| A5 | Turnstile real (widget de Staging) y Brevo real (clave de prueba + destinatarios autorizados) | ☐ Pendiente | `TIENDA-INTEGRACIONES-ESTADO-FINAL.md` |
+| A6 | Rollback probado | ☑ (sintético) | `TIENDA-PLAN-ROLLBACK.md` |
+| A7 | Autorización escrita del propietario para desplegar | ☐ | — |
+
+## B. Día del despliegue — antes
+| # | Paso | ☐ |
+|---|---|---|
+| B1 | Respaldo B1-B7 hecho y verificado (hash, restauración local) | ☐ |
+| B2 | Anotar commit RC (`TIENDA-RELEASE-CANDIDATE.md`) y comprobar `git rev-parse` igual | ☐ |
+| B3 | Ventana de bajo uso; tienda en estado **inactivo** tras migrar | ☐ |
+
+## C. Despliegue (`TIENDA-PLAN-DESPLIEGUE-PENDIENTE.md`)
+| # | Paso | ☐ |
+|---|---|---|
+| C1 | 7 migraciones en orden (editor SQL del panel), sin baseline | ☐ |
+| C2 | Edge Functions `form-fallback-token`, `submit-store-order`, `send-store-notifications`; **sin** `TURNSTILE_TEST_HOSTNAMES` ni `EMAIL_ALLOWLIST` | ☐ |
+| C3 | Cron `tienda-expirar-reservas` una vez; `select jobname from cron.job` muestra una sola | ☐ |
+| C4 | Destinatarios de la tienda configurados (web → Destinatarios → tienda) | ☐ |
+| C5 | Roles: asignar permisos `store_*` solo a las personas autorizadas | ☐ |
+
+## D. Verificación posterior (lectura y una orden de prueba autorizada)
+| # | Comprobación | ☐ |
+|---|---|---|
+| D1 | `tienda_publica_config` responde; tienda aún inactiva | ☐ |
+| D2 | Activar; orden de prueba del propietario desde la web → correo recibido | ☐ |
+| D3 | Orden de prueba desde la app (iPhone) → número y PDF | ☐ |
+| D4 | Confirmar pago, cambiar estados y cancelar/reembolsar la orden de prueba; el panel cuadra | ☐ |
+| D5 | mcp930.org, la app y los formularios existentes (Únete, Contacto) siguen funcionando | ☐ |
+| D6 | Registros de Edge sin errores durante 24 h | ☐ |
+
+## E. Si algo falla
+R0 (cerrar la tienda) de inmediato y seguir `TIENDA-PLAN-ROLLBACK.md`.

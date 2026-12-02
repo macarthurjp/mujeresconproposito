@@ -40,3 +40,12 @@ Sustituye a `TIENDA-DECISIONES-PENDIENTES.md`. Aprobadas por Jean Pierre; no se 
 ## Fase 4B-DOCKER (2026-12-02)
 DR-23 **sustituida**: Staging en Supabase Cloud descartado; Staging Docker local `mcp930-tienda-staging-local` (sin coste). DR-24 se ejerce solo
 desde Staging Docker (Turnstile con claves oficiales de prueba; Brevo bloqueado sin credenciales).
+
+## Fase final · Aceptación técnica y RC1 (2026-12-02)
+| DR | Decisión | Estado |
+|---|---|---|
+| DR-25 | Staging Docker local es el entorno de preproducción definitivo | Aplicado: `mcp930-tienda-staging-local` (API 55321) |
+| DR-26 | Compilaciones y pruebas nativas locales gratuitas (simuladores/emuladores; sin EAS, publicación ni certificados) | iOS simulador: compra real OK (`TIENDA-VALIDACION-IOS.md`); Android: BLOCKED por disco (`TIENDA-VALIDACION-ANDROID.md`) |
+| DR-27 | Avanzar Brevo y Turnstile al máximo sin credenciales reales | Contrato Brevo 8/8, API real alcanzada con clave ficticia (rechazada); Turnstile de prueba en app nativa OK (`TIENDA-INTEGRACIONES-ESTADO-FINAL.md`) |
+| DR-28 | Dossier contable | Entregado (4 documentos, 20 casos del sistema). **DR-10 sigue PENDIENTE DE VALIDACIÓN CONTABLE EXTERNA** |
+| DR-29 | Auditoría final, RC1, respaldo, rollback, checklist | Hecho (`TIENDA-RELEASE-CANDIDATE.md`, `TIENDA-AUDITORIA-FINAL.md`). Producción **NO-GO** |

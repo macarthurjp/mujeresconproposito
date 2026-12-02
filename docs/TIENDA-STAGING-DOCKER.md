@@ -17,3 +17,12 @@
   `supabase functions serve --workdir ~/mcp930-tienda-staging-local --env-file ~/mcp930-tienda-staging-local/.env.funciones`
 - **Nueva versión candidata**: tras cambiar migraciones o funciones, crear una copia NUEVA (otro `WORK` y `PROJECT_ID`), nunca editar la actual.
 - Nunca `supabase stop --no-backup`, `db reset` ni borrar volúmenes. MatMax no se toca.
+
+## Fase final (2026-12-02) · DR-25: preproducción definitiva
+- Reanudado sin recrear (volúmenes conservados). Datos: 2 artículos publicados, órdenes sintéticas de E2E y la orden iOS MCP-2026-000360.
+- Edge para E2E/móvil: `--env-file ~/mcp930-tienda-staging-local/.env.funciones.e2e` (600, fuera del repo): Turnstile secret de prueba
+  `1x…AA`, `TURNSTILE_TEST_HOSTNAMES=example.com`, `EMAIL_ALLOWLIST=@example.org`, Brevo **ficticio**.
+- Web local para la app: `python3 -m http.server 8090 --bind 127.0.0.1` (solo loopback).
+- Casos financieros: `DB_URL=postgresql://postgres:postgres@127.0.0.1:55322/postgres python3 supabase/tests/store/casos_financieros.py`
+  (transacción con ROLLBACK; no deja datos).
+- **Disco**: la compilación iOS consumió ~6 GB; con < 5 GB libres no arrancar compilaciones con Staging en marcha.

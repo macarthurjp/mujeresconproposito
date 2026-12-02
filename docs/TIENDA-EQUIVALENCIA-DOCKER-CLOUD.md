@@ -18,3 +18,8 @@
 
 Staging Docker **no** es una validación completa de Supabase Cloud. Comprobaciones futuras (solo con autorización, no destructivas):
 lectura de versiones, `select` de permisos de columna de `tienda_ordenes`, extensiones y bucket tras desplegar; ver `TIENDA-PLAN-DESPLIEGUE-PENDIENTE.md`.
+
+## Fase final (2026-12-02)
+DR-25: Staging Docker es el entorno de preproducción definitivo. Nuevas equivalencias comprobadas: app iOS nativa contra Staging (orden real),
+Edge de Staging → API real de Brevo (rechazo con clave ficticia, registro de error correcto), Turnstile real de Cloudflare con sitekey de prueba
+desde la WebView nativa. Sigue sin equivalencia: secretos/claves reales, dominio HTTPS, cuotas del plan Cloud.

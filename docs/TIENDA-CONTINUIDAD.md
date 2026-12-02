@@ -1,6 +1,11 @@
 # Tienda Solidaria · Continuidad entre sesiones
 
-> **Estado 2026-12-02, Fase 4B-DOCKER (leer primero).** Staging Docker `mcp930-tienda-staging-local` (API 55321, candidata `67580b9`) operativo
+> **Estado 2026-12-02, FASE FINAL (leer primero).** RC1 en `TIENDA-RELEASE-CANDIDATE.md`. Informe: `TIENDA-INFORME-FINAL-ACEPTACION.md`.
+> Staging Docker = preproducción definitiva (DR-25). iOS simulador: compra nativa real contra Staging (GO con salvedades). Android: BLOCKED
+> (disco). Dossier contable entregado; DR-10 PENDIENTE DE VALIDACIÓN CONTABLE EXTERNA. Rollback completo probado. Producción **NO-GO**.
+> Acciones del propietario: `TIENDA-ACCIONES-PENDIENTES-PROPIETARIO.md`.
+
+> **Estado 2026-12-02, Fase 4B-DOCKER (histórico).** Staging Docker `mcp930-tienda-staging-local` (API 55321, candidata `67580b9`) operativo
 > y detenido al terminar (datos conservados). Regresión 697/697. Ver `TIENDA-INFORME-FINAL-FASE4B-DOCKER.md` y `TIENDA-STAGING-DOCKER.md`.
 
 > **Estado 2026-12-02, Fase 4A-CLOSE + 4B (leer primero).** Código preservado en `macarthurjp/mcp930-development` (privado; remoto `development`).

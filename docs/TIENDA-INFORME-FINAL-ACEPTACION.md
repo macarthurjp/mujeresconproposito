@@ -1,0 +1,101 @@
+# Tienda Solidaria · Informe final de aceptación técnica (FASE FINAL, DR-25…DR-29)
+
+**RC1 `744a71276a53b6c913174e2aebba100d5dc9121d`** · 2026-12-02 · Producción: **NO-GO**.
+
+## 1. Resumen en 50 puntos
+1. Rama `feature/tienda-solidaria`, punto de partida `5c4bb34` = remoto privado, árbol limpio.
+2. Entre la candidata anterior (`67580b9`) y ese punto solo había documentación y pruebas: sin cambios funcionales.
+3. Staging Docker `mcp930-tienda-staging-local` reanudado sin recrear; volúmenes conservados (DR-25).
+4. Puertos 55321/55322/55324 verificados libres antes de arrancar; MatMax (6 servicios) intacto.
+5. Edge de Staging servida con entorno por defecto (suite real) o entorno E2E (web/móvil), nunca a la vez.
+6. Compilación iOS **local y gratuita**: `expo run:ios` Debug para el simulador «MCP930 QA» (DR-26).
+7. Resultado: Build Succeeded, 0 errores, 562 s, artefacto de 172 MB, SHA-256 `2583730f…8f88`.
+8. Ningún simulador creado ni borrado; sin EAS, TestFlight, App Store ni certificados.
+9. La app Debug rechaza cualquier Supabase o sitio no local (guarda comprobada).
+10. Hallazgo F-FIN-1: la verificación humana en desarrollo habría llamado al respaldo de producción → corregido.
+11. `app-verify.html` usa la sitekey oficial de prueba de Cloudflare solo en `localhost`; mcp930.org sin cambios.
+12. Flujo Maestro nativo: Inicio → Más → Donar → Tienda → artículo → carrito → datos → verificación → orden.
+13. Orden real desde iOS **MCP-2026-000360**: 3 × 500,00 + 18 % = 1 770,00, reserva y 3 unidades reservadas.
+14. 0 peticiones a `*.supabase.co` durante la prueba móvil.
+15. La notificación de la orden llegó a la API real de Brevo con clave ficticia: rechazada y registrada como `fallida` (sin envío).
+16. Android: diagnóstico completo (SDK, JBR, 3 emuladores existentes), pero **BLOCKED** por disco.
+17. La compilación iOS llevó el disco de 11 GB a 1,7 GB; se borraron solo las cachés creadas en la sesión (vuelta a 6,6 GB).
+18. Android necesita ≥ 15 GB; instrucciones exactas en `TIENDA-VALIDACION-ANDROID.md`.
+19. Matriz Web/iOS/Android actualizada en `TIENDA-PARIDAD-WEB-MOVIL.md`.
+20. Brevo: 3 pruebas nuevas del contrato de la API (payload, cabeceras, filtro, error) → `email.test.ts` 8/8 (DR-27).
+21. Turnstile: servidor con claves oficiales (3/3, fase anterior), web E2E y app nativa con widget real + sitekey de prueba.
+22. Brevo y Turnstile **reales** siguen bloqueados por credenciales del propietario (instrucciones sin compartir secretos).
+23. Dossier contable entregado: dossier, matriz de fórmulas, casos y cuestionario (DR-28).
+24. Fórmulas leídas del SQL real con número de línea (F1-F23); ninguna modificada.
+25. `casos_financieros.py`: 20 casos DOP ejecutados por las RPC reales en una transacción con ROLLBACK.
+26. 20/20 casos y 9/9 indicadores del panel coinciden con un cálculo independiente en Decimal.
+27. Casos límite: redondeo en la mitad, redondeo por línea, exento, 100 % de aporte y de descuento, 5,9 M DOP, reembolso tras liquidar.
+28. Siete observaciones contables (O-1…O-7) convertidas en 17 preguntas para el profesional.
+29. DR-10 sigue **PENDIENTE DE VALIDACIÓN CONTABLE EXTERNA**.
+30. PDF/hoja del dossier no generados para no añadir dependencias; los Markdown se imprimen a PDF.
+31. Hallazgo F-FIN-2: solo 2 de 7 migraciones tenían rollback → rollback completo nuevo con guarda de datos.
+32. El rollback completo desprograma solo la tarea cron de la tienda y restaura las restricciones originales.
+33. Probado sobre datos sintéticos: el esquema queda **idéntico** a la base sin tienda (13 categorías, 0 diferencias).
+34. Re-aplicar las 7 migraciones tras el rollback: 7/7; rollbacks individuales: 2/2.
+35. Regresión integral: **19 PASS / 0 FAIL / 0 BLOCKED, 720 pruebas**.
+36. Los 4 FAIL de la primera ejecución eran de entorno (rol `postgres`, secreto E2E); analizados y documentados.
+37. Web real E2E contra Staging: 5/5, incluida la concurrencia 8 órdenes → 3 unidades.
+38. `npm audit`: web 0 vulnerabilidades de producción; móvil `cross-spawn` (solo Windows, herramientas, preexistente) aceptado como excepción.
+39. Escaneo de secretos de las líneas nuevas: limpio; `git diff --check` OK.
+40. Tabla `user_roles_role_backup_20260904`: ni leída ni modificada (DR-19).
+41. Plan de respaldo de producción (B1-B7) para que lo ejecute el propietario.
+42. Plan de rollback por niveles R0-R4 con evidencia.
+43. Checklist de lanzamiento A-E con estado actual.
+44. Manifiesto RC1 con SHA completo y hashes de migraciones, Edge, web y rollbacks.
+45. Auditoría final con hallazgos F-FIN-1…4.
+46. Documentos actualizados: decisiones, continuidad, trazabilidad, paridad, Staging, equivalencia, despliegue, acciones del propietario.
+47. Código en el repo privado `mcp930-development`; el repo público, Pages, DNS y producción no se tocaron.
+48. Ningún correo ni WhatsApp real enviado; ningún servicio contratado ni recurso facturable activado.
+49. Ningún volumen Docker, respaldo, simulador ni emulador borrado.
+50. Producción **NO-GO** hasta: validación contable, Android, iPhone físico, Turnstile/Brevo reales y autorización.
+
+## 2. Resultados
+| Área | Prueba | Resultado |
+|---|---|---|
+| Regresión | `validar_todo --modo todo` | 19/19 pasos, 720 pruebas |
+| Base de datos | store_audit (emulada, baseline real, Supabase real) | 54 ×3 PASS |
+| RBAC | rbac_audit (3 entornos) | 107 ×3 PASS |
+| Supabase real | suite real (Auth, PostgREST, Storage, Edge, cron) | 33/33 |
+| Actualización | escenario B sobre baseline real | PASS |
+| Finanzas | casos del sistema vs independiente | 20/20 + 9/9 |
+| Web | Playwright red simulada / E2E real Staging | PASS / 5/5 |
+| iOS | compilación local + compra nativa | OK / MCP-2026-000360 |
+| Android | compilación + compra | BLOCKED (disco) |
+| Móvil estático | tsc, lint, node, jest | PASS |
+| Edge | Deno (orden, Turnstile, Brevo) | PASS (Brevo 8/8) |
+| Rollback | completo + individual + re-aplicación | Esquema idéntico; 2/2; 7/7 |
+| Seguridad | secretos, guardas, npm audit | Limpio; 1 excepción documentada |
+
+## 3. Veredictos independientes
+| # | Ámbito | Veredicto |
+|---|---|---|
+| 1 | Staging Docker como preproducción | **GO** |
+| 2 | Base de datos y migraciones | **GO** |
+| 3 | Seguridad y permisos (RBAC, RLS, columnas) | **GO** |
+| 4 | Edge Functions | **GO** |
+| 5 | Web (comprador y administración) | **GO** |
+| 6 | App iOS (simulador) | **GO CON SALVEDADES** |
+| 7 | App iOS (iPhone físico) | **NOT TESTED** |
+| 8 | App Android | **BLOCKED** |
+| 9 | Paridad web/móvil | **GO CON SALVEDADES** |
+| 10 | Turnstile | **GO CON SALVEDADES** |
+| 11 | Brevo | **BLOCKED** |
+| 12 | Cálculo financiero (técnico) | **GO** |
+| 13 | Validación contable (DR-10) | **BLOCKED** |
+| 14 | Concurrencia, inventario e idempotencia | **GO** |
+| 15 | Rollback | **GO CON SALVEDADES** |
+| 16 | Respaldo de producción | **NOT TESTED** |
+| 17 | Documentación y trazabilidad | **GO** |
+| 18 | Release Candidate RC1 | **GO CON SALVEDADES** |
+| 19 | Producción | **NO-GO** |
+
+Salvedades: (6) simulador y Debug; (9) Android sin probar; (10) widget real pendiente; (15) probado solo con datos sintéticos fuera de
+Supabase Cloud; (18) candidata técnica, no de negocio. (16) lo ejecuta el propietario el día del despliegue.
+
+## 4. Siguiente paso
+`TIENDA-ACCIONES-PENDIENTES-PROPIETARIO.md`, prioridad 1: entregar el dossier contable.
