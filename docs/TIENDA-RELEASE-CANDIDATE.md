@@ -1,6 +1,18 @@
 # Tienda Solidaria · Release Candidates
 
-## RC5 (vigente) · 2026-12-03 · estabilización web (DR-34…DR-39)
+## RC6 (vigente) · 2026-12-03 · vendedores y operaciones por vendedor (DR-40…DR-51)
+| Campo | Valor |
+|---|---|
+| Commit funcional (SHA completo) | **`558d9359467fbc3756d7e630c29d500b045b0858`** |
+| Referencia funcional anterior | RC5 `260816978aae1f0f436e3e668f5e43e2145cf03b` (preservada: 39/39 decisiones y 54/54 auditoría sobre base RC5) |
+| Se despliega | Migraciones `20261205100000`…`20261205130000`; Edge `submit-store-order` y `send-store-notifications`; web (`tienda*.js/html`, `orden.html`, `roles-admin.js`, CSS); app (requiere nueva compilación o actualización: **no** se publica en RC6) |
+| Pruebas | `--modo todo` **20/20, 828**; E2E real 15/15 + 5/5; estabilidad **20/20 (400/400, 5 en frío)**; recuperación Docker 17/17 |
+| Evidencias | `~/mcp930-regresion-rc4b/informe/rc6/` |
+| Riesgos | Permisos explícitos sin asignar; comisiones/TC sin decisión profesional; C-1/C-2 |
+| Bloqueado | DR-10; respaldo de producción; validación nativa iOS (NOT TESTED) y Android (BLOCKED) |
+| Estado | **Candidata web técnicamente aceptable**. Producción **NO-GO** |
+
+## RC5 (anterior) · 2026-12-03 · estabilización web (DR-34…DR-39)
 | Campo | Valor |
 |---|---|
 | Commit (SHA completo) | **`260816978aae1f0f436e3e668f5e43e2145cf03b`** |

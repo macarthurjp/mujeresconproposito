@@ -126,3 +126,9 @@ M (conciliación EUR), L (verificación del justificante, cuatro ojos), F (compr
 ### 9.6 Cierre de DR-10 (sin cambios respecto a §8)
 Entregar al profesional: este dossier, la matriz de fórmulas, los casos, el cuestionario con su anexo, la matriz P01-P17 y los
 procedimientos. DR-10 solo pasa a «VALIDADO» con ambas firmas (P-01…P-17 y anexo). Esta fase **no** simula ni sustituye esa validación.
+
+## RC6 (2026-12-03)
+Vendedores, operaciones por vendedor, exigibilidad forzada (pagado **y** entregado), reembolsos parciales, créditos a favor del vendedor
+con compensación FIFO, liquidaciones por vendedor, conciliación DOP/EUR y justificantes privados. Fórmulas de línea **sin cambios**.
+Estado contable vigente: `TIENDA-INFORME-VALIDACION-CONTABLE-RC6.md` (P01-P17, I-01…I-11, matriz y cuestionario residual).
+DR-10 sigue **PENDIENTE**: nada de esto es una validación fiscal.

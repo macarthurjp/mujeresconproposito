@@ -67,3 +67,7 @@ fondos en EUR.
 Nombre: ______________________ Colegiatura / registro: ______________ Jurisdicción: ______________ Fecha: ____________ Firma: ______________
 
 Conclusión sobre P01-P17 y R-01…R-16: ☐ Conforme ☐ Conforme con cambios (detallados) ☐ No conforme
+
+## Cuestionario residual RC6
+Sustituido por la versión actualizada en `TIENDA-INFORME-VALIDACION-CONTABLE-RC6.md` §6 (7 preguntas: clasificación del aporte,
+redondeo, reparto proporcional del reembolso, créditos a favor del vendedor, tipo de cambio, comisiones y conservación).

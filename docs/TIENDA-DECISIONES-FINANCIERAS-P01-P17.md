@@ -89,3 +89,8 @@ La numeración supone DR-40…DR-43 ya usadas fuera del repositorio; se ajustar�
 
 Sin respuesta a DR-44 el lanzamiento web con **varios** vendedores queda bloqueado por I-01; con un solo vendedor o con DR-44 A,
 I-01 pasa a procedimiento externo.
+
+## Compatibilidad en RC6 (2026-12-03)
+Todas las reglas que en RC5 **diferían** del sistema (P03, P04, P06, P10, P11, P12, P16, P17) son **COMPATIBLES** en RC6, varias
+forzadas en el backend (P10, P17). P09 (clasificación) y el método de redondeo de P14 siguen para el profesional. Detalle y evidencia:
+`TIENDA-INFORME-VALIDACION-CONTABLE-RC6.md` §2.

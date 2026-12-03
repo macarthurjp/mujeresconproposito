@@ -54,3 +54,13 @@ iPhone físico: dispositivos listados pero no disponibles (desconectados/bloquea
 ## RC5 (2026-12-03)
 Sin cambios en la matriz: RC5 solo cambia la web de administración (orden aviso/recarga); la app no muestra ese aviso. Las pruebas
 móviles pendientes no bloquean el lanzamiento web (DR-38).
+
+## RC6 (2026-12-03) · alcance móvil decidido
+| Función | Web | App |
+|---|---|---|
+| Vendedor en catálogo/detalle; carrito agrupado; operaciones al confirmar | Sí | Sí |
+| Acciones por operación (pago, estado, entrega, cancelación) | Sí | Sí |
+| Selector de vendedor en el artículo | Sí | Sí |
+| Reembolsos, liquidaciones, conciliación, justificantes | Sí | No (enlace a la web) |
+| Alta/edición de vendedores, permisos (DR-40), configuración, exportaciones | Sí | No |
+La app no puede saltarse estas reglas: el backend las exige igual para cualquier cliente.

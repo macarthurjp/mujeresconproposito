@@ -1,5 +1,18 @@
 # Tienda Solidaria · Continuidad entre sesiones
 
+> **Estado 2026-12-03 (RC6), funcional `558d9359467fbc3756d7e630c29d500b045b0858` — leer primero.** Informe: `TIENDA-RC6-INFORME-FINAL.md`.
+> - Vendedores, pedidos multivendedor, exigibilidad forzada, reembolsos parciales, créditos FIFO, liquidaciones por vendedor, conciliación
+>   DOP/EUR y justificantes privados (DR-40…DR-51 en `TIENDA-DECISIONES-APROBADAS.md`). Fórmulas sin cambios. DR-10 PENDIENTE; producción NO-GO.
+> - Documentos RC6: criterios y trazabilidad (`TIENDA-RC6-CRITERIOS-Y-TRAZABILIDAD.md`), seguridad (`TIENDA-RC6-SEGURIDAD.md`), contable
+>   (`TIENDA-INFORME-VALIDACION-CONTABLE-RC6.md`), guía (`TIENDA-RC6-GUIA-ADMINISTRACION.md`), recuperación (`TIENDA-PLAN-ROLLBACK.md` §RC6).
+> - Instancia desechable: `WORK=$HOME/mcp930-regresion-rc4b bash supabase/scripts/staging_local.sh iniciar|detener`. Edge:
+>   `.env.funciones` para `--modo real-local` (Turnstile que RECHAZA: lo prueba la suite real) y `.env.funciones.e2e` para los E2E web reales
+>   (Turnstile de prueba que acepta). Tras cambiar migraciones: copiarlas a `$WORK/supabase/migrations/` y `supabase migration up --local --workdir $WORK`.
+> - E2E reales: `MCP_E2E_REAL=1 SB_URL=… SB_ANON=… SB_SERVICE=… npx playwright test tests/tienda-real.spec.js tests/tienda-real-rc6.spec.js --workers=1`
+>   (claves de `supabase status --workdir $WORK -o env`, nunca impresas). Campaña: `supabase/scripts/campana_estabilidad_rc6.sh`.
+>   Recuperación: `PREVIO=…/pre-rc6.dump bash supabase/scripts/recuperacion_rc6_docker.sh`.
+> - Lección RC6: lo que la emulación no ve (PostgREST en solo lectura para STABLE, disparadores de Storage) solo aparece en la pila real.
+
 > **Estado 2026-12-03 (validación contable P01-P17), RC5 `2608169` sin cambios — leer primero.** Informe: `TIENDA-INFORME-VALIDACION-CONTABLE-RC5.md`.
 > - 17 reglas de negocio del propietario contrastadas con RC5 (`TIENDA-DECISIONES-FINANCIERAS-P01-P17.md`): cálculo y permisos correctos;
 >   diferencias I-01…I-09 (vendedor, exigibilidad, reembolso parcial, EUR, justificante) → procedimientos externos y DR-44…46 **propuestas**.

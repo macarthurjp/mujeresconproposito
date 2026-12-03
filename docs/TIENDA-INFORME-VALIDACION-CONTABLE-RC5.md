@@ -104,3 +104,6 @@ Clasificación:
 | Técnico (cálculo, integridad, permisos de RC5) | **GO CON SALVEDADES**: sin defectos. Hay diferencias funcionales con P03/P10/P12/P16/P17, cubiertas por procedimientos o por DR propuestas |
 | Preparación financiera para el lanzamiento web | **NO LISTA (BLOCKED)**: faltan DR-10 (firma profesional), la decisión DR-44 y la adopción de los procedimientos |
 | Producción | **NO-GO**: no autorizada. La aprobación de las reglas de negocio **no** equivale a una validación fiscal profesional |
+
+> **Histórico.** Este informe describe RC5 y se conserva sin cambios de contenido. El estado vigente es
+> `TIENDA-INFORME-VALIDACION-CONTABLE-RC6.md` (I-01…I-10 resueltos en RC6; I-11 / DR-10 pendiente).

@@ -97,3 +97,14 @@ confirmación de orden («no es factura fiscal ni comprobante de pago»). Archiv
 | Aporte «pendiente de entregar» | Pagado y aún no liquidado (incluye no entregadas) | Pendiente de liquidar (si además está Entregada: exigible) |
 | Aporte «entregado» | Incluido en una liquidación (recibido por MCP930) | Liquidado |
 | «Ajustes por reembolso» | Negativos por reembolso total tras liquidar | Ajustado (pendiente de compensar, C) |
+
+## RC6 · qué pasa a hacer el sistema y qué sigue fuera
+| Procedimiento RC5 | En RC6 |
+|---|---|
+| E (no liquidar lo no entregado) | Forzado por el backend (DR-45) |
+| R (reembolso parcial) | En el sistema (DR-46); la **devolución del dinero** la ejecuta el vendedor y se registra con «Marcar ejecutado» + justificante |
+| C (compensación de ajustes) | Automática FIFO al preparar la liquidación del vendedor |
+| M (recepción en EUR) | Conciliación en el sistema; el tipo de cambio se introduce a mano (no se consulta ningún servicio) |
+| L (justificante) | Obligatorio y privado para confirmar con neto > 0 |
+Siguen fuera del sistema: acuerdo firmado con cada vendedor, cobro al comprador, custodia de originales, emisión de comprobantes fiscales
+(vendedor), revisión periódica de saldos a favor de vendedores. Guía de uso: `TIENDA-RC6-GUIA-ADMINISTRACION.md`.

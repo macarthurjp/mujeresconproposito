@@ -70,3 +70,31 @@ Hash del rollback completo sin cambios (`434a82e7c123d306`).
    hay datos salvo `tienda.rollback_con_datos='si'`). Aun así, las versiones quedan en el historial.
 5. Para retirar la tienda **sin** perder datos basta con `tienda_config.activa = false` (la web y la app muestran «tienda cerrada»).
 Esta fase no cambia migraciones: la evidencia de rollback vigente es la de RC4 (`910f324`, instancia desechable, 2026-12-03).
+
+## RC6 — estrategia de recuperación (§35, 2026-12-03)
+Se distinguen tres vías. **Nunca** hay un rollback destructivo automático sobre datos financieros reales: las operaciones creadas
+bajo RC6 se conservan siempre.
+
+| Vía | Cuándo | Cómo | Pierde datos |
+|---|---|---|---|
+| 1. Corrección incremental (preferente, DR-36) | Defecto en RC6 con datos ya creados | Nueva migración incremental (ejemplo real: `20261205130000_tienda_rc6_reporte_volatil.sql`) + código corregido | No |
+| 2. Rollback de código | Defecto solo de interfaz | Volver a servir la web/app anterior; la base RC6 sigue siendo compatible con los pedidos RC5 | No |
+| 3. Recuperación de base de datos | Fallo grave con la base inconsistente | Restaurar el **respaldo previo a RC6** (`pg_dump -Fc`) y reaplicar después las migraciones corregidas | Lo creado después del respaldo: exige reconstrucción manual y auditada desde la auditoría y los justificantes |
+| (Esquema RC6 → RC5) | Solo si RC6 se aplicó y **no** hay ningún dato propio de RC6 | `supabase/rollbacks/tienda_rc6.down.sql` (generado por `generar_rollback_rc6.py`); se niega a ejecutarse si existe cualquier operación, reembolso, ajuste, liquidación, conciliación o justificante de RC6 | No (lo comprueba antes) |
+
+### Verificación en Supabase Docker desechable — `supabase/scripts/recuperacion_rc6_docker.sh` → 17/17 PASS
+Trabaja solo en bases temporales propias (`rc6_rec_*`) del servidor desechable (127.0.0.1:56322).
+- **Actualización RC5 → RC6** desde el respaldo previo: 4 migraciones; pedidos, totales y aportes idénticos (2 | 5.310,00 | 900,00);
+  una operación «legado» por pedido; total del pedido = suma de sus operaciones.
+- **Fallo controlado**: la primera migración RC6 con un error inyectado al final se aborta entera (ningún objeto a medias), los datos
+  RC5 siguen intactos y la **reaplicación** posterior es limpia.
+- **Respaldo y restauración** de la base RC6 en uso (después de la campaña E2E): 165 operaciones, 27 reembolsos, 27 ajustes,
+  100 liquidaciones (28.700,00 confirmados), 100 conciliaciones, 125 justificantes y 1.521 registros de auditoría, idénticos tras restaurar.
+- **Rollback con datos RC6**: se NIEGA y no toca nada. **Sin datos RC6** (solo legado): devuelve el esquema a RC5 y conserva los datos.
+- **Restauración de código**: la auditoría de la tienda del commit RC5 (`2608169`) pasa **54/54** contra la base devuelta a RC5.
+
+Defecto hallado al probarlo en Supabase real (no aparecía en PostgreSQL emulado): Storage bloquea `delete from storage.buckets`
+(`storage.protect_delete`). El rollback activa `storage.allow_delete_query` solo en su transacción y solo para el bucket vacío.
+
+Respaldo previo a RC6 de la instancia desechable y respaldo de la base RC6 en uso: `~/mcp930-regresion-rc4b/informe/rc6/`
+(fuera del repositorio; datos sintéticos).

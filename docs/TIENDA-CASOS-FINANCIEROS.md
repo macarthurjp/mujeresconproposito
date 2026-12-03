@@ -151,3 +151,9 @@ Cálculos de **procedimiento externo** (Python Decimal; NO son salida del sistem
 | C-1 Conciliación DOP→EUR (P16, sintético) | liquidación 12500.00 DOP; enviado 185.00 EUR; comisiones 3.50 + 1.20 EUR; recibido **180.30 EUR**; tipo efectivo bruto 67.5676 DOP/EUR; tipo efectivo neto 69.3289 DOP/EUR; comisiones 2.54 % |
 
 Resultado: **39 comprobaciones, 0 discrepancias** frente a lo esperado del código RC5. «BRECHA» = el sistema se comporta como dice su código, pero **difiere** de la decisión del propietario (ver `TIENDA-DECISIONES-FINANCIERAS-P01-P17.md`).
+
+## RC6 (2026-12-03)
+`casos_financieros.py` sobre RC6: **20/20 casos, 0 discrepancias; dashboard 9/9** (emulado y Supabase local real). C15/C17/C18 adaptados a
+DR-45/46 (solo se liquida lo entregado; crédito tras liquidar). Caso integral multivendedor con cálculo independiente en céntimos:
+`tests/tienda-real-rc6.spec.js` paso 19 (pedido 4.414,00 = A 2.714,00 + B 1.700,00; aportes 320,00 / 510,00; reembolso 1.062,00 con
+aporte 135,00; segunda liquidación de A 235,00 − 135,00 = 100,00; 1,60 EUR × 62,5 = 100,00 DOP).

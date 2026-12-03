@@ -64,12 +64,32 @@ desde Staging Docker (Turnstile con claves oficiales de prueba; Brevo bloqueado 
 Aprobadas por el propietario como **reglas de negocio**; **no** son validación fiscal profesional (DR-10 sigue PENDIENTE). Texto,
 compatibilidad con RC5 y evidencia: `TIENDA-DECISIONES-FINANCIERAS-P01-P17.md`. RC5 no se modifica (congelada).
 
-**DR-40…DR-43:** citadas por el propietario (DR-42 = congelación de RC5) pero **sin registrar** en este repositorio; se respetan tal como
-se citaron. Pendiente: su texto (acción O-1).
+**DR-40…DR-43:** registradas en la directiva RC6 (ver más abajo, «Fase RC6»). La acción O-1 queda cerrada.
 
-### Propuestas pendientes de decisión (no aprobadas)
+### Propuestas de la validación contable RC5 (históricas: DR-44…DR-46 fueron APROBADAS con otro alcance en la directiva RC6)
 | ID | Tema | Recomendación |
 |---|---|---|
 | DR-44 (propuesta) | Identificación del vendedor y liquidación por vendedor (P03, P04, P06, P11) | A: convención de SKU + libro externo; un solo vendedor o multivendedor liquidado al completo |
 | DR-45 (propuesta) | Impedir en el sistema liquidar órdenes no entregadas (P10) | A: procedimiento E |
 | DR-46 (propuesta) | Reembolso parcial y compensación de ajustes (P12) | A: procedimientos R y C |
+
+## Fase RC6 (2026-12-03) — decisiones registradas y autorizadas por el propietario
+El propietario autoriza expresamente DR-44 a DR-51 y las modificaciones funcionales necesarias. Se mantienen DR-01…DR-39 y P01-P17.
+**No se modifican las fórmulas financieras aprobadas.** DR-10 y la clasificación fiscal siguen PENDIENTES. Producción: **NO-GO**.
+
+| ID | Decisión | Implementación / evidencia |
+|---|---|---|
+| DR-40 | Los permisos de la tienda se gestionan solo desde la web | `roles-admin.js` (módulos `store_*`, incluidos `store_vendors` y los nuevos de `store_finance`); el móvil no administra permisos |
+| DR-41 | Sin exposición OTA prematura | Ninguna publicación OTA, App Store ni Google Play en RC6 |
+| DR-42 | RC5 congelada salvo cambios autorizados | RC6 = migraciones incrementales `20261205*`; ninguna migración de RC5 modificada |
+| DR-43 | Responsable de la revisión manual de Brevo: aplazado | Sin cambios; envíos reales prohibidos (clave ficticia en todas las pruebas) |
+| DR-44 | Módulo de vendedores en la base de datos | `20261205100000_tienda_rc6_vendedores.sql`: alta, edición, activación/desactivación con motivo; nunca borrado; sin portal de vendedor |
+| DR-45 | Impedir técnicamente liquidar operaciones no pagadas y entregadas | `tienda_liquidacion_preparar` / `tienda_liquidables` solo admiten operaciones pagadas y entregadas del mismo vendedor (RC6-M09; E2E real pasos 9-10) |
+| DR-46 | Reembolsos parciales y compensación de ajustes en liquidaciones futuras | `tienda_reembolsar` (líneas, unidades o importe; fracción acumulada) y `tienda_reembolsar_total`; crédito a favor del vendedor compensado FIFO, nunca entre vendedores |
+| DR-47 | Carrito único con seguimiento independiente por vendedor | `tienda_orden_vendedores` (operación por vendedor, referencia `PEDIDO-Vnnnn`); estado del pedido derivado |
+| DR-48 | Justificantes manuales DOP/EUR, tipos de cambio y comisiones | `tienda_conciliaciones` + bucket privado `tienda-justificantes` (URL firmada 60 s, lectura auditada) |
+| DR-49 | Autorización financiera explícita; intervención del superadministrador auditada | `tienda_exigir_finanzas`/`tienda_permiso_explicito`: sin permiso explícito, motivo ≥ 15 caracteres y `acceso_excepcional` en la auditoría |
+| DR-50 | Informes y exportaciones ampliados | `tienda_reporte(p_tipo)`: 9 informes; Excel/PDF desde la web, con protección contra fórmulas; cada exportación auditada |
+| DR-51 | Preservar RC5; fase correctiva limitada | Pedidos RC5 convertidos en operaciones «legado» sin cambiar importes; rollback generado de RC6 → RC5 (`supabase/rollbacks/tienda_rc6.down.sql`) |
+
+Defectos hallados y corregidos en RC6 (sin cambiar fórmulas): ver `TIENDA-RC6-INFORME-FINAL.md` §Defectos.

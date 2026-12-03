@@ -81,3 +81,13 @@ por RC5; «Externo» = **no** lo calcula RC5: se aplica en un procedimiento (`TI
 Notas: (1) F7 agrupa la misma variante repetida en una línea antes de redondear (D07: 2 × 0,25 → una línea de 0,50, aporte 0,05; dos
 líneas darían 0,06). (2) Redondeo mitad lejos de cero: con importes positivos equivale a «mitad hacia arriba»; los ajustes negativos se
 calculan como negación de un importe positivo ya redondeado.
+
+## RC6 · fórmulas nuevas (las de línea no cambian)
+| Concepto | Fórmula | Prueba |
+|---|---|---|
+| Reembolso por unidades u | m = total × u / cantidad (2 dec.; el último reembolso toma el resto exacto) | R6-M11 |
+| Reparto del reembolso acumulado R | neta = round(neta_línea × R / total, 2); ITBIS = R − neta; descuento = round(desc × R / total, 2); aporte = round(aporte × neta / neta_línea, 2); monotonía por concepto | R6-M11; E2E-R 11 |
+| Aporte vigente de una línea | aporte − aporte_reembolsado + aporte_reembolsado_ya_liquidado | R6-M23 |
+| Neto de una liquidación | bruto exigible − créditos compensados (FIFO, mismo vendedor) | R6-M12; E2E-R 13 |
+| Conciliación | equivalente_dop = round(bruto × TC, 2); neto_dop = round(neto × TC, 2); comisión_dop = round(comisión × TC, 2) (misma moneda) ; dif. cambio = round(bruto × (TC − TC_ref), 2) | R6-M18; E2E-R 15 |
+| Recibido de una liquidación | Σ equivalente_dop de conciliaciones registradas (no anuladas) | R6-M18 |
