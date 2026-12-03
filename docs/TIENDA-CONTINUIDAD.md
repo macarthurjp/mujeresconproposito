@@ -9,7 +9,7 @@
 |---|---|
 | Versión | **RC8.1**, aceptada técnicamente en local (O-16 ejecutada y verificada). Alcance **congelado**: sin RC9 ni nuevas funcionalidades |
 | **SHA funcional** (código validado; no cambia con commits de documentación) | `b0040195df678d596239405c12c2677fde3f593c` |
-| **HEAD documental** (avanza con cada commit solo de documentación; confirmar con `git log -1`) | `4a15965cdb91afc43e7b667fcb054fb615b0d7a9` al cierre de O-16. Los documentos de la Fase A **no están comprometidos**: pendientes de autorización |
+| **HEAD documental** (avanza con cada commit solo de documentación; confirmar con `git log -1`) | `65020a733d2f1a04848e4f81d1728bd803be0cc6`: Fase A comprometida (`docs(store): finalize Phase A administrative launch preparation`). El commit siguiente, solo de documentación, registra este estado; confirmar el HEAD real con `git log -1` |
 | Repositorio | `macarthurjp/mcp930-development` (**privado**), remoto `development`, rama `feature/tienda-solidaria`. Nunca el repositorio público, `main`, PR ni push forzado |
 | Estado | DR-10 **ABIERTO** · Producción **NO-GO** |
 
@@ -57,12 +57,15 @@ despliegue, aplicarlas en orden antes de cualquier migración nueva (informe RC8
 **Respaldos (no borrar):**
 - `~/MCP930-respaldos-tienda/20261203-195745-rc8/` (RC8, 61/61);
 - `~/MCP930-respaldos-tienda/20261203-215846-rc81/` (RC8.1, 66/66; `comprometido/` con la rama en `4a15965`).
+- `~/MCP930-respaldos-tienda/20261203-221857-fase-a/` (estado documental definitivo tras la Fase A: copia completa de la rama y SHA256SUMS).
 
 **Limitaciones:**
 - cuentas secundarias (control organizativo O-15);
 - sin prueba en dispositivo; sin envíos reales;
 - intentos rechazados solo en los registros del servidor;
 - DR-10 abierto.
+
+**Fase A:** completada documentalmente (A1-A6), aceptada por el propietario y preservada en `65020a7` (push sin forzar; local = remoto). Ninguna acción administrativa está ejecutada por ello (ver `TIENDA-LANZAMIENTO-FASE-A.md` §2). No iniciar la fase siguiente sin autorización.
 
 **Siguiente trabajo (exclusivamente):**
 - preparación administrativa (Fase A);

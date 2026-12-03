@@ -43,3 +43,11 @@ en papel o en documentos privados.
 - No ejecuta el UAT.
 - No modifica código ni migraciones.
 - No hace commit ni push sin autorización.
+
+## 4. Estado
+**Completada documentalmente y preservada** (2026-12-03):
+- aceptación documental del propietario registrada en `TIENDA-DECISIONES-APROBADAS.md`;
+- commit `65020a733d2f1a04848e4f81d1728bd803be0cc6` subido sin forzar al repositorio privado (`feature/tienda-solidaria`);
+- respaldo en `~/MCP930-respaldos-tienda/20261203-221857-fase-a/`.
+
+El código funcional sigue siendo RC8.1 (`b0040195`). Las acciones del §2 siguen **pendientes**.
