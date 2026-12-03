@@ -14,7 +14,9 @@
     { key: "dashboard", label: "Dashboard", perms: [["view", "Visualizar"], ["contacts", "Ver contactos y exportar"], ["followup", "Seguimiento y estadísticas"]] },
     { key: "store_articles", label: "Tienda Solidaria · Artículos", perms: [["view", "Ver artículos"], ["create", "Crear artículos"], ["edit", "Modificar artículos"], ["delete", "Eliminar o desactivar"], ["publish", "Publicar y retirar"]] },
     { key: "store_orders", label: "Tienda Solidaria · Órdenes", perms: [["view", "Consultar órdenes"], ["status", "Actualizar estados"], ["confirm_payment", "Confirmar pagos"], ["cancel", "Cancelar órdenes"], ["deliver", "Confirmar entregas"]] },
-    { key: "store_finance", label: "Tienda Solidaria · Finanzas", perms: [["view", "Consultar reportes y aportes"], ["contributions", "Consultar aportes"], ["settle", "Registrar aportes entregados"], ["export", "Exportar reportes"]] },
+    { key: "store_vendors", label: "Tienda Solidaria · Vendedores", perms: [["view", "Consultar vendedores"], ["manage", "Crear, editar y activar vendedores"]] },
+    { key: "store_finance", label: "Tienda Solidaria · Finanzas", perms: [["view", "Consultar reportes y aportes"], ["contributions", "Consultar aportes"], ["refund", "Registrar reembolsos"], ["prepare", "Preparar liquidaciones"],
+      ["settle", "Confirmar liquidaciones y registrar conciliaciones"], ["adjust", "Consultar ajustes y saldos de vendedores"], ["receipts", "Consultar justificantes"], ["export", "Exportar reportes"]] },
     { key: "store_settings", label: "Tienda Solidaria · Configuración", perms: [["recipients", "Destinatarios de notificaciones"], ["params", "Parámetros de la tienda"]] },
   ];
   const PERMISSION_DESCRIPTIONS = {
@@ -48,18 +50,24 @@
     "store_articles.publish": "Publica artículos en el catálogo público y los retira.",
     "store_orders.view": "Consulta las órdenes y los datos de contacto de los compradores.",
     "store_orders.status": "Cambia el estado de las órdenes y reintenta notificaciones.",
-    "store_orders.confirm_payment": "Confirma pagos y registra reembolsos.",
-    "store_orders.cancel": "Cancela órdenes y gestiona reembolsos.",
+    "store_orders.confirm_payment": "Confirma pagos de cada vendedor del pedido.",
+    "store_orders.cancel": "Cancela órdenes (o la parte de un vendedor) sin pagar.",
     "store_orders.deliver": "Confirma que una orden pagada fue entregada.",
     "store_finance.view": "Consulta el dashboard, los reportes y los aportes de la tienda.",
     "store_finance.contributions": "Consulta los aportes pendientes de entregar.",
-    "store_finance.settle": "Registra la entrega de aportes a la comunidad.",
+    "store_vendors.view": "Consulta los vendedores y sus datos de contacto y acuerdo.",
+    "store_vendors.manage": "Da de alta, modifica, activa y desactiva vendedores (nunca se borran) y asigna vendedor a pedidos anteriores.",
+    "store_finance.refund": "Registra reembolsos totales o parciales y adjunta sus justificantes. Permiso explícito: el superadministrador sin él solo puede intervenir con motivo auditado.",
+    "store_finance.prepare": "Prepara o descarta liquidaciones de aportes por vendedor. Permiso explícito.",
+    "store_finance.settle": "Registra conciliaciones con justificante y confirma liquidaciones de aportes por vendedor. Permiso explícito.",
+    "store_finance.adjust": "Consulta los ajustes por reembolso y el saldo a favor de cada vendedor.",
+    "store_finance.receipts": "Abre los justificantes privados (cada consulta queda auditada).",
     "store_finance.export": "Exporta los reportes de la tienda a PDF y Excel.",
     "store_settings.recipients": "Gestiona quién recibe los correos de nuevas órdenes.",
     "store_settings.params": "Gestiona categorías, moneda, ITBIS y mensajes de la tienda.",
   };
   const CATALOG = MODULES.flatMap((m) => m.perms.map(([a, label]) => ({ key: `${m.key}.${a}`, module: m.key, action: a, label })));
-  const SENSITIVE = new Set(["delete", "publish", "send", "contacts", "followup", "confirm_payment", "cancel", "deliver", "settle", "export", "params", "recipients"]);
+  const SENSITIVE = new Set(["delete", "publish", "send", "contacts", "followup", "confirm_payment", "cancel", "deliver", "settle", "export", "params", "recipients", "refund", "prepare", "manage", "receipts"]);
   const PRESETS = [["Nada", []], ["Solo lectura", ["view"]], ["Editor", ["view", "create", "add", "edit"]], ["Todo", null]];
 
   const $ = (id) => document.getElementById(id);

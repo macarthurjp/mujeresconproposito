@@ -14,12 +14,12 @@ const CONFIG = {
   categorias: [{ id: "c1", nombre: "Ropa" }, { id: "c2", nombre: "Hogar" }],
 };
 const CATALOG = [
-  { id: "a1", nombre: "Camiseta", descripcion: "Camiseta de algodón", categoria_id: "c1", precio: 1000, descuento_pct: 10, itbis_pct: 18, agotado: false, usa_variantes: true,
+  { id: "a1", vendedor: { id: "vd1", codigo: "V0001", nombre: "Taller Ana" }, nombre: "Camiseta", descripcion: "Camiseta de algodón", categoria_id: "c1", precio: 1000, descuento_pct: 10, itbis_pct: 18, agotado: false, usa_variantes: true,
     imagenes: [{ url: "data:image/gif;base64,R0lGODlhAQABAAAAACw=", principal: true }],
     variantes: [{ id: V.m, talla: "M", color: "Blanco", disponible: 10 }, { id: V.l, talla: "L", color: "Negro", disponible: 2 }] },
-  { id: "a2", nombre: "Taza solidaria", descripcion: "Taza", categoria_id: "c2", precio: 500, descuento_pct: 0, itbis_pct: 18, agotado: false, usa_variantes: false,
+  { id: "a2", vendedor: { id: "vd2", codigo: "V0002", nombre: "Cerámica Luz" }, nombre: "Taza solidaria", descripcion: "Taza", categoria_id: "c2", precio: 500, descuento_pct: 0, itbis_pct: 18, agotado: false, usa_variantes: false,
     imagenes: [{ url: "data:image/gif;base64,R0lGODlhAQABAAAAACw=", principal: true }], variantes: [{ id: V.taza, talla: "", color: "", disponible: 5 }] },
-  { id: "a3", nombre: "Bolsa", descripcion: "Bolsa de tela", categoria_id: "c2", precio: 300, descuento_pct: 0, itbis_pct: 18, agotado: true, usa_variantes: false,
+  { id: "a3", vendedor: { id: "vd1", codigo: "V0001", nombre: "Taller Ana" }, nombre: "Bolsa", descripcion: "Bolsa de tela", categoria_id: "c2", precio: 300, descuento_pct: 0, itbis_pct: 18, agotado: true, usa_variantes: false,
     imagenes: [{ url: "data:image/gif;base64,R0lGODlhAQABAAAAACw=", principal: true }], variantes: [{ id: "55555555-5555-5555-5555-000000000009", talla: "", color: "", disponible: 0 }] },
 ];
 const ORDER = {
@@ -29,6 +29,13 @@ const ORDER = {
   lineas: [{ nombre: "Camiseta", sku: "CAM-001", talla: "M", color: "Blanco", cantidad: 2, precio_unitario: 1000, descuento_pct: 10, descuento: 200, itbis_pct: 18, itbis: 324, total: 2124 }],
 };
 const TOKEN = "a".repeat(64);
+const TOKEN_MULTI = "c".repeat(64);
+// RC6: pedido con dos vendedores tal como lo devuelve tienda_orden_publica (sin aportes ni datos internos).
+const ORDER_MULTI = { ...ORDER, numero: "MCP-2026-000124", subtotal: 2500, itbis_total: 414, total: 2714,
+  lineas: [{ ...ORDER.lineas[0], operacion: "MCP-2026-000124-V0001", vendedor: "Taller Ana" },
+    { nombre: "Taza solidaria", sku: "TAZ-1", talla: "", color: "", cantidad: 1, precio_unitario: 500, descuento_pct: 0, descuento: 0, itbis_pct: 18, itbis: 90, total: 590, operacion: "MCP-2026-000124-V0002", vendedor: "Cerámica Luz" }],
+  operaciones: [{ referencia: "MCP-2026-000124-V0001", vendedor: "Taller Ana", telefono: "+1 809 222 0001", instrucciones_pago: "Transferencia cuenta A", estado: "recibida", estado_pago: "pendiente", subtotal: 2000, descuento: 200, itbis: 324, total: 2124 },
+    { referencia: "MCP-2026-000124-V0002", vendedor: "Cerámica Luz", telefono: null, instrucciones_pago: null, estado: "recibida", estado_pago: "pendiente", subtotal: 500, descuento: 0, itbis: 90, total: 590 }] };
 
 async function setup(page, opts = {}) {
   const calls = { orders: [], rpc: [] };
@@ -46,11 +53,12 @@ async function setup(page, opts = {}) {
     const body = route.request().postData() ? JSON.parse(route.request().postData()) : {};
     if (url.endsWith("/rpc/tienda_publica_config")) return json({ ...CONFIG, activa: opts.activa !== false });
     if (url.endsWith("/rpc/tienda_catalogo")) return json(CATALOG);
-    if (url.endsWith("/rpc/tienda_orden_publica")) { calls.rpc.push(body); return json(body.p_token === TOKEN && body.p_numero === ORDER.numero ? ORDER : null); }
+    if (url.endsWith("/rpc/tienda_orden_publica")) { calls.rpc.push(body); return json(body.p_token === TOKEN && body.p_numero === ORDER.numero ? ORDER : body.p_token === TOKEN_MULTI && body.p_numero === ORDER_MULTI.numero ? ORDER_MULTI : null); }
     if (url.endsWith("/functions/v1/submit-store-order")) {
       calls.orders.push(body);
       if (opts.failFirst && calls.orders.length === 1) return json({ ok: false, error: "No hay existencias suficientes de «Camiseta»." }, 400);
       await new Promise((r) => setTimeout(r, opts.delay || 0));
+      if (opts.multi) return json({ ok: true, orden: { numero: ORDER_MULTI.numero, token: TOKEN_MULTI, total: 2714, moneda: "DOP" }, operaciones: ORDER_MULTI.operaciones.map((o) => ({ referencia: o.referencia, vendedor: o.vendedor, total: o.total })), duplicada: false, notificationsSent: true });
       return json({ ok: true, orden: { numero: ORDER.numero, token: TOKEN, total: 2124, moneda: "DOP" }, duplicada: false, notificationsSent: true });
     }
     return json({}, 404);
@@ -222,4 +230,49 @@ test("WhatsApp: enlace wa.me con teléfono normalizado y mensaje exacto; sin nú
   expect(r.doble0).toBe("352621474116");
   expect(r.vacio).toBeNull();
   expect(r.corto).toBeNull();
+});
+
+// ---------------------------------------------------------------- RC6 · varios vendedores (DR-47)
+test("RC6: el vendedor se ve en el catálogo y en el detalle", async ({ page }) => {
+  await setup(page);
+  await page.goto("/tienda.html");
+  await expect(page.getByRole("button", { name: /^Taza solidaria/ })).toContainText("Cerámica Luz");
+  await page.getByRole("button", { name: /^Taza solidaria/ }).click();
+  await expect(page.getByText("Vendido por Cerámica Luz")).toBeVisible();
+});
+
+test("RC6: un carrito con dos vendedores se agrupa, avisa y la confirmación lista una referencia por vendedor; el PDF se genera", async ({ page }) => {
+  const calls = await setup(page, { multi: true });
+  await page.goto("/tienda.html");
+  await addCamiseta(page);
+  await page.getByRole("button", { name: /^Taza solidaria/ }).click();
+  await page.getByRole("button", { name: "Agregar al carrito" }).click();
+  await page.locator("#openCart").click();
+  await expect(page.locator("#multiVendedor")).toContainText("2 vendedores");
+  await expect(page.locator(".t-vendor-head")).toHaveText([/Cerámica Luz/, /Taller Ana/]);
+  await page.getByRole("button", { name: "Procesar orden" }).click();
+  await page.locator("#f_nombre").fill("Ana"); await page.locator("#f_apellido").fill("Pérez"); await page.locator("#f_telefono").fill("+1 809 555 0100");
+  await page.locator("#f_priv").check();
+  await page.waitForFunction(() => !!window.__tsCb);
+  await page.locator("#submitOrder").click();
+  await expect(page.locator("#operacionesOrden")).toContainText("Taller Ana");
+  await expect(page.locator("#operacionesOrden")).toContainText("MCP-2026-000124-V0002");
+  // Un solo pedido con todas las líneas; el servidor lo divide por vendedor.
+  expect(calls.orders).toHaveLength(1);
+  expect(calls.orders[0].items).toHaveLength(2);
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Descargar mi orden" }).click()]);
+  expect(download.suggestedFilename()).toBe("orden-MCP-2026-000124.pdf");
+  expect(fs.readFileSync(await download.path()).subarray(0, 5).toString()).toBe("%PDF-");
+});
+
+test("RC6: orden.html con dos vendedores muestra cada operación con su forma de pago y nunca el aporte", async ({ page }) => {
+  await setup(page);
+  await page.goto(`/orden.html?n=MCP-2026-000124&t=${TOKEN_MULTI}`);
+  const ops = page.locator("#operacionesOrden");
+  await expect(ops).toContainText("2 vendedores");
+  await expect(ops).toContainText("Cómo pagar: Transferencia cuenta A");
+  await expect(ops).toContainText("Contacto: +1 809 222 0001");
+  await expect(page.locator("body")).not.toContainText(/aporte/i);
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: /Descargar mi orden/ }).click()]);
+  expect(download.suggestedFilename()).toBe("orden-MCP-2026-000124.pdf");
 });

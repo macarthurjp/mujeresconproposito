@@ -16,7 +16,7 @@ insert into public.admin_permission_catalog (permission_key, module_key, action_
   ('store_vendors.manage', 'store_vendors', 'manage', 'Administrar vendedores'),
   ('store_finance.refund', 'store_finance', 'refund', 'Registrar reembolsos'),
   ('store_finance.prepare', 'store_finance', 'prepare', 'Preparar liquidaciones'),
-  ('store_finance.adjust', 'store_finance', 'adjust', 'Gestionar ajustes'),
+  ('store_finance.adjust', 'store_finance', 'adjust', 'Consultar ajustes y saldos de vendedores'),
   ('store_finance.receipts', 'store_finance', 'receipts', 'Consultar justificantes')
 on conflict (permission_key) do update
   set module_key = excluded.module_key, action_key = excluded.action_key, label = excluded.label;

@@ -8,7 +8,7 @@ export const FORMATOS_IMAGEN = ['image/jpeg', 'image/png', 'image/webp', 'image/
 
 export type VarianteForm = { key: string; id: string | null; talla: string; color: string; cantidad: string; reservada: number };
 export type ImagenForm = { key: string; id: string | null; url: string | null; localUri: string | null; width: number; height: number; principal: boolean };
-export type ArticuloForm = { nombre: string; sku: string; descripcion: string; categoria_id: string; precio: string; descuento_pct: string; itbis_pct: string; aporte_pct: string; usa_variantes: boolean };
+export type ArticuloForm = { nombre: string; sku: string; descripcion: string; categoria_id: string; precio: string; descuento_pct: string; itbis_pct: string; aporte_pct: string; usa_variantes: boolean; vendedor_id: string };
 
 /** Acepta coma o punto decimal. Devuelve NaN si no es un número. */
 export function num(value: string): number {
@@ -22,6 +22,7 @@ export function validarArticulo(f: ArticuloForm, variantes: VarianteForm[], imag
   if (!f.sku.trim()) p.push('Escribe el SKU.');
   if (!f.descripcion.trim()) p.push('Escribe una descripción.');
   if (!f.categoria_id) p.push('Elige una categoría.');
+  if (!f.vendedor_id) p.push('Elige el vendedor del artículo.');   // RC6 §8: sin vendedor activo no se publica
   if (!(num(f.precio) >= 0)) p.push('El precio debe ser un número igual o mayor que 0.');
   const d = num(f.descuento_pct), i = num(f.itbis_pct), a = num(f.aporte_pct);
   if (!(d >= 0 && d <= 100)) p.push('El descuento debe estar entre 0 y 100.');
@@ -85,7 +86,7 @@ export const snapshot = (f: ArticuloForm, v: VarianteForm[], i: ImagenForm[]) =>
 
 /** Fila que se envía a la tabla: el dinero se manda como número y la base de datos redondea/valida. */
 export function filaArticulo(f: ArticuloForm) {
-  return { sku: f.sku.trim(), nombre: f.nombre.trim(), descripcion: f.descripcion.trim(), categoria_id: f.categoria_id, precio: num(f.precio), descuento_pct: num(f.descuento_pct), itbis_pct: num(f.itbis_pct), aporte_pct: num(f.aporte_pct), usa_variantes: f.usa_variantes };
+  return { sku: f.sku.trim(), nombre: f.nombre.trim(), descripcion: f.descripcion.trim(), categoria_id: f.categoria_id, precio: num(f.precio), descuento_pct: num(f.descuento_pct), itbis_pct: num(f.itbis_pct), aporte_pct: num(f.aporte_pct), usa_variantes: f.usa_variantes, vendedor_id: f.vendedor_id || null };
 }
 export function filaVariante(v: VarianteForm, usa: boolean) { return { talla: usa ? v.talla.trim() : '', color: usa ? v.color.trim() : '', cantidad: num(v.cantidad) }; }
 

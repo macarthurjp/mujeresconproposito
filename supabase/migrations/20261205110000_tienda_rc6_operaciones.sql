@@ -200,7 +200,9 @@ begin
   select * into existing from public.tienda_ordenes where idempotency_key = p_idempotency_key;
   if found then
     return jsonb_build_object('id', existing.id, 'numero', existing.numero, 'token', existing.token_publico,
-                              'total', existing.total, 'moneda', existing.moneda, 'duplicada', true);
+                              'total', existing.total, 'moneda', existing.moneda, 'duplicada', true,
+      'operaciones', (select jsonb_agg(jsonb_build_object('referencia', s.referencia, 'vendedor', s.vendedor_nombre, 'total', s.total) order by s.referencia)
+                        from public.tienda_orden_vendedores s where s.orden_id = existing.id));
   end if;
 
   select * into cfg from public.tienda_config;

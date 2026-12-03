@@ -17,9 +17,10 @@ import { descartarSubidas, guardarArticulo, type Original } from '@/lib/tienda-a
 import { useAdmin } from '@/lib/use-admin';
 
 type Cat = { id: string; nombre: string; activa: boolean };
-type ArticuloDB = ArticuloForm & { id: string; estado: string; precio: number; descuento_pct: number; itbis_pct: number; aporte_pct: number; tienda_variantes: { id: string; talla: string; color: string; cantidad: number; reservada: number }[]; tienda_imagenes: { id: string; url: string; orden: number; principal: boolean }[] };
+type Vend = { id: string; codigo: string; nombre: string; activo: boolean };
+type ArticuloDB = Omit<ArticuloForm, 'vendedor_id'> & { vendedor_id: string | null; id: string; estado: string; precio: number; descuento_pct: number; itbis_pct: number; aporte_pct: number; tienda_variantes: { id: string; talla: string; color: string; cantidad: number; reservada: number }[]; tienda_imagenes: { id: string; url: string; orden: number; principal: boolean }[] };
 
-const VACIO: ArticuloForm = { nombre: '', sku: '', descripcion: '', categoria_id: '', precio: '', descuento_pct: '0', itbis_pct: '18', aporte_pct: '', usa_variantes: false };
+const VACIO: ArticuloForm = { nombre: '', sku: '', descripcion: '', categoria_id: '', precio: '', descuento_pct: '0', itbis_pct: '18', aporte_pct: '', usa_variantes: false, vendedor_id: '' };
 let seq = 0;
 const key = () => `k${Date.now().toString(36)}${(seq += 1)}`;
 const uuid = () => globalThis.crypto?.randomUUID?.() ?? 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => { const r = (Math.random() * 16) | 0; return (c === 'x' ? r : (r & 3) | 8).toString(16); });
@@ -38,6 +39,7 @@ export default function TiendaArticulo() {
 
   const [articuloId] = useState(() => id ?? uuid());
   const [cats, setCats] = useState<Cat[]>([]);
+  const [vends, setVends] = useState<Vend[]>([]);
   const [cargado, setCargado] = useState(esNuevo);
   const [estado, setEstado] = useState('borrador');
   const [f, setF] = useState<ArticuloForm>(VACIO);
@@ -57,11 +59,13 @@ export default function TiendaArticulo() {
     const t = setTimeout(() => { void (async () => {
       const c = await supabase.from('tienda_categorias').select('id,nombre,activa').order('orden').order('nombre');
       setCats((c.data ?? []) as Cat[]);
+      const vd = await supabase.rpc('tienda_vendedores_opciones');
+      setVends((vd.data ?? []) as Vend[]);
       if (!id) { setBase(snapshot(VACIO, [{ key: 'x', id: null, talla: '', color: '', cantidad: '0', reservada: 0 }].map(({ key: _k, ...r }) => ({ key: 'x', ...r })), [])); return; }
       const { data, error } = await supabase.from('tienda_articulos').select('*,tienda_variantes(id,talla,color,cantidad,reservada),tienda_imagenes(id,url,orden,principal)').eq('id', id).single();
       if (error || !data) { setFallo(error ? mensajeError(error) : 'No se encontró el artículo.'); return; }
       const a = data as unknown as ArticuloDB;
-      const form: ArticuloForm = { nombre: a.nombre, sku: a.sku, descripcion: a.descripcion, categoria_id: a.categoria_id, precio: String(a.precio), descuento_pct: String(a.descuento_pct), itbis_pct: String(a.itbis_pct), aporte_pct: String(a.aporte_pct), usa_variantes: a.usa_variantes };
+      const form: ArticuloForm = { nombre: a.nombre, sku: a.sku, descripcion: a.descripcion, categoria_id: a.categoria_id, precio: String(a.precio), descuento_pct: String(a.descuento_pct), itbis_pct: String(a.itbis_pct), aporte_pct: String(a.aporte_pct), usa_variantes: a.usa_variantes, vendedor_id: a.vendedor_id ?? '' };
       const v = a.tienda_variantes.map((x): VarianteForm => ({ key: key(), id: x.id, talla: x.talla, color: x.color, cantidad: String(x.cantidad), reservada: x.reservada }));
       const im = asegurarPrincipal(a.tienda_imagenes.slice().sort((p, q) => p.orden - q.orden).map((x): ImagenForm => ({ key: key(), id: x.id, url: x.url, localUri: null, width: 0, height: 0, principal: x.principal })));
       setF(form); setVars(v.length ? v : [{ key: key(), id: null, talla: '', color: '', cantidad: '0', reservada: 0 }]); setImgs(im); setEstado(a.estado);
@@ -130,6 +134,7 @@ export default function TiendaArticulo() {
   };
 
   const categorias = useMemo(() => cats.filter((c) => c.activa || c.id === f.categoria_id), [cats, f.categoria_id]);
+  const vendedores = useMemo(() => vends.filter((v) => v.activo || v.id === f.vendedor_id), [vends, f.vendedor_id]);
   if (!ready || !cargado) return <View style={s.center}>{fallo ? <Text style={s.err}>{fallo}</Text> : <ActivityIndicator color={C.wine} />}</View>;
   if (!editable && !can('view')) return <View style={s.center}><Text style={s.muted}>Tu rol no tiene acceso a este artículo.</Text></View>;
   const ro = !editable;
@@ -148,6 +153,10 @@ export default function TiendaArticulo() {
           <Campo label="Categoría">
             <View style={s.chips}>{categorias.map((c) => <Pressable key={c.id} disabled={ro} accessibilityRole="button" accessibilityState={{ selected: f.categoria_id === c.id }} onPress={() => set('categoria_id', c.id)} style={[s.chip, f.categoria_id === c.id && s.chipOn]}><Text style={[s.chipText, f.categoria_id === c.id && { color: '#fff' }]}>{c.nombre}</Text></Pressable>)}</View>
             {!categorias.length ? <Text style={s.hint}>No hay categorías activas. Se crean desde la administración web.</Text> : null}
+          </Campo>
+          <Campo label="Vendedor">
+            <View style={s.chips}>{vendedores.map((v) => <Pressable key={v.id} disabled={ro} accessibilityRole="button" accessibilityLabel={`Vendedor ${v.nombre}`} accessibilityState={{ selected: f.vendedor_id === v.id }} onPress={() => set('vendedor_id', v.id)} style={[s.chip, f.vendedor_id === v.id && s.chipOn]}><Text style={[s.chipText, f.vendedor_id === v.id && { color: '#fff' }]}>{v.nombre}{v.activo ? '' : ' (inactivo)'}</Text></Pressable>)}</View>
+            <Text style={s.hint}>{vendedores.length ? 'Obligatorio para publicar: cada artículo pertenece a un vendedor activo.' : 'No hay vendedores activos. Se dan de alta desde la administración web.'}</Text>
           </Campo>
         </View>
 

@@ -37,10 +37,10 @@ jest.mock('@/lib/tienda-admin-api', () => ({
   },
 }));
 jest.mock('@/lib/supabase', () => {
-  const ARTICULO = { id: 'a1', sku: 'CAM-1', nombre: 'Camiseta', descripcion: 'Algodón', categoria_id: 'c1', precio: 1000, descuento_pct: 10, itbis_pct: 18, aporte_pct: 20, usa_variantes: false, estado: 'publicado',
+  const ARTICULO = { id: 'a1', sku: 'CAM-1', nombre: 'Camiseta', descripcion: 'Algodón', categoria_id: 'c1', precio: 1000, descuento_pct: 10, itbis_pct: 18, aporte_pct: 20, usa_variantes: false, vendedor_id: 'vd1', estado: 'publicado',
     tienda_variantes: [{ id: 'v1', talla: '', color: '', cantidad: 10, reservada: 4 }], tienda_imagenes: [{ id: 'i1', url: 'https://x/storage/v1/object/public/mcp930-images/tienda/a.webp', orden: 0, principal: true }] };
   const chain = (data: unknown) => { const c: Record<string, unknown> = {}; for (const k of ['select', 'order', 'eq']) c[k] = () => c; c.single = async () => ({ data: ARTICULO, error: null }); c.then = (ok: (v: unknown) => unknown) => Promise.resolve({ data, error: null }).then(ok); return c; };
-  return { supabase: { from: (t: string) => ({ ...chain(t === 'tienda_categorias' ? [{ id: 'c1', nombre: 'Ropa', activa: true }] : []), update: () => chain(null), insert: () => chain(null) }) } };
+  return { supabase: { rpc: async () => ({ data: [{ id: 'vd1', codigo: 'V0001', nombre: 'Taller Ana', activo: true }], error: null }), from: (t: string) => ({ ...chain(t === 'tienda_categorias' ? [{ id: 'c1', nombre: 'Ropa', activa: true }] : []), update: () => chain(null), insert: () => chain(null) }) } };
 });
 
 import TiendaArticulo from '../src/app/admin/tienda-articulo';
@@ -77,6 +77,7 @@ test('nuevo artículo válido con una imagen: sube, inserta artículo, variantes
   await screen.findByText('Nuevo artículo');
   await fill('Nombre del artículo', 'Camiseta'); await fill('SKU', 'CAM-1'); await fill('Descripción', 'Algodón');
   fireEvent.press(await screen.findByText('Ropa'));
+  fireEvent.press(await screen.findByLabelText('Vendedor Taller Ana'));
   await fill('Precio', '1000'); await fill('Aporte', '20'); await fill('Cantidad 1', '5');
   await act(async () => { fireEvent.press(screen.getByText('Agregar imágenes')); });
   await screen.findByText(/Principal/);

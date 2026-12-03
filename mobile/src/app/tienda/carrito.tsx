@@ -7,7 +7,8 @@ import { HumanCheck } from '@/components/human-check';
 import { Button, ErrorNote, Loading, Screen, tapFeedback, useAsync } from '@/components/ui';
 import { C, SITE_URL, sans } from '@/constants/theme';
 import { api } from '@/lib/api';
-import { calcLine, cartStore, loadCart, money, newKey, precioConDescuento, saveLastOrder, shareOrderPdf, useCart } from '@/lib/tienda';
+import { agruparPorVendedor, calcLine, cartStore, loadCart, money, newKey, precioConDescuento, saveLastOrder, shareOrderPdf, useCart } from '@/lib/tienda';
+import type { TiendaOperacionPublica } from '@/lib/api';
 import * as Linking from 'expo-linking';
 
 const load = async () => ({ config: await api.tiendaConfig(), items: (await api.tiendaCatalogo()) ?? [] });
@@ -19,7 +20,7 @@ export default function Carrito() {
   const [f, setF] = useState({ nombre: '', apellido: '', email: '', telefono: '', whatsapp: true, observaciones: '', privacidad: false });
   const [checking, setChecking] = useState(false);
   const [sending, setSending] = useState(false);
-  const [done, setDone] = useState<{ numero: string; token: string } | null>(null);
+  const [done, setDone] = useState<{ numero: string; token: string; operaciones: TiendaOperacionPublica[] } | null>(null);
   const [pdfBusy, setPdfBusy] = useState(false);
   const idem = useRef<{ key: string; sig: string } | null>(null);
   useEffect(() => { void loadCart(); }, []);
@@ -38,6 +39,8 @@ export default function Carrito() {
   const removed = data ? cart.length - lines.length : 0;
   const totals = lines.reduce((t, l) => ({ sub: t.sub + l.calc.subtotal, des: t.des + l.calc.descuento, itb: t.itb + l.calc.itbis, tot: t.tot + l.calc.total }), { sub: 0, des: 0, itb: 0, tot: 0 });
   const cfg = data?.config;
+  // RC6 (DR-47): un solo carrito; cada vendedor cobra y entrega su parte por separado.
+  const grupos = useMemo(() => agruparPorVendedor(lines), [lines]);
 
   // Ajusta el carrito guardado si algo cambió (agotado, menos existencias).
   useEffect(() => {
@@ -68,7 +71,7 @@ export default function Carrito() {
       const orden = await api.submitStoreOrder({ turnstileToken, idempotencyKey: idem.current.key, items,
         comprador: { nombre: f.nombre.trim(), apellido: f.apellido.trim(), email: f.email.trim(), telefono: f.telefono.trim(), whatsapp: f.whatsapp, observaciones: f.observaciones.trim(), privacidad: f.privacidad } });
       await saveLastOrder(orden.numero, orden.token);
-      setDone({ numero: orden.numero, token: orden.token }); cartStore.clear(); idem.current = null; setStep('done');
+      setDone({ numero: orden.numero, token: orden.token, operaciones: orden.operaciones }); cartStore.clear(); idem.current = null; setStep('done');
     } catch (e) {
       Alert.alert('No pudimos registrar tu orden', e instanceof Error ? e.message : 'Inténtalo de nuevo.');
       void reload();
@@ -98,6 +101,11 @@ export default function Carrito() {
           <Text style={s.h1}>¡Orden recibida!</Text>
           <Text style={s.num}>{done.numero}</Text>
           {parts.map((p, i) => <Text key={i} style={s.p}>{p}</Text>)}
+          {done.operaciones.length > 1 ? (
+            <View style={s.notice}>
+              <Text style={s.noticeText}>Tu orden incluye {done.operaciones.length} vendedores. Cada uno te contactará para su pago y su entrega:</Text>
+              {done.operaciones.map((o) => <Text key={o.referencia} style={s.noticeText}><Text style={{ fontWeight: '700' }}>{o.vendedor || 'Tienda Solidaria'}</Text> · {o.referencia} · {money(o.total, cfg)}</Text>)}
+            </View>) : null}
           <Text style={s.p}>Tus artículos quedan reservados por {cfg?.reserva_horas ?? 72} horas. Si no se coordina el pago en ese plazo, la reserva se libera y deberás hacer una nueva orden.</Text>
           <Button label={pdfBusy ? 'Preparando PDF…' : 'Descargar mi orden (PDF)'} icon="download-outline" onPress={() => { if (!pdfBusy) void pdf(); }} />
           <Button label="Volver a la tienda" variant="ghost" onPress={() => router.replace('/tienda')} />
@@ -116,7 +124,10 @@ export default function Carrito() {
     <Screen topInset={false}>
       <View style={s.page}>
         {removed > 0 ? <Text style={s.warn}>Algunos artículos ya no están disponibles y se quitaron del carrito.</Text> : null}
-        {lines.map((l) => (
+        {grupos.length > 1 ? <View style={s.notice}><Text style={s.noticeText}><Text style={{ fontWeight: '700' }}>Tu compra incluye {grupos.length} vendedores. </Text>Harás una sola orden, pero cada vendedor coordinará contigo su pago y su entrega por separado.</Text></View> : null}
+        {grupos.map((g) => (<View key={g.id || 'sin'}>
+        {grupos.length > 1 ? <View style={s.vhead}><Text style={s.vname}>{g.nombre}</Text><Text style={s.vname}>{money(g.total, cfg)}</Text></View> : null}
+        {g.lineas.map((l) => (
           <View key={l.v.id} style={s.line}>
             <View style={{ flex: 1 }}>
               <Text style={s.name}>{l.a.nombre}</Text>
@@ -132,6 +143,7 @@ export default function Carrito() {
             </View>
             <Text style={s.lt}>{money(l.calc.total, cfg)}</Text>
           </View>))}
+        </View>))}
 
         <View style={s.sum}>
           <View style={s.sr}><Text style={s.sl}>Subtotal</Text><Text style={s.sv}>{money(totals.sub, cfg)}</Text></View>
@@ -184,6 +196,8 @@ const s = StyleSheet.create({
   sr: { flexDirection: 'row', justifyContent: 'space-between' },
   sl: { fontFamily: sans, color: C.muted, fontSize: 14 }, sv: { fontFamily: sans, color: C.ink, fontSize: 14 },
   total: { fontFamily: sans, fontSize: 17, fontWeight: '700', color: C.wine },
+  vhead: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, marginTop: 14, paddingBottom: 6, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(63,38,35,0.15)' },
+  vname: { fontFamily: sans, fontSize: 15, fontWeight: '700', color: C.wine },
   input: { minHeight: 48, borderRadius: 14, backgroundColor: '#fff', paddingHorizontal: 14, fontFamily: sans, fontSize: 16, color: C.ink, borderWidth: 1, borderColor: 'rgba(63,38,35,0.08)' },
   switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   notice: { backgroundColor: C.blush, borderRadius: 12, padding: 12 },

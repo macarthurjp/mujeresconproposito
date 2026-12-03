@@ -60,3 +60,11 @@ h2.ta-h { font-family:var(--serif); font-weight:500; font-size:26px; margin:22px
 .ta-kv dt { color:var(--muted); font-weight:700; } .ta-kv dd { margin:0; word-break:break-word; }
 .ta-check { display:flex; gap:10px; align-items:center; font-weight:600; font-size:14px; color:var(--ink); }
 .ta-check input { width:22px; height:22px; accent-color:var(--wine); }
+
+/* RC6 · operaciones por vendedor, avisos y liquidaciones */
+.ta-op { border:1px solid var(--line); border-radius:16px; padding:12px 14px; margin:0 0 14px; background:#fffdfc; }
+.ta-op .ta-h { font-size:17px; margin:0 0 6px; }
+.ta-op ul { margin:6px 0; padding-left:18px; }
+.ta-op li .ta-btn, .ta-row li .ta-btn { margin:4px 6px 0 0; }
+.ta-alert { background:#fff5e6; border:1px solid #f1d8a8; border-radius:14px; padding:8px 12px; color:#6b4a12; }
+.ta-alert span { flex:1 1 240px; }

@@ -127,3 +127,13 @@ a { color:var(--wine); }
 .t-skeleton { aspect-ratio:3/4; border-radius:18px; background:linear-gradient(90deg,#f3e9e6,#fbf4f2,#f3e9e6); background-size:200% 100%; animation:shine 1.4s infinite; }
 @keyframes shine { to { background-position:-200% 0; } }
 @media (prefers-reduced-motion:reduce) { * { animation:none !important; transition:none !important; } }
+
+/* RC6 · vendedores (DR-47): un carrito, una operación por vendedor */
+.t-card-vendor { display:block; font-size:12px; color:var(--soft); margin-top:2px; }
+.t-vendor { font-size:14px; color:var(--soft); margin:4px 0 8px; }
+.t-vendor-head { display:flex; justify-content:space-between; gap:12px; font-size:15px; margin:18px 0 0; padding-bottom:6px; border-bottom:1px solid var(--line); color:var(--wine-dark); }
+.t-vendor-head span { font-weight:600; color:var(--ink, inherit); }
+.t-ops { text-align:left; margin:12px 0; }
+.t-ops ul { list-style:none; padding:0; margin:8px 0 0; }
+.t-ops li { padding:8px 0; border-bottom:1px solid var(--line); font-size:14px; }
+.t-ops small { color:var(--soft); }

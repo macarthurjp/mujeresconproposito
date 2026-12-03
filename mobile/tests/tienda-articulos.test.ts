@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { asegurarPrincipal, filtrarArticulos, marcarPrincipal, mensajeError, mover, num, quitarImagen, snapshot, sustituirImagen, validarArticulo, validarImagen, type ArticuloForm, type ImagenForm, type VarianteForm } from '../src/lib/tienda-articulos.ts';
 import { descartarSubidas, guardarArticulo, type Deps } from '../src/lib/tienda-articulos-save.ts';
 
-const F: ArticuloForm = { nombre: 'Camiseta', sku: 'CAM-1', descripcion: 'Algodón', categoria_id: 'c1', precio: '1000', descuento_pct: '10', itbis_pct: '18', aporte_pct: '20', usa_variantes: true };
+const F: ArticuloForm = { nombre: 'Camiseta', sku: 'CAM-1', descripcion: 'Algodón', categoria_id: 'c1', precio: '1000', descuento_pct: '10', itbis_pct: '18', aporte_pct: '20', usa_variantes: true, vendedor_id: 'vd1' };
 const V = (talla: string, color: string, cantidad: string, reservada = 0, id: string | null = null): VarianteForm => ({ key: `${talla}${color}`, id, talla, color, cantidad, reservada });
 const I = (key: string, extra: Partial<ImagenForm> = {}): ImagenForm => ({ key, id: null, url: null, localUri: `file:///${key}.jpg`, width: 1200, height: 900, principal: false, ...extra });
 
@@ -12,6 +12,7 @@ test('validación: artículo correcto no produce errores', () => {
 });
 test('validación: campos obligatorios y rangos', () => {
   const e = validarArticulo({ ...F, nombre: ' ', sku: '', descripcion: '', categoria_id: '', precio: '-1', descuento_pct: '101', itbis_pct: 'x', aporte_pct: '0' }, [V('M', '', '1')], []);
+  assert.ok(validarArticulo({ ...F, vendedor_id: '' }, [V('M', '', '1')], []).some((m) => m.includes('vendedor')), 'RC6: vendedor obligatorio');
   for (const frag of ['nombre', 'SKU', 'descripción', 'categoría', 'precio', 'descuento', 'ITBIS', 'aporte']) assert.ok(e.some((m) => m.toLowerCase().includes(frag.toLowerCase())), frag);
 });
 test('validación: precio con coma decimal y aporte obligatorio mayor que 0', () => {

@@ -77,12 +77,16 @@ async function submitContact(payload: { nombre: string; email: string; mensaje: 
 
 export type TiendaConfigPublica = { activa: boolean; moneda: string; simbolo: string; contacto_email?: string | null; contacto_telefono?: string | null; mensaje_confirmacion: string; reserva_horas?: number; categorias: { id: string; nombre: string }[] };
 export type TiendaVariante = { id: string; talla: string; color: string; disponible: number };
-export type TiendaArticulo = { id: string; nombre: string; descripcion: string; categoria_id: string | null; precio: number; descuento_pct: number; itbis_pct: number; agotado: boolean; usa_variantes: boolean; imagenes: { url: string; principal: boolean }[]; variantes: TiendaVariante[] };
+export type TiendaVendedorPublico = { id: string; codigo: string; nombre: string };
+export type TiendaArticulo = { id: string; nombre: string; descripcion: string; categoria_id: string | null; precio: number; descuento_pct: number; itbis_pct: number; agotado: boolean; usa_variantes: boolean; imagenes: { url: string; principal: boolean }[]; variantes: TiendaVariante[]; vendedor?: TiendaVendedorPublico | null };
+/** RC6 (DR-47): una operación por vendedor; lo que ve el comprador (nunca el aporte). */
+export type TiendaOperacionPublica = { referencia: string; vendedor: string | null; telefono?: string | null; instrucciones_pago?: string | null; estado?: string; estado_pago?: string; subtotal?: number; descuento?: number; itbis?: number; total: number };
 export type TiendaOrdenPublica = {
   numero: string; fecha: string; estado: string; estado_pago: string; moneda: string; reserva_vence_at?: string | null;
   comprador: { nombre: string; apellido: string; email: string | null; telefono: string; whatsapp: boolean }; observaciones: string | null;
   subtotal: number; descuento_total: number; itbis_total: number; total: number;
-  lineas: { nombre: string; sku?: string; talla: string; color: string; cantidad: number; precio_unitario: number; descuento: number; itbis: number; total: number }[];
+  lineas: { nombre: string; sku?: string; talla: string; color: string; cantidad: number; precio_unitario: number; descuento: number; itbis: number; total: number; operacion?: string; vendedor?: string | null }[];
+  operaciones?: TiendaOperacionPublica[];
 };
 export type StoreOrderPayload = {
   turnstileToken: string; idempotencyKey: string;
@@ -93,9 +97,9 @@ export type StoreOrderPayload = {
 async function submitStoreOrder(payload: StoreOrderPayload) {
   assertConfigured();
   const response = await fetch(`${SUPABASE_URL}/functions/v1/submit-store-order`, { method: 'POST', headers, body: JSON.stringify(payload) });
-  const result = await response.json().catch(() => ({})) as { ok?: boolean; error?: string; orden?: { numero: string; token: string; total: number; moneda: string } };
+  const result = await response.json().catch(() => ({})) as { ok?: boolean; error?: string; orden?: { numero: string; token: string; total: number; moneda: string }; operaciones?: TiendaOperacionPublica[] };
   if (!response.ok || result.ok === false || !result.orden) throw new Error(result.error || 'No pudimos registrar tu orden. Inténtalo de nuevo.');
-  return result.orden;
+  return { ...result.orden, operaciones: Array.isArray(result.operaciones) ? result.operaciones : [] };
 }
 
 export type Birthday = { nombreCompleto: string; fecha?: string; dias?: number };

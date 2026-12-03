@@ -56,6 +56,7 @@ export default function Articulo() {
       </View>
       <View style={s.page}>
         <Text style={s.title}>{a.nombre}</Text>
+        {a.vendedor?.nombre ? <Text style={s.vendor}>Vendido por {a.vendedor.nombre}</Text> : null}
         <Text style={s.price}>{money(final, data.config)} <Text style={s.tax}>+ ITBIS {Number(a.itbis_pct)}%</Text></Text>
         {Number(a.descuento_pct) > 0 ? <Text style={s.disc}>{Number(a.descuento_pct)}% de descuento · antes {money(a.precio, data.config)}</Text> : null}
         <Text style={s.desc}>{a.descripcion}</Text>
@@ -78,6 +79,7 @@ export default function Articulo() {
 }
 
 const s = StyleSheet.create({
+  vendor: { fontFamily: sans, fontSize: 14, color: C.muted, marginTop: -2 },
   page: { paddingHorizontal: 20, paddingTop: 16, gap: 6 },
   title: { fontFamily: sans, fontSize: 24, fontWeight: '700', color: C.ink },
   price: { fontFamily: sans, fontSize: 20, fontWeight: '700', color: C.wine },

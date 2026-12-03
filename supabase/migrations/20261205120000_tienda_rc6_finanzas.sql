@@ -205,7 +205,8 @@ create policy "store stock moves read" on public.tienda_movimientos_stock for se
   using (public.has_admin_module_permission('store_articles', 'view') or public.has_admin_module_permission('store_orders', 'view'));
 drop policy if exists "store vendor adjustments read" on public.tienda_ajustes_vendedor;
 create policy "store vendor adjustments read" on public.tienda_ajustes_vendedor for select to authenticated
-  using (public.has_admin_module_permission('store_finance', 'view') or public.has_admin_module_permission('store_finance', 'contributions'));
+  using (public.has_admin_module_permission('store_finance', 'view') or public.has_admin_module_permission('store_finance', 'contributions')
+         or public.has_admin_module_permission('store_finance', 'adjust'));
 drop policy if exists "store vendor settlements read" on public.tienda_liquidaciones_vendedor;
 create policy "store vendor settlements read" on public.tienda_liquidaciones_vendedor for select to authenticated
   using (public.has_admin_module_permission('store_finance', 'view') or public.has_admin_module_permission('store_finance', 'contributions'));
@@ -214,7 +215,8 @@ create policy "store settlement items read" on public.tienda_liquidacion_items f
   using (public.has_admin_module_permission('store_finance', 'view') or public.has_admin_module_permission('store_finance', 'contributions'));
 drop policy if exists "store adjustment applications read" on public.tienda_ajuste_aplicaciones;
 create policy "store adjustment applications read" on public.tienda_ajuste_aplicaciones for select to authenticated
-  using (public.has_admin_module_permission('store_finance', 'view') or public.has_admin_module_permission('store_finance', 'contributions'));
+  using (public.has_admin_module_permission('store_finance', 'view') or public.has_admin_module_permission('store_finance', 'contributions')
+         or public.has_admin_module_permission('store_finance', 'adjust'));
 drop policy if exists "store reconciliations read" on public.tienda_conciliaciones;
 create policy "store reconciliations read" on public.tienda_conciliaciones for select to authenticated
   using (public.has_admin_module_permission('store_finance', 'view') or public.has_admin_module_permission('store_finance', 'contributions'));

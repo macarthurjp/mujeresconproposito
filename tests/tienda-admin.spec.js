@@ -10,10 +10,13 @@ const PDF_LIBS = process.env.PDF_LIBS_DIR || DEPS;
 const UID = "99999999-9999-9999-9999-999999999999";
 const ALL = ["store_articles.view", "store_articles.create", "store_articles.edit", "store_articles.delete", "store_articles.publish",
   "store_orders.view", "store_orders.status", "store_orders.confirm_payment", "store_orders.cancel", "store_orders.deliver",
-  "store_finance.view", "store_finance.contributions", "store_finance.settle", "store_finance.export", "store_settings.recipients", "store_settings.params"];
+  "store_finance.view", "store_finance.contributions", "store_finance.settle", "store_finance.export", "store_settings.recipients", "store_settings.params",
+  "store_vendors.view", "store_vendors.manage", "store_finance.refund", "store_finance.prepare", "store_finance.receipts", "store_finance.adjust"];
+const FIN_ALL = ["adjust", "contributions", "export", "prepare", "receipts", "refund", "settle", "view"];
+const VENDEDORES = [{ id: "vd1", codigo: "V0001", nombre: "Taller Ana", activo: true }, { id: "vd2", codigo: "V0002", nombre: "Cerámica Luz", activo: true }];
 const CONFIG = { id: true, activa: true, moneda: "DOP", simbolo: "RD$", itbis_pct_default: 18, mensaje_confirmacion: "Gracias" };
 const CATS = [{ id: "c1", nombre: "Ropa", activa: true, orden: 0 }];
-const ART = { id: "a1", sku: "CAM-001", nombre: "Camiseta", descripcion: "Algodón", categoria_id: "c1", precio: 1000, descuento_pct: 0, itbis_pct: 18, aporte_pct: 10, usa_variantes: false, estado: "borrador",
+const ART = { id: "a1", vendedor_id: "vd1", sku: "CAM-001", nombre: "Camiseta", descripcion: "Algodón", categoria_id: "c1", precio: 1000, descuento_pct: 0, itbis_pct: 18, aporte_pct: 10, usa_variantes: false, estado: "borrador",
   tienda_variantes: [{ id: "v1", talla: "", color: "", cantidad: 5, reservada: 0 }], tienda_imagenes: [{ id: "i1", url: "data:image/gif;base64,R0lGODlhAQABAAAAACw=", orden: 0, principal: true }] };
 const ORD = { id: "o1", numero: "MCP-2026-000001", nombre: "Ana", apellido: "Pérez", telefono: "+18095550100", estado: "recibida", estado_pago: "pendiente", total: 1180, created_at: "2026-12-02T10:00:00Z", reserva_vence_at: new Date(Date.now() + 30 * 3600000).toISOString() };
 const ORD_DETAIL = { id: "o1", numero: ORD.numero, fecha: ORD.created_at, estado: "recibida", estado_pago: "pendiente", moneda: "DOP", comprador: { nombre: "Ana", apellido: "Pérez", email: "ana@example.com", telefono: "+18095550100", whatsapp: true },
@@ -21,7 +24,7 @@ const ORD_DETAIL = { id: "o1", numero: ORD.numero, fecha: ORD.created_at, estado
   lineas: [{ nombre: "Camiseta", talla: "", color: "", cantidad: 1, precio_unitario: 1000, descuento: 0, itbis: 180, total: 1180, aporte: 100 }] };
 
 async function setup(page, opts = {}) {
-  const { perms = ALL, superAdmin = false, revoked = false, loggedIn = true } = opts;
+  const { perms = ALL, superAdmin = false, revoked = false, loggedIn = true, fin = FIN_ALL } = opts;
   const log = { rpc: {}, writes: [] };
   await page.addInitScript(([api, uid, loggedIn]) => {
     localStorage.setItem("mcp930.localSupabase", JSON.stringify({ url: api, anonKey: "test-anon" }));
@@ -44,7 +47,7 @@ async function setup(page, opts = {}) {
     if (path === "/rest/v1/rpc/admin_current_module_permissions") return json(perms.map((p) => ({ permission_key: p, allowed: true })));
     if (path === "/rest/v1/tienda_config" && req.method() === "GET") return json(single ? CONFIG : [CONFIG]);
     if (path === "/rest/v1/tienda_categorias") return json(CATS);
-    if (path === "/rest/v1/tienda_articulos" && req.method() === "GET") return json([ART]);
+    if (path === "/rest/v1/tienda_articulos" && req.method() === "GET") return json(opts.articulos || [ART]);
     if (path === "/rest/v1/tienda_ordenes") {
       // F-RC4-2: opts.retrasoRecarga retrasa las recargas de la lista posteriores a la primera (la recarga tras una acción).
       log.cargasOrdenes = (log.cargasOrdenes || 0) + 1;
@@ -55,13 +58,22 @@ async function setup(page, opts = {}) {
     }
     if (path === "/rest/v1/tienda_notificaciones") return json([]);
     if (path === "/rest/v1/tienda_liquidaciones" || path === "/rest/v1/tienda_ajustes") return json([]);
+    // RC6
+    if (path === "/rest/v1/rpc/tienda_mis_permisos_financieros") return json({ superadministrador: superAdmin, explicitos: fin });
+    if (path === "/rest/v1/rpc/tienda_vendedores_opciones") return json(VENDEDORES);
+    if (path === "/rest/v1/rpc/tienda_articulos_sin_vendedor") return json(opts.sinVendedor || []);
+    if (path === "/rest/v1/rpc/tienda_liquidables") { log.rpc.tienda_liquidables = body; return json(opts.liquidables || []); }
+    if (path === "/rest/v1/tienda_vendedores" && req.method() === "GET") return json(opts.vendedoresTabla || []);
+    if (path === "/rest/v1/tienda_liquidaciones_vendedor" && req.method() === "GET") return json(opts.liquidaciones || []);
+    if (path === "/rest/v1/tienda_ajustes_vendedor" && req.method() === "GET") return json([]);
+    if (path === "/rest/v1/tienda_justificantes" && req.method() === "GET") return json(opts.justificantes || []);
     if (path === "/rest/v1/rpc/tienda_orden_admin") return json(opts.detail || ORD_DETAIL);
     if (path === "/rest/v1/rpc/tienda_reservas_resumen") return json({ reserva_horas: 72, activas: 3, proximas: 1, vencidas_sin_liberar: 0, expiradas: 2 });
     if (path === "/rest/v1/rpc/tienda_dashboard") return json({ ordenes: { total: 1, recibidas: 1, en_proceso: 0, completadas: 0, entregadas: 0, canceladas: 0 }, ventas_pagadas: 0, ventas_pendientes_pago: 1180, total_descuentos: 0, total_itbis: 180,
       aportes: { estimado: 100, confirmado: 0, pendiente_entrega: 0, entregado: 0, ajustes_por_reembolso: 0 } });
-    if (path === "/rest/v1/rpc/tienda_reporte") { log.rpc.reporte = log.rpc.reporte || []; log.rpc.reporte.push(body); return json([{ numero: ORD.numero, fecha: ORD.created_at, comprador: "Ana Pérez", telefono: ORD.telefono, estado: "recibida", estado_pago: "pendiente", subtotal: 1000, descuento: 0, itbis: 180, total: 1180, aporte: 100, aporte_tipo: "estimado" }]); }
+    if (path === "/rest/v1/rpc/tienda_reporte") { log.rpc.reporte = log.rpc.reporte || []; log.rpc.reporte.push(body); return json([{ numero: ORD.numero, fecha: ORD.created_at, comprador: opts.comprador || "Ana Pérez", telefono: ORD.telefono, estado: "recibida", estado_pago: "pendiente", subtotal: 1000, descuento: 0, itbis: 180, total: 1180, aporte: 100, aporte_tipo: "estimado" }]); }
     if (path === "/rest/v1/rpc/tienda_aportes_pendientes") return json([]);
-    if (path.startsWith("/rest/v1/rpc/")) { log.rpc[path.split("/").pop()] = body; return json(null); }
+    if (path.startsWith("/rest/v1/rpc/")) { const fn = path.split("/").pop(); log.rpc[fn] = body; (log.calls = log.calls || []).push(fn); return json(opts.rpcResult && opts.rpcResult[fn] !== undefined ? opts.rpcResult[fn] : null); }
     if (opts.failInsert && path === "/rest/v1/tienda_articulos" && req.method() === "POST") return json({ code: "XX000", message: "boom" }, 500);
     if (req.method() !== "GET") { log.writes.push({ method: req.method(), path, body }); return json(body, 201); }
     return json([]);
@@ -115,9 +127,13 @@ test("crear artículo valida los campos y guarda como borrador", async ({ page }
   await dlg.locator("label:has-text('Precio unitario') input").fill("500");
   await dlg.locator("label:has-text('Aporte a la comunidad') input").fill("10");
   await page.getByRole("button", { name: "Crear artículo" }).click();
+  await expect(page.locator(".t-error:visible")).toContainText("Elige el vendedor del artículo");
+  expect(log.writes).toHaveLength(0);
+  await dlg.getByLabel("Vendedor").selectOption("vd2");
+  await page.getByRole("button", { name: "Crear artículo" }).click();
   await expect(page.locator("#toast")).toContainText("Artículo creado");
   const art = log.writes.find((w) => w.path.endsWith("/tienda_articulos") && w.method === "POST");
-  expect(art.body).toMatchObject({ sku: "TAZ-1", precio: 500, aporte_pct: 10, estado: "borrador" });
+  expect(art.body).toMatchObject({ sku: "TAZ-1", precio: 500, aporte_pct: 10, estado: "borrador", vendedor_id: "vd2" });
 });
 
 test("rechaza aporte en 0 y archivos que no son imagen", async ({ page }) => {
@@ -273,6 +289,7 @@ async function llenarArticuloConImagen(page) {
   await dlg.locator("label:has-text('Categoría') select").selectOption("c1");
   await dlg.locator("label:has-text('Precio unitario') input").fill("500");
   await dlg.locator("label:has-text('Aporte a la comunidad') input").fill("10");
+  await dlg.getByLabel("Vendedor").selectOption("vd1");
   await page.locator("#imgFiles").setInputFiles({ name: "t.png", mimeType: "image/png", buffer: PNG });
 }
 
@@ -293,4 +310,247 @@ test("imágenes: un guardado correcto NO borra las imágenes que acaba de subir"
   await expect(page.locator("#toast")).toContainText("Artículo creado");
   expect(log.writes.some((w) => w.path.endsWith("/tienda_imagenes") && w.method === "POST")).toBe(true);
   expect(log.writes.some((w) => w.method === "DELETE" && w.path.includes("/storage/v1/object/"))).toBe(false);
+});
+
+// ======================================================================================================
+// RC6 · vendedores, operaciones por vendedor, reembolsos, liquidaciones, conciliación y exportaciones
+// ======================================================================================================
+const OPA = { id: "opA", referencia: "MCP-2026-000001-V0001", vendedor_id: "vd1", vendedor_nombre: "Taller Ana", legado: false, estado: "entregada", estado_pago: "pagado", total: 1180, aporte: 100, exigible: 100, liquidacion: null, liquidada_rc5: false, reembolsos: [] };
+const OPB = { id: "opB", referencia: "MCP-2026-000001-V0002", vendedor_id: "vd2", vendedor_nombre: "Cerámica Luz", legado: false, estado: "recibida", estado_pago: "pendiente", total: 590, aporte: 50, exigible: 0, liquidacion: null, liquidada_rc5: false, reembolsos: [] };
+const MULTI = { ...ORD_DETAIL, estado: "en_proceso", estado_pago: "parcial", total: 1770, aporte_total: 150, operaciones: [OPA, OPB],
+  lineas: [{ id: "l1", orden_vendedor_id: "opA", nombre: "Camiseta", talla: "", color: "", cantidad: 2, cantidad_reembolsada: 0, precio_unitario: 500, descuento: 0, itbis: 180, total: 1180, reemb_total: 0, aporte: 100 },
+    { id: "l2", orden_vendedor_id: "opB", nombre: "Taza", talla: "", color: "", cantidad: 1, cantidad_reembolsada: 0, precio_unitario: 500, descuento: 0, itbis: 90, total: 590, reemb_total: 0, aporte: 50 }] };
+const opCard = (page, ref) => page.getByRole("region", { name: `Operación ${ref}` });
+async function abrirMulti(page, opts = {}) {
+  const log = await setup(page, { detail: MULTI, ...opts });
+  await page.goto("/tienda-admin.html");
+  await page.getByRole("tab", { name: "Órdenes" }).click();
+  await page.getByRole("button", { name: "Ver detalle" }).click();
+  await expect(page.getByRole("dialog", { name: /Orden MCP-2026-000001/ })).toBeVisible();
+  return log;
+}
+
+test("RC6: pedido con dos vendedores → una tarjeta por operación y el pago se confirma SOLO en la operación elegida", async ({ page }) => {
+  const log = await abrirMulti(page);
+  await expect(page.getByText("2 vendedores").first()).toBeVisible();
+  await expect(opCard(page, OPA.referencia)).toContainText("Taller Ana");
+  await expect(opCard(page, OPB.referencia)).toContainText("Cerámica Luz");
+  // A está pagada y entregada: sin «Confirmar pago»; B pendiente: sí, y sin «Reembolsar».
+  await expect(opCard(page, OPA.referencia).getByRole("button", { name: "Confirmar pago" })).toHaveCount(0);
+  await expect(opCard(page, OPB.referencia).getByRole("button", { name: "Reembolsar" })).toHaveCount(0);
+  await opCard(page, OPB.referencia).getByRole("button", { name: "Confirmar pago" }).click();
+  await page.getByLabel("Referencia del pago (opcional)").fill("TRF-B-1");
+  await page.getByRole("dialog", { name: "Confirmar pago" }).getByRole("button", { name: "Confirmar pago" }).click();
+  await expect(page.locator("#toast")).toContainText("Orden actualizada");
+  expect(log.rpc.tienda_op_confirmar_pago).toEqual({ p_operacion: "opB", p_referencia: "TRF-B-1" });
+  expect(log.rpc.tienda_confirmar_pago).toBeUndefined();   // nunca la función del pedido completo
+});
+
+test("RC6: reembolso parcial por unidades de una línea → tienda_reembolsar con línea, cantidad y tratamiento", async ({ page }) => {
+  const log = await abrirMulti(page);
+  await opCard(page, OPA.referencia).getByRole("button", { name: "Reembolsar" }).click();
+  const dlg = page.getByRole("dialog", { name: `Reembolso · ${OPA.referencia}` });
+  await dlg.getByLabel("Reembolso de Camiseta").selectOption("unidades");
+  await dlg.getByLabel("Cantidad o importe de Camiseta").fill("1");
+  await dlg.getByLabel("Inventario de Camiseta").selectOption("devolucion_reponer");
+  await dlg.getByRole("button", { name: "Registrar reembolso" }).click();
+  await expect(dlg.locator(".t-error")).toContainText("mínimo 5 caracteres");
+  expect(log.rpc.tienda_reembolsar).toBeUndefined();
+  await dlg.getByLabel("Motivo (mínimo 5 caracteres)").fill("Talla equivocada, devuelve una unidad");
+  await dlg.getByRole("button", { name: "Registrar reembolso" }).click();
+  await expect(page.locator("#toast")).toContainText("Orden actualizada");
+  expect(log.rpc.tienda_reembolsar).toMatchObject({ p_operacion: "opA", p_lineas: [{ linea_id: "l1", cantidad: 1, tratamiento: "devolucion_reponer" }], p_motivo: "Talla equivocada, devuelve una unidad", p_excepcion: null });
+});
+
+test("RC6: reembolso por importe y total; un importe 0 no llega al servidor", async ({ page }) => {
+  const log = await abrirMulti(page);
+  await opCard(page, OPA.referencia).getByRole("button", { name: "Reembolsar" }).click();
+  const dlg = page.getByRole("dialog", { name: `Reembolso · ${OPA.referencia}` });
+  await dlg.getByLabel("Reembolso de Camiseta").selectOption("importe");
+  await dlg.getByLabel("Motivo (mínimo 5 caracteres)").fill("Compensación por retraso");
+  await dlg.getByRole("button", { name: "Registrar reembolso" }).click();
+  await expect(dlg.locator(".t-error")).toContainText("mayor que 0");
+  await dlg.getByLabel("Cantidad o importe de Camiseta").fill("150.50");
+  await dlg.getByRole("button", { name: "Registrar reembolso" }).click();
+  await expect(page.locator("#toast")).toContainText("Orden actualizada");
+  expect(log.rpc.tienda_reembolsar.p_lineas).toEqual([{ linea_id: "l1", importe: 150.5, tratamiento: "sin_devolucion" }]);
+  // Total de la operación.
+  await page.getByRole("button", { name: "Ver detalle" }).click();
+  await opCard(page, OPA.referencia).getByRole("button", { name: "Reembolsar" }).click();
+  const dlg2 = page.getByRole("dialog", { name: `Reembolso · ${OPA.referencia}` });
+  await dlg2.getByLabel("Tipo de reembolso").selectOption("total");
+  await dlg2.getByLabel("Inventario", { exact: true }).selectOption("defectuoso");
+  await dlg2.getByLabel("Motivo (mínimo 5 caracteres)").fill("Producto defectuoso");
+  await dlg2.getByRole("button", { name: "Registrar reembolso" }).click();
+  await expect(page.locator("#toast")).toContainText("Orden actualizada");
+  expect(log.rpc.tienda_reembolsar_total).toMatchObject({ p_operacion: "opA", p_tratamiento: "defectuoso", p_motivo: "Producto defectuoso" });
+});
+
+test("RC6 (DR-49): sin store_finance.refund explícito (y sin ser superadministrador) no hay «Reembolsar»", async ({ page }) => {
+  await abrirMulti(page, { fin: ["view"] });
+  await expect(page.getByRole("button", { name: "Reembolsar" })).toHaveCount(0);
+});
+
+test("RC6 (DR-49): superadministrador sin permiso explícito → el reembolso exige y envía el motivo excepcional", async ({ page }) => {
+  const log = await abrirMulti(page, { superAdmin: true, fin: [] });
+  await opCard(page, OPA.referencia).getByRole("button", { name: "Reembolsar" }).click();
+  const dlg = page.getByRole("dialog", { name: `Reembolso · ${OPA.referencia}` });
+  await dlg.getByLabel("Tipo de reembolso").selectOption("total");
+  await dlg.getByLabel("Motivo (mínimo 5 caracteres)").fill("Error de cobro duplicado");
+  await dlg.getByLabel(/intervención excepcional/).fill("Tesorera ausente; autorizado por la junta el 3/12");
+  await dlg.getByRole("button", { name: "Registrar reembolso" }).click();
+  await expect(page.locator("#toast")).toContainText("Orden actualizada");
+  expect(log.rpc.tienda_reembolsar_total.p_excepcion).toBe("Tesorera ausente; autorizado por la junta el 3/12");
+});
+
+test("RC6: cancelar una operación pendiente no toca la otra", async ({ page }) => {
+  const log = await abrirMulti(page);
+  await expect(opCard(page, OPA.referencia).getByRole("button", { name: "Cancelar operación" })).toHaveCount(0);
+  await opCard(page, OPB.referencia).getByRole("button", { name: "Cancelar operación" }).click();
+  await page.getByRole("dialog", { name: "Cancelar operación" }).getByLabel("Motivo").fill("El comprador ya no la quiere");
+  await page.getByRole("dialog", { name: "Cancelar operación" }).getByRole("button", { name: "Cancelar operación" }).click();
+  await expect(page.locator("#toast")).toContainText("Orden actualizada");
+  expect(log.rpc.tienda_op_cancelar).toEqual({ p_operacion: "opB", p_motivo: "El comprador ya no la quiere" });
+});
+
+test("RC6: cerrar un diálogo con × no deja la pantalla bloqueada (las acciones siguientes responden)", async ({ page }) => {
+  const log = await abrirMulti(page);
+  await opCard(page, OPB.referencia).getByRole("button", { name: "Confirmar pago" }).click();
+  await page.getByRole("dialog", { name: "Confirmar pago" }).getByRole("button", { name: "Cerrar" }).click();
+  await opCard(page, OPB.referencia).getByRole("button", { name: "Marcar en proceso" }).click();
+  await expect(page.locator("#toast")).toContainText("Orden actualizada");
+  expect(log.rpc.tienda_op_cambiar_estado).toEqual({ p_operacion: "opB", p_estado: "en_proceso" });
+});
+
+test("RC6: artículos sin vendedor → aviso y asignación con motivo", async ({ page }) => {
+  const log = await setup(page, { articulos: [{ ...ART, vendedor_id: null }], sinVendedor: [{ id: "a1", sku: "CAM-001", nombre: "Camiseta", estado: "borrador", ventas: 3 }] });
+  await page.goto("/tienda-admin.html");
+  await expect(page.getByText("1 artículo no tiene vendedor asignado")).toBeVisible();
+  await page.getByRole("button", { name: "Revisar y asignar" }).click();
+  await page.getByRole("dialog", { name: "Artículos sin vendedor" }).getByRole("button", { name: "Asignar" }).click();
+  const d = page.getByRole("dialog", { name: "Asignar vendedor · Camiseta" });
+  await d.getByLabel("Vendedor").selectOption("vd2");
+  await d.getByLabel("Motivo").fill("Pieza confeccionada por Cerámica Luz");
+  await d.getByRole("button", { name: "Asignar" }).click();
+  await expect(page.locator("#toast")).toContainText("Vendedor asignado");
+  expect(log.rpc.tienda_asignar_vendedor_articulo).toEqual({ p_articulo: "a1", p_vendedor: "vd2", p_motivo: "Pieza confeccionada por Cerámica Luz" });
+});
+
+test("RC6: pestaña Vendedores → alta (solo campos con dato) y desactivación con motivo", async ({ page }) => {
+  const log = await setup(page, { vendedoresTabla: [{ id: "vd1", codigo: "V0001", nombre_comercial: "Taller Ana", pais: "DO", moneda: "DOP", frecuencia_liquidacion: "mensual", activo: true }] });
+  await page.goto("/tienda-admin.html");
+  await page.getByRole("tab", { name: "Vendedores" }).click();
+  await expect(page.getByText("V0001 · DO · DOP · liquidación mensual")).toBeVisible();
+  await page.getByRole("button", { name: "Nuevo vendedor" }).click();
+  const d = page.getByRole("dialog", { name: "Nuevo vendedor" });
+  await d.getByRole("button", { name: "Crear vendedor" }).click();
+  await expect(d.locator(".t-error")).toContainText("nombre comercial es obligatorio");
+  await d.getByLabel("Nombre comercial (público)").fill("Cerámica Luz");
+  await d.getByLabel("Instrucciones de pago").fill("Transferencia a la cuenta 123");
+  await d.getByRole("button", { name: "Crear vendedor" }).click();
+  await expect(page.locator("#toast")).toContainText("Vendedor creado");
+  expect(log.rpc.tienda_vendedor_guardar).toEqual({ p_id: null, p_datos: { nombre_comercial: "Cerámica Luz", instrucciones_pago: "Transferencia a la cuenta 123", pais: "DO", moneda: "DOP", frecuencia_liquidacion: "a_demanda" } });
+  await page.getByRole("button", { name: "Desactivar" }).click();
+  const x = page.getByRole("dialog", { name: "Desactivar Taller Ana" });
+  await x.getByRole("button", { name: "Desactivar" }).click();
+  await expect(x.locator(".t-error")).toContainText("Motivo: campo obligatorio");
+  await x.getByLabel("Motivo").fill("Fin del acuerdo");
+  await x.getByRole("button", { name: "Desactivar" }).click();
+  await expect(page.locator("#toast")).toContainText("Vendedor actualizado");
+  expect(log.rpc.tienda_vendedor_activar).toEqual({ p_id: "vd1", p_activo: false, p_motivo: "Fin del acuerdo" });
+});
+
+test("RC6: solo con store_vendors.view la ficha es de lectura y no hay alta ni desactivación", async ({ page }) => {
+  await setup(page, { perms: ["store_vendors.view"], vendedoresTabla: [{ id: "vd1", codigo: "V0001", nombre_comercial: "Taller Ana", pais: "DO", moneda: "DOP", frecuencia_liquidacion: "mensual", activo: true }] });
+  await page.goto("/tienda-admin.html");
+  await expect.poll(() => tabNames(page)).toEqual(["Vendedores"]);
+  await expect(page.getByRole("button", { name: "Nuevo vendedor" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Desactivar" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Ver" }).click();
+  await expect(page.getByRole("dialog").getByLabel("Nombre comercial (público)")).toBeDisabled();
+});
+
+const LIQ = { id: "lq1", numero: "LIQ-V0001-000001", vendedor_id: "vd1", estado: "preparada", aporte_bruto: 100, ajustes_aplicados: 20, aporte_neto: 80, preparada_at: "2026-12-04T10:00:00Z",
+  tienda_vendedores: { codigo: "V0001", nombre_comercial: "Taller Ana" }, tienda_conciliaciones: [] };
+
+test("RC6: preparar liquidación por vendedor con las operaciones elegidas (nunca tienda_liquidar)", async ({ page }) => {
+  const log = await setup(page, { liquidables: [{ id: "opA", referencia: OPA.referencia, pedido: ORD.numero, entregada_at: "2026-12-03T10:00:00Z", total: 1180, aporte: 100, exigible: 100 }] });
+  await page.goto("/tienda-admin.html");
+  await page.getByRole("tab", { name: "Aportes y reportes" }).click();
+  await page.getByLabel("Vendedor a liquidar").selectOption("vd1");
+  await expect(page.getByRole("checkbox", { name: `Incluir ${OPA.referencia}` })).toBeVisible();
+  expect(log.rpc.tienda_liquidables).toEqual({ p_vendedor: "vd1" });
+  await page.getByRole("checkbox", { name: `Incluir ${OPA.referencia}` }).check();
+  await page.getByRole("button", { name: "Preparar liquidación" }).click();
+  await page.getByRole("dialog", { name: "Preparar liquidación" }).getByRole("button", { name: "Preparar" }).click();
+  await expect(page.locator("#toast")).toContainText("Liquidación preparada");
+  expect(log.rpc.tienda_liquidacion_preparar).toEqual({ p_vendedor: "vd1", p_operaciones: ["opA"], p_desde: null, p_hasta: null, p_notas: null, p_excepcion: null });
+  expect(log.calls).not.toContain("tienda_liquidar");
+});
+
+test("RC6: conciliación en EUR exige tipo de cambio y confirmar llama a la función con la fecha", async ({ page }) => {
+  const log = await setup(page, { liquidaciones: [LIQ] });
+  await page.goto("/tienda-admin.html");
+  await page.getByRole("tab", { name: "Aportes y reportes" }).click();
+  const row = page.getByLabel(`Liquidación ${LIQ.numero}`);
+  await expect(row).toContainText("neto RD$ 80.00");
+  await row.getByRole("button", { name: "Registrar conciliación" }).click();
+  const d = page.getByRole("dialog", { name: `Conciliación · ${LIQ.numero}` });
+  await d.getByLabel("Moneda recibida").selectOption("EUR");
+  await d.getByLabel("Importe bruto recibido").fill("1.30");
+  await d.getByRole("button", { name: "Registrar" }).click();
+  await expect(d.locator(".t-error")).toContainText("tipo de cambio");
+  await d.getByLabel("Tipo de cambio efectivo (DOP por 1 unidad)").fill("62.5");
+  await d.getByRole("button", { name: "Registrar" }).click();
+  await expect(page.locator("#toast")).toContainText("Conciliación registrada");
+  expect(log.rpc.tienda_conciliacion_registrar.p_datos).toMatchObject({ moneda: "EUR", importe_bruto: "1.30", tipo_cambio: "62.5", metodo: "transferencia" });
+  await page.getByLabel(`Liquidación ${LIQ.numero}`).getByRole("button", { name: "Confirmar" }).click();
+  await page.getByRole("dialog", { name: `Confirmar ${LIQ.numero}` }).getByRole("button", { name: "Confirmar liquidación" }).click();
+  await expect(page.locator("#toast")).toContainText("Liquidación confirmada");
+  expect(log.rpc.tienda_liquidacion_confirmar).toMatchObject({ p_liquidacion: "lq1", p_excepcion: null });
+});
+
+test("RC6: sin prepare/settle explícitos no hay acciones de liquidación (solo consulta)", async ({ page }) => {
+  await setup(page, { fin: ["view", "contributions"], liquidaciones: [LIQ] });
+  await page.goto("/tienda-admin.html");
+  await page.getByRole("tab", { name: "Aportes y reportes" }).click();
+  await expect(page.getByLabel(`Liquidación ${LIQ.numero}`)).toBeVisible();
+  for (const n of ["Registrar conciliación", "Confirmar", "Descartar", "Preparar liquidación"]) await expect(page.getByRole("button", { name: n, exact: true })).toHaveCount(0);
+  await expect(page.getByLabel("Vendedor a liquidar")).toHaveCount(0);
+});
+
+// Lector mínimo de .xlsx (zip): devuelve el texto de todas las entradas XML.
+function xlsxText(buf) {
+  const zlib = require("zlib");
+  let eocd = buf.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
+  const n = buf.readUInt16LE(eocd + 10); let off = buf.readUInt32LE(eocd + 16); let out = "";
+  for (let i = 0; i < n; i++) {
+    const method = buf.readUInt16LE(off + 10), csize = buf.readUInt32LE(off + 20), nlen = buf.readUInt16LE(off + 28), xlen = buf.readUInt16LE(off + 30), clen = buf.readUInt16LE(off + 32), local = buf.readUInt32LE(off + 42);
+    const lnlen = buf.readUInt16LE(local + 26), lxlen = buf.readUInt16LE(local + 28);
+    const data = buf.slice(local + 30 + lnlen + lxlen, local + 30 + lnlen + lxlen + csize);
+    out += (method === 8 ? zlib.inflateRawSync(data) : data).toString("utf8");
+    off += 46 + nlen + xlen + clen;
+  }
+  return out;
+}
+
+test("RC6 (§24): la exportación a Excel neutraliza fórmulas inyectadas en textos", async ({ page }) => {
+  await setup(page, { comprador: "=HYPERLINK(\"http://evil.test\",\"x\")" });
+  await page.goto("/tienda-admin.html");
+  await page.getByRole("tab", { name: "Aportes y reportes" }).click();
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Exportar Excel" }).click()]);
+  const xml = xlsxText(fs.readFileSync(await dl.path()));
+  expect(xml).toContain("'=HYPERLINK");
+  expect(xml).not.toMatch(/<f>/);   // ninguna celda con fórmula
+});
+
+test("RC6: el informe se elige por tipo y la exportación pide ese tipo", async ({ page }) => {
+  const log = await setup(page);
+  await page.goto("/tienda-admin.html");
+  await page.getByRole("tab", { name: "Aportes y reportes" }).click();
+  await page.getByLabel("Tipo de informe").selectOption("liquidaciones");
+  await expect(page.getByRole("heading", { name: "Liquidaciones", exact: true }).first()).toBeVisible();
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Exportar Excel" }).click()]);
+  expect(dl.suggestedFilename()).toMatch(/^tienda-solidaria-liquidaciones-\d{4}-\d{2}-\d{2}\.xlsx$/);
+  expect(log.rpc.reporte.at(-1)).toMatchObject({ p_tipo: "liquidaciones", p_para_exportar: true });
 });

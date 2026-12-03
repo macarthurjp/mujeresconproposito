@@ -90,6 +90,16 @@
     return new Date(iso).toLocaleString("es-DO", { dateStyle: "long", timeStyle: "short" });
   }
 
+  /** Operaciones (una por vendedor) con sus líneas. Admite la forma pública (línea.operacion = referencia) y la administrativa
+   *  (línea.orden_vendedor_id = operación.id). Sin operaciones → un único grupo con todas las líneas. */
+  function vendorGroups(orden) {
+    const ops = (orden.operaciones || []).slice().sort((a, b) => String(a.referencia).localeCompare(String(b.referencia)));
+    const lineas = orden.lineas || [];
+    if (!ops.length) return [{ op: null, lineas }];
+    return ops.map((op) => ({ op: { ...op, vendedor: op.vendedor !== undefined ? op.vendedor : op.vendedor_nombre, instrucciones_pago: op.instrucciones_pago !== undefined ? op.instrucciones_pago : op.vendedor_instrucciones, telefono: op.telefono !== undefined ? op.telefono : op.vendedor_telefono },
+      lineas: lineas.filter((l) => (l.operacion !== undefined ? l.operacion === op.referencia : l.orden_vendedor_id === op.id)) }));
+  }
+
   /** orden: respuesta de tienda_orden_publica / tienda_orden_admin. interno=true añade el aporte (solo administración). */
   async function buildOrderPdf(orden, config, opciones) {
     await loadPdfLibs();
@@ -122,21 +132,46 @@
     doc.text(lines, width - 250, 148);
 
     const head = [["Artículo", "Talla / Color", "Cant.", "Precio unit.", "Desc.", "ITBIS", "Total"]];
-    const body = (orden.lineas || []).map((l) => [
+    const bodyOf = (lineas) => lineas.map((l) => [
       `${l.nombre}${l.sku ? `\n${l.sku}` : ""}`, [l.talla, l.color].filter(Boolean).join(" / ") || "—", String(l.cantidad),
       m(l.precio_unitario), Number(l.descuento) > 0 ? `- ${m(l.descuento)}` : "—", m(l.itbis), m(l.total),
     ]);
-    doc.autoTable({
-      startY: 200, head, body, theme: "striped", styles: { fontSize: 9, cellPadding: 6, textColor: ink },
-      headStyles: { fillColor: wine, textColor: 255 }, alternateRowStyles: { fillColor: [250, 245, 244] },
-      columnStyles: { 2: { halign: "center" }, 3: { halign: "right" }, 4: { halign: "right" }, 5: { halign: "right" }, 6: { halign: "right" } },
-    });
-
-    let y = doc.lastAutoTable.finalY + 22;
+    const pageH = doc.internal.pageSize.getHeight();
+    let y = 200;
+    const room = (h) => { if (y + h > pageH - 140) { doc.addPage(); y = 50; } };
     const row = (label, value, bold) => {
       doc.setFont("helvetica", bold ? "bold" : "normal"); doc.setFontSize(bold ? 13 : 11);
       doc.text(label, width - 250, y); doc.text(value, width - 40, y, { align: "right" }); y += bold ? 24 : 18;
     };
+    const table = (lineas) => {
+      doc.autoTable({
+        startY: y, head, body: bodyOf(lineas), theme: "striped", styles: { fontSize: 9, cellPadding: 6, textColor: ink },
+        headStyles: { fillColor: wine, textColor: 255 }, alternateRowStyles: { fillColor: [250, 245, 244] },
+        columnStyles: { 2: { halign: "center" }, 3: { halign: "right" }, 4: { halign: "right" }, 5: { halign: "right" }, 6: { halign: "right" } },
+      });
+      y = doc.lastAutoTable.finalY + 16;
+    };
+    // RC6 (DR-47): un pedido con varios vendedores se presenta por operación, cada una con su importe y forma de pago.
+    const grupos = vendorGroups(orden);
+    const porVendedor = grupos.length > 1 || (grupos.length === 1 && grupos[0].op && grupos[0].op.vendedor);
+    if (!porVendedor) table(orden.lineas || []);
+    else grupos.forEach(({ op, lineas }) => {
+      room(90);
+      doc.setFont("helvetica", "bold"); doc.setFontSize(12); doc.setTextColor(...wine);
+      doc.text(`${(op && op.vendedor) || "Artículos"}${op ? `  ·  ${op.referencia}` : ""}`, 40, y); y += 10; doc.setTextColor(...ink);
+      table(lineas);
+      if (op) {
+        doc.setFont("helvetica", "bold"); doc.setFontSize(10);
+        doc.text(`Importe de este vendedor: ${m(op.total)}`, 40, y); y += 14;
+        doc.setFont("helvetica", "normal"); doc.setFontSize(9);
+        if (!interno && op.instrucciones_pago) { const t = doc.splitTextToSize(`Cómo pagar: ${op.instrucciones_pago}`, width - 80); room(12 * t.length); doc.text(t, 40, y); y += 12 * t.length; }
+        if (!interno && op.telefono) { doc.text(`Contacto del vendedor: ${op.telefono}`, 40, y); y += 12; }
+        if (interno && op.aporte !== undefined) { doc.text(`Aporte de la operación: ${m(op.aporte)}`, 40, y); y += 12; }
+        y += 12;
+      }
+    });
+
+    y += 6; room(110);
     row("Subtotal", m(orden.subtotal));
     if (Number(orden.descuento_total) > 0) row("Descuentos", `- ${m(orden.descuento_total)}`);
     row("ITBIS", m(orden.itbis_total));
@@ -144,17 +179,17 @@
     if (interno && orden.aporte_total !== undefined) { doc.setFontSize(10); row("Aporte a la comunidad", m(orden.aporte_total)); }
 
     if (orden.observaciones) {
+      room(60);
       y += 6; doc.setFont("helvetica", "bold"); doc.setFontSize(10); doc.text("Observaciones", 40, y);
       doc.setFont("helvetica", "normal"); doc.text(doc.splitTextToSize(orden.observaciones, width - 80), 40, y + 14); y += 14 + 12 * Math.ceil(orden.observaciones.length / 90);
     }
 
-    const pageH = doc.internal.pageSize.getHeight();
     doc.setDrawColor(239, 227, 224); doc.line(40, pageH - 120, width - 40, pageH - 120);
     doc.setFont("helvetica", "bold"); doc.setFontSize(9); doc.setTextColor(...wine);
     doc.text("Este documento no constituye una factura fiscal ni un comprobante de pago.", 40, pageH - 100);
     doc.setFont("helvetica", "normal"); doc.setTextColor(122, 96, 93);
     const contacto = [config && config.contacto_email, config && config.contacto_telefono].filter(Boolean).join("  ·  ") || SITE_FALLBACK_CONTACT;
-    doc.text(`Nuestro equipo se pondrá en contacto contigo para coordinar el pago y la entrega.`, 40, pageH - 84);
+    doc.text(porVendedor && grupos.length > 1 ? "Cada vendedor coordinará contigo el pago y la entrega de su parte por separado." : "Nuestro equipo se pondrá en contacto contigo para coordinar el pago y la entrega.", 40, pageH - 84);
     doc.text(`Contacto: ${contacto}  ·  mcp930.org`, 40, pageH - 70);
     return doc;
   }
@@ -179,5 +214,5 @@
     return `https://wa.me/${n}?text=${encodeURIComponent(text)}`;
   }
 
-  window.McpTienda = { rpc, callFunction, loadPdfLibs, money, calcLine, precioConDescuento, el, buildOrderPdf, downloadOrderPdf, formatDate, whatsappNumber, whatsappUrl };
+  window.McpTienda = { rpc, callFunction, vendorGroups, loadPdfLibs, money, calcLine, precioConDescuento, el, buildOrderPdf, downloadOrderPdf, formatDate, whatsappNumber, whatsappUrl };
 })();

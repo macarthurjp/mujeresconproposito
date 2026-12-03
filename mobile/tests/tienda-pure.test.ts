@@ -72,7 +72,47 @@ test('acciones de orden: prórroga solo con permiso, reserva viva y futura; expi
   const exp = acc({ estado: 'expirada', estado_pago: 'pendiente', reserva_vence_at: new Date(ahora - 1).toISOString() }, all, ahora);
   assert.deepEqual(Object.values(exp).filter(Boolean), []);
   const pagada = acc({ estado: 'recibida', estado_pago: 'pagado' }, all, ahora);
-  assert.equal(pagada.confirmarPago, false); assert.equal(pagada.cancelar, false); assert.equal(pagada.reembolsar, true); assert.equal(pagada.entregar, true);
+  assert.equal(pagada.confirmarPago, false); assert.equal(pagada.cancelar, false); assert.equal(pagada.entregar, true);
+  assert.equal('reembolsar' in pagada, false);   // RC6: los reembolsos solo se registran desde la web
   const soloLeer = acc(viva, () => false, ahora);
   assert.deepEqual(Object.values(soloLeer).filter(Boolean), []);
+});
+
+import { accionesOperacion, agruparPorVendedor, gruposOrden } from '../src/lib/tienda-pure.ts';
+
+test('RC6: el carrito se agrupa por vendedor con su total (orden alfabético)', () => {
+  const A = { id: 'vd1', codigo: 'V0001', nombre: 'Taller Ana' }, B = { id: 'vd2', codigo: 'V0002', nombre: 'Cerámica Luz' };
+  const g = agruparPorVendedor([{ a: { vendedor: A }, calc: { total: 10.1 } }, { a: { vendedor: B }, calc: { total: 5 } }, { a: { vendedor: A }, calc: { total: 0.2 } }]);
+  assert.deepEqual(g.map((x) => [x.nombre, x.lineas.length, x.total]), [['Cerámica Luz', 1, 5], ['Taller Ana', 2, 10.3]]);
+});
+
+const multi = { ...orden, comprador: { ...orden.comprador, nombre: 'Ana' }, observaciones: null,
+  lineas: [{ ...orden.lineas[0], operacion: 'MCP-2026-000001-V0002', vendedor: 'Taller B' }, { ...orden.lineas[0], nombre: 'Taza', operacion: 'MCP-2026-000001-V0001', vendedor: 'Taller A' }],
+  operaciones: [{ referencia: 'MCP-2026-000001-V0002', vendedor: 'Taller B', instrucciones_pago: 'Cuenta <B>', telefono: '+1 809 222 0000', total: 2124 },
+    { referencia: 'MCP-2026-000001-V0001', vendedor: 'Taller A', instrucciones_pago: null, telefono: null, total: 2124 }] };
+
+test('RC6: grupos de la orden por operación (forma pública y administrativa)', () => {
+  assert.deepEqual(gruposOrden(multi as never).map((g) => [g.op?.nombre, g.lineas.length]), [['Taller A', 1], ['Taller B', 1]]);
+  const adm = { lineas: [{ ...orden.lineas[0], orden_vendedor_id: 'x' }], operaciones: [{ id: 'x', referencia: 'R-V0001', vendedor_nombre: 'Taller A', total: 1 }] };
+  assert.equal(gruposOrden(adm as never)[0].op?.nombre, 'Taller A');
+  assert.equal(gruposOrden({ lineas: orden.lineas } as never)[0].op, null);
+});
+
+test('RC6: el PDF con dos vendedores muestra secciones, importe e instrucciones escapadas; el comprador nunca ve el aporte', () => {
+  const html = orderHtml({ ...multi, aporte_total: 300 } as never, null);
+  assert.ok(html.indexOf('Taller A') < html.indexOf('Taller B'));
+  assert.ok(html.includes('Importe de este vendedor')); assert.ok(html.includes('Cómo pagar: Cuenta &lt;B&gt;'));
+  assert.ok(html.includes('Cada vendedor coordinará contigo'));
+  assert.ok(!/aporte/i.test(html));
+  const interno = orderHtml({ ...multi, aporte_total: 300, operaciones: multi.operaciones.map((o) => ({ ...o, aporte: 150 })) } as never, null, true);
+  assert.ok(interno.includes('Aporte de la operación')); assert.ok(!interno.includes('Cómo pagar'));
+});
+
+test('RC6: acciones por operación (pago, entrega, cancelación) según su propio estado', () => {
+  const all = () => true;
+  assert.deepEqual(accionesOperacion({ estado: 'recibida', estado_pago: 'pendiente' }, all), { enProceso: true, confirmarPago: true, completar: false, entregar: false, cancelar: true });
+  assert.deepEqual(accionesOperacion({ estado: 'en_proceso', estado_pago: 'reembolsado_parcial' }, all), { enProceso: false, confirmarPago: false, completar: true, entregar: true, cancelar: false });
+  assert.deepEqual(Object.values(accionesOperacion({ estado: 'expirada', estado_pago: 'pendiente' }, all)).filter(Boolean), []);
+  assert.deepEqual(Object.values(accionesOperacion({ estado: 'entregada', estado_pago: 'pagado' }, all)).filter(Boolean), []);
+  assert.deepEqual(Object.values(accionesOperacion({ estado: 'recibida', estado_pago: 'pendiente' }, () => false)).filter(Boolean), []);
 });

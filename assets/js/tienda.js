@@ -74,6 +74,7 @@
         mainImage(a) ? el("img", { class: "t-card-img", src: mainImage(a), alt: "", loading: "lazy" }) : el("div", { class: "t-card-img" }),
         el("div", { class: "t-card-body" }, [
           el("span", { class: "t-card-name", text: a.nombre }),
+          a.vendedor && a.vendedor.nombre ? el("span", { class: "t-card-vendor", text: a.vendedor.nombre }) : null,
           el("span", { class: "t-price" }, [el("strong", { text: T.money(final, state.config) }), Number(a.descuento_pct) > 0 ? el("s", { text: T.money(a.precio, state.config) }) : null]),
           el("span", { class: "t-tax", text: "+ ITBIS" }),
         ]),
@@ -118,6 +119,7 @@
         ]),
         el("div", {}, [
           el("h2", { id: "productTitle", text: a.nombre }),
+          a.vendedor && a.vendedor.nombre ? el("p", { class: "t-vendor", text: `Vendido por ${a.vendedor.nombre}` }) : null,
           el("div", { class: "t-price" }, [el("strong", { style: "font-size:24px", text: T.money(T.precioConDescuento(a), state.config) }),
             Number(a.descuento_pct) > 0 ? el("s", { text: T.money(a.precio, state.config) }) : null,
             Number(a.descuento_pct) > 0 ? el("span", { class: "t-badge", style: "position:static", text: `-${Number(a.descuento_pct)}%` }) : null]),
@@ -162,7 +164,26 @@
       return;
     }
     if (state.step === "form") return renderForm(box);
+    // RC6 (DR-47): un solo carrito; los artículos se agrupan por vendedor porque cada uno cobra y entrega por separado.
+    const grupos = cartGroups();
+    if (grupos.length > 1) box.appendChild(el("div", { class: "t-notice", role: "note", id: "multiVendedor" }, [el("strong", { text: `Tu compra incluye ${grupos.length} vendedores. ` }), "Harás una sola orden, pero cada vendedor coordinará contigo su pago y su entrega por separado."]));
+    grupos.forEach((g) => {
+      if (grupos.length > 1) box.appendChild(el("h3", { class: "t-vendor-head" }, [g.nombre, el("span", { text: T.money(g.total, state.config) })]));
+      g.lineas.forEach((l) => drawLine(box, l));
+    });
+    renderCartTotals(box, cartTotals());
+  }
+  function cartGroups() {
+    const map = new Map();
     state.cart.forEach((l) => {
+      const a = byId(l.articulo_id); const key = (a.vendedor && a.vendedor.id) || "";
+      if (!map.has(key)) map.set(key, { nombre: (a.vendedor && a.vendedor.nombre) || "Tienda Solidaria", lineas: [], total: 0 });
+      const g = map.get(key); g.lineas.push(l); g.total += T.calcLine(a, l.cantidad).total;
+    });
+    return [...map.values()].sort((x, y) => x.nombre.localeCompare(y.nombre, "es"));
+  }
+  function drawLine(box, l) {
+    {
       const a = byId(l.articulo_id); const v = variantOf(a, l.variante_id); const c = T.calcLine(a, l.cantidad);
       const max = v.disponible;
       box.appendChild(el("div", { class: "t-line" }, [
@@ -175,8 +196,9 @@
           el("div", {}, [el("button", { class: "t-remove", type: "button", text: "Quitar", onclick: () => { state.cart = state.cart.filter((x) => x !== l); saveCart(); renderCart(); } })])]),
         el("strong", { text: T.money(c.neta, state.config) }),
       ]));
-    });
-    const t = cartTotals();
+    }
+  }
+  function renderCartTotals(box, t) {
     box.appendChild(el("div", { class: "t-totals" }, [
       el("div", {}, [el("span", { text: "Subtotal" }), el("span", { text: T.money(t.subtotal, state.config) })]),
       t.descuento > 0 ? el("div", {}, [el("span", { text: "Descuentos" }), el("span", { text: `− ${T.money(t.descuento, state.config)}` })]) : null,
@@ -257,7 +279,7 @@
         comprador: { nombre: f.nombre.value.trim(), apellido: f.apellido.value.trim(), email: f.email.value.trim(), telefono: f.tel.value.trim(), whatsapp: f.wa.checked, observaciones: f.obs.value.trim(), privacidad: f.priv.checked },
         items: state.cart.map((l) => ({ variante_id: l.variante_id, cantidad: l.cantidad })),
       });
-      state.ultima = { numero: data.orden.numero, token: data.orden.token };
+      state.ultima = { numero: data.orden.numero, token: data.orden.token, operaciones: Array.isArray(data.operaciones) ? data.operaciones : [] };
       try { sessionStorage.setItem(LAST_ORDER_KEY, JSON.stringify(state.ultima)); } catch (_) { /* opcional */ }
       state.cart = []; state.idemKey = null; saveCart(); state.step = "done"; renderCart();
       loadCatalog().catch(() => {});                     // refresca existencias
@@ -268,6 +290,12 @@
     } finally { state.submitting = false; }
   }
 
+  /** RC6: una referencia por vendedor, con su importe (el detalle de pago llega por correo y en el PDF). */
+  function opsList(ops) {
+    if (!ops || ops.length < 2) return null;
+    return el("div", { class: "t-ops", id: "operacionesOrden" }, [el("p", { class: "t-hint", text: `Tu orden incluye ${ops.length} vendedores. Cada uno te contactará para su pago y entrega:` }),
+      el("ul", {}, ops.map((o) => el("li", {}, [el("strong", { text: o.vendedor || "Tienda Solidaria" }), ` · ${o.referencia} · ${T.money(o.total, state.config)}`])))]);
+  }
   function renderDone(box) {
     const paragraphs = String(state.config.mensaje_confirmacion || "").split(/\n\n+/);
     const dl = el("button", { class: "t-btn", type: "button", text: "Descargar mi orden" });
@@ -280,6 +308,7 @@
     });
     box.appendChild(el("div", { class: "t-done" }, [el("div", { class: "tick", "aria-hidden": "true", text: "✓" }), el("h3", { text: paragraphs[0] || "¡Gracias por comprar con propósito!" }),
       el("div", { class: "num", text: `Orden ${state.ultima.numero}` }), el("p", { text: paragraphs.slice(1).join("\n\n") }),
+      opsList(state.ultima.operaciones),
       el("p", { class: "t-hint", id: "reservaAviso", text: `Tus artículos quedan reservados por ${state.config.reserva_horas || 72} horas. Si no se coordina el pago en ese plazo, la reserva se libera y deberás hacer una nueva orden.` }), dl, err,
       el("div", { style: "margin-top:10px" }, [el("button", { class: "t-btn secondary", type: "button", text: "Seguir en la tienda", onclick: () => { state.step = "cart"; closeOverlay("cartOverlay"); } })]),
       el("p", { class: "t-hint", text: "Esta orden no es una factura fiscal ni un comprobante de pago." })]));

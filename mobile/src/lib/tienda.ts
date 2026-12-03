@@ -3,8 +3,8 @@ import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { useSyncExternalStore } from 'react';
 
-import type { TiendaConfigPublica, TiendaOrdenPublica } from './api';
-import { orderHtml } from './tienda-pure';
+import type { TiendaConfigPublica } from './api';
+import { orderHtml, type OrdenPdf } from './tienda-pure';
 
 export * from './tienda-pure';
 
@@ -61,7 +61,7 @@ export async function readLastOrder(): Promise<{ numero: string; token: string }
 }
 
 /** Genera el PDF en el teléfono y abre la hoja de compartir/guardar. */
-export async function shareOrderPdf(o: TiendaOrdenPublica & { aporte_total?: number }, config: TiendaConfigPublica | null, interno = false) {
+export async function shareOrderPdf(o: OrdenPdf, config: TiendaConfigPublica | null, interno = false) {
   const { uri } = await Print.printToFileAsync({ html: orderHtml(o, config, interno), width: 612, height: 792 });
   if (!(await Sharing.isAvailableAsync())) throw new Error('Este dispositivo no permite compartir archivos.');
   await Sharing.shareAsync(uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: `Orden ${o.numero}` });

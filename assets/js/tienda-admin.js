@@ -8,8 +8,13 @@
   const $ = (id) => document.getElementById(id);
   const client = () => S.getSupabaseBrowserClient();
 
-  const state = { superAdmin: false, perms: new Set(), tab: "", config: null, categorias: [], articulos: [], busy: false };
+  const state = { superAdmin: false, perms: new Set(), tab: "", config: null, categorias: [], articulos: [], vendedores: [], fin: { superadministrador: false, explicitos: [] }, busy: false };
   const can = (module, action) => state.superAdmin || state.perms.has(`${module}.${action}`);
+  // Acciones financieras (DR-49): exigen el permiso EXPLÍCITO; un superadministrador sin él solo actúa como intervención
+  // excepcional con motivo (mín. 15 caracteres) que la base de datos audita. La interfaz solo lo presenta.
+  const finCan = (accion) => state.fin.explicitos.includes(accion) || !!state.fin.superadministrador;
+  const excFields = (accion) => (state.fin.explicitos.includes(accion) ? [] : [{ key: "excepcion", label: "Motivo de la intervención excepcional (superadministrador, mínimo 15 caracteres; queda auditado)", type: "textarea", required: true, max: 500 }]);
+  const excArg = (r) => (r && r.excepcion ? r.excepcion : null);
   const money = (n) => T.money(n, state.config || {});
   const fmtDate = (iso) => (iso ? new Date(iso).toLocaleString("es-DO", { dateStyle: "medium", timeStyle: "short" }) : "—");
 
@@ -22,9 +27,12 @@
   async function must(promise) { const { data, error } = await promise; if (error) throw new Error(error.message); return data; }
 
   // ---------- diálogos ----------
-  function openModal(title, content, { wide } = {}) {
+  function openModal(title, content, { wide, onClose } = {}) {
     const root = $("modalRoot");
-    const close = () => { overlay.remove(); if (!root.children.length) document.body.style.overflow = ""; };
+    // onClose se avisa UNA vez, cierre como se cierre (botón, ×, clic fuera): un diálogo abierto dentro de run() que se cerrara
+    // sin responder dejaba la pantalla «ocupada» e ignoraba en silencio todas las acciones siguientes.
+    let closed = false;
+    const close = () => { if (closed) return; closed = true; overlay.remove(); if (!root.children.length) document.body.style.overflow = ""; if (onClose) onClose(); };
     const overlay = el("div", { class: "t-overlay", onclick: (e) => { if (e.target === overlay) close(); } }, [
       el("div", { class: `t-sheet${wide ? " ta-sheet" : ""}`, role: "dialog", "aria-modal": "true", "aria-label": title }, [
         el("button", { class: "t-close", type: "button", "aria-label": "Cerrar", text: "×", onclick: close }),
@@ -34,23 +42,29 @@
     return { close, overlay };
   }
   /** Confirmación de acciones sensibles, con campos opcionales. Devuelve null si se cancela. */
-  function ask({ title, text, confirmLabel, danger, fields = [] }) {
+  function ask({ title, text, confirmLabel, danger, fields = [], validate: validateExtra }) {
     return new Promise((resolve) => {
       const inputs = fields.map((f) => {
-        const input = f.type === "textarea" ? el("textarea", { rows: "3", maxlength: f.max || 300 }) : el("input", { type: f.type || "text", maxlength: f.max || 300, value: f.value || "" });
+        const input = f.type === "textarea" ? el("textarea", { rows: "3", maxlength: f.max || 300 })
+          : f.type === "select" ? el("select", {}, (f.options || []).map(([v, t]) => el("option", { value: v, text: t })))
+          : f.type === "file" ? el("input", { type: "file", accept: f.accept || "" })
+          : el("input", { type: f.type || "text", maxlength: f.max || 300, value: f.value || "", step: f.step || null, min: f.min || null });
+        if (f.type === "select" || f.type === "textarea") input.value = f.value || (f.type === "select" && f.options && f.options[0] ? f.options[0][0] : "");
         if (f.type === "checkbox") { input.checked = !!f.checked; return { f, input, node: el("label", { class: "ta-check" }, [input, f.label]) }; }
-        return { f, input, node: el("label", { class: "ta-field" }, [f.label, input]) };
+        return { f, input, node: el("label", { class: "ta-field" }, [f.label, input, f.hint ? el("span", { class: "muted", style: "font-weight:400", text: f.hint }) : null]) };
       });
       const err = el("p", { class: "t-error", hidden: true, role: "alert" });
       const ok = el("button", { class: `ta-btn${danger ? " danger" : ""}`, type: "button", text: confirmLabel || "Confirmar" });
       const cancel = el("button", { class: "ta-btn ghost", type: "button", text: "Cancelar" });
-      const m = openModal(title, el("div", { class: "t-form" }, [text ? el("p", { class: "muted", text }) : null, ...inputs.map((i) => i.node), err, el("div", { class: "ta-dialog-actions" }, [cancel, ok])]));
-      cancel.addEventListener("click", () => { m.close(); resolve(null); });
+      let answer = null;
+      const m = openModal(title, el("div", { class: "t-form" }, [text ? el("p", { class: "muted", text }) : null, ...inputs.map((i) => i.node), err, el("div", { class: "ta-dialog-actions" }, [cancel, ok])]), { onClose: () => resolve(answer) });
+      cancel.addEventListener("click", () => m.close());
       ok.addEventListener("click", () => {
         const values = {}; let bad = "";
-        inputs.forEach(({ f, input }) => { const v = f.type === "checkbox" ? input.checked : input.value.trim(); if (f.required && !v) bad = `${f.label}: campo obligatorio.`; values[f.key] = v; });
+        inputs.forEach(({ f, input }) => { const v = f.type === "checkbox" ? input.checked : f.type === "file" ? (input.files && input.files[0]) || null : input.value.trim(); if (f.required && !v) bad = `${f.label}: campo obligatorio.`; values[f.key] = v; });
+        const extra = !bad && validateExtra ? validateExtra(values) : ""; if (extra) bad = extra;
         if (bad) { err.textContent = bad; err.hidden = false; return; }
-        m.close(); resolve(values);
+        answer = values; m.close();
       });
     });
   }
@@ -65,33 +79,44 @@
     state.superAdmin = !!role.is_super_admin;
     state.perms = new Set();
     if (!state.superAdmin) { (await must(client().rpc("admin_current_module_permissions"))).filter((r) => r.allowed).forEach((r) => state.perms.add(r.permission_key)); }
+    state.fin = { superadministrador: state.superAdmin, explicitos: [] };
+    try { const f = await must(client().rpc("tienda_mis_permisos_financieros")); if (f) state.fin = { superadministrador: !!f.superadministrador, explicitos: f.explicitos || [] }; }
+    catch (_) { /* sin la función (base anterior a RC6): ninguna acción financiera nueva */ }
     return true;
   }
   function tabsAllowed() {
     return [
       can("store_articles", "view") && ["articulos", "Artículos"],
       can("store_orders", "view") && ["ordenes", "Órdenes"],
-      (can("store_finance", "view") || can("store_finance", "contributions")) && ["finanzas", "Aportes y reportes"],
+      (can("store_vendors", "view") || can("store_vendors", "manage")) && ["vendedores", "Vendedores"],
+      (can("store_finance", "view") || can("store_finance", "contributions") || can("store_finance", "prepare") || can("store_finance", "settle")) && ["finanzas", "Aportes y reportes"],
       (can("store_settings", "params") || can("store_settings", "recipients")) && ["config", "Configuración"],
     ].filter(Boolean);
   }
   async function loadShared() {
     state.config = (await must(client().from("tienda_config").select("*").maybeSingle())) || {};
     state.categorias = (await must(client().from("tienda_categorias").select("*").order("orden").order("nombre"))) || [];
+    await loadVendedores();
   }
+  async function loadVendedores() {
+    state.vendedores = [];
+    if (!(can("store_articles", "view") || can("store_vendors", "view") || can("store_vendors", "manage"))) return;
+    try { state.vendedores = (await must(client().rpc("tienda_vendedores_opciones"))) || []; } catch (_) { state.vendedores = []; }
+  }
+  const vendedorNombre = (id) => { const v = state.vendedores.find((x) => x.id === id); return v ? v.nombre : ""; };
   function showTabs() {
     const tabs = tabsAllowed();
     const nav = $("tabs"); nav.replaceChildren();
     tabs.forEach(([key, label]) => nav.appendChild(el("button", { class: "ta-tab", type: "button", role: "tab", "aria-selected": String(state.tab === key), text: label, onclick: () => selectTab(key) })));
   }
-  function selectTab(key) { state.tab = key; showTabs(); const render = { articulos: renderArticulos, ordenes: renderOrdenes, finanzas: renderFinanzas, config: renderConfig }[key]; $("panel").replaceChildren(el("p", { class: "muted", text: "Cargando…" })); Promise.resolve().then(render).catch(fail); }
+  function selectTab(key) { state.tab = key; showTabs(); const render = { articulos: renderArticulos, ordenes: renderOrdenes, vendedores: renderVendedores, finanzas: renderFinanzas, config: renderConfig }[key]; $("panel").replaceChildren(el("p", { class: "muted", text: "Cargando…" })); Promise.resolve().then(render).catch(fail); }
 
   // ---------- campos reutilizables ----------
   function field(label, input, hint) { return el("label", { class: "ta-field" }, [label, input, hint ? el("span", { class: "muted", style: "font-weight:400", text: hint }) : null]); }
   function pill(text, cls) { return el("span", { class: `pill ${cls || ""}`, text }); }
   const ESTADO_ART = { borrador: ["Borrador", "warn"], publicado: ["Publicado", "ok"], agotado: ["Agotado", "bad"], desactivado: ["Desactivado", ""] };
   const ESTADO_ORD = { recibida: ["Recibida", "info"], en_proceso: ["En proceso", "warn"], completada: ["Completada", "ok"], entregada: ["Entregada", "ok"], cancelada: ["Cancelada", "bad"], expirada: ["Expirada", "bad"] };
-  const ESTADO_PAGO = { pendiente: ["Pago pendiente", "warn"], pagado: ["Pagado", "ok"], reembolsado: ["Reembolsado", "bad"] };
+  const ESTADO_PAGO = { pendiente: ["Pago pendiente", "warn"], parcial: ["Pago parcial", "warn"], pagado: ["Pagado", "ok"], reembolsado_parcial: ["Reembolso parcial", "warn"], reembolsado: ["Reembolsado", "bad"] };
   // Tiempo restante de una reserva (la fecha la calcula el servidor; aquí solo se presenta).
   function restante(iso) {
     const ms = new Date(iso).getTime() - Date.now();
@@ -128,15 +153,36 @@
         if (can("store_articles", "delete") && a.estado === "desactivado") acts.push(el("button", { class: "ta-btn small ghost", type: "button", text: "Reactivar", onclick: () => run(() => setArticleState(a, "borrador")) }));
         list.appendChild(el("div", { class: "ta-row" }, [
           imgs[0] ? el("img", { class: "thumb", src: imgs[0].url, alt: "" }) : el("div", { class: "thumb" }),
-          el("div", {}, [el("h3", { text: a.nombre }), el("small", { text: `${a.sku} · ${money(a.precio)} · aporte ${Number(a.aporte_pct)}%` }),
+          el("div", {}, [el("h3", { text: a.nombre }), el("small", { text: `${a.sku} · ${money(a.precio)} · aporte ${Number(a.aporte_pct)}% · ${a.vendedor_id ? (vendedorNombre(a.vendedor_id) || "vendedor asignado") : "sin vendedor"}` }),
             el("small", { text: `Existencias ${stock}${reserved ? ` (${reserved} reservadas)` : ""} · ${imgs.length} ${imgs.length === 1 ? "imagen" : "imágenes"}` }), badge(ESTADO_ART, a.estado)]),
           el("div", { class: "acts" }, acts),
         ]));
       });
     };
     q.addEventListener("input", draw); est.addEventListener("change", draw);
-    $("panel").replaceChildren(el("div", { class: "ta-bar" }, [q, est, can("store_articles", "create") ? el("button", { class: "ta-btn", type: "button", text: "Nuevo artículo", onclick: () => openArticleEditor(null) }) : null]), list);
+    // §8: artículos anteriores a RC6 sin vendedor → revisión y asignación con motivo (no se publican sin vendedor activo).
+    const sinVendedor = state.articulos.filter((a) => !a.vendedor_id).length;
+    const aviso = sinVendedor ? el("div", { class: "ta-bar ta-alert", role: "status" }, [el("span", { text: `${sinVendedor} ${sinVendedor === 1 ? "artículo no tiene" : "artículos no tienen"} vendedor asignado: no pueden publicarse hasta asignarlo.` }),
+      can("store_articles", "edit") ? el("button", { class: "ta-btn small soft", type: "button", text: "Revisar y asignar", onclick: () => run(openSinVendedor) }) : null]) : null;
+    $("panel").replaceChildren(aviso || "", el("div", { class: "ta-bar" }, [q, est, can("store_articles", "create") ? el("button", { class: "ta-btn", type: "button", text: "Nuevo artículo", onclick: () => openArticleEditor(null) }) : null]), list);
     draw();
+  }
+
+  async function openSinVendedor() {
+    const rows = await must(client().rpc("tienda_articulos_sin_vendedor"));
+    const activos = state.vendedores.filter((v) => v.activo);
+    const list = el("div", { class: "ta-list" });
+    if (!rows.length) list.appendChild(el("p", { class: "muted", text: "Todos los artículos tienen vendedor." }));
+    let dlg;
+    rows.forEach((a) => list.appendChild(el("div", { class: "ta-row" }, [el("div", {}), el("div", {}, [el("h3", { text: a.nombre }), el("small", { text: `${a.sku} · ${(ESTADO_ART[a.estado] || [a.estado])[0]} · ${a.ventas} ${Number(a.ventas) === 1 ? "venta" : "ventas"} registradas` })]),
+      el("div", { class: "acts" }, [el("button", { class: "ta-btn small", type: "button", text: "Asignar", disabled: !activos.length, onclick: () => run(async () => {
+        const r = await ask({ title: `Asignar vendedor · ${a.nombre}`, text: "La asignación queda auditada. Las ventas anteriores conservan su registro histórico.", confirmLabel: "Asignar",
+          fields: [{ key: "v", label: "Vendedor", type: "select", options: activos.map((v) => [v.id, `${v.nombre} (${v.codigo})`]) }, { key: "motivo", label: "Motivo", type: "textarea", required: true }] });
+        if (!r) return;
+        await must(client().rpc("tienda_asignar_vendedor_articulo", { p_articulo: a.id, p_vendedor: r.v, p_motivo: r.motivo }));
+        dlg.close(); toast("Vendedor asignado"); await renderArticulos();
+      }) })])])));
+    dlg = openModal("Artículos sin vendedor", el("div", {}, [activos.length ? null : el("p", { class: "t-error", text: "No hay vendedores activos: crea o activa uno en la pestaña Vendedores." }), list]), { wide: true });
   }
 
   async function setArticleState(a, estado, confirmFirst) {
@@ -163,7 +209,9 @@
       descripcion: el("textarea", { maxlength: "4000", rows: "4" }), categoria: el("select", {}, [el("option", { value: "", text: "Selecciona…" }), ...state.categorias.filter((c) => c.activa || c.id === a.categoria_id).map((c) => el("option", { value: c.id, text: c.nombre }))]),
       precio: el("input", { type: "number", min: "0", step: "0.01", inputmode: "decimal", value: a.precio ?? "" }), descuento: el("input", { type: "number", min: "0", max: "100", step: "0.01", value: a.descuento_pct ?? 0 }),
       itbis: el("input", { type: "number", min: "0", max: "100", step: "0.01", value: a.itbis_pct ?? 18 }), aporte: el("input", { type: "number", min: "0.01", max: "100", step: "0.01", value: a.aporte_pct ?? "" }),
+      vendedor: el("select", {}, [el("option", { value: "", text: "Selecciona…" }), ...state.vendedores.filter((v) => v.activo || v.id === a.vendedor_id).map((v) => el("option", { value: v.id, text: `${v.nombre} (${v.codigo})${v.activo ? "" : " · inactivo"}` }))]),
     };
+    f.vendedor.value = a.vendedor_id || "";
     f.descripcion.value = a.descripcion || ""; f.categoria.value = a.categoria_id || "";
     const usa = el("input", { type: "checkbox" }); usa.checked = model.usa;
     const varBox = el("div", {}); const imgBox = el("div", {}); const err = el("p", { class: "t-error", role: "alert", hidden: true });
@@ -227,7 +275,7 @@
     const save = el("button", { class: "ta-btn", type: "button", text: isNew ? "Crear artículo" : "Guardar cambios" });
     const dlg = openModal(isNew ? "Nuevo artículo" : (readOnly ? "Artículo" : "Editar artículo"), el("div", { class: "t-form" }, [
       el("div", { class: "ta-grid2" }, [field("Nombre", f.nombre), field("Código SKU (único)", f.sku)]),
-      field("Descripción", f.descripcion), field("Categoría", f.categoria),
+      field("Descripción", f.descripcion), el("div", { class: "ta-grid2" }, [field("Categoría", f.categoria), field("Vendedor", f.vendedor, "Obligatorio para publicar: cada artículo pertenece a un vendedor activo.")]),
       el("div", { class: "ta-grid2" }, [field(`Precio unitario (${(state.config && state.config.moneda) || "DOP"}, sin ITBIS)`, f.precio), field("Descuento (%)", f.descuento), field("ITBIS (%)", f.itbis), field("Aporte a la comunidad (%) — obligatorio", f.aporte, "Mayor que 0 y hasta 100.")]),
       el("h3", { text: "Imágenes" }), imgBox,
       el("h3", { text: "Inventario" }), el("label", { class: "ta-check" }, [usa, "Tiene tallas o colores (el inventario se lleva por combinación)"]), varBox,
@@ -253,6 +301,7 @@
     if (!f.descripcion.value.trim()) p.push("La descripción es obligatoria.");
     if (!f.sku.value.trim()) p.push("El SKU es obligatorio.");
     if (!f.categoria.value) p.push("Elige una categoría.");
+    if (!f.vendedor.value) p.push("Elige el vendedor del artículo.");
     if (!(num(f.precio.value) >= 0)) p.push("El precio debe ser un número igual o mayor que 0.");
     const d = num(f.descuento.value), i = num(f.itbis.value), ap = num(f.aporte.value);
     if (!(d >= 0 && d <= 100)) p.push("El descuento debe estar entre 0 y 100.");
@@ -294,7 +343,8 @@
     // 1) Subir imágenes nuevas (optimizadas para móvil por el helper existente).
     for (const im of model.imagenes) { if (im.file) { im.url = await S.uploadImageToSupabaseBucket(im.file, "mcp930-images", "tienda"); subidas.push(im.url); } }
     const fields = { sku: f.sku.value.trim(), nombre: f.nombre.value.trim(), descripcion: f.descripcion.value.trim(), categoria_id: f.categoria.value,
-      precio: Number(f.precio.value), descuento_pct: Number(f.descuento.value), itbis_pct: Number(f.itbis.value), aporte_pct: Number(f.aporte.value), usa_variantes: model.usa };
+      precio: Number(f.precio.value), descuento_pct: Number(f.descuento.value), itbis_pct: Number(f.itbis.value), aporte_pct: Number(f.aporte.value), usa_variantes: model.usa,
+      vendedor_id: f.vendedor.value || null };
     // 2) Artículo.
     if (isNew) await must(c.from("tienda_articulos").insert({ id: a.id, ...fields, estado: "borrador" }));
     else await must(c.from("tienda_articulos").update(fields).eq("id", a.id));
@@ -327,7 +377,7 @@
     const desde = el("input", { type: "date", "aria-label": "Desde" }), hasta = el("input", { type: "date", "aria-label": "Hasta" });
     const list = el("div", { class: "ta-list" });
     const load = async () => {
-      let query = client().from("tienda_ordenes").select("id,numero,nombre,apellido,telefono,whatsapp,email,estado,estado_pago,total,aporte_total,created_at,reserva_vence_at,expirada_at,tienda_orden_lineas(nombre,cantidad)").order("created_at", { ascending: false }).limit(200);
+      let query = client().from("tienda_ordenes").select("id,numero,nombre,apellido,telefono,whatsapp,email,estado,estado_pago,total,aporte_total,created_at,reserva_vence_at,expirada_at,tienda_orden_lineas(nombre,cantidad),tienda_orden_vendedores(vendedor_nombre)").order("created_at", { ascending: false }).limit(200);
       if (desde.value) query = query.gte("created_at", new Date(`${desde.value}T00:00:00`).toISOString());
       if (hasta.value) query = query.lte("created_at", new Date(`${hasta.value}T23:59:59.999`).toISOString());
       if (est.value) query = query.eq("estado", est.value);
@@ -339,7 +389,8 @@
       if (!rows.length) list.appendChild(el("div", { class: "t-empty" }, [el("h2", { text: "Sin órdenes" }), el("p", { text: "No hay órdenes con esos filtros." })]));
       rows.forEach((o) => list.appendChild(el("div", { class: "ta-row" }, [
         el("div", { class: "thumb", style: "display:grid;place-items:center;font-weight:700", text: "#" }),
-        el("div", {}, [el("h3", { text: o.numero }), el("small", { text: `${o.nombre} ${o.apellido} · ${o.telefono}${o.whatsapp ? " · WhatsApp" : ""}${o.email ? ` · ${o.email}` : ""}` }), el("small", { text: (o.tienda_orden_lineas || []).map((l) => `${l.cantidad}× ${l.nombre}`).join(", ") }), el("small", { text: `${fmtDate(o.created_at)} · ${money(o.total)} · aporte ${money(o.aporte_total)}` }),
+        el("div", {}, [el("h3", { text: o.numero }), el("small", { text: `${o.nombre} ${o.apellido} · ${o.telefono}${o.whatsapp ? " · WhatsApp" : ""}${o.email ? ` · ${o.email}` : ""}` }), el("small", { text: (o.tienda_orden_lineas || []).map((l) => `${l.cantidad}× ${l.nombre}`).join(", ") }),
+          (o.tienda_orden_vendedores || []).length ? el("small", { text: `${(o.tienda_orden_vendedores || []).length > 1 ? `${o.tienda_orden_vendedores.length} vendedores: ` : "Vendedor: "}${o.tienda_orden_vendedores.map((x) => x.vendedor_nombre || "sin asignar").join(", ")}` }) : null, el("small", { text: `${fmtDate(o.created_at)} · ${money(o.total)} · aporte ${money(o.aporte_total)}` }),
           o.estado_pago === "pendiente" && ["recibida", "en_proceso"].includes(o.estado) && o.reserva_vence_at ? el("small", { class: "reserva", text: `Reserva vence ${fmtDate(o.reserva_vence_at)} · restan ${restante(o.reserva_vence_at)}` }) : null,
           o.estado === "expirada" && o.expirada_at ? el("small", { class: "reserva", text: `Expiró ${fmtDate(o.expirada_at)} · inventario liberado` }) : null,
           el("span", {}, [badge(ESTADO_ORD, o.estado), " ", badge(ESTADO_PAGO, o.estado_pago)])]),
@@ -363,11 +414,8 @@
   async function openOrder(id, onChange) {
     const o = await must(client().rpc("tienda_orden_admin", { p_orden: id }));
     const notifs = await must(client().from("tienda_notificaciones").select("*").eq("orden_id", id).order("created_at"));
+    const ops = o.operaciones || [];
     const c = o.comprador || {};
-    const lines = el("table", { class: "ta-table" }, [el("thead", {}, [el("tr", {}, ["Artículo", "Cant.", "P. unit.", "Desc.", "ITBIS", "Total", "Aporte"].map((h) => el("th", { text: h })))]),
-      el("tbody", {}, (o.lineas || []).map((l) => el("tr", {}, [
-        el("td", { text: `${l.nombre}${l.talla ? ` · ${l.talla}` : ""}${l.color ? ` · ${l.color}` : ""}` }), el("td", { text: String(l.cantidad) }), el("td", { text: money(l.precio_unitario) }),
-        el("td", { text: money(l.descuento) }), el("td", { text: money(l.itbis) }), el("td", { text: money(l.total) }), el("td", { text: money(l.aporte) })])))]);
     const waUrl = c.whatsapp ? T.whatsappUrl(c.nombre, o.numero, c.telefono) : null;
     const contact = el("div", { class: "ta-contact" }, [
       el("p", {}, [`${c.nombre} ${c.apellido} · ${c.telefono}`, c.whatsapp ? " · tiene WhatsApp" : ""]),
@@ -379,27 +427,43 @@
     // F-RC4-2: el aviso sale cuando la lista ya está recargada; antes, un clic durante la recarga se descartaba sin respuesta.
     const after = async () => { dlg.close(); await onChange(); toast("Orden actualizada"); };
     const reservaViva = o.estado_pago === "pendiente" && ["recibida", "en_proceso"].includes(o.estado);
-    const act = (label, fn, cls) => actions.appendChild(el("button", { class: `ta-btn small ${cls || "soft"}`, type: "button", text: label, onclick: () => run(async () => { const done = await fn(); if (done !== false) await after(); }) }));
+    const button = (box, label, fn, cls) => box.appendChild(el("button", { class: `ta-btn small ${cls || "soft"}`, type: "button", text: label, onclick: () => run(async () => { const done = await fn(); if (done !== false) await after(); }) }));
+    const act = (label, fn, cls) => button(actions, label, fn, cls);
     const call = (fn, args) => must(client().rpc(fn, args));
-    const open = !["cancelada", "expirada"].includes(o.estado) && o.estado_pago !== "reembolsado";
-    if (can("store_orders", "status") && o.estado === "recibida" && open) act("Marcar en proceso", () => call("tienda_cambiar_estado", { p_orden: id, p_estado: "en_proceso" }));
-    if (can("store_orders", "confirm_payment") && o.estado_pago === "pendiente" && open) act("Confirmar pago", async () => {
-      const r = await ask({ title: "Confirmar pago", text: `Se confirma que recibiste ${money(o.total)} de la orden ${o.numero}. El inventario reservado queda descontado.`, confirmLabel: "Confirmar pago", fields: [{ key: "ref", label: "Referencia del pago (opcional)", max: 200 }] });
-      if (!r) return false; await call("tienda_confirmar_pago", { p_orden: id, p_referencia: r.ref || null });
-    }, "");
-    if (can("store_orders", "status") && ["recibida", "en_proceso"].includes(o.estado) && o.estado_pago === "pagado") act("Marcar completada", () => call("tienda_cambiar_estado", { p_orden: id, p_estado: "completada" }));
-    if (can("store_orders", "deliver") && o.estado_pago === "pagado" && ["recibida", "en_proceso", "completada"].includes(o.estado)) act("Marcar entregada", async () => {
-      const r = await ask({ title: "Marcar entregada", text: `La orden ${o.numero} pasará a «Entregada».`, confirmLabel: "Entregada" }); if (!r) return false; await call("tienda_entregar_orden", { p_orden: id });
-    });
-    if (can("store_orders", "cancel") && !["cancelada", "expirada"].includes(o.estado) && o.estado_pago === "pendiente") act("Cancelar orden", async () => {
-      const r = await ask({ title: "Cancelar orden", text: "Se liberan las existencias reservadas. No se puede deshacer.", confirmLabel: "Cancelar orden", danger: true, fields: [{ key: "motivo", label: "Motivo", type: "textarea", required: true }] });
-      if (!r) return false; await call("tienda_cancelar_orden", { p_orden: id, p_motivo: r.motivo });
-    }, "danger");
-    if (can("store_orders", "cancel") && can("store_orders", "confirm_payment") && o.estado_pago === "pagado") act("Reembolsar", async () => {
-      const r = await ask({ title: "Reembolsar orden", text: "La orden queda cancelada y reembolsada. Si su aporte ya se entregó, se registra un ajuste negativo.", confirmLabel: "Reembolsar", danger: true,
-        fields: [{ key: "nota", label: "Nota del reembolso", type: "textarea", required: true }, { key: "reponer", type: "checkbox", label: "Devolver los artículos al inventario" }] });
-      if (!r) return false; await call("tienda_reembolsar_orden", { p_orden: id, p_nota: r.nota, p_reponer_inventario: !!r.reponer });
-    }, "danger");
+    const lineTable = (lineas, conAporte) => el("div", { style: "overflow-x:auto" }, [el("table", { class: "ta-table" }, [el("thead", {}, [el("tr", {}, ["Artículo", "Cant.", "P. unit.", "Desc.", "ITBIS", "Total", conAporte ? "Aporte" : null].filter(Boolean).map((h) => el("th", { text: h })))]),
+      el("tbody", {}, lineas.map((l) => el("tr", {}, [
+        el("td", { text: `${l.nombre}${l.talla ? ` · ${l.talla}` : ""}${l.color ? ` · ${l.color}` : ""}${Number(l.reemb_total) > 0 ? ` · reembolsado ${money(l.reemb_total)}${l.cantidad_reembolsada ? ` (${l.cantidad_reembolsada} u.)` : ""}` : ""}` }),
+        el("td", { text: String(l.cantidad) }), el("td", { text: money(l.precio_unitario) }),
+        el("td", { text: money(l.descuento) }), el("td", { text: money(l.itbis) }), el("td", { text: money(l.total) }), conAporte ? el("td", { text: money(l.aporte) }) : null])))])]);
+
+    let body;
+    if (!ops.length) {
+      // Compatibilidad (base sin operaciones): acciones sobre la orden completa, como en RC5.
+      const open = !["cancelada", "expirada"].includes(o.estado) && o.estado_pago !== "reembolsado";
+      if (can("store_orders", "status") && o.estado === "recibida" && open) act("Marcar en proceso", () => call("tienda_cambiar_estado", { p_orden: id, p_estado: "en_proceso" }));
+      if (can("store_orders", "confirm_payment") && o.estado_pago === "pendiente" && open) act("Confirmar pago", async () => {
+        const r = await ask({ title: "Confirmar pago", text: `Se confirma que recibiste ${money(o.total)} de la orden ${o.numero}. El inventario reservado queda descontado.`, confirmLabel: "Confirmar pago", fields: [{ key: "ref", label: "Referencia del pago (opcional)", max: 200 }] });
+        if (!r) return false; await call("tienda_confirmar_pago", { p_orden: id, p_referencia: r.ref || null });
+      }, "");
+      if (can("store_orders", "status") && ["recibida", "en_proceso"].includes(o.estado) && o.estado_pago === "pagado") act("Marcar completada", () => call("tienda_cambiar_estado", { p_orden: id, p_estado: "completada" }));
+      if (can("store_orders", "deliver") && o.estado_pago === "pagado" && ["recibida", "en_proceso", "completada"].includes(o.estado)) act("Marcar entregada", async () => {
+        const r = await ask({ title: "Marcar entregada", text: `La orden ${o.numero} pasará a «Entregada».`, confirmLabel: "Entregada" }); if (!r) return false; await call("tienda_entregar_orden", { p_orden: id });
+      });
+      if (can("store_orders", "cancel") && !["cancelada", "expirada"].includes(o.estado) && o.estado_pago === "pendiente") act("Cancelar orden", async () => {
+        const r = await ask({ title: "Cancelar orden", text: "Se liberan las existencias reservadas. No se puede deshacer.", confirmLabel: "Cancelar orden", danger: true, fields: [{ key: "motivo", label: "Motivo", type: "textarea", required: true }] });
+        if (!r) return false; await call("tienda_cancelar_orden", { p_orden: id, p_motivo: r.motivo });
+      }, "danger");
+      if (finCan("refund") && o.estado_pago === "pagado") act("Reembolsar", async () => {
+        const r = await ask({ title: "Reembolsar orden", text: "Reembolso total de lo pagado. Si su aporte ya se liquidó, queda un crédito a favor del vendedor.", confirmLabel: "Reembolsar", danger: true,
+          fields: [{ key: "nota", label: "Nota del reembolso", type: "textarea", required: true }, { key: "reponer", type: "checkbox", label: "Devolver los artículos al inventario" }] });
+        if (!r) return false; await call("tienda_reembolsar_orden", { p_orden: id, p_nota: r.nota, p_reponer_inventario: !!r.reponer });
+      }, "danger");
+      body = el("div", {}, [lineTable(o.lineas || [], true)]);
+    } else {
+      // RC6 (DR-47): cada vendedor es una operación con pago, entrega, cancelación y reembolso propios.
+      const justs = await justificantesDe("reembolso_id", ops.flatMap((s) => (s.reembolsos || []).map((r) => r.id)));
+      body = el("div", {}, ops.map((s) => opCard(o, s, (o.lineas || []).filter((l) => l.orden_vendedor_id === s.id), justs, { button, call, lineTable })));
+    }
     if (can("store_orders", "status") && reservaViva && o.reserva_vence_at && new Date(o.reserva_vence_at) > new Date()) act("Prorrogar reserva", async () => {
       const nueva = (h) => fmtDate(new Date(new Date(o.reserva_vence_at).getTime() + h * 3600000).toISOString());
       const r = await ask({ title: "Prorrogar reserva", text: `Orden ${o.numero} · creada ${fmtDate(o.fecha)} · vence ${fmtDate(o.reserva_vence_at)} (restan ${restante(o.reserva_vence_at)}). La prórroga se suma al vencimiento actual (24 h → nuevo vencimiento ${nueva(24)}).`, confirmLabel: "Prorrogar",
@@ -414,8 +478,8 @@
     if (can("store_orders", "status") && notifs.some((n) => n.estado !== "enviada")) {
       nBox.appendChild(el("button", { class: "ta-btn small soft", type: "button", text: "Reintentar envío", onclick: () => run(async () => {
         await must(client().rpc("tienda_reintentar_notificaciones", { p_orden: id }));
-        const { data: s } = await client().auth.getSession();
-        const res = await fetch(`${S.SUPABASE_URL}/functions/v1/send-store-notifications`, { method: "POST", headers: { "Content-Type": "application/json", apikey: S.SUPABASE_ANON_KEY, Authorization: `Bearer ${s.session.access_token}` }, body: JSON.stringify({ orden_id: id }) });
+        const { data: sess } = await client().auth.getSession();
+        const res = await fetch(`${S.SUPABASE_URL}/functions/v1/send-store-notifications`, { method: "POST", headers: { "Content-Type": "application/json", apikey: S.SUPABASE_ANON_KEY, Authorization: `Bearer ${sess.session.access_token}` }, body: JSON.stringify({ orden_id: id }) });
         if (!res.ok) throw new Error("No se pudo reenviar. Verifica la configuración de correo.");
         dlg.close(); await openOrder(id, onChange); toast("Reintento solicitado");
       }) }));
@@ -425,15 +489,151 @@
       reservaViva && o.reserva_vence_at ? el("p", { text: `Creada ${fmtDate(o.fecha)} · vence ${fmtDate(o.reserva_vence_at)} · tiempo restante: ${restante(o.reserva_vence_at)}` }) : null,
       o.estado === "expirada" ? el("p", { text: `La reserva expiró el ${fmtDate(o.expirada_at)} y el inventario fue liberado. Si el comprador sigue interesado, debe generar una orden nueva.` }) : null,
       ...(o.prorrogas || []).map((p) => el("p", { class: "muted", text: `Prórroga ${fmtDate(p.fecha)}: ${fmtDate(p.anterior)} → ${fmtDate(p.nueva)} · ${p.motivo}` }))]) : null;
-    dlg = openModal(`Orden ${o.numero}`, el("div", {}, [el("p", {}, [badge(ESTADO_ORD, o.estado), " ", badge(ESTADO_PAGO, o.estado_pago), ` · ${fmtDate(o.fecha)}`]), contact, reservaBox,
-      o.observaciones ? el("p", { class: "muted", text: `Observaciones: ${o.observaciones}` }) : null, el("div", { style: "overflow-x:auto" }, [lines]), sums, actions, nBox]), { wide: true });
+    dlg = openModal(`Orden ${o.numero}`, el("div", {}, [el("p", {}, [badge(ESTADO_ORD, o.estado), " ", badge(ESTADO_PAGO, o.estado_pago), ` · ${fmtDate(o.fecha)}`, ops.length > 1 ? ` · ${ops.length} vendedores` : ""]), contact, reservaBox,
+      o.observaciones ? el("p", { class: "muted", text: `Observaciones: ${o.observaciones}` }) : null, body, sums, actions, nBox]), { wide: true });
+  }
+
+  // Una operación (vendedor) del pedido: estado, importes, aporte, liquidación, reembolsos y sus acciones.
+  function opCard(o, s, lineas, justs, { button, call, lineTable }) {
+    const acts = el("div", { class: "ta-dialog-actions", style: "flex-wrap:wrap;justify-content:flex-start" });
+    const btn = (label, fn, cls) => button(acts, label, fn, cls);
+    const viva = !["cancelada", "expirada"].includes(s.estado);
+    const pagada = ["pagado", "reembolsado_parcial"].includes(s.estado_pago);
+    const nombre = s.vendedor_nombre || "Sin vendedor (pedido anterior a RC6)";
+    if (can("store_orders", "status") && s.estado === "recibida" && viva && s.estado_pago !== "reembolsado") btn("Marcar en proceso", () => call("tienda_op_cambiar_estado", { p_operacion: s.id, p_estado: "en_proceso" }));
+    if (can("store_orders", "confirm_payment") && s.estado_pago === "pendiente" && viva) btn("Confirmar pago", async () => {
+      const r = await ask({ title: "Confirmar pago", text: `Se confirma que ${nombre} recibió ${money(s.total)} (operación ${s.referencia}). El inventario reservado de esta operación queda descontado.`, confirmLabel: "Confirmar pago", fields: [{ key: "ref", label: "Referencia del pago (opcional)", max: 200 }] });
+      if (!r) return false; await call("tienda_op_confirmar_pago", { p_operacion: s.id, p_referencia: r.ref || null });
+    }, "");
+    if (can("store_orders", "status") && ["recibida", "en_proceso"].includes(s.estado) && pagada) btn("Marcar completada", () => call("tienda_op_cambiar_estado", { p_operacion: s.id, p_estado: "completada" }));
+    if (can("store_orders", "deliver") && pagada && ["recibida", "en_proceso", "completada"].includes(s.estado)) btn("Marcar entregada", async () => {
+      const r = await ask({ title: "Marcar entregada", text: `La operación ${s.referencia} (${nombre}) pasará a «Entregada». Desde ese momento su aporte es exigible.`, confirmLabel: "Entregada" }); if (!r) return false;
+      await call("tienda_op_entregar", { p_operacion: s.id });
+    });
+    if (can("store_orders", "cancel") && viva && s.estado_pago === "pendiente") btn("Cancelar operación", async () => {
+      const r = await ask({ title: "Cancelar operación", text: `Se liberan las existencias reservadas de ${nombre}. Las demás operaciones del pedido no cambian. No se puede deshacer.`, confirmLabel: "Cancelar operación", danger: true, fields: [{ key: "motivo", label: "Motivo", type: "textarea", required: true }] });
+      if (!r) return false; await call("tienda_op_cancelar", { p_operacion: s.id, p_motivo: r.motivo });
+    }, "danger");
+    if (finCan("refund") && pagada) btn("Reembolsar", () => openRefund(s, lineas), "danger");
+    if (can("store_vendors", "manage") && s.legado && !s.vendedor_id && state.vendedores.length) btn("Asignar vendedor", async () => {
+      const r = await ask({ title: `Asignar vendedor · ${s.referencia}`, text: "Pedido anterior a RC6: la clasificación es manual, queda auditada y no cambia importes.", confirmLabel: "Asignar",
+        fields: [{ key: "v", label: "Vendedor", type: "select", options: state.vendedores.map((v) => [v.id, `${v.nombre} (${v.codigo})`]) }, { key: "motivo", label: "Motivo (mínimo 10 caracteres)", type: "textarea", required: true }] });
+      if (!r) return false; await call("tienda_clasificar_operacion", { p_operacion: s.id, p_vendedor: r.v, p_motivo: r.motivo });
+    });
+    const liq = s.liquidacion ? `Liquidación ${s.liquidacion.numero} (${s.liquidacion.estado})` : (s.liquidada_rc5 ? "Aporte entregado con el sistema anterior (RC5)" : "");
+    const reembolsos = (s.reembolsos || []).map((r) => {
+      const js = justs.filter((j) => j.reembolso_id === r.id);
+      const box = el("li", {}, [`${r.fecha} · ${money(r.total)} · aporte ${money(r.aporte)}${r.aporte_ya_liquidado ? " (ya liquidado → crédito a favor del vendedor)" : ""} · ${r.motivo}`,
+        r.ejecutado_at ? ` · ejecutado (${r.ejecutado_referencia || "sin referencia"})` : " · pendiente de ejecutar por el vendedor", r.excepcional ? " · intervención excepcional" : "",
+        ...js.map((j) => el("button", { class: "ta-btn small ghost", type: "button", text: `Ver ${j.nombre_archivo}`, onclick: () => run(() => verJustificante(j.id)) }))]);
+      if (finCan("refund") && !r.ejecutado_at) box.appendChild(el("button", { class: "ta-btn small soft", type: "button", text: "Marcar ejecutado", onclick: () => run(async () => {
+        const x = await ask({ title: "Reembolso ejecutado", text: "Registra que el vendedor devolvió el dinero al comprador.", confirmLabel: "Registrar", fields: [{ key: "ref", label: "Referencia del pago del reembolso", required: true, max: 300 }, ...excFields("refund")] });
+        if (!x) return; await call("tienda_reembolso_ejecutado", { p_reembolso: r.id, p_referencia: x.ref, p_excepcion: excArg(x) }); toast("Reembolso actualizado");
+      }) }));
+      if (finCan("refund")) box.appendChild(el("button", { class: "ta-btn small soft", type: "button", text: "Adjuntar justificante", onclick: () => run(() => subirJustificante("reembolso", r.id, "refund")) }));
+      return box;
+    });
+    return el("section", { class: "ta-op", "aria-label": `Operación ${s.referencia}` }, [
+      el("h3", { class: "ta-h" }, [nombre, el("small", { class: "muted", text: ` · ${s.referencia}` })]),
+      el("p", {}, [badge(ESTADO_ORD, s.estado), " ", badge(ESTADO_PAGO, s.estado_pago), s.pago_referencia ? el("small", { class: "muted", text: ` · ref. ${s.pago_referencia}` }) : null]),
+      lineTable(lineas, true),
+      el("p", { class: "muted", text: `Total ${money(s.total)} · Aporte ${money(s.aporte)} · Exigible ${money(s.exigible || 0)}${liq ? ` · ${liq}` : ""}` }),
+      reembolsos.length ? el("div", {}, [el("strong", { text: "Reembolsos" }), el("ul", { class: "muted" }, reembolsos)]) : null,
+      acts]);
+  }
+
+  // Reembolso de una operación: total o por líneas (unidades o importe), con tratamiento de inventario (DR-46).
+  function openRefund(s, lineas) {
+    return new Promise((resolve) => {
+      const TRAT = [["sin_devolucion", "Sin devolución de artículos"], ["devolucion_reponer", "Devuelto: reponer al inventario"], ["defectuoso", "Devuelto defectuoso (no se repone)"],
+        ...(s.estado === "entregada" ? [] : [["cancelacion_previa", "Cancelación antes de la entrega (se repone)"]])];
+      const opts = (list) => list.map(([v, t]) => el("option", { value: v, text: t }));
+      const modo = el("select", { "aria-label": "Tipo de reembolso" }, opts([["lineas", "Por líneas (unidades o importe)"], ["total", "Total de lo pendiente de la operación"]]));
+      const tratTotal = el("select", { "aria-label": "Inventario" }, opts(TRAT));
+      const filas = lineas.map((l) => {
+        const libres = l.cantidad - (l.cantidad_reembolsada || 0); const pendiente = Number(l.total) - Number(l.reemb_total || 0);
+        const tipo = el("select", { "aria-label": `Reembolso de ${l.nombre}` }, opts([["", "No reembolsar"], ...(libres > 0 ? [["unidades", "Unidades"]] : []), ...(pendiente > 0 ? [["importe", "Importe"]] : [])]));
+        const valor = el("input", { type: "number", min: "0", step: "1", "aria-label": `Cantidad o importe de ${l.nombre}`, disabled: true });
+        const trat = el("select", { "aria-label": `Inventario de ${l.nombre}` }, opts(TRAT));
+        tipo.addEventListener("change", () => { valor.disabled = !tipo.value; valor.step = tipo.value === "importe" ? "0.01" : "1"; valor.value = ""; });
+        return { l, tipo, valor, trat, node: el("tr", {}, [el("td", { text: `${l.nombre}${l.talla ? ` · ${l.talla}` : ""}${l.color ? ` · ${l.color}` : ""}` }),
+          el("td", { text: `${libres} de ${l.cantidad} u. · ${money(pendiente)} pendiente` }), el("td", {}, [tipo]), el("td", {}, [valor]), el("td", {}, [trat])]) };
+      });
+      const tabla = el("div", { style: "overflow-x:auto" }, [el("table", { class: "ta-table" }, [el("thead", {}, [el("tr", {}, ["Línea", "Disponible", "Reembolso", "Cantidad / importe", "Inventario"].map((h) => el("th", { text: h })))]), el("tbody", {}, filas.map((f) => f.node))])]);
+      const totalBox = el("div", { hidden: true }, [field("Inventario", tratTotal)]);
+      modo.addEventListener("change", () => { tabla.hidden = modo.value !== "lineas"; totalBox.hidden = modo.value !== "total"; });
+      const motivo = el("textarea", { rows: "2", maxlength: "500" }); const ref = el("input", { type: "text", maxlength: "300" });
+      const fecha = el("input", { type: "date", value: new Date().toISOString().slice(0, 10) });
+      const exc = excFields("refund").length ? el("textarea", { rows: "2", maxlength: "500" }) : null;
+      const err = el("p", { class: "t-error", role: "alert", hidden: true });
+      const ok = el("button", { class: "ta-btn danger", type: "button", text: "Registrar reembolso" });
+      const cancel = el("button", { class: "ta-btn ghost", type: "button", text: "Cancelar" });
+      const m = openModal(`Reembolso · ${s.referencia}`, el("div", { class: "t-form" }, [
+        el("p", { class: "muted", text: "El importe se calcula en el servidor (fracción acumulada, 2 decimales). Si el aporte de la operación ya se liquidó, el ajuste queda como crédito a favor del vendedor y se compensa en sus próximas liquidaciones." }),
+        field("Tipo", modo), tabla, totalBox, field("Motivo (mínimo 5 caracteres)", motivo), el("div", { class: "ta-grid2" }, [field("Referencia (opcional)", ref), field("Fecha del reembolso", fecha)]),
+        exc ? field("Motivo de la intervención excepcional (superadministrador, mínimo 15 caracteres; queda auditado)", exc) : null,
+        err, el("div", { class: "ta-dialog-actions" }, [cancel, ok])]), { wide: true, onClose: () => resolve(hecho) });
+      let hecho = false;
+      cancel.addEventListener("click", () => m.close());
+      // Guardia propia: el diálogo se abre dentro de run() (ocupado mientras espera), así que aquí no puede usarse run().
+      let enviando = false;
+      ok.addEventListener("click", async () => {
+        if (enviando) return; enviando = true; ok.disabled = true;
+        try { await enviar(); } finally { enviando = false; ok.disabled = false; }
+      });
+      const enviar = async () => {
+        err.hidden = true;
+        const base = { p_operacion: s.id, p_motivo: motivo.value.trim(), p_referencia: ref.value.trim() || null, p_fecha: fecha.value || null, p_excepcion: exc ? exc.value.trim() : null };
+        const problema = (t) => { err.textContent = t; err.hidden = false; };
+        if (base.p_motivo.length < 5) return problema("Indica el motivo del reembolso (mínimo 5 caracteres).");
+        try {
+          if (modo.value === "total") await must(client().rpc("tienda_reembolsar_total", { ...base, p_tratamiento: tratTotal.value }));
+          else {
+            const p_lineas = filas.filter((f) => f.tipo.value).map((f) => {
+              const v = Number(f.valor.value);
+              return f.tipo.value === "unidades" ? { linea_id: f.l.id, cantidad: v, tratamiento: f.trat.value } : { linea_id: f.l.id, importe: v, tratamiento: f.trat.value };
+            });
+            if (!p_lineas.length) return problema("Elige al menos una línea a reembolsar.");
+            if (p_lineas.some((x) => !((x.cantidad ?? x.importe) > 0))) return problema("Indica una cantidad o un importe mayor que 0 en cada línea elegida.");
+            await must(client().rpc("tienda_reembolsar", { ...base, p_lineas }));
+          }
+        } catch (e) { return problema(e.message); }
+        hecho = true; m.close();
+      };
+    });
+  }
+
+  // ---------- justificantes privados (DR-48): bucket privado, URL firmada de corta duración, todo auditado ----------
+  async function justificantesDe(columna, ids) {
+    if (!ids.length || !(can("store_finance", "receipts") || can("store_finance", "settle") || can("store_finance", "refund"))) return [];
+    try { return (await must(client().from("tienda_justificantes").select("id,conciliacion_id,reembolso_id,nombre_archivo,mime,tamano,created_at").in(columna, ids))) || []; } catch (_) { return []; }
+  }
+  async function subirJustificante(tipo, padre, accion) {
+    const r = await ask({ title: "Adjuntar justificante", text: "PDF, JPG, PNG o WebP de hasta 10 MB. Se guarda en almacenamiento privado; no se puede reemplazar ni borrar.", confirmLabel: "Adjuntar",
+      fields: [{ key: "file", label: "Archivo", type: "file", accept: "application/pdf,image/jpeg,image/png,image/webp", required: true }, ...excFields(accion)],
+      validate: (v) => (!/^(application\/pdf|image\/(jpeg|png|webp))$/.test(v.file.type) ? "Tipo de archivo no admitido (PDF, JPG, PNG o WebP)." : v.file.size > 10 * 1024 * 1024 ? "El archivo supera 10 MB." : v.file.size <= 0 ? "El archivo está vacío." : "") });
+    if (!r) return;
+    const ext = { "application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" }[r.file.type];
+    const uuid = crypto.randomUUID ? crypto.randomUUID() : "00000000-0000-4000-8000-000000000000".replace(/0/g, () => Math.floor(Math.random() * 16).toString(16));
+    const ruta = `${tipo === "conciliacion" ? "conciliaciones" : "reembolsos"}/${padre}/${uuid}.${ext}`;
+    const { error } = await client().storage.from("tienda-justificantes").upload(ruta, r.file, { contentType: r.file.type, upsert: false });
+    if (error) throw new Error(`No se pudo subir el archivo: ${error.message}`);
+    await must(client().rpc("tienda_justificante_registrar", { p_tipo: tipo, p_padre: padre, p_ruta: ruta, p_nombre: r.file.name, p_excepcion: excArg(r) }));
+    toast("Justificante adjuntado");
+  }
+  async function verJustificante(id) {
+    const ruta = await must(client().rpc("tienda_justificante_acceso", { p_justificante: id }));
+    const { data, error } = await client().storage.from("tienda-justificantes").createSignedUrl(ruta, 60);
+    if (error || !data) throw new Error("No se pudo abrir el justificante.");
+    const a = el("a", { href: data.signedUrl, target: "_blank", rel: "noopener noreferrer" }); document.body.appendChild(a); a.click(); a.remove();
   }
 
   // ====================================================================================
   // FINANZAS
   // ====================================================================================
-  const finState = { desde: "", hasta: "", estado: "", pago: "", categoria: "" };
+  const finState = { desde: "", hasta: "", estado: "", pago: "", categoria: "", vendedor: "", tipo: "pedidos", liqVendedor: "" };
   function loadScript(src) { return new Promise((ok, no) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => no(new Error("No se pudo cargar la librería de Excel.")); document.head.appendChild(s); }); }
+  const stat = (label, value, hint) => el("div", { class: "ta-stat", title: hint || null }, [el("span", { text: label }), el("strong", { text: value })]);
 
   async function renderFinanzas() {
     const panel = $("panel"); panel.replaceChildren();
@@ -445,88 +645,313 @@
       const apply = el("button", { class: "ta-btn small", type: "button", text: "Aplicar", onclick: () => run(() => renderFinanzas()) });
       wrap.appendChild(el("div", { class: "ta-bar" }, [field("Desde", inp("desde", "date")), field("Hasta", inp("hasta", "date")),
         field("Estado", sel("estado", [["", "Todos"], ...Object.entries(ESTADO_ORD).map(([k, [t]]) => [k, t])])), field("Pago", sel("pago", [["", "Todos"], ...Object.entries(ESTADO_PAGO).map(([k, [t]]) => [k, t])])),
-        field("Categoría", sel("categoria", [["", "Todas"], ...state.categorias.map((x) => [x.id, x.nombre])])), apply]));
-      const args = { p_desde: finState.desde || null, p_hasta: finState.hasta || null, p_estado: finState.estado || null, p_pago: finState.pago || null, p_articulo: null, p_categoria: finState.categoria || null };
-      const d = await must(client().rpc("tienda_dashboard", args)); const ap = d.aportes;
-      const stat = (label, value) => el("div", { class: "ta-stat" }, [el("span", { text: label }), el("strong", { text: value })]);
+        field("Categoría", sel("categoria", [["", "Todas"], ...state.categorias.map((x) => [x.id, x.nombre])])),
+        state.vendedores.length ? field("Vendedor", sel("vendedor", [["", "Todos"], ...state.vendedores.map((v) => [v.id, v.nombre])])) : null, apply]));
+      const args = { p_desde: finState.desde || null, p_hasta: finState.hasta || null, p_estado: finState.estado || null, p_pago: finState.pago || null, p_articulo: null, p_categoria: finState.categoria || null, p_vendedor: finState.vendedor || null };
+      const d = await must(client().rpc("tienda_dashboard", args)); const ap = d.aportes || {}; const op = d.operaciones || {};
+      const n = (v) => money(v || 0);
       wrap.appendChild(el("div", { class: "ta-cards" }, [
         stat("Órdenes", String(d.ordenes.total)), stat("Recibidas", String(d.ordenes.recibidas)), stat("En proceso", String(d.ordenes.en_proceso)), stat("Completadas", String(d.ordenes.completadas)), stat("Entregadas", String(d.ordenes.entregadas)), stat("Canceladas", String(d.ordenes.canceladas)),
-        stat("Ventas pagadas", money(d.ventas_pagadas)), stat("Ventas pendientes de pago", money(d.ventas_pendientes_pago)), stat("Descuentos", money(d.total_descuentos)), stat("ITBIS", money(d.total_itbis)),
-        stat("Aporte estimado (sin pagar)", money(ap.estimado)), stat("Aporte confirmado (pagado)", money(ap.confirmado)), stat("Aporte pendiente de entregar", money(ap.pendiente_entrega)), stat("Aporte entregado", money(ap.entregado)), stat("Ajustes por reembolso", money(ap.ajustes_por_reembolso))]));
-      const rows = await must(client().rpc("tienda_reporte", { ...args, p_para_exportar: false }));
-      const exp = el("div", { class: "ta-bar" });
+        op.total !== undefined ? stat("Operaciones (por vendedor)", String(op.total)) : null, op.pagadas_sin_entregar !== undefined ? stat("Pagadas sin entregar", String(op.pagadas_sin_entregar)) : null,
+        stat("Ventas pagadas", n(d.ventas_pagadas)), stat("Ventas pendientes de pago", n(d.ventas_pendientes_pago)), d.reembolsos !== undefined ? stat("Reembolsos", n(d.reembolsos)) : null, stat("Descuentos", n(d.total_descuentos)), stat("ITBIS", n(d.total_itbis))]));
+      wrap.appendChild(el("h3", { text: "Aportes a la comunidad" }));
+      // Ciclo del aporte (DR-45): estimado (sin pagar) → devengado (pagado) → exigible (pagado y entregado) → en liquidación → liquidado.
+      wrap.appendChild(el("div", { class: "ta-cards" }, [
+        stat("Aporte estimado (sin pagar)", n(ap.estimado)),
+        ap.devengado !== undefined ? stat("Devengado (pagado, sin entregar)", n(ap.devengado), "Aún no exigible: falta la entrega.") : stat("Aporte confirmado (pagado)", n(ap.confirmado)),
+        ap.exigible !== undefined ? stat("Exigible (pagado y entregado)", n(ap.exigible)) : null,
+        ap.pendiente_liquidacion !== undefined ? stat("Pendiente de liquidar", n(ap.pendiente_liquidacion)) : stat("Aporte pendiente de entregar", n(ap.pendiente_entrega)),
+        ap.en_liquidacion !== undefined ? stat("En liquidación (preparada)", n(ap.en_liquidacion)) : null,
+        ap.liquidado !== undefined ? stat("Liquidado", n(ap.liquidado)) : stat("Aporte entregado", n(ap.entregado)),
+        ap.liquidado_rc5 ? stat("Entregado con el sistema anterior", n(ap.liquidado_rc5)) : null,
+        ap.sin_vendedor ? stat("Exigible sin vendedor asignado", n(ap.sin_vendedor), "Pedidos anteriores a RC6: asigna el vendedor desde el detalle del pedido.") : null,
+        ap.saldo_favor_vendedores !== undefined ? stat("Saldo a favor de vendedores", n(ap.saldo_favor_vendedores), "Créditos por reembolsos de aportes ya liquidados; se compensan en sus próximas liquidaciones.") : stat("Ajustes por reembolso", n(ap.ajustes_por_reembolso)),
+        ap.recibido !== undefined ? stat("Recibido (DOP)", n(ap.recibido)) : null,
+        ap.diferencias_conciliacion ? stat("Diferencias de conciliación", n(ap.diferencias_conciliacion)) : null]));
+      // Informes por tipo (DR-50).
+      const tipoSel = el("select", { "aria-label": "Tipo de informe" }, Object.entries(INFORMES).map(([k, x]) => el("option", { value: k, text: x.titulo })));
+      tipoSel.value = finState.tipo; tipoSel.addEventListener("change", () => { finState.tipo = tipoSel.value; run(() => renderFinanzas()); });
+      const rows = await must(client().rpc("tienda_reporte", { ...args, p_para_exportar: false, p_tipo: finState.tipo }));
+      const exp = el("div", { class: "ta-bar" }, [field("Informe", tipoSel)]);
       if (can("store_finance", "export")) {
         exp.appendChild(el("button", { class: "ta-btn small soft", type: "button", text: "Exportar Excel", onclick: () => run(() => exportReport(args, "xlsx")) }));
         exp.appendChild(el("button", { class: "ta-btn small soft", type: "button", text: "Exportar PDF", onclick: () => run(() => exportReport(args, "pdf")) }));
       }
-      wrap.appendChild(el("h3", { text: "Detalle de órdenes" })); wrap.appendChild(exp);
-      wrap.appendChild(el("div", { style: "overflow-x:auto" }, [reportTable(rows)]));
+      wrap.appendChild(el("h3", { text: INFORMES[finState.tipo].titulo })); wrap.appendChild(exp);
+      wrap.appendChild(el("div", { style: "overflow-x:auto" }, [reportTable(finState.tipo, rows || [])]));
     }
-    if (can("store_finance", "contributions") || canView) wrap.appendChild(await contributionsBlock());
+    if (can("store_finance", "contributions") || canView || can("store_finance", "prepare") || can("store_finance", "settle")) wrap.appendChild(await settlementsBlock());
     panel.replaceChildren(wrap);
   }
 
+  // ---------- informes ----------
   const TIPO_APORTE = { estimado: "Estimado", confirmado: "Confirmado", entregado: "Entregado", "sin aporte": "Sin aporte" };
-  function reportTable(rows) {
-    const heads = ["Orden", "Fecha", "Comprador", "Estado", "Pago", "Subtotal", "Desc.", "ITBIS", "Total", "Aporte", "Tipo"];
-    return el("table", { class: "ta-table" }, [el("thead", {}, [el("tr", {}, heads.map((h) => el("th", { text: h })))]),
-      el("tbody", {}, rows.length ? rows.map((r) => el("tr", {}, [r.numero, fmtDate(r.fecha), r.comprador, (ESTADO_ORD[r.estado] || [r.estado])[0], (ESTADO_PAGO[r.estado_pago] || [r.estado_pago])[0],
-        money(r.subtotal), money(r.descuento), money(r.itbis), money(r.total), money(r.aporte), TIPO_APORTE[r.aporte_tipo] || r.aporte_tipo].map((t) => el("td", { text: String(t) }))))
-        : [el("tr", {}, [el("td", { colspan: String(heads.length), text: "Sin datos para estos filtros." })])])]);
+  const ESTADO_APORTE = { estimado: "Estimado", devengado: "Devengado", exigible: "Exigible", en_liquidacion: "En liquidación", liquidado: "Liquidado", liquidado_rc5: "Liquidado (anterior)", sin_aporte: "Sin aporte", "sin aporte": "Sin aporte", mixto: "Mixto" };
+  const ESTADO_LIQ = { preparada: ["Preparada", "warn"], confirmada: ["Confirmada", "ok"], descartada: ["Descartada", ""] };
+  const TIPO_AJUSTE = { reduccion_exigible: "Reducción del exigible", credito_vendedor: "Crédito a favor del vendedor" };
+  // Columnas: [clave, título, tipo]. Tipos: t texto, m importe, d fecha, f fecha y hora, n número, b sí/no, x tasa, y función de etiqueta.
+  const lbl = (map) => (v) => (Array.isArray(map[v]) ? map[v][0] : map[v]) || v;
+  const INFORMES = {
+    pedidos: { titulo: "Pedidos", cols: [["numero", "Pedido", "t"], ["fecha", "Fecha", "f"], ["comprador", "Comprador", "t"], ["telefono", "Teléfono", "t", true], ["estado", "Estado", lbl(ESTADO_ORD)], ["estado_pago", "Pago", lbl(ESTADO_PAGO)],
+      ["operaciones", "Vendedores", "n"], ["subtotal", "Subtotal", "m"], ["descuento", "Desc.", "m"], ["itbis", "ITBIS", "m"], ["total", "Total", "m"], ["reembolsado", "Reembolsado", "m"], ["aporte", "Aporte", "m"], ["aporte_tipo", "Tipo", lbl(TIPO_APORTE)], ["estado_aporte", "Estado del aporte", lbl(ESTADO_APORTE)]] },
+    operaciones: { titulo: "Operaciones por vendedor", cols: [["referencia", "Operación", "t"], ["pedido", "Pedido", "t"], ["fecha", "Fecha", "f"], ["vendedor", "Vendedor", "t"], ["estado", "Estado", lbl(ESTADO_ORD)], ["estado_pago", "Pago", lbl(ESTADO_PAGO)],
+      ["entregada_at", "Entregada", "f"], ["total", "Total", "m"], ["reembolsado", "Reembolsado", "m"], ["aporte", "Aporte", "m"], ["aporte_vivo", "Aporte vigente", "m"], ["estado_aporte", "Estado del aporte", lbl(ESTADO_APORTE)], ["liquidacion", "Liquidación", "t"]] },
+    lineas: { titulo: "Líneas vendidas", cols: [["pedido", "Pedido", "t"], ["fecha", "Fecha", "f"], ["operacion", "Operación", "t"], ["vendedor", "Vendedor", "t"], ["sku", "SKU", "t"], ["articulo", "Artículo", "t"], ["categoria", "Categoría", "t"],
+      ["cantidad", "Cant.", "n"], ["precio_unitario", "P. unit.", "m"], ["descuento", "Desc.", "m"], ["itbis", "ITBIS", "m"], ["total", "Total", "m"], ["aporte_pct", "Aporte %", "n"], ["aporte", "Aporte", "m"],
+      ["cantidad_reembolsada", "Cant. reemb.", "n"], ["reembolsado", "Reembolsado", "m"], ["aporte_reembolsado", "Aporte reemb.", "m"], ["estado_aporte", "Estado del aporte", lbl(ESTADO_APORTE)]] },
+    articulos: { titulo: "Por artículo", cols: [["sku", "SKU", "t"], ["articulo", "Artículo", "t"], ["vendedor", "Vendedor", "t"], ["unidades", "Unidades", "n"], ["unidades_reembolsadas", "Reembolsadas", "n"], ["venta_neta", "Venta neta", "m"], ["itbis", "ITBIS", "m"], ["total_pagado", "Total pagado", "m"], ["reembolsado", "Reembolsado", "m"], ["aporte", "Aporte", "m"]] },
+    vendedores: { titulo: "Por vendedor (saldos)", cols: [["codigo", "Código", "t"], ["vendedor", "Vendedor", "t"], ["activo", "Activo", "b"], ["operaciones", "Operaciones", "n"], ["ventas_pagadas", "Ventas pagadas", "m"], ["reembolsos", "Reembolsos", "m"], ["aporte_exigible", "Aporte exigible", "m"],
+      ["pendiente_liquidacion", "Pendiente de liquidar", "m"], ["liquidado_neto", "Liquidado (neto)", "m"], ["recibido", "Recibido", "m"], ["saldo_pendiente", "Saldo pendiente", "m"], ["saldo_favor_vendedor", "Saldo a favor del vendedor", "m"]] },
+    reembolsos: { titulo: "Reembolsos", cols: [["fecha", "Fecha", "d"], ["operacion", "Operación", "t"], ["vendedor", "Vendedor", "t"], ["tipo", "Tipo", "t"], ["motivo", "Motivo", "t"], ["referencia", "Referencia", "t"], ["total", "Total", "m"], ["itbis", "ITBIS", "m"], ["aporte", "Aporte", "m"],
+      ["aporte_ya_liquidado", "Aporte ya liquidado", "b"], ["ejecutado", "Ejecutado", "b"], ["excepcional", "Excepcional", "b"]] },
+    ajustes: { titulo: "Ajustes por vendedor", cols: [["fecha", "Fecha", "f"], ["vendedor", "Vendedor", "t"], ["operacion", "Operación", "t"], ["tipo", "Tipo", lbl(TIPO_AJUSTE)], ["importe", "Importe", "m"], ["aplicado", "Compensado", "m"], ["saldo", "Saldo", "m"], ["motivo", "Motivo", "t"]] },
+    liquidaciones: { titulo: "Liquidaciones", cols: [["numero", "Número", "t"], ["vendedor", "Vendedor", "t"], ["estado", "Estado", lbl(ESTADO_LIQ)], ["periodo_desde", "Desde", "d"], ["periodo_hasta", "Hasta", "d"], ["preparada_at", "Preparada", "f"], ["fecha_confirmacion", "Confirmada", "d"],
+      ["operaciones", "Operaciones", "n"], ["aporte_bruto", "Bruto", "m"], ["ajustes_aplicados", "Ajustes", "m"], ["aporte_neto", "Neto", "m"], ["recibido_dop", "Recibido (DOP)", "m"], ["diferencia", "Diferencia", "m"], ["saldo_pendiente", "Saldo pendiente", "m"], ["excepcional", "Excepcional", "b"]] },
+    conciliaciones: { titulo: "Conciliaciones", cols: [["fecha", "Fecha", "d"], ["liquidacion", "Liquidación", "t"], ["vendedor", "Vendedor", "t"], ["metodo", "Método", "t"], ["referencia_bancaria", "Referencia", "t"], ["moneda", "Moneda", "t"], ["importe_bruto", "Bruto", "n2"], ["comision", "Comisión", "n2"],
+      ["comision_moneda", "Moneda comisión", "t"], ["importe_neto", "Neto", "n2"], ["tipo_cambio", "Tipo de cambio", "x"], ["equivalente_dop", "Equivalente DOP", "m"], ["comision_dop", "Comisión DOP", "m"], ["diferencia_cambio_dop", "Dif. cambio DOP", "m"], ["estado", "Estado", "t"], ["justificantes", "Justificantes", "n"]] },
+  };
+  const fmtCol = (kind, v) => {
+    if (v === null || v === undefined || v === "") return "";
+    if (typeof kind === "function") return kind(v);
+    if (kind === "m") return money(v);
+    if (kind === "n2") return Number(v).toLocaleString("es-DO", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    if (kind === "x") return Number(v).toLocaleString("es-DO", { maximumFractionDigits: 6 });
+    if (kind === "f") return fmtDate(v);
+    if (kind === "d") return String(v).slice(0, 10);
+    if (kind === "b") return v ? "Sí" : "No";
+    return String(v);
+  };
+  function reportTable(tipo, rows) {
+    const cols = INFORMES[tipo].cols.filter((c) => !c[3]);
+    return el("table", { class: "ta-table" }, [el("thead", {}, [el("tr", {}, cols.map((c) => el("th", { text: c[1] })))]),
+      el("tbody", {}, rows.length ? rows.map((r) => el("tr", {}, cols.map(([k, , kind]) => el("td", { text: fmtCol(kind, r[k]) }))))
+        : [el("tr", {}, [el("td", { colspan: String(cols.length), text: "Sin datos para estos filtros." })])])]);
   }
+  /** Inyección de fórmulas (§24): un texto que empieza por = + - @ (o tabulador/retorno) se exporta precedido de un apóstrofo,
+   *  para que Excel/LibreOffice lo traten siempre como texto y nunca lo evalúen. Los importes se exportan como números. */
+  function celdaSegura(v) { const t = v == null ? "" : String(v); return /^[=+\-@\t\r]/.test(t) ? `'${t}` : t; }
 
   async function exportReport(args, kind) {
-    // Pide de nuevo los datos como «exportación»: el servidor exige el permiso store_finance.export.
-    const rows = await must(client().rpc("tienda_reporte", { ...args, p_para_exportar: true }));
-    const head = ["Orden", "Fecha", "Comprador", "Teléfono", "Estado", "Pago", "Subtotal", "Descuento", "ITBIS", "Total", "Aporte", "Tipo de aporte"];
-    const body = rows.map((r) => [r.numero, fmtDate(r.fecha), r.comprador, r.telefono, (ESTADO_ORD[r.estado] || [r.estado])[0], (ESTADO_PAGO[r.estado_pago] || [r.estado_pago])[0], Number(r.subtotal), Number(r.descuento), Number(r.itbis), Number(r.total), Number(r.aporte), TIPO_APORTE[r.aporte_tipo] || r.aporte_tipo]);
+    // Pide de nuevo los datos como «exportación»: el servidor exige el permiso store_finance.export y lo audita.
+    const tipo = finState.tipo; const def = INFORMES[tipo];
+    const rows = await must(client().rpc("tienda_reporte", { ...args, p_para_exportar: true, p_tipo: tipo })) || [];
+    const head = def.cols.map((c) => c[1]);
+    const numeric = (kind) => ["m", "n", "n2", "x"].includes(kind);
+    const body = rows.map((r) => def.cols.map(([k, , kind]) => (numeric(kind) ? (r[k] == null ? null : Number(r[k])) : celdaSegura(fmtCol(kind, r[k])))));
     const stamp = new Date().toISOString().slice(0, 10);
+    const nombre = tipo === "pedidos" ? `tienda-solidaria-${stamp}` : `tienda-solidaria-${tipo}-${stamp}`;
     if (kind === "xlsx") {
       // Escritor .xlsx local y fijado (write-excel-file 4.1.1, MIT) en lugar de SheetJS desde CDN.
       if (!window.writeXlsxFile) await loadScript("assets/vendor/write-excel-file-4.1.1.min.js");
       const hdr = head.map((h) => ({ value: h, fontWeight: "bold" }));
-      const data = [hdr, ...body.map((r) => r.map((v) => (typeof v === "number" ? { value: v, type: Number } : { value: v == null ? "" : String(v), type: String })))];
-      await window.writeXlsxFile(data, { sheet: "Tienda", columns: head.map(() => ({ width: 16 })) }).toFile(`tienda-solidaria-${stamp}.xlsx`);
+      const data = [hdr, ...body.map((r) => r.map((v, i) => (numeric(def.cols[i][2]) ? (v == null ? null : { value: v, type: Number }) : { value: v, type: String })))];
+      await window.writeXlsxFile(data, { sheet: def.titulo.slice(0, 31), columns: head.map(() => ({ width: 16 })) }).toFile(`${nombre}.xlsx`);
     } else {
       await T.loadPdfLibs(); const { jsPDF } = window.jspdf; const doc = new jsPDF({ orientation: "landscape" });
-      doc.setFontSize(14); doc.text("Tienda Solidaria · Reporte de ventas y aportes", 14, 14); doc.setFontSize(9); doc.text(`Generado ${new Date().toLocaleString("es-DO")}`, 14, 20);
-      doc.autoTable({ head: [head], body: body.map((r) => r.map((v, i) => (i >= 6 && i <= 10 ? money(v) : v))), startY: 25, styles: { fontSize: 7 }, headStyles: { fillColor: [166, 75, 67] } });
-      doc.save(`tienda-solidaria-${stamp}.pdf`);
+      doc.setFontSize(14); doc.text(`Tienda Solidaria · ${def.titulo}`, 14, 14); doc.setFontSize(9); doc.text(`Generado ${new Date().toLocaleString("es-DO")}`, 14, 20);
+      doc.autoTable({ head: [head], body: body.map((r) => r.map((v, i) => (v == null ? "" : def.cols[i][2] === "m" ? money(v) : numeric(def.cols[i][2]) ? fmtCol(def.cols[i][2], v) : v))), startY: 25, styles: { fontSize: 6.5 }, headStyles: { fillColor: [166, 75, 67] } });
+      doc.save(`${nombre}.pdf`);
     }
     toast("Exportación lista");
   }
 
-  async function contributionsBlock() {
-    const box = el("div", {}, [el("h3", { text: "Aportes pendientes de entregar" })]);
+  // ---------- liquidaciones por vendedor, conciliación y ajustes (DR-45..DR-49) ----------
+  async function settlementsBlock() {
+    const box = el("div", {}, [el("h3", { text: "Aportes exigibles pendientes de liquidar" }),
+      el("p", { class: "muted", text: "Solo son exigibles las operaciones pagadas y entregadas. Cada vendedor se liquida por separado: se prepara, se concilia lo recibido con su justificante y se confirma." })]);
     const pend = await must(client().rpc("tienda_aportes_pendientes"));
-    const checks = [];
-    const sumEl = el("strong", { text: money(0) });
-    const recompute = () => { sumEl.textContent = money(checks.filter((c) => c.input.checked).reduce((s, c) => s + Number(c.row.aporte), 0)); };
-    if (!pend.length) box.appendChild(el("p", { class: "muted", text: "No hay aportes confirmados por entregar. Solo cuentan órdenes pagadas y no canceladas." }));
-    else {
-      const tb = el("tbody", {});
-      pend.forEach((r) => { const input = el("input", { type: "checkbox", "aria-label": `Incluir ${r.numero}` }); input.addEventListener("change", recompute); checks.push({ row: r, input });
-        tb.appendChild(el("tr", {}, [el("td", {}, [input]), el("td", { text: r.numero }), el("td", { text: fmtDate(r.fecha) }), el("td", { text: r.comprador }), el("td", { text: money(r.total) }), el("td", { text: money(r.aporte) })])); });
-      box.appendChild(el("div", { style: "overflow-x:auto" }, [el("table", { class: "ta-table" }, [el("thead", {}, [el("tr", {}, ["", "Orden", "Fecha", "Comprador", "Total", "Aporte"].map((h) => el("th", { text: h })))]), tb])]));
-      if (can("store_finance", "settle")) {
+    box.appendChild(pend.length ? el("div", { style: "overflow-x:auto" }, [el("table", { class: "ta-table" }, [el("thead", {}, [el("tr", {}, ["Operación", "Fecha", "Comprador", "Total", "Aporte exigible"].map((h) => el("th", { text: h })))]),
+      el("tbody", {}, pend.map((r) => el("tr", {}, [r.numero, fmtDate(r.fecha), r.comprador, money(r.total), money(r.aporte)].map((t) => el("td", { text: t })))))])])
+      : el("p", { class: "muted", text: "No hay aportes exigibles pendientes de liquidar." }));
+
+    if (finCan("prepare") && state.vendedores.length) {
+      const vSel = el("select", { "aria-label": "Vendedor a liquidar" }, [el("option", { value: "", text: "Elige un vendedor…" }), ...state.vendedores.map((v) => el("option", { value: v.id, text: `${v.nombre} (${v.codigo})` }))]);
+      vSel.value = finState.liqVendedor;
+      const prepBox = el("div", {});
+      vSel.addEventListener("change", () => { finState.liqVendedor = vSel.value; run(() => drawPrep()); });
+      const drawPrep = async () => {
+        prepBox.replaceChildren();
+        if (!vSel.value) return;
+        const ops = await must(client().rpc("tienda_liquidables", { p_vendedor: vSel.value })) || [];
+        if (!ops.length) { prepBox.appendChild(el("p", { class: "muted", text: "Este vendedor no tiene operaciones liquidables (pagadas, entregadas y sin liquidar)." })); return; }
+        const checks = ops.map((r) => ({ r, input: el("input", { type: "checkbox", "aria-label": `Incluir ${r.referencia}` }) }));
+        const sum = el("strong", { text: money(0) });
+        const recompute = () => { sum.textContent = money(checks.filter((c) => c.input.checked).reduce((t, c) => t + Number(c.r.exigible), 0)); };
+        checks.forEach((c) => c.input.addEventListener("change", recompute));
         const all = el("input", { type: "checkbox" }); all.addEventListener("change", () => { checks.forEach((c) => { c.input.checked = all.checked; }); recompute(); });
-        box.appendChild(el("div", { class: "ta-bar" }, [el("label", { class: "ta-check" }, [all, "Seleccionar todas"]), el("span", {}, ["Seleccionado: ", sumEl]),
-          el("button", { class: "ta-btn small", type: "button", text: "Registrar entrega", onclick: () => run(async () => {
-            const ids = checks.filter((c) => c.input.checked).map((c) => c.row.orden_id);
-            if (!ids.length) throw new Error("Selecciona al menos una orden.");
-            const total = checks.filter((c) => c.input.checked).reduce((s, c) => s + Number(c.row.aporte), 0);
-            const r = await ask({ title: "Registrar entrega de aportes", text: `Se registra la entrega de ${money(total)} correspondiente a ${ids.length} ${ids.length === 1 ? "orden" : "órdenes"}. Una orden entregada no puede incluirse otra vez.`, confirmLabel: "Registrar entrega",
-              fields: [{ key: "fecha", type: "date", label: "Fecha de entrega", required: true, value: new Date().toISOString().slice(0, 10) }, { key: "ref", label: "Referencia (opcional)", max: 300 }] });
-            if (!r) return; await must(client().rpc("tienda_liquidar", { p_ordenes: ids, p_fecha: r.fecha, p_referencia: r.ref || null }));
-            await renderFinanzas(); toast("Entrega registrada");
+        prepBox.appendChild(el("div", { style: "overflow-x:auto" }, [el("table", { class: "ta-table" }, [el("thead", {}, [el("tr", {}, ["", "Operación", "Pedido", "Entregada", "Total", "Aporte exigible"].map((h) => el("th", { text: h })))]),
+          el("tbody", {}, checks.map(({ r, input }) => el("tr", {}, [el("td", {}, [input]), el("td", { text: r.referencia }), el("td", { text: r.pedido }), el("td", { text: fmtDate(r.entregada_at) }), el("td", { text: money(r.total) }), el("td", { text: money(r.exigible) })])))])]));
+        prepBox.appendChild(el("div", { class: "ta-bar" }, [el("label", { class: "ta-check" }, [all, "Seleccionar todas"]), el("span", {}, ["Aporte bruto seleccionado: ", sum]),
+          el("button", { class: "ta-btn small", type: "button", text: "Preparar liquidación", onclick: () => run(async () => {
+            const ids = checks.filter((c) => c.input.checked).map((c) => c.r.id);
+            if (!ids.length) throw new Error("Selecciona al menos una operación.");
+            const r = await ask({ title: "Preparar liquidación", text: `Se prepara la liquidación de ${ids.length} ${ids.length === 1 ? "operación" : "operaciones"}. Los créditos a favor de este vendedor se compensan automáticamente (del más antiguo al más reciente). Nada se cobra ni se confirma todavía.`, confirmLabel: "Preparar",
+              fields: [{ key: "desde", label: "Periodo desde (opcional)", type: "date" }, { key: "hasta", label: "Periodo hasta (opcional)", type: "date" }, { key: "notas", label: "Notas (opcional)", type: "textarea", max: 1000 }, ...excFields("prepare")] });
+            if (!r) return;
+            await must(client().rpc("tienda_liquidacion_preparar", { p_vendedor: vSel.value, p_operaciones: ids, p_desde: r.desde || null, p_hasta: r.hasta || null, p_notas: r.notas || null, p_excepcion: excArg(r) }));
+            toast("Liquidación preparada"); await renderFinanzas();
           }) })]));
-      }
+      };
+      box.appendChild(el("h3", { text: "Preparar liquidación por vendedor" }));
+      box.appendChild(el("div", { class: "ta-bar" }, [field("Vendedor", vSel)])); box.appendChild(prepBox);
+      if (vSel.value) await drawPrep();
     }
-    const [liqs, ajs] = await Promise.all([must(client().from("tienda_liquidaciones").select("*").order("fecha_entrega", { ascending: false }).limit(50)), must(client().from("tienda_ajustes").select("*").order("created_at", { ascending: false }).limit(50))]);
-    box.appendChild(el("h3", { text: "Historial de entregas" }));
-    box.appendChild(liqs.length ? el("ul", { class: "muted" }, liqs.map((l) => el("li", { text: `${l.fecha_entrega} · ${money(l.importe_total)}${l.referencia ? ` · ${l.referencia}` : ""}` }))) : el("p", { class: "muted", text: "Todavía no hay entregas registradas." }));
-    if (ajs.length) { box.appendChild(el("h3", { text: "Ajustes por reembolso" })); box.appendChild(el("ul", { class: "muted" }, ajs.map((a) => el("li", { text: `${fmtDate(a.created_at)} · ${money(a.importe)} · ${a.motivo}` })))); }
+
+    const liqs = await must(client().from("tienda_liquidaciones_vendedor").select("*, tienda_vendedores(codigo,nombre_comercial), tienda_conciliaciones(*)").order("preparada_at", { ascending: false }).limit(50)) || [];
+    const justs = await justificantesDe("conciliacion_id", liqs.flatMap((l) => (l.tienda_conciliaciones || []).map((c) => c.id)));
+    box.appendChild(el("h3", { text: "Liquidaciones" }));
+    box.appendChild(liqs.length ? el("div", { class: "ta-list" }, liqs.map((l) => liqRow(l, justs))) : el("p", { class: "muted", text: "Todavía no hay liquidaciones por vendedor." }));
+
+    const ajs = await must(client().from("tienda_ajustes_vendedor").select("*, tienda_vendedores(nombre_comercial)").order("created_at", { ascending: false }).limit(50)) || [];
+    if (ajs.length) {
+      box.appendChild(el("h3", { text: "Ajustes por reembolso" }));
+      box.appendChild(el("ul", { class: "muted" }, ajs.map((a) => el("li", { text: `${fmtDate(a.created_at)} · ${(a.tienda_vendedores && a.tienda_vendedores.nombre_comercial) || "Sin vendedor"} · ${TIPO_AJUSTE[a.tipo] || a.tipo} · ${money(a.importe)} · ${a.motivo}` }))));
+    }
+    // Historial anterior (RC5): se conserva sin cambios y solo se consulta.
+    const [liq5, aj5] = await Promise.all([must(client().from("tienda_liquidaciones").select("*").order("fecha_entrega", { ascending: false }).limit(50)), must(client().from("tienda_ajustes").select("*").order("created_at", { ascending: false }).limit(50))]);
+    if ((liq5 || []).length || (aj5 || []).length) {
+      box.appendChild(el("h3", { text: "Historial anterior (antes de liquidar por vendedor)" }));
+      if ((liq5 || []).length) box.appendChild(el("ul", { class: "muted" }, liq5.map((l) => el("li", { text: `Entrega ${l.fecha_entrega} · ${money(l.importe_total)}${l.referencia ? ` · ${l.referencia}` : ""}` }))));
+      if ((aj5 || []).length) box.appendChild(el("ul", { class: "muted" }, aj5.map((a) => el("li", { text: `Ajuste ${fmtDate(a.created_at)} · ${money(a.importe)} · ${a.motivo}` }))));
+    }
     return box;
+  }
+
+  function liqRow(l, justs) {
+    const concs = (l.tienda_conciliaciones || []).slice().sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
+    const recibido = concs.filter((c) => c.estado === "registrada").reduce((t, c) => t + Number(c.equivalente_dop), 0);
+    const acts = el("div", { class: "acts" });
+    const btn = (label, fn, cls) => acts.appendChild(el("button", { class: `ta-btn small ${cls || "soft"}`, type: "button", text: label, onclick: () => run(fn) }));
+    const reload = async (msg) => { toast(msg); await renderFinanzas(); };
+    if (l.estado === "preparada") {
+      if (finCan("settle")) btn("Registrar conciliación", async () => { if (await openConciliacion(l)) await reload("Conciliación registrada"); });
+      if (finCan("settle")) btn("Confirmar", async () => {
+        const r = await ask({ title: `Confirmar ${l.numero}`, text: `Neto a recibir ${money(l.aporte_neto)} · conciliado ${money(recibido)} (DOP). Al confirmar, las operaciones quedan liquidadas y la liquidación ya no puede modificarse. Si el neto es mayor que 0, debe constar una conciliación con justificante.`, confirmLabel: "Confirmar liquidación",
+          fields: [{ key: "fecha", label: "Fecha de confirmación", type: "date", value: new Date().toISOString().slice(0, 10), required: true }, ...excFields("settle")] });
+        if (!r) return; await must(client().rpc("tienda_liquidacion_confirmar", { p_liquidacion: l.id, p_fecha: r.fecha, p_excepcion: excArg(r) })); await reload("Liquidación confirmada");
+      }, "");
+      if (finCan("prepare")) btn("Descartar", async () => {
+        const r = await ask({ title: `Descartar ${l.numero}`, text: "Las operaciones vuelven a estar pendientes de liquidar y los créditos compensados recuperan su saldo. Queda auditado.", confirmLabel: "Descartar", danger: true,
+          fields: [{ key: "motivo", label: "Motivo", type: "textarea", required: true }, ...excFields("prepare")] });
+        if (!r) return; await must(client().rpc("tienda_liquidacion_descartar", { p_liquidacion: l.id, p_motivo: r.motivo, p_excepcion: excArg(r) })); await reload("Liquidación descartada");
+      }, "ghost");
+    }
+    const concList = concs.map((c) => {
+      const js = justs.filter((j) => j.conciliacion_id === c.id);
+      const li = el("li", {}, [`${c.fecha} · ${c.metodo} · ${Number(c.importe_bruto).toLocaleString("es-DO", { minimumFractionDigits: 2 })} ${c.moneda}`,
+        Number(c.comision) > 0 ? ` (comisión ${Number(c.comision).toLocaleString("es-DO", { minimumFractionDigits: 2 })} ${c.comision_moneda})` : "",
+        c.moneda !== "DOP" ? ` · TC ${Number(c.tipo_cambio)} → ${money(c.equivalente_dop)}` : "", c.estado === "anulada" ? ` · ANULADA (${c.anulacion_motivo || ""})` : "",
+        js.length ? "" : (c.estado === "registrada" ? " · sin justificante" : ""),
+        ...js.map((j) => el("button", { class: "ta-btn small ghost", type: "button", text: `Ver ${j.nombre_archivo}`, onclick: () => run(() => verJustificante(j.id)) }))]);
+      if (c.estado === "registrada" && finCan("settle")) {
+        li.appendChild(el("button", { class: "ta-btn small soft", type: "button", text: "Adjuntar justificante", onclick: () => run(async () => { await subirJustificante("conciliacion", c.id, "settle"); await renderFinanzas(); }) }));
+        if (l.estado === "preparada") li.appendChild(el("button", { class: "ta-btn small ghost", type: "button", text: "Anular", onclick: () => run(async () => {
+          const r = await ask({ title: "Anular conciliación", text: "Solo antes de confirmar la liquidación. Queda auditado.", confirmLabel: "Anular", danger: true, fields: [{ key: "motivo", label: "Motivo", type: "textarea", required: true }, ...excFields("settle")] });
+          if (!r) return; await must(client().rpc("tienda_conciliacion_anular", { p_conciliacion: c.id, p_motivo: r.motivo, p_excepcion: excArg(r) })); await reload("Conciliación anulada");
+        }) }));
+      }
+      return li;
+    });
+    const v = l.tienda_vendedores || {};
+    return el("div", { class: "ta-row", "aria-label": `Liquidación ${l.numero}` }, [el("div", {}),
+      el("div", {}, [el("h3", { text: `${l.numero} · ${v.nombre_comercial || ""}` }),
+        el("small", { text: `Bruto ${money(l.aporte_bruto)} · ajustes compensados ${money(l.ajustes_aplicados)} · neto ${money(l.aporte_neto)} · conciliado ${money(recibido)}${l.periodo_desde || l.periodo_hasta ? ` · periodo ${l.periodo_desde || "…"} a ${l.periodo_hasta || "…"}` : ""}` }),
+        el("small", { text: `Preparada ${fmtDate(l.preparada_at)}${l.fecha_confirmacion ? ` · confirmada ${l.fecha_confirmacion}` : ""}${l.descarte_motivo ? ` · descartada: ${l.descarte_motivo}` : ""}${l.excepcional_preparacion || l.excepcional_confirmacion ? " · intervención excepcional" : ""}` }),
+        badge(ESTADO_LIQ, l.estado), concList.length ? el("ul", { class: "muted" }, concList) : null]), acts]);
+  }
+
+  // Conciliación manual DOP/EUR (DR-48): el aporte en DOP no cambia por el tipo de cambio; las comisiones se registran sin asumir quién las paga.
+  async function openConciliacion(l) {
+    const r = await ask({ title: `Conciliación · ${l.numero}`, text: `Neto a recibir: ${money(l.aporte_neto)}. Tipo de cambio: pesos dominicanos (DOP) por 1 unidad de la moneda recibida; en DOP es 1.`, confirmLabel: "Registrar",
+      fields: [{ key: "fecha", label: "Fecha de recepción", type: "date", required: true, value: new Date().toISOString().slice(0, 10) },
+        { key: "metodo", label: "Método", type: "select", options: [["transferencia", "Transferencia"], ["deposito", "Depósito"], ["efectivo", "Efectivo"], ["otro", "Otro"]] },
+        { key: "referencia_bancaria", label: "Referencia bancaria (opcional)", max: 200 },
+        { key: "moneda", label: "Moneda recibida", type: "select", options: [["DOP", "DOP · peso dominicano"], ["EUR", "EUR · euro"], ["USD", "USD · dólar"]] },
+        { key: "importe_bruto", label: "Importe bruto recibido", type: "number", step: "0.01", min: "0", required: true },
+        { key: "comision", label: "Comisión (opcional)", type: "number", step: "0.01", min: "0" },
+        { key: "comision_moneda", label: "Moneda de la comisión", type: "select", options: [["", "La misma que el importe"], ["DOP", "DOP"], ["EUR", "EUR"], ["USD", "USD"]] },
+        { key: "importe_neto", label: "Importe neto recibido (si la comisión va en otra moneda)", type: "number", step: "0.01", min: "0" },
+        { key: "tipo_cambio", label: "Tipo de cambio efectivo (DOP por 1 unidad)", type: "number", step: "0.000001", min: "0", hint: "Obligatorio si la moneda no es DOP." },
+        { key: "tipo_cambio_referencia", label: "Tipo de cambio de referencia (opcional)", type: "number", step: "0.000001", min: "0" },
+        { key: "observaciones", label: "Observaciones (opcional)", type: "textarea", max: 1000 }, ...excFields("settle")],
+      validate: (v) => (v.moneda !== "DOP" && !(Number(v.tipo_cambio) > 0) ? "Indica el tipo de cambio efectivo." : !(Number(v.importe_bruto) > 0) ? "Indica el importe bruto recibido." : "") });
+    if (!r) return false;
+    const datos = {}; ["fecha", "metodo", "referencia_bancaria", "moneda", "importe_bruto", "comision", "comision_moneda", "importe_neto", "tipo_cambio", "tipo_cambio_referencia", "observaciones"].forEach((k) => { if (r[k] !== "" && r[k] != null) datos[k] = r[k]; });
+    if (datos.moneda === "DOP") delete datos.tipo_cambio;
+    await must(client().rpc("tienda_conciliacion_registrar", { p_liquidacion: l.id, p_datos: datos, p_excepcion: excArg(r) }));
+    return true;
+  }
+
+  // ====================================================================================
+  // VENDEDORES (DR-44): alta, edición, activación y desactivación. Nunca se borran.
+  // ====================================================================================
+  const FRECUENCIA = [["a_demanda", "A demanda"], ["semanal", "Semanal"], ["quincenal", "Quincenal"], ["mensual", "Mensual"], ["trimestral", "Trimestral"], ["otra", "Otra"]];
+  async function renderVendedores() {
+    const rows = await must(client().from("tienda_vendedores").select("*").order("nombre_comercial")) || [];
+    const q = el("input", { type: "search", class: "grow", placeholder: "Buscar por nombre o código…", "aria-label": "Buscar vendedores" });
+    const est = el("select", { "aria-label": "Estado" }, [el("option", { value: "", text: "Todos" }), el("option", { value: "1", text: "Activos" }), el("option", { value: "0", text: "Inactivos" })]);
+    const list = el("div", { class: "ta-list" });
+    const manage = can("store_vendors", "manage");
+    const draw = () => {
+      const t = q.value.trim().toLowerCase(); list.replaceChildren();
+      const items = rows.filter((v) => (!est.value || String(Number(v.activo)) === est.value) && (!t || v.nombre_comercial.toLowerCase().includes(t) || v.codigo.toLowerCase().includes(t)));
+      if (!items.length) list.appendChild(el("div", { class: "t-empty" }, [el("h2", { text: rows.length ? "Sin resultados" : "Aún no hay vendedores" }), el("p", { text: rows.length ? "Cambia los filtros." : "Crea el primero con «Nuevo vendedor»." })]));
+      items.forEach((v) => list.appendChild(el("div", { class: "ta-row" }, [el("div", { class: "thumb", style: "display:grid;place-items:center;font-weight:700", text: v.codigo.slice(0, 1) }),
+        el("div", {}, [el("h3", { text: v.nombre_comercial }), el("small", { text: `${v.codigo} · ${v.pais} · ${v.moneda} · liquidación ${(FRECUENCIA.find((f) => f[0] === v.frecuencia_liquidacion) || ["", v.frecuencia_liquidacion])[1].toLowerCase()}` }),
+          v.contacto_nombre || v.contacto_email || v.contacto_telefono ? el("small", { text: [v.contacto_nombre, v.contacto_email, v.contacto_telefono].filter(Boolean).join(" · ") }) : null,
+          pill(v.activo ? "Activo" : "Inactivo", v.activo ? "ok" : "")]),
+        el("div", { class: "acts" }, [el("button", { class: "ta-btn small ghost", type: "button", text: manage ? "Editar" : "Ver", onclick: () => openVendedor(v, !manage) }),
+          manage ? el("button", { class: "ta-btn small soft", type: "button", text: v.activo ? "Desactivar" : "Activar", onclick: () => run(async () => {
+            const r = await ask({ title: `${v.activo ? "Desactivar" : "Activar"} ${v.nombre_comercial}`, text: v.activo ? "Sus artículos dejan de mostrarse en la tienda y no admiten nuevas ventas. Sus operaciones, liquidaciones e historial se conservan." : "Sus artículos publicados vuelven a mostrarse.", confirmLabel: v.activo ? "Desactivar" : "Activar", danger: v.activo,
+              fields: [{ key: "motivo", label: "Motivo", type: "textarea", required: true }] });
+            if (!r) return; await must(client().rpc("tienda_vendedor_activar", { p_id: v.id, p_activo: !v.activo, p_motivo: r.motivo }));
+            await loadVendedores(); toast("Vendedor actualizado"); await renderVendedores();
+          }) }) : null])])));
+    };
+    q.addEventListener("input", draw); est.addEventListener("change", draw);
+    $("panel").replaceChildren(el("div", { class: "ta-bar" }, [q, est, manage ? el("button", { class: "ta-btn", type: "button", text: "Nuevo vendedor", onclick: () => openVendedor(null, false) }) : null]), list);
+    draw();
+  }
+
+  function openVendedor(v, readOnly) {
+    const isNew = !v; const d = v || { pais: "DO", moneda: "DOP", frecuencia_liquidacion: "a_demanda" };
+    const txt = (k, max, type) => el("input", { type: type || "text", maxlength: String(max), value: d[k] || "" });
+    const area = (k, max) => { const a = el("textarea", { rows: "3", maxlength: String(max) }); a.value = d[k] || ""; return a; };
+    const f = {
+      nombre_comercial: txt("nombre_comercial", 120), nombre_legal: txt("nombre_legal", 200), identificacion_fiscal: txt("identificacion_fiscal", 40),
+      contacto_nombre: txt("contacto_nombre", 120), contacto_email: txt("contacto_email", 200, "email"), contacto_telefono: txt("contacto_telefono", 40),
+      telefono_publico: txt("telefono_publico", 40), instrucciones_pago: area("instrucciones_pago", 1000), pais: txt("pais", 2), moneda: txt("moneda", 3),
+      acuerdo_referencia: txt("acuerdo_referencia", 200), acuerdo_fecha: txt("acuerdo_fecha", 10, "date"), acuerdo_notas: area("acuerdo_notas", 2000),
+      frecuencia_liquidacion: el("select", {}, FRECUENCIA.map(([k, t]) => el("option", { value: k, text: t }))), condiciones_liquidacion: area("condiciones_liquidacion", 1000),
+    };
+    f.frecuencia_liquidacion.value = d.frecuencia_liquidacion || "a_demanda";
+    const err = el("p", { class: "t-error", role: "alert", hidden: true });
+    const save = el("button", { class: "ta-btn", type: "button", text: isNew ? "Crear vendedor" : "Guardar cambios" });
+    const dlg = openModal(isNew ? "Nuevo vendedor" : (readOnly ? d.nombre_comercial : `Editar ${d.nombre_comercial}`), el("div", { class: "t-form" }, [
+      !isNew ? el("p", { class: "muted" }, [`Código ${d.codigo} · `, pill(d.activo ? "Activo" : "Inactivo", d.activo ? "ok" : "")]) : el("p", { class: "muted", text: "El código (V0001, V0002…) se asigna automáticamente y no cambia." }),
+      el("h3", { text: "Identificación" }), el("div", { class: "ta-grid2" }, [field("Nombre comercial (público)", f.nombre_comercial), field("Nombre legal", f.nombre_legal), field("Identificación fiscal (RNC/NIF)", f.identificacion_fiscal), field("País (código ISO, p. ej. DO)", f.pais)]),
+      el("h3", { text: "Contacto interno (no se publica)" }), el("div", { class: "ta-grid2" }, [field("Persona de contacto", f.contacto_nombre), field("Correo", f.contacto_email), field("Teléfono", f.contacto_telefono)]),
+      el("h3", { text: "Lo que ve el comprador" }), el("div", { class: "ta-grid2" }, [field("Teléfono para compradores", f.telefono_publico, "Aparece en el correo y el PDF de la orden.")]),
+      field("Instrucciones de pago", f.instrucciones_pago, "Se muestran al comprador en su orden. No incluyas datos que no deban ser públicos."),
+      el("h3", { text: "Acuerdo y liquidación" }), el("div", { class: "ta-grid2" }, [field("Moneda (código ISO)", f.moneda), field("Frecuencia de liquidación", f.frecuencia_liquidacion), field("Referencia del acuerdo", f.acuerdo_referencia), field("Fecha del acuerdo", f.acuerdo_fecha)]),
+      field("Condiciones de liquidación", f.condiciones_liquidacion), field("Notas del acuerdo", f.acuerdo_notas),
+      err, readOnly ? null : el("div", { class: "ta-dialog-actions" }, [el("button", { class: "ta-btn ghost", type: "button", text: "Cancelar", onclick: () => dlg.close() }), save]),
+    ]), { wide: true });
+    if (readOnly) dlg.overlay.querySelectorAll("input,select,textarea").forEach((n) => { n.disabled = true; });
+    save.addEventListener("click", () => run(async () => {
+      err.hidden = true;
+      const datos = {}; Object.entries(f).forEach(([k, input]) => { const val = input.value.trim(); if (isNew ? val !== "" : val !== String(d[k] ?? "")) datos[k] = val; });
+      const problems = [];
+      if (!f.nombre_comercial.value.trim()) problems.push("El nombre comercial es obligatorio.");
+      if (f.contacto_email.value.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.contacto_email.value.trim())) problems.push("El correo no parece válido.");
+      if (!/^[A-Za-z]{2}$/.test(f.pais.value.trim())) problems.push("El país debe ser un código de 2 letras.");
+      if (!/^[A-Za-z]{3}$/.test(f.moneda.value.trim())) problems.push("La moneda debe ser un código de 3 letras.");
+      if (problems.length) { err.textContent = problems.join(" "); err.hidden = false; return; }
+      if (!isNew && !Object.keys(datos).length) { dlg.close(); return; }
+      try { await must(client().rpc("tienda_vendedor_guardar", { p_id: isNew ? null : d.id, p_datos: datos })); }
+      catch (e) { err.textContent = e.message; err.hidden = false; return; }
+      dlg.close(); await loadVendedores(); toast(isNew ? "Vendedor creado" : "Cambios guardados"); await renderVendedores();
+    }));
   }
 
   // ====================================================================================

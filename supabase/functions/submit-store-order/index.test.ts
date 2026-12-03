@@ -52,6 +52,7 @@ Deno.test("orden válida: se registra y se notifica; los importes del cliente se
   const r = await post(submit, good());
   const j = await r.json();
   assertEquals([r.status, j.ok, j.orden.numero, j.notificationsSent], [200, true, "T-1", true]);
+  assertEquals(j.operaciones, []);
   const sent = JSON.parse(calls.find((c) => c.url.includes("tienda_crear_orden"))!.body);
   assertEquals(Object.keys(sent.p_items[0]).sort(), ["cantidad", "variante_id"]);
 });
@@ -95,4 +96,12 @@ Deno.test("fallback: token de un solo uso para store-order; segundo uso rechazad
   const forged = await post(submit, { ...good(), turnstileToken: t.token.slice(0, -2) + "xx" }); assertEquals(forged.status, 403); await forged.body?.cancel();
   const wrong = await (await post(fallback, { action: "join" }, { origin: "https://mcp930.org" })).json();
   const wrongAction = await post(submit, { ...good(), turnstileToken: wrong.token }); assertEquals(wrongAction.status, 403); await wrongAction.body?.cancel();
+});
+
+Deno.test("RC6: la respuesta incluye las operaciones por vendedor sin campos extra (nunca el aporte)", async () => {
+  rpc = { status: 200, body: { id: "o3", numero: "T-3", token: "t3", total: 30, moneda: "DOP", duplicada: false,
+    operaciones: [{ referencia: "T-3-V0001", vendedor: "Taller A", total: 10, aporte: 3 }, { referencia: "T-3-V0002", vendedor: "Taller B", total: 20, aporte: 6 }] } };
+  turnstile = { success: true, action: "store-order", hostname: "mcp930.org" };
+  const j = await (await post(submit, { ...good(), idempotencyKey: "clave-idempotente-rc6" })).json();
+  assertEquals(j.operaciones, [{ referencia: "T-3-V0001", vendedor: "Taller A", total: 10 }, { referencia: "T-3-V0002", vendedor: "Taller B", total: 20 }]);
 });
