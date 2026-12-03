@@ -24,6 +24,11 @@ const ADMIN = { email: `admin-e2e-${RUN}@example.org`, password: `Prueba-${RUN}-
 const SKU = `E2E-${RUN}`;
 const ART = `Camiseta E2E ${RUN}`;
 const ctx = {};
+// F-RC4-2 (aislamiento): teléfonos de la prueba de concurrencia únicos por ejecución y por comprador. Antes se derivaban de
+// RUN (base 36) cambiando letras por «1» y casi todas las ejecuciones repetían «+1 809 70i 1111»: tras 5 órdenes por hora el
+// límite anti-abuso real de la base (correcto) rechazaba las compras y la prueba fallaba.
+const DIG = String(Date.now()).slice(-7);
+const telConcurrente = (i) => `+1 8${i}9 ${DIG.slice(0, 3)} ${DIG.slice(3)}`;
 // Teléfono sintético único por ejecución: la base limita a 5 órdenes por teléfono y hora (anti-abuso real).
 const TEL = `+1 809 ${String(Date.now()).slice(-7, -4)} ${String(Date.now()).slice(-4)}`;
 
@@ -43,6 +48,10 @@ async function prepararPagina(page) {
   // Turnstile (servicio externo) simulado en el navegador: token ficticio oficial de Cloudflare para la clave de pruebas.
   await page.route("**/challenges.cloudflare.com/**", (r) => r.fulfill({ contentType: "application/javascript",
     body: "window.turnstile={render(el,o){setTimeout(()=>o.callback('XXXX.DUMMY.TOKEN.XXXX'),20);return 'w1'},reset(){},remove(){}}" }));
+  // Inyección de fallos (F-RC4-2), desactivada por defecto: E2E_RETRASO_LISTA_MS retrasa cada recarga de la lista de órdenes de
+  // la administración para comprobar que la prueba espera estados reales de la interfaz y no avisos ni tiempos fijos.
+  const retraso = Number(process.env.E2E_RETRASO_LISTA_MS || 0);
+  if (retraso > 0) await page.route(/\/rest\/v1\/tienda_ordenes\?select=id%2Cnumero/, async (r) => { await new Promise((ok) => setTimeout(ok, retraso)); await r.continue(); });
   // Cualquier petición a un Supabase que no sea el local hace fallar la prueba (protección extra).
   await page.route(/https:\/\/[a-z0-9]+\.supabase\.co\//, (r) => { throw new Error("Petición a Supabase remoto bloqueada: " + r.request().url()); });
 }
@@ -142,8 +151,11 @@ test("administración: confirmar pago, completar, entregar, finanzas, exportacio
   await page.getByLabel("Referencia del pago (opcional)").fill("TRF-E2E");
   await page.getByRole("dialog", { name: "Confirmar pago" }).getByRole("button", { name: "Confirmar pago" }).click();
   await expect(page.locator("#toast")).toContainText("Orden actualizada", { timeout: 15000 });
+  // F-RC4-2: el aviso puede ser el de la acción anterior; se espera a que la LISTA muestre el nuevo estado (recarga terminada).
+  await expect(tarjeta(page, ctx.numero, "Ver detalle", true)).toContainText("Pagado", { timeout: 15000 });
   // Cada acción se hace desde el detalle (se reabre tras cada cambio): en proceso → completada → entregada.
   const esperado = { "Marcar en proceso": "en_proceso", "Marcar completada": "completada", "Marcar entregada": "entregada" };
+  const etiqueta = { "Marcar en proceso": "En proceso", "Marcar completada": "Completada", "Marcar entregada": "Entregada" };
   for (const accion of ["Marcar en proceso", "Marcar completada", "Marcar entregada"]) {
     await page.keyboard.press("Escape").catch(() => {});
     await tarjeta(page, ctx.numero, "Ver detalle", true).getByRole("button", { name: "Ver detalle" }).click();
@@ -152,6 +164,9 @@ test("administración: confirmar pago, completar, entregar, finanzas, exportacio
     await expect(page.locator("#toast")).toContainText("Orden actualizada", { timeout: 15000 });
     // Sincroniza con la BASE (el aviso anterior puede seguir visible): cada acción debe cambiar realmente el estado.
     await expect.poll(async () => (await svc("GET", `/rest/v1/tienda_ordenes?id=eq.${ctx.orden}&select=estado`))[0].estado, { timeout: 15000 }).toBe(esperado[accion]);
+    // F-RC4-2: sincronizar con la interfaz, no con el aviso (puede seguir visible el anterior) ni solo con la base: la tarjeta
+    // de la orden debe mostrar ya el nuevo estado, es decir, la recarga de la lista terminó y el siguiente clic se atiende.
+    await expect(tarjeta(page, ctx.numero, "Ver detalle", true)).toContainText(etiqueta[accion], { timeout: 15000 });
   }
   const [o] = await svc("GET", `/rest/v1/tienda_ordenes?id=eq.${ctx.orden}&select=estado,pago_confirmado_at`).catch(async () => svc("GET", `/rest/v1/tienda_ordenes?id=eq.${ctx.orden}&select=estado`));
   ctx.estadoFinal = o.estado;
@@ -189,7 +204,7 @@ test("concurrencia real: 8 órdenes simultáneas por 3 unidades → exactamente 
   const pedir = (i) => fetch(`${API}/functions/v1/submit-store-order`, { method: "POST",
     headers: { apikey: ANON, Authorization: `Bearer ${ANON}`, "Content-Type": "application/json", Origin: "https://mcp930.org" },
     body: JSON.stringify({ turnstileToken: "XXXX.DUMMY.TOKEN.XXXX", idempotencyKey: `conc-${RUN}-${i}`,
-      comprador: { nombre: "Concurrente", apellido: String(i), email: "", telefono: `+1 809 7${String(i).padStart(2, "0")} ${RUN.slice(-4).replace(/\D/g, "1").padEnd(4, "0")}`, whatsapp: false, observaciones: "", privacidad: true },
+      comprador: { nombre: "Concurrente", apellido: String(i), email: "", telefono: telConcurrente(i), whatsapp: false, observaciones: "", privacidad: true },
       items: [{ variante_id: v.id, cantidad: 1 }] }) }).then(async (r) => ({ status: r.status, body: await r.text() }));
   const res = await Promise.all(Array.from({ length: 8 }, (_, i) => pedir(i)));
   const ok = res.filter((r) => r.status === 200).length;
@@ -206,5 +221,14 @@ test("concurrencia real: 8 órdenes simultáneas por 3 unidades → exactamente 
 });
 
 test.afterAll(async () => {
-  if (REAL) fs.writeFileSync(path.join(os.tmpdir(), "mcp930-e2e-real.json"), JSON.stringify(ctx, null, 1));
+  if (!REAL) return;
+  fs.writeFileSync(path.join(os.tmpdir(), "mcp930-e2e-real.json"), JSON.stringify(ctx, null, 1));
+  // F-RC4-2 (aislamiento de datos): se borran SOLO las imágenes de los artículos de ESTA ejecución (SKU con el sufijo RUN).
+  // Si se acumulan, la lista de administración carga cada vez más miniaturas y una ralentización puntual de Docker agota el
+  // tiempo de la prueba. Artículos, órdenes y auditoría se conservan (evidencia).
+  const arts = await svc("GET", `/rest/v1/tienda_articulos?sku=like.${encodeURIComponent(SKU)}*&select=id,tienda_imagenes(id,url)`).catch(() => []);
+  const imgs = arts.flatMap((a) => a.tienda_imagenes || []);
+  const rutas = imgs.map((i) => decodeURIComponent(String(i.url).split("/storage/v1/object/public/mcp930-images/")[1] || "")).filter((r) => r.startsWith("tienda/"));
+  if (rutas.length) await svc("DELETE", "/storage/v1/object/mcp930-images", { prefixes: rutas }).catch((e) => console.warn("limpieza Storage:", e.message));
+  for (const i of imgs) await svc("DELETE", `/rest/v1/tienda_imagenes?id=eq.${i.id}`).catch((e) => console.warn("limpieza imagen:", e.message));
 });

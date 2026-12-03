@@ -1,0 +1,45 @@
+#!/bin/bash
+# DR-35 · Envoltorio de `docker` SOLO para el PATH de los scripts de Staging MCP930 (staging_local.sh).
+# Supabase CLI publica los puertos como `-p PUERTO_HOST:PUERTO_CONTENEDOR` (todas las interfaces, 0.0.0.0) y no tiene
+# opción de dirección de escucha. Aquí, en `docker run|create`, se antepone 127.0.0.1 a cada publicación sin IP.
+# No cambia la configuración global de Docker ni afecta a otros proyectos: fuera de esos scripts no está en el PATH.
+# Cualquier otra orden se pasa intacta al docker real.
+yo="$(cd "$(dirname "$0")" && pwd)"
+real=""
+IFS=: read -ra dirs <<< "$PATH"
+for d in "${dirs[@]}"; do
+  [ "$(cd "$d" 2>/dev/null && pwd)" = "$yo" ] && continue
+  [ -x "$d/docker" ] && { real="$d/docker"; break; }
+done
+[ -n "$real" ] || { echo "docker-loopback: no se encontró el docker real" >&2; exit 127; }
+
+# Suborden = primer argumento que no es opción global.
+sub=""; saltar=""
+for a in "$@"; do
+  if [ -n "$saltar" ]; then saltar=""; continue; fi
+  case "$a" in
+    --context|-c|--host|-H|--config|--log-level|-l|--tlscacert|--tlscert|--tlskey) saltar=1 ;;   # opciones globales con valor
+    -*) ;;
+    *) sub="$a"; break ;;
+  esac
+done
+if [ "$sub" != "run" ] && [ "$sub" != "create" ]; then exec "$real" "$@"; fi
+
+loop() { # Solo la forma que usa Supabase CLI, "PUERTO_HOST:PUERTO_CONTENEDOR[/proto]" → "127.0.0.1:…".
+  # Un número suelto NO se toca: p. ej. el comando de Postgres lleva `-p 5432` DESPUÉS de la imagen (puerto interno).
+  # Si ya trae IP, se respeta.
+  local v="$1"
+  if [[ "$v" =~ ^[0-9]+:[0-9]+(/(tcp|udp))?$ ]]; then echo "127.0.0.1:$v"; else echo "$v"; fi
+}
+args=(); sig=""
+for a in "$@"; do
+  if [ -n "$sig" ]; then n="$(loop "$a")"; args+=("$n"); sig=""
+    [ -n "${MCP930_DOCKER_LOOPBACK_LOG:-}" ] && echo "$(date +%FT%T) $a -> $n" >> "$MCP930_DOCKER_LOOPBACK_LOG"; continue; fi
+  case "$a" in
+    -p|--publish) args+=("$a"); sig=1 ;;
+    --publish=*) n="$(loop "${a#--publish=}")"; args+=("--publish=$n")
+      [ -n "${MCP930_DOCKER_LOOPBACK_LOG:-}" ] && echo "$(date +%FT%T) ${a#--publish=} -> $n" >> "$MCP930_DOCKER_LOOPBACK_LOG" ;;
+    *) args+=("$a") ;;
+  esac
+done
+exec "$real" "${args[@]}"

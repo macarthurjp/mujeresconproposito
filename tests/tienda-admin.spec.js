@@ -45,7 +45,14 @@ async function setup(page, opts = {}) {
     if (path === "/rest/v1/tienda_config" && req.method() === "GET") return json(single ? CONFIG : [CONFIG]);
     if (path === "/rest/v1/tienda_categorias") return json(CATS);
     if (path === "/rest/v1/tienda_articulos" && req.method() === "GET") return json([ART]);
-    if (path === "/rest/v1/tienda_ordenes") return json([opts.orden || ORD]);
+    if (path === "/rest/v1/tienda_ordenes") {
+      // F-RC4-2: opts.retrasoRecarga retrasa las recargas de la lista posteriores a la primera (la recarga tras una acción).
+      log.cargasOrdenes = (log.cargasOrdenes || 0) + 1;
+      if (opts.retrasoRecarga && log.cargasOrdenes > 1) await new Promise((r) => setTimeout(r, opts.retrasoRecarga));
+      await json([opts.orden || ORD]);
+      log.ordenesServidas = (log.ordenesServidas || 0) + 1;
+      return;
+    }
     if (path === "/rest/v1/tienda_notificaciones") return json([]);
     if (path === "/rest/v1/tienda_liquidaciones" || path === "/rest/v1/tienda_ajustes") return json([]);
     if (path === "/rest/v1/rpc/tienda_orden_admin") return json(opts.detail || ORD_DETAIL);
@@ -144,6 +151,19 @@ test("confirmar pago pide referencia y llama a la función del servidor", async 
   await page.getByRole("dialog", { name: "Confirmar pago" }).getByRole("button", { name: "Confirmar pago" }).click();
   await expect(page.locator("#toast")).toContainText("Orden actualizada");
   expect(log.rpc.tienda_confirmar_pago).toEqual({ p_orden: "o1", p_referencia: "TRF-889" });
+});
+
+test("F-RC4-2: «Orden actualizada» solo aparece cuando la lista ya se recargó y el siguiente «Ver detalle» responde", async ({ page }) => {
+  // Antes: el aviso salía ANTES de recargar la lista y el clic siguiente se descartaba en silencio (protección de doble clic).
+  const log = await setup(page, { retrasoRecarga: 1500 });
+  await page.goto("/tienda-admin.html");
+  await page.getByRole("tab", { name: "Órdenes" }).click();
+  await page.getByRole("button", { name: "Ver detalle" }).click();
+  await page.getByRole("button", { name: "Marcar en proceso" }).click();
+  await expect(page.locator("#toast")).toContainText("Orden actualizada", { timeout: 5000 });
+  expect(log.ordenesServidas).toBeGreaterThanOrEqual(2);   // la recarga ya se había servido cuando apareció el aviso
+  await page.getByRole("button", { name: "Ver detalle" }).click();
+  await expect(page.getByRole("dialog", { name: `Orden ${ORD.numero}` })).toBeVisible({ timeout: 1000 });
 });
 
 test("cancelar exige un motivo y sin permiso no aparece el botón", async ({ page }) => {

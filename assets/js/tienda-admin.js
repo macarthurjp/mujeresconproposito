@@ -145,7 +145,7 @@
       if (!r) return;
     }
     await must(client().from("tienda_articulos").update({ estado }).eq("id", a.id));
-    toast("Artículo actualizado"); await renderArticulos();
+    await renderArticulos(); toast("Artículo actualizado");
   }
 
   function openArticleEditor(article) {
@@ -376,7 +376,8 @@
     const sums = el("p", { class: "muted", text: `Subtotal ${money(o.subtotal)} · Descuentos ${money(o.descuento_total)} · ITBIS ${money(o.itbis_total)} · Total ${money(o.total)} · Aporte ${money(o.aporte_total)}` });
     const actions = el("div", { class: "ta-dialog-actions", style: "flex-wrap:wrap" });
     let dlg;
-    const after = async () => { dlg.close(); toast("Orden actualizada"); await onChange(); };
+    // F-RC4-2: el aviso sale cuando la lista ya está recargada; antes, un clic durante la recarga se descartaba sin respuesta.
+    const after = async () => { dlg.close(); await onChange(); toast("Orden actualizada"); };
     const reservaViva = o.estado_pago === "pendiente" && ["recibida", "en_proceso"].includes(o.estado);
     const act = (label, fn, cls) => actions.appendChild(el("button", { class: `ta-btn small ${cls || "soft"}`, type: "button", text: label, onclick: () => run(async () => { const done = await fn(); if (done !== false) await after(); }) }));
     const call = (fn, args) => must(client().rpc(fn, args));
@@ -416,7 +417,7 @@
         const { data: s } = await client().auth.getSession();
         const res = await fetch(`${S.SUPABASE_URL}/functions/v1/send-store-notifications`, { method: "POST", headers: { "Content-Type": "application/json", apikey: S.SUPABASE_ANON_KEY, Authorization: `Bearer ${s.session.access_token}` }, body: JSON.stringify({ orden_id: id }) });
         if (!res.ok) throw new Error("No se pudo reenviar. Verifica la configuración de correo.");
-        dlg.close(); toast("Reintento solicitado"); await openOrder(id, onChange);
+        dlg.close(); await openOrder(id, onChange); toast("Reintento solicitado");
       }) }));
     }
     const reservaBox = (reservaViva && o.reserva_vence_at) || o.estado === "expirada" || (o.prorrogas || []).length ? el("div", { class: "ta-contact" }, [
@@ -517,7 +518,7 @@
             const r = await ask({ title: "Registrar entrega de aportes", text: `Se registra la entrega de ${money(total)} correspondiente a ${ids.length} ${ids.length === 1 ? "orden" : "órdenes"}. Una orden entregada no puede incluirse otra vez.`, confirmLabel: "Registrar entrega",
               fields: [{ key: "fecha", type: "date", label: "Fecha de entrega", required: true, value: new Date().toISOString().slice(0, 10) }, { key: "ref", label: "Referencia (opcional)", max: 300 }] });
             if (!r) return; await must(client().rpc("tienda_liquidar", { p_ordenes: ids, p_fecha: r.fecha, p_referencia: r.ref || null }));
-            toast("Entrega registrada"); await renderFinanzas();
+            await renderFinanzas(); toast("Entrega registrada");
           }) })]));
       }
     }
