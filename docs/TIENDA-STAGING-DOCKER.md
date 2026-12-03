@@ -17,6 +17,8 @@
   `supabase functions serve --workdir ~/mcp930-tienda-staging-local --env-file ~/mcp930-tienda-staging-local/.env.funciones`
 - **Nueva versión candidata**: tras cambiar migraciones o funciones, crear una copia NUEVA (otro `WORK` y `PROJECT_ID`), nunca editar la actual.
 - Nunca `supabase stop --no-backup`, `db reset` ni borrar volúmenes. MatMax no se toca.
+- Nunca `store_audit`/`rbac_audit` contra Staging: vacían datos (F-FIN-5). `validar_todo` los bloquea salvo `STAGING_REINICIO_AUTORIZADO=1`
+  tras `pg_dump --data-only`. Edge con Turnstile real: `.env.funciones.turnstile-real` (lo genera `staging_turnstile_humano.sh`).
 
 ## Fase final (2026-12-02) · DR-25: preproducción definitiva
 - Reanudado sin recrear (volúmenes conservados). Datos: 2 artículos publicados, órdenes sintéticas de E2E y la orden iOS MCP-2026-000360.

@@ -48,6 +48,8 @@ Sin cambios de dependencias en esta fase.
 | F-FIN-2 | Media | Solo 2 de las 7 migraciones tenían rollback; el rollback manual documentado no quitaba permisos, restricciones ni la tarea cron | Corregido: `tienda_solidaria_completa.down.sql`, probado |
 | F-FIN-3 | Baja | La suite real depende del secreto Turnstile del entorno (falso FAIL con el entorno E2E) | Documentado (procedimiento) |
 | F-FIN-4 | Operativa | Compilar iOS con Staging en marcha llevó el disco a 1,7 GB (riesgo para Postgres) | Mitigado: cachés de la sesión borradas; umbral documentado |
+| F-FIN-5 | Media | `store_audit`/`rbac_audit` en modo real-local **vacían** tablas de la tienda y `auth.users`; ejecutados contra Staging borraron datos sintéticos (órdenes 000596, 000360) | Corregido en RC2: bloqueados contra Staging salvo `STAGING_REINICIO_AUTORIZADO=1` tras respaldo; respaldo de datos tomado |
+| F-FIN-6 | Baja | Sitekey real en `app-verify.html` para todo origen local habría bloqueado Maestro (Cloudflare rechaza la automatización) | Corregido antes del commit: `127.0.0.1` → clave de prueba; `localhost` → widget real |
 | O-1…O-7 | Contables | Ver `TIENDA-DOSSIER-CONTABLE.md` §6 | Para el profesional contable |
 
 ## 6. Respaldos de esta fase

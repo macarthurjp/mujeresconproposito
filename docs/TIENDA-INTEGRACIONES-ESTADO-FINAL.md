@@ -3,8 +3,8 @@
 | Integración | Qué se probó | Resultado | Veredicto | Lo que falta (propietario) |
 |---|---|---|---|---|
 | **Turnstile (servidor)** | Edge `submit-store-order` contra `siteverify` real de Cloudflare con las 3 claves secretas oficiales de prueba (pasa / falla / token duplicado) | 3/3 (Fase 4B-DOCKER) | GO CON SALVEDADES | Widget real de Staging (sitekey/secret propios) para probar con un token real |
-| **Turnstile (cliente web)** | E2E real con el widget simulado + servidor con clave de prueba | 5/5 | GO CON SALVEDADES | Idem |
-| **Turnstile (app nativa)** | iOS: WebView `app-verify.html` local → widget real de Cloudflare con sitekey de prueba oficial → token → Edge de Staging → orden creada | 1/1 (MCP-2026-000360) | GO CON SALVEDADES | Idem; Android pendiente (disco) |
+| **Turnstile (cliente web)** | E2E real con el widget simulado (5/5) **y** widget real «MCP930 Staging» con humano + clave secreta real (2026-12-03) | 5/5; MCP-2026-000596 | **GO** | — |
+| **Turnstile (app nativa)** | iOS: WebView `app-verify.html` (`127.0.0.1`) → sitekey de prueba oficial → token → Edge de Staging → orden creada | 1/1 (000360) + RC2 (000719) | GO CON SALVEDADES | Widget real con humano en la app (`localhost`); Android pendiente (disco) |
 | **Guardas Turnstile** | hostnames de prueba solo con `SUPABASE_URL` local; acción `store-order`; lista de hostnames | Deno `turnstile.test.ts` | GO | — |
 | **Brevo (contrato)** | Petición exacta a `https://api.brevo.com/v3/smtp/email` con `fetch` simulado: método, cabeceras `api-key`/JSON, remitente, destinatarios filtrados por `EMAIL_ALLOWLIST`, HTML/texto, `replyTo`, cabeceras de baja; sin destinatarios → no hay llamada; error 401 → se propaga | Deno `email.test.ts` 8/8 (3 nuevas) | GO | — |
 | **Brevo (red real)** | La Edge de Staging llamó a la API real de Brevo con una clave **ficticia** al crear la orden iOS | Brevo respondió «Key not found»; la notificación quedó `fallida` con el error y 1 intento; **no se envió ningún correo** | GO CON SALVEDADES | Clave de API de **prueba** y **lista de destinatarios de prueba autorizados** (se configurarán en `EMAIL_ALLOWLIST`) |

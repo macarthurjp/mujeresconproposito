@@ -2,6 +2,12 @@
 
 **RC1 `744a71276a53b6c913174e2aebba100d5dc9121d`** · 2026-12-02 · Producción: **NO-GO**.
 
+> **Actualización 2026-12-03 · RC2 `0383fe4bf3a9a2f8d21d710b45fbcaedc9f22144`.** Turnstile real «MCP930 Staging»: compra web humana con «Success!» →
+> orden **MCP-2026-000596** (590,00; 1 orden; reserva e inventario correctos). Token falso rechazado por Cloudflare con la clave real.
+> Navegador automatizado rechazado por Cloudflare (esperado; no se elude). Regresión: unit 7/7, real-local 4/4, Playwright 54/54,
+> E2E real 5/5, Maestro iOS OK. **Incidencia F-FIN-5**: la regresión real-local vació los datos sintéticos de Staging (órdenes 000596 y
+> 000360 incluidas, evidencia registrada antes); corregido con una guarda. Veredicto 10 → ver tabla. Detalle: `TIENDA-TURNSTILE-PRUEBA-HUMANA.md`.
+
 ## 1. Resumen en 50 puntos
 1. Rama `feature/tienda-solidaria`, punto de partida `5c4bb34` = remoto privado, árbol limpio.
 2. Entre la candidata anterior (`67580b9`) y ese punto solo había documentación y pruebas: sin cambios funcionales.
@@ -83,7 +89,7 @@
 | 7 | App iOS (iPhone físico) | **NOT TESTED** |
 | 8 | App Android | **BLOCKED** |
 | 9 | Paridad web/móvil | **GO CON SALVEDADES** |
-| 10 | Turnstile | **GO CON SALVEDADES** |
+| 10 | Turnstile | **GO CON SALVEDADES** (web: widget real con humano OK; falta app nativa con humano) |
 | 11 | Brevo | **BLOCKED** |
 | 12 | Cálculo financiero (técnico) | **GO** |
 | 13 | Validación contable (DR-10) | **BLOCKED** |
@@ -91,7 +97,7 @@
 | 15 | Rollback | **GO CON SALVEDADES** |
 | 16 | Respaldo de producción | **NOT TESTED** |
 | 17 | Documentación y trazabilidad | **GO** |
-| 18 | Release Candidate RC1 | **GO CON SALVEDADES** |
+| 18 | Release Candidate RC2 (sustituye a RC1) | **GO CON SALVEDADES** |
 | 19 | Producción | **NO-GO** |
 
 Salvedades: (6) simulador y Debug; (9) Android sin probar; (10) widget real pendiente; (15) probado solo con datos sintéticos fuera de

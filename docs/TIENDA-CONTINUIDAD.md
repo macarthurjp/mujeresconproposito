@@ -1,6 +1,10 @@
 # Tienda Solidaria · Continuidad entre sesiones
 
-> **Estado 2026-12-02, FASE FINAL (leer primero).** RC1 en `TIENDA-RELEASE-CANDIDATE.md`. Informe: `TIENDA-INFORME-FINAL-ACEPTACION.md`.
+> **Estado 2026-12-03, RC2 `0383fe4` (leer primero).** Turnstile real «MCP930 Staging» probado con humano en web (GO).
+> Reanudar la prueba humana: `bash supabase/scripts/staging_turnstile_humano.sh iniciar|verificar|detener` (`TIENDA-TURNSTILE-PRUEBA-HUMANA.md`).
+> **No ejecutar `validar_todo --modo real-local/todo` contra Staging** (vacía datos; ahora bloqueado salvo autorización tras respaldo).
+
+> **Estado 2026-12-02, FASE FINAL.** RC1 en `TIENDA-RELEASE-CANDIDATE.md`. Informe: `TIENDA-INFORME-FINAL-ACEPTACION.md`.
 > Staging Docker = preproducción definitiva (DR-25). iOS simulador: compra nativa real contra Staging (GO con salvedades). Android: BLOCKED
 > (disco). Dossier contable entregado; DR-10 PENDIENTE DE VALIDACIÓN CONTABLE EXTERNA. Rollback completo probado. Producción **NO-GO**.
 > Acciones del propietario: `TIENDA-ACCIONES-PENDIENTES-PROPIETARIO.md`.
