@@ -74,7 +74,7 @@ despliegue, aplicarlas en orden antes de cualquier migración nueva (informe RC8
 | RC8.1 | **Versión funcional definitiva y CONGELADA** (`b0040195`). Sin RC9 |
 | Fase A (preparación administrativa) | **CERRADA** (`65020a7`, `c93b72a`) |
 | Fase C (UAT web local) | **ACEPTADA** por el propietario (O-5, declaración expresa en `TIENDA-UAT-LOCAL-RC81-INFORME.md` §7 bis). Queda **cerrada** al completar el commit, el push y el respaldo definitivo (SHA y ruta en la línea siguiente) |
-| Fase C: registro del cierre | Commit `test(store): finalize accepted RC8.1 local UAT and Phase C closure`; el SHA y el respaldo definitivo se registran en el commit de documentación siguiente |
+| Fase C: registro del cierre | Commit de cierre `11f5602e8faeee5134194301599ec638dab1c082` (15 archivos, push sin forzar; local = remoto). Este registro va en el commit siguiente, solo de documentación: es el **HEAD final sincronizado** de la Fase C. Respaldo definitivo: `~/MCP930-respaldos-tienda/20261203-225507-fase-c-definitivo/` (corresponde a ese HEAD final). **Fase C web local: ACEPTADA, SINCRONIZADA Y RESPALDADA — CERRADA** |
 | O-5 | **Ejecutada dentro del alcance web local**: 12 PASS · 0 FAIL · 0 BLOCKED · 1 SKIP; base 101/101; integridad 17/17; controles 6/6; navegador 7/7; 0 correos reales |
 | O-7 | **Ejecutada y verificada** (HTTP 401, 2026-12-03 21:41:52 UTC; referencias locales retiradas) |
 | Fase B (validación contable y jurídica, DR-10) | **PENDIENTE** de validación profesional |
@@ -86,7 +86,8 @@ despliegue, aplicarlas en orden antes de cualquier migración nueva (informe RC8
 Respaldos de la Fase C:
 - `~/MCP930-respaldos-tienda/20261203-223510-uat-local/` (antes y después del UAT);
 - `20261203-224612-cierre-fase-c/` (evidencias del cierre);
-- el respaldo **definitivo** se registra en el commit siguiente.
+- **definitivo:** `~/MCP930-respaldos-tienda/20261203-225507-fase-c-definitivo/` (repositorio en el HEAD final, base local, evidencias,
+  procedimiento de restauración, manifiesto y SHA-256).
 
 **Siguiente trabajo (exclusivamente):**
 - preparación administrativa (Fase A);

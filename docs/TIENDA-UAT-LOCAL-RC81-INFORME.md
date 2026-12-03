@@ -166,3 +166,7 @@ datos sintéticos.
 3. DR-10, validación contable y jurídica (Fase B).
 
 **La aceptación no autoriza producción ni la operación comercial. Producción: NO-GO.**
+
+**Cierre de la Fase C (registro):**
+- commit de cierre `11f5602e8faeee5134194301599ec638dab1c082`, push sin forzar a `feature/tienda-solidaria` (privado), local = remoto;
+- respaldo definitivo `~/MCP930-respaldos-tienda/20261203-225507-fase-c-definitivo/`.
