@@ -30,3 +30,9 @@ No se borran.
 ## Estado en el cierre RC4 (2026-12-03)
 **Respaldo de producción: NO VERIFICADO** (no se accede a producción). Los respaldos de Staging y los bundles de Git **no** son respaldos
 de producción. El día del despliegue el propietario ejecuta este plan y verifica la restauración antes de aplicar migraciones.
+
+## DR-36 / DR-37 (2026-12-03)
+- El respaldo de producción debe permitir **recuperar hacia delante** conservando datos; se verifica restaurándolo en una instancia
+  desechable antes de aplicar migraciones.
+- `user_roles_role_backup_20260904`: **se conserva** (decisión de la propietaria, evaluación aplazada). No se consulta, no se copia,
+  no se modifica y no aparece en scripts de despliegue ni de limpieza.

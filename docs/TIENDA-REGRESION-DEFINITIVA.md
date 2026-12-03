@@ -57,3 +57,7 @@ python3 supabase/scripts/validar_todo.py --modo todo --json regresion.json --md 
 ```
 El PostgreSQL 17 temporal se arranca con `initdb -U postgres -A trust` y
 `pg_ctl -o "-p 55440 -c listen_addresses=127.0.0.1 -c unix_socket_directories=''"`.
+
+## 6. RC5 (2026-12-03)
+`validar_todo --modo todo` sobre `2608169` (instancia desechable): **19/19 PASS, 723** (722 + 1 prueba de regresión F-RC4-2 en la web
+simulada: 55). Estabilidad del E2E real: `TIENDA-ESTABILIDAD-F-RC4-2.md`. F-RC4-2 **cerrado**.

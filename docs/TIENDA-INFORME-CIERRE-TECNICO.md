@@ -58,3 +58,29 @@ F-RC4-1 (409 solo 23505), DR-30 (texto del panel), `cross-spawn` 7.1.2. Después
 
 ## 4. Acciones del propietario
 Tabla única en `TIENDA-ACCIONES-PENDIENTES-PROPIETARIO.md`.
+
+## 5. Estabilización web RC5 (2026-12-03, DR-34…DR-39) — veredictos vigentes
+RC5 `260816978aae1f0f436e3e668f5e43e2145cf03b`.
+
+| Ámbito | Veredicto | Evidencia |
+|---|---|---|
+| F-RC4-2 | GO | Causa raíz demostrada (a) + b, c, d; determinista antes 8/8 fallan, después 8/8 pasan; campaña final 20/20 (`TIENDA-ESTABILIDAD-F-RC4-2.md`) |
+| Estabilidad web | GO CON SALVEDADES | 20/20 final, pero 4 fallos en campañas intermedias (todos con causa corregida); el Docker local puede ralentizarse |
+| Seguridad Staging | GO | Todas las publicaciones en 127.0.0.1 (configuración + `lsof`), LAN rechazada, verificado en Staging y desechable |
+| Acceso temporal dispositivos | GO CON SALVEDADES | Probado contra la IP del propio Mac; falta probarlo con un teléfono real |
+| Historial de migraciones | GO | Ninguna migración histórica modificada; política DR-36 documentada |
+| Tabla antigua de roles | GO | Sin referencias en código ni scripts; no consultada |
+| Compatibilidad aplicaciones existentes | GO CON SALVEDADES | Contratos reales 51/51, cambios aditivos, tienda cerrada por defecto; controles C-1 y C-2; sin el binario exacto publicado (se usó el código) |
+| Estrategia web primero | GO | W1-W3 / M1-M4 documentadas; sin ejecutar |
+| Brevo | GO CON SALVEDADES | DR-30 vigente; panel distingue «aceptada por Brevo»; sin envíos reales en esta fase |
+| Clave Brevo Staging | BLOCKED | Ya innecesaria; la revocación requiere a la propietaria en el panel de Brevo |
+| Regresión dirigida | GO | Campañas E2E, prueba de regresión, aislamiento, contratos |
+| Regresión integral | GO | 19/19 PASS, 723 sobre RC5 |
+| Release Candidate | GO CON SALVEDADES | RC5 candidata técnica web |
+| Preservación Git | GO | Repo privado, Actions desactivado, push solo a `feature/tienda-solidaria` |
+| Protección MatMax | GO | 6 contenedores en marcha todo el tiempo; nada detenido ni consultado |
+| Preparación técnica web | GO CON SALVEDADES | Pendientes humanos A1-A3 y D1 |
+| Validación contable | BLOCKED | DR-10 |
+| Respaldo producción | NOT TESTED | Requiere autorización (D1) |
+| Aceptación móvil | NOT TESTED | Turnstile nativo, iPhone, Android (no bloquean la web) |
+| Producción | **NO-GO** | Sin autorización ni criterios satisfechos |

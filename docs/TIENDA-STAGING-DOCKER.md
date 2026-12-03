@@ -35,3 +35,10 @@
 - Funciones de Staging sincronizadas con RC4 (copia previa de RC3 en `~/MCP930-respaldos-tienda/20261203-085514-cierre-rc4/`).
 - Taza sintética repuesta de 5 a 10 unidades (las 5 estaban reservadas por órdenes de evidencia).
 - Evidencias conservadas: órdenes 000740-000745 y 000786.
+
+## RC5 · DR-35 (2026-12-03)
+- **Arranque**: `bash supabase/scripts/staging_local.sh iniciar` (puertos solo en 127.0.0.1, verificado con `lsof`; si no, se detiene).
+  Parada: `… detener` (conserva volúmenes). Verificado en Staging: API 55321, DB 55322, Studio 55323, correo 55324, analítica 55327
+  en 127.0.0.1; desde la IP LAN del Mac, rechazadas.
+- Funciones de Staging = RC4 = RC5 (RC5 no cambia Edge). Respaldo de datos: `~/MCP930-respaldos-tienda/20261203-101810-rc5/staging-datos-rc5.dump`.
+- Evidencias 000740-000745 y 000786 intactas; cron 1; 23 usuarios; 1 bucket.

@@ -1,6 +1,13 @@
 # Tienda Solidaria · Continuidad entre sesiones
 
-> **Estado 2026-12-03 (cierre técnico), RC4 `910f324b6e0dd2a74d6ff7a400ba25bdecdff648` — leer primero.** Informe: `TIENDA-INFORME-CIERRE-TECNICO.md`.
+> **Estado 2026-12-03 (estabilización), RC5 `260816978aae1f0f436e3e668f5e43e2145cf03b` — leer primero.**
+> - **Arrancar Staging SIEMPRE con `bash supabase/scripts/staging_local.sh iniciar`** (solo 127.0.0.1, verificado; DR-35). `supabase start`
+>   directo vuelve a publicar en 0.0.0.0. Dispositivo físico: `staging_dispositivo.sh abrir|cerrar` (temporal, solo API).
+> - F-RC4-2 cerrado (`TIENDA-ESTABILIDAD-F-RC4-2.md`). Campañas: script de ciclos con Edge en frío; inyección `E2E_RETRASO_LISTA_MS`.
+> - Lanzamiento: web primero (DR-38); controles C-1/C-2 en `TIENDA-COMPATIBILIDAD-LANZAMIENTO-WEB.md`.
+> - Clave Brevo de Staging: pendiente de revocación por la propietaria (DR-39); tras su aviso, verificar con una consulta de solo lectura y retirarla de los archivos.
+
+> **Estado anterior (cierre técnico), RC4 `910f324b6e0dd2a74d6ff7a400ba25bdecdff648` — leer primero.** Informe: `TIENDA-INFORME-CIERRE-TECNICO.md`.
 > - **Suites destructivas (`store_audit`, `rbac_audit`, `--modo real-local/todo`) NUNCA contra Staging**: crear una instancia desechable
 >   `PROJECT_ID=mcp930-regresion-rc4 PUERTOS_DESPLAZAMIENTO=2000 WORK=$HOME/mcp930-regresion-rc4b … bash supabase/scripts/local_up.sh`
 >   y lanzar `validar_todo.py --modo todo` con `SUPABASE_WORKDIR` apuntando a ella (comando exacto en `TIENDA-REGRESION-DEFINITIVA.md`).

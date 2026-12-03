@@ -18,6 +18,10 @@
 > rollback re-probado; F-RC4-1 (409) corregido; DR-30 (texto «aceptada por Brevo» + procedimiento operativo); `cross-spawn` crítico
 > resuelto; iOS simulador compra **000786**. Android sigue BLOCKED por disco. Veredictos actualizados en `TIENDA-INFORME-CIERRE-TECNICO.md`.
 
+> **Actualización 2026-12-03 · RC5 `260816978aae1f0f436e3e668f5e43e2145cf03b` · estabilización web (DR-34…39).** F-RC4-2 cerrado con causa raíz
+> (aviso antes de recargar + clic descartado), reproducción determinista y campaña 20/20; Staging solo en 127.0.0.1; compatibilidad
+> con apps publicadas verificada (controles C-1/C-2); regresión 19/19 (723). Veredictos vigentes: `TIENDA-INFORME-CIERRE-TECNICO.md` §5.
+
 ## 1. Resumen en 50 puntos
 1. Rama `feature/tienda-solidaria`, punto de partida `5c4bb34` = remoto privado, árbol limpio.
 2. Entre la candidata anterior (`67580b9`) y ese punto solo había documentación y pruebas: sin cambios funcionales.
@@ -107,7 +111,7 @@
 | 15 | Rollback | **GO CON SALVEDADES** |
 | 16 | Respaldo de producción | **NOT TESTED** |
 | 17 | Documentación y trazabilidad | **GO** |
-| 18 | Release Candidate RC4 (sustituye a RC3) | **GO CON SALVEDADES** |
+| 18 | Release Candidate RC5 (sustituye a RC4) | **GO CON SALVEDADES** |
 | 19 | Producción | **NO-GO** |
 
 Salvedades: (6) simulador y Debug; (9) Android sin probar; (10) widget real pendiente; (15) probado solo con datos sintéticos fuera de

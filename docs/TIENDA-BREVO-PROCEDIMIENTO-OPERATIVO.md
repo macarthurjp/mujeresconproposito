@@ -66,3 +66,16 @@ Sin copiar contraseñas, claves ni datos innecesarios del comprador (solo el nú
 ## 7. Responsable técnico
 Revisa la configuración (`EMAIL_FROM`, clave, dominio autenticado, cuota) cuando §3 lo indique. Cualquier cambio en producción
 requiere autorización de la propietaria.
+
+## 8. Clave de Brevo de Staging (DR-39)
+Estado 2026-12-03: **ya no es necesaria**. Las pruebas pendientes (Turnstile nativo, iPhone físico, Android) usan la clave ficticia;
+la validación real (7/7) ya terminó y no se repite. La revocación la hace la propietaria en el panel (Brevo no ofrece API para
+borrar claves y la clave de Staging solo tiene permiso transaccional):
+1. https://app.brevo.com → menú de la cuenta → **SMTP & API** → pestaña **API keys**.
+2. Identificar la clave **«MCP930 Staging»** (creada el 2026-12-03). **No tocar ninguna otra**: la de producción tiene otro nombre
+   y otra fecha, y está configurada solo en los secretos de Supabase producción.
+3. Si hay cualquier duda sobre cuál es, **no borrar** y avisar al responsable técnico.
+4. Borrar (o desactivar) solo «MCP930 Staging». Avisar al responsable técnico: «Brevo Staging revocada».
+5. El responsable técnico verifica la revocación **sin enviar correos** (consulta de solo lectura de eventos con la clave local →
+   debe responder «Key not found»/401) y solo entonces retira `BREVO_API_KEY` de `~/mcp930-tienda-staging-local/.env.funciones.real`
+   y de `.env.funciones.brevo-real` (sin tocar otros secretos). Quitarla de un archivo **no** equivale a revocarla.

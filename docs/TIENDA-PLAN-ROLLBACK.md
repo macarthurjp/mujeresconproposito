@@ -58,3 +58,15 @@ Registro completo: `~/MCP930-respaldos-tienda/<fecha>-final/rollback-prueba.txt`
 En instancia desechable con 27 órdenes sintéticas: la guarda bloquea sin autorización; con `tienda.rollback_con_datos='si'` deja 0
 tablas/funciones/permisos/cron de la tienda y restaura las restricciones; re-aplicación de migraciones OK y suites real-local 4/4 (214).
 Hash del rollback completo sin cambios (`434a82e7c123d306`).
+
+## Política de recuperación (DR-36, 2026-12-03)
+1. **Historial de migraciones íntegro**: no se editan migraciones ya aplicadas, no se borran versiones de `schema_migrations` ni se usa
+   `migration repair` para ocultar errores.
+2. **Primero hacia delante**: un error se corrige con una **migración correctiva incremental** nueva, probada antes en una instancia
+   desechable (baseline real + migraciones).
+3. **Datos reales preservados**: órdenes, pagos, aportes y auditoría nunca se borran para «volver atrás».
+4. **Rollback destructivo** (`tienda_solidaria_completa.down.sql`) solo con: autorización específica y por escrito, respaldo de
+   producción verificado (restaurado en prueba) y confirmación de que no hay datos de tienda que conservar (la guarda lo bloquea si
+   hay datos salvo `tienda.rollback_con_datos='si'`). Aun así, las versiones quedan en el historial.
+5. Para retirar la tienda **sin** perder datos basta con `tienda_config.activa = false` (la web y la app muestran «tienda cerrada»).
+Esta fase no cambia migraciones: la evidencia de rollback vigente es la de RC4 (`910f324`, instancia desechable, 2026-12-03).

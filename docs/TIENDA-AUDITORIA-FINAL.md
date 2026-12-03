@@ -68,3 +68,15 @@ Sin cambios de dependencias en esta fase.
 Revisión de seguridad dirigida (Staging, RC4): 27 funciones SECURITY DEFINER con `search_path` fijo; `anon` solo ejecuta
 `tienda_catalogo`, `tienda_orden_publica`, `tienda_publica_config` y no tiene privilegios de tabla; RLS 13/13 (22 políticas);
 `token_publico`/`idempotency_key` ocultas a `authenticated`; iOS ATS sin cargas arbitrarias; texto claro en Android solo en debug.
+
+## Estabilización RC5 (2026-12-03, DR-34…DR-39)
+| ID | Severidad | Hallazgo | Estado |
+|---|---|---|---|
+| F-RC4-2 a | Baja (producto) | Aviso de éxito antes de recargar; clic durante la recarga descartado sin respuesta | **Corregido** (RC5) + prueba de regresión |
+| F-RC4-2 b | Baja (prueba) | Sincronización con un aviso que podía ser el anterior | Corregido |
+| F-RC4-2 c | Baja (prueba/entorno) | Miniaturas acumuladas + ralentización puntual de Docker | Corregido (limpieza por ejecución) |
+| F-RC4-2 d | Baja (prueba) | Teléfonos de concurrencia repetidos → límite anti-abuso | Corregido |
+| SEC-2 | Media (local) | Staging publicado en 0.0.0.0 | **Corregido** (DR-35, verificado en Staging) |
+| C-1 | Media (falla cerrado) | Preajustes de permisos de la app publicada quitan `store_*` | Control de proceso hasta M2 |
+| C-2 | Alta si ocurre | OTA desde `main` tras la fusión publicaría la tienda en las apps | Control de proceso (sin OTA hasta M2) |
+| DOC-1 | Baja | `TIENDA-STAGING-DOCKER-SEGURIDAD.md` afirmaba «solo 127.0.0.1» sin serlo | Corregido |

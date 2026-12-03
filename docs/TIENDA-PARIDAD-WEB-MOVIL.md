@@ -50,3 +50,7 @@ Flujo automatizado: `mobile/tests/maestro/02-compra.yaml`.
 | Exportaciones / configuración | PASS | NOT APPLICABLE | NOT APPLICABLE | NOT APPLICABLE | NOT APPLICABLE | DR-09, DR-11 |
 
 iPhone físico: dispositivos listados pero no disponibles (desconectados/bloqueados). Android: sin espacio en disco (DR-31).
+
+## RC5 (2026-12-03)
+Sin cambios en la matriz: RC5 solo cambia la web de administración (orden aviso/recarga); la app no muestra ese aviso. Las pruebas
+móviles pendientes no bloquean el lanzamiento web (DR-38).

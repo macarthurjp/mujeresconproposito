@@ -1,6 +1,19 @@
 # Tienda Solidaria · Release Candidates
 
-## RC4 (vigente) · 2026-12-03 · cierre técnico definitivo
+## RC5 (vigente) · 2026-12-03 · estabilización web (DR-34…DR-39)
+| Campo | Valor |
+|---|---|
+| Commit (SHA completo) | **`260816978aae1f0f436e3e668f5e43e2145cf03b`** |
+| Diferencia con RC4 que se despliega | **solo** `assets/js/tienda-admin.js` (`db369d6ea47e8418`): el aviso de éxito sale después de recargar la lista (F-RC4-2 causa a). Migraciones, Edge Functions y app móvil **idénticas a RC4** |
+| Herramientas y pruebas (no se despliegan) | `staging_local.sh` + `docker-loopback/docker` (DR-35), `staging_dispositivo.sh` + `reenvio_lan.py`, `tienda-admin.spec.js` (+1), `tienda-real.spec.js` (sincronización, limpieza, teléfonos, inyección) |
+| Pruebas | `validar_todo --modo todo` **19/19 PASS, 723** (instancia desechable); estabilidad F-RC4-2: campaña final **20/20** (6 en frío) + determinista antes/después (`TIENDA-ESTABILIDAD-F-RC4-2.md`); contratos de apps publicadas 51/51; Staging aislado verificado |
+| Evidencias | `~/MCP930-respaldos-tienda/20261203-101810-rc5/` |
+| Riesgos | C-1/C-2 (controles de proceso); ralentizaciones del Docker local en pruebas; O-BRV-1 (procedimiento manual) |
+| Bloqueado | DR-10 contable; respaldo de producción; pruebas móviles (no bloquean la web, DR-38) |
+| Commits posteriores | Solo documentación: `git diff --stat 2608169 HEAD -- . ':!docs'` → vacío |
+| Estado | **Candidata técnica web**. Producción **NO-GO** |
+
+## RC4 (histórico) · 2026-12-03 · cierre técnico definitivo
 | Campo | Valor |
 |---|---|
 | Commit (SHA completo) | **`910f324b6e0dd2a74d6ff7a400ba25bdecdff648`** |

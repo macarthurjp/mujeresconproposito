@@ -48,3 +48,13 @@ R0 (cerrar la tienda) de inmediato y seguir `TIENDA-PLAN-ROLLBACK.md`.
 - [ ] Compilación de tienda de la app **sin** `EXPO_PUBLIC_SUPABASE_URL/ANON_KEY/SITE_URL` locales.
 - [ ] Persona responsable formada en `TIENDA-BREVO-PROCEDIMIENTO-OPERATIVO.md` (revisión diaria de Brevo).
 - [ ] Clave de Brevo «MCP930 Staging» revocada o limitada.
+
+## Añadidos RC5 / DR-34…DR-39 (2026-12-03)
+- [ ] Desplegar exactamente la candidata vigente (RC5; ver `TIENDA-RELEASE-CANDIDATE.md`), no RC4.
+- [ ] **C-2**: confirmado que **no** se publicará ninguna OTA desde `main` entre W2 y M2.
+- [ ] **C-1**: las personas que gestionan roles saben que los permisos de tienda se asignan solo desde la web.
+- [ ] `tienda_config.activa = false` al desplegar; se activa en W3 por la propietaria.
+- [ ] Respaldo de producción hecho **y restaurado en prueba** (DR-36); plan de recuperación hacia delante leído.
+- [ ] `user_roles_role_backup_20260904` intacta (DR-37): ningún paso la toca.
+- [ ] Clave Brevo «MCP930 Staging» revocada y verificada (DR-39).
+- [ ] Staging arrancado solo con `staging_local.sh` (127.0.0.1).

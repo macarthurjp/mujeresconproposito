@@ -53,3 +53,9 @@ desde Staging Docker (Turnstile con claves oficiales de prueba; Brevo bloqueado 
 | DR-31 | Limpieza de almacenamiento selectiva y segura | Solo `android/app/build/intermediates` (1,1 GB); `TIENDA-ALMACENAMIENTO-CIERRE.md` |
 | DR-32 | Validación móvil local, sin compilaciones remotas ni publicación | iOS simulador PASS (compilación reutilizada, sin cambios nativos); Android BLOCKED por disco |
 | DR-33 | Regresión definitiva; commits/push solo al repo privado | 19/19 PASS, 722 (`TIENDA-REGRESION-DEFINITIVA.md`); RC4 |
+| DR-34 | F-RC4-2: investigar y corregir con causa raíz demostrada antes del lanzamiento (no basta repetir) | `TIENDA-ESTABILIDAD-F-RC4-2.md`: 4 causas, reproducción determinista, corrección de producto (RC5) y de pruebas |
+| DR-35 | Staging restringido a la máquina local por defecto; acceso temporal solo para dispositivos físicos | `staging_local.sh` (127.0.0.1 + verificación), `staging_dispositivo.sh` (reenvío temporal limitado); `TIENDA-STAGING-SEGURIDAD.md` |
+| DR-36 | Preservar el historial de migraciones; correcciones incrementales; recuperación que conserve datos | Política en `TIENDA-PLAN-ROLLBACK.md`; ninguna migración histórica modificada |
+| DR-37 | Conservar `user_roles_role_backup_20260904` sin consultar, modificar ni trasladar | Ningún script la referencia; evaluación aplazada |
+| DR-38 | Orden: web → estabilización → iOS → Android (no es autorización de despliegue) | Fases W1-W3 / M1-M4 en `TIENDA-PLAN-DESPLIEGUE-PENDIENTE.md`; compatibilidad en `TIENDA-COMPATIBILIDAD-LANZAMIENTO-WEB.md` |
+| DR-39 | Revocar la clave Brevo de Staging cuando ya no haga falta; nunca claves de producción | Ya no hace falta (las pruebas pendientes usan clave ficticia); revocación por la propietaria en el panel de Brevo (`TIENDA-BREVO-PROCEDIMIENTO-OPERATIVO.md` §8) |
