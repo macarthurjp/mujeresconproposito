@@ -42,6 +42,14 @@ def supabase_local():
     if r.returncode != 0: return False, "Supabase local no está iniciado (supabase start)"
     return True, r.stdout
 
+def reinicio_permitido():
+    """store_audit y rbac_audit VACÍAN las tablas de la tienda y auth.users de la base destino. Nunca contra Staging (datos y evidencias
+    que conservar) salvo autorización explícita tras un respaldo: STAGING_REINICIO_AUTORIZADO=1."""
+    wd = os.environ.get("SUPABASE_WORKDIR", "")
+    try: staging = "STAGING_LOCAL" in open(os.path.join(os.path.expanduser(wd), "ENTORNO")).read() if wd else False
+    except OSError: staging = False
+    return not staging or os.environ.get("STAGING_REINICIO_AUTORIZADO") == "1"
+
 def baseline_listo():
     b = os.environ.get("BASELINE", ""); c = os.environ.get("CORTE", "")
     return bool(b) and os.path.isfile(b) and bool(re.fullmatch(r"\d{14}", c)) and pg_local()
@@ -68,8 +76,8 @@ def pasos():
       paso("rbac-base", "RBAC (rbac_audit) sobre el baseline REAL de producción", "baseline", "PostgreSQL nativo + estructura real de producción", "DB=mcp_base_rbac bash tests/store/build_full.sh >/dev/null && PSQL='psql -d mcp_base_rbac' python3 tests/rbac_audit.py", SB, ("pass", r"(\d+)/\d+ PASS", "fail", None), requiere=("BASELINE, CORTE y PostgreSQL local", baseline_listo)),
       paso("upgrade-base", "Escenario B: actualización con datos sintéticos sobre el baseline REAL (+ comparación con instalación limpia)", "baseline", "PostgreSQL nativo + estructura real de producción", "python3 tests/store/escenario_actualizacion.py", SB, ("pass", r"(\d+)/\d+ comprobaciones", "fail", None), requiere=("BASELINE, CORTE y PostgreSQL local", baseline_listo)),
       paso("web-pw", "Web Playwright (red simulada)", "emulacion", "e2e con red simulada", "bash tests/preparar-deps-web.sh >/dev/null && npx playwright test", RAIZ, ("pass", r"(\d+) passed", "fail", r"(\d+) failed")),
-      paso("rbac-real", "RBAC (rbac_audit) sobre Supabase LOCAL real (instalación limpia con baseline)", "real-local", "Supabase local real", 'DBU=$(supabase status -o env ${SUPABASE_WORKDIR:+--workdir "$SUPABASE_WORKDIR"} | sed -n \'s/^DB_URL="\\(.*\\)"$/\\1/p\'); case "$DBU" in *@127.0.0.1:*|*@localhost:*) ;; *) echo "ABORTADO: base no local"; exit 3;; esac; psql "$DBU" -Xq -f seed_referencia.sql >/dev/null && PSQL="psql $DBU" python3 tests/rbac_audit.py', SB, ("pass", r"(\d+)/\d+ PASS", "fail", None), requiere=("Supabase local real", lambda: supabase_local()[0])),
-      paso("store-real", "Tienda (store_audit) sobre Supabase LOCAL real", "real-local", "Supabase local real", 'DBU=$(supabase status -o env ${SUPABASE_WORKDIR:+--workdir "$SUPABASE_WORKDIR"} | sed -n \'s/^DB_URL="\\(.*\\)"$/\\1/p\'); case "$DBU" in *@127.0.0.1:*|*@localhost:*) ;; *) echo "ABORTADO: base no local"; exit 3;; esac; PSQL="psql $DBU" python3 tests/store_audit.py', SB, ("pass", r"(\d+)/\d+ pruebas OK", "fail", None), requiere=("Supabase local real", lambda: supabase_local()[0])),
+      paso("rbac-real", "RBAC (rbac_audit) sobre Supabase LOCAL real (instalación limpia con baseline)", "real-local", "Supabase local real", 'DBU=$(supabase status -o env ${SUPABASE_WORKDIR:+--workdir "$SUPABASE_WORKDIR"} | sed -n \'s/^DB_URL="\\(.*\\)"$/\\1/p\'); case "$DBU" in *@127.0.0.1:*|*@localhost:*) ;; *) echo "ABORTADO: base no local"; exit 3;; esac; psql "$DBU" -Xq -f seed_referencia.sql >/dev/null && PSQL="psql $DBU" python3 tests/rbac_audit.py', SB, ("pass", r"(\d+)/\d+ PASS", "fail", None), requiere=("Supabase local real DESECHABLE (no Staging: vacía datos; o STAGING_REINICIO_AUTORIZADO=1 tras respaldo)", lambda: supabase_local()[0] and reinicio_permitido())),
+      paso("store-real", "Tienda (store_audit) sobre Supabase LOCAL real", "real-local", "Supabase local real", 'DBU=$(supabase status -o env ${SUPABASE_WORKDIR:+--workdir "$SUPABASE_WORKDIR"} | sed -n \'s/^DB_URL="\\(.*\\)"$/\\1/p\'); case "$DBU" in *@127.0.0.1:*|*@localhost:*) ;; *) echo "ABORTADO: base no local"; exit 3;; esac; PSQL="psql $DBU" python3 tests/store_audit.py', SB, ("pass", r"(\d+)/\d+ pruebas OK", "fail", None), requiere=("Supabase local real DESECHABLE (no Staging: vacía datos; o STAGING_REINICIO_AUTORIZADO=1 tras respaldo)", lambda: supabase_local()[0] and reinicio_permitido())),
       paso("casos-financieros", "Casos financieros DOP (sistema vs cálculo independiente, ROLLBACK)", "real-local", "Supabase local real", 'DBU=$(supabase status -o env ${SUPABASE_WORKDIR:+--workdir "$SUPABASE_WORKDIR"} | sed -n \'s/^DB_URL="\\(.*\\)"$/\\1/p\'); case "$DBU" in *@127.0.0.1:*|*@localhost:*) ;; *) echo "ABORTADO: base no local"; exit 3;; esac; DB_URL="$DBU" python3 tests/store/casos_financieros.py', SB, ("pass", r"(\d+)/\d+ casos OK", "fail", None), requiere=("Supabase local real", lambda: supabase_local()[0])),
       paso("real-suite", "Suite real local: Auth, PostgREST, Storage, Edge, cron", "real-local", "Supabase local real", "python3 tests/real/real_local_suite.py", SB, ("pass", r"(\d+)/\d+ comprobaciones OK", "fail", None), requiere=("Supabase local real", lambda: supabase_local()[0])),
     ]

@@ -3,7 +3,9 @@
   "use strict";
   const T = window.McpTienda;
   const el = T.el;
-  const TURNSTILE_SITEKEY = "0x4AAAAAAEh_oJLzQvnRIJsH";
+  // En localhost/127.0.0.1 (Staging Docker) se usa el widget «MCP930 Staging»; en mcp930.org, siempre el de producción.
+  const ES_LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+  const TURNSTILE_SITEKEY = ES_LOCAL ? "0x4AAAAAAGds1Wwbw9-jhIXH" : "0x4AAAAAAEh_oJLzQvnRIJsH";
   const CART_KEY = "mcp930.tienda.carrito";
   const LAST_ORDER_KEY = "mcp930.tienda.ultimaOrden";
   const $ = (id) => document.getElementById(id);

@@ -68,9 +68,12 @@
 
     function mcpReady() {
       widgetId = window.turnstile.render("#widget", {
-        // Solo en localhost (pruebas nativas contra Staging Docker): clave de prueba OFICIAL de Cloudflare que siempre pasa.
-        // En mcp930.org se usa siempre la clave real.
-        sitekey: isLocalHost ? "1x00000000000000000000AA" : "0x4AAAAAAEh_oJLzQvnRIJsH",
+        // Solo en origen local (Staging Docker), nunca el respaldo de producción:
+        //  - localhost: widget real «MCP930 Staging» (prueba HUMANA; servidor con la clave secreta real de Staging).
+        //  - 127.0.0.1 / ::1: clave OFICIAL de prueba de Cloudflare (pruebas automáticas, Maestro).
+        // En mcp930.org se usa siempre la clave de producción.
+        sitekey: !isLocalHost ? "0x4AAAAAAEh_oJLzQvnRIJsH"
+          : location.hostname === "localhost" ? "0x4AAAAAAGds1Wwbw9-jhIXH" : "1x00000000000000000000AA",
         action: action,
         retry: "auto",
         "refresh-expired": "auto",
