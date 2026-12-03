@@ -42,10 +42,10 @@ Pedido 1: 2 × A + 1 × B. Esperado: operación A total **59 000,00** (aporte **
 | 7 | uat-pedidos | Confirmar pago y entrega de la operación A | Pagada y entregada; aviso «Pago registrado» para A |
 | 8 | uat-tp | Finanzas → preparar la liquidación de A | «Pendiente de validación» · esperado **10 000,00** (sin compensación automática); uat-tp ve «La preparaste tú» y no tiene «Validar» ni «Cerrar» |
 | 9 | uat-tv | Validar la liquidación | «Validada»; aviso «Liquidación validada» para A |
-| 10 | uat-tp | Registrar cobro: importe recibido **9 500,00**, comisión bancaria **25,00**, referencia ficticia; adjuntar justificante | Cobro «Pendiente de validación». El formulario **no** pide moneda ni tipo de cambio |
-| 11 | uat-tv | Validar el cobro | «Parcialmente conciliada» · recibido 9 500,00 · **pendiente 500,00** (la comisión no reduce lo recibido) |
+| 10 | uat-tp | Registrar cobro: importe recibido **9 500,00** (lo acreditado según el extracto), comisión bancaria **vacía** y, en observaciones, «comisión bancaria 25,00 a cargo del vendedor» (DEC-Q6, procedimiento P-COB); referencia ficticia; adjuntar justificante | Cobro «Pendiente de validación». El formulario **no** pide moneda ni tipo de cambio |
+| 11 | uat-tv | Validar el cobro (comprobando el importe contra el extracto) | «Parcialmente conciliada» · recibido 9 500,00 · **pendiente 500,00** |
 | 12 | uat-tv | Intentar «Cerrar liquidación» | Rechazado: saldo pendiente de 500,00 |
-| 13 | uat-tp | Proponer ajuste «diferencia» 500,00 con justificación ≥ 15 caracteres y evidencia | «Pendiente de aprobación»; uat-tp solo puede retirarlo |
+| 13 | uat-tp | Proponer ajuste «diferencia» 500,00 con justificación ≥ 15 caracteres y, como evidencia, el **acuerdo escrito del vendedor** (DEC-RC8-2) | «Pendiente de aprobación»; uat-tp solo puede retirarlo |
 | 14 | uat-tv | Aprobar el ajuste y cerrar la liquidación | Pendiente 0,00 → «Conciliada y cerrada»; preparó uat-tp, validó y cerró uat-tv |
 | 15 | uat-tp | Órdenes → operación A del pedido 1 → «Reembolso total», con los artículos de vuelta al inventario | Reembolso registrado (declarado, REE-1); como el aporte ya estaba liquidado, nace un **crédito a favor de A de 10 000,00** |
 | 16 | (anónimo) / uat-pedidos | Pedido 2; confirmar pago y entrega | Operación pagada y entregada |

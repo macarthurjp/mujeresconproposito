@@ -104,3 +104,6 @@ calculan como negación de un importe positivo ya redondeado.
 | Crédito aplicado | importe ≤ min(pendiente, crédito disponible de la misma moneda); consumo del más antiguo al más reciente | consumo FIFO automático al preparar | SA RC6-C31 §6, RC8-M02 |
 | Conservación de créditos | crédito disponible tras cerrar = inicial − aplicado + exceso convertido en crédito | — | SA RC8-M02 |
 | Cierre | pendiente = 0 y exceso sin tratar = 0, sin cobros ni ajustes por resolver | igual | SA 14, M12; EST |
+
+**Nota (2026-12-03, DEC-Q6):** las fórmulas no cambian. Por decisión del propietario, el «importe recibido» que entra en L2 es **lo
+acreditado** a MCP930 y la comisión bancaria la asume el vendedor; ver `TIENDA-CIERRE-DOCUMENTAL-DR10.md` (incompatibilidad I-1).

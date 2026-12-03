@@ -52,3 +52,27 @@ G-1, G-2, P-2, P-3 y P-4 quedan resueltas (GOB-1 ejecutada en RC8, DR-ANT, REE-1
 | O-8 | Aprobar la política de conservación (Q7/B8) | Datos personales |
 | O-9 | Respaldo verificado de producción antes de cualquier migración | Recuperación |
 | O-10 | Autorizar expresamente el despliegue (A-1…A-7) y decidir la moneda operativa inicial (DOP o EUR) | Producción sigue en NO-GO |
+
+## Lista O-1…O-14 actualizada (2026-12-03, tras las decisiones DEC-Q3…DEC-Q7 y DEC-RC8-2)
+Distingue **decisión aprobada** (el propietario ya decidió) de **acción ejecutada** (hecha y verificable). Ninguna acción figura como
+ejecutada si no consta evidencia.
+
+| ID | Acción | Decisión | Ejecución | Siguiente paso / responsable |
+|---|---|---|---|---|
+| O-1 | Dictamen contable DR-10 | Parcial: DEC-Q3…Q7 y DEC-RC8-2 aprobadas (gestión) | **Pendiente**: dossier preparado, **no enviado**; sin dictamen | Enviar el dossier ES/FR al profesional de RD y, si procede, de LU (propietario) |
+| O-2 | Designar responsables y asignarles permisos granulares | Pendiente | Pendiente | Propietario + superadministradora (web) |
+| O-3 | Dos personas distintas no superadministradoras para preparar y validar | Pendiente | Pendiente | Propietario |
+| O-4 | Alta real de vendedores con acuerdo de colaboración | Contenido decidido (DEC-Q6, Q4, Q3, RC8-2) | Pendiente | Redactar y firmar el acuerdo (O-11) y dar de alta (propietario) |
+| O-5 | Ejecutar y firmar el UAT RC8 | — | Pendiente | Propietario y responsables (`TIENDA-RC8-UAT.md`, pasos 10, 11 y 13 alineados con DEC-Q6/RC8-2) |
+| O-6 | Responsable de Brevo (DR-43) | Pendiente | Pendiente | Propietario |
+| O-7 | Revocar la clave de Staging (C1) | — | Pendiente | Propietario (panel de Brevo) |
+| O-8 | Política de conservación (Q7/B8) | **Aprobada en principio** (DEC-Q7: plazos diferenciados, custodia privada, acceso restringido, auditoría) | Pendiente: **plazos por tipo de documento** sin fijar (profesional) | Completar la tabla Q7 del dossier y aprobar la política escrita |
+| O-9 | Respaldo verificado de producción antes de migrar | — | Pendiente | Responsable técnico, con autorización |
+| O-10 | Autorizar el despliegue y fijar la moneda inicial | **Moneda decidida: DOP** (DEC-Q5) | Despliegue **no autorizado** (NO-GO) | Autorización expresa A-1…A-7 tras O-1…O-9 |
+| O-11 | Cláusulas del acuerdo con vendedores: comisiones a cargo del vendedor y aporte íntegro; créditos; reembolsos; ajustes | **Aprobada** (DEC-Q6) | Pendiente: redacción jurídica | Asesor del propietario (`TIENDA-PROCEDIMIENTOS-FINANCIEROS-EXTERNOS.md` §RC8) |
+| O-12 | Revisión mensual de créditos y aviso manual a los 90 días | **Aprobada** (DEC-Q4) | Pendiente: designar responsable y calendario | Propietario (procedimiento P-CRE) |
+| O-13 | Modelo de acuerdo escrito para ajustes «diferencia» | **Aprobada** (DEC-RC8-2) | Pendiente | Propietario + profesional (RC8-2) |
+| O-14 | Circuito de revisión contable previa de reembolsos parciales | **Aprobada** (DEC-Q3) | Pendiente: designar revisor | Propietario (procedimiento P-REE) |
+
+Bloqueos de apertura vigentes: dictamen de **Q1, Q2, H-1, H-2** (cada pedido / cobro de aportes), política Q7 antes del primer
+justificante real, O-2/O-3, O-5, O-9 y O-10. Producción: **NO-GO**.

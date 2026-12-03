@@ -132,3 +132,20 @@ Directiva «MCP930 — RC8: Simplificación definitiva de la Tienda Solidaria» 
 - **RC8-06** Compensación simplificada: esperado, recibido, ajustes autorizados, pendiente; sin FIFO; créditos por ajuste manual de
   dos personas; exceso nunca es aporte.
 - Siguen vigentes GOB-1, REE-1, JUS-1 y DR-ANT. **Alcance congelado tras RC8 (no habrá RC9). Producción: NO-GO.**
+
+## Decisiones operativas del propietario sobre DR-10 (2026-12-03) — APROBADAS por el propietario
+**Son decisiones de gestión del propietario, no dictámenes profesionales.** DR-10 sigue ABIERTO: los aspectos contables y
+fiscales de cada decisión quedan sujetos al dictamen (`TIENDA-DOSSIER-CONTABLE-DEFINITIVO-ES.md` / `-FR.md`). RC8 no cambia
+(commit funcional `10a0186`). Compatibilidad con RC8: `TIENDA-CIERRE-DOCUMENTAL-DR10.md`.
+
+| ID | Pregunta | Decisión del propietario | Pendiente de validación profesional |
+|---|---|---|---|
+| DEC-Q5 | Q5 moneda | **DOP** (peso dominicano). Sin conversiones internas ni operativa multimoneda. | Registro en la contabilidad de MCP930 (Luxemburgo) de los aportes recibidos en DOP |
+| DEC-Q6 | Q6 comisiones | Las comisiones bancarias las asume **íntegramente el vendedor**; MCP930 debe recibir la **totalidad** del aporte acordado. Se incorpora al acuerdo de colaboración con los vendedores. | Registro contable de cualquier comisión cargada a MCP930; redacción contractual (RC8-1) |
+| DEC-Q4 | Q4 créditos | Revisión administrativa **mensual**; notificación **manual** al responsable cuando un crédito alcance **90 días** sin aplicarse; **sin caducidad automática**; se mantienen la aplicación manual y la doble validación. | Tratamiento contable de la compensación y de los créditos al cierre (RC8-3) |
+| DEC-Q3 | Q3 reembolsos | **Priorizar reembolsos totales.** Reembolsos parciales solo **excepcionales**, con justificación documentada y **revisión contable previa**. | Método de reparto proporcional de ITBIS y aporte |
+| DEC-Q7 | Q7 conservación | Cumplir las obligaciones legales; **plazos diferenciados por tipo de documento**; custodia privada, acceso restringido y auditoría. | **Plazos definitivos** (y asesoría de protección de datos si procede) |
+| DEC-RC8-2 | RC8-2 ajustes | Todo ajuste financiero exige **acuerdo escrito con el vendedor acompañado de evidencia documental**; se mantienen la doble validación y la trazabilidad. | Suficiencia del soporte documental |
+
+Siguen **sin decisión** y solo para el profesional: Q1 (clasificación del aporte y documento), Q2 (redondeo), RC8-1, RC8-3 y las
+cuestiones históricas H-1 (base del ITBIS), H-2 (base del aporte) y H-3 (momento de reconocimiento).

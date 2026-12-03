@@ -108,3 +108,49 @@ confirmación de orden («no es factura fiscal ni comprobante de pago»). Archiv
 | L (justificante) | Obligatorio y privado para confirmar con neto > 0 |
 Siguen fuera del sistema: acuerdo firmado con cada vendedor, cobro al comprador, custodia de originales, emisión de comprobantes fiscales
 (vendedor), revisión periódica de saldos a favor de vendedores. Guía de uso: `TIENDA-RC6-GUIA-ADMINISTRACION.md`.
+
+## RC8 · Procedimientos que aplican las decisiones del propietario DEC-Q3…DEC-Q7 y DEC-RC8-2 (2026-12-03)
+Sustituyen, para la operativa RC8, a los apartados R, C y M anteriores (se conservan como históricos). Son **decisiones de gestión
+del propietario**, no dictámenes: su tratamiento contable queda sujeto a DR-10 (`TIENDA-DOSSIER-CONTABLE-DEFINITIVO-ES.md`).
+Incompatibilidades y límites del sistema: `TIENDA-CIERRE-DOCUMENTAL-DR10.md`.
+
+**P-MON · Moneda (DEC-Q5).** La tienda opera solo en **DOP**: `tienda_config.moneda = DOP` antes de abrir. No se registran
+importes en otra moneda; si el vendedor paga desde otra moneda, se registra el importe **acreditado en DOP** según el extracto.
+
+**P-COB · Registro de cobros (DEC-Q6).**
+1. En «Importe recibido» se anota **lo efectivamente acreditado** en la cuenta de MCP930 según el extracto bancario (no lo que dice
+   haber enviado el vendedor).
+2. El campo «Comisión bancaria» **no se usa** para absorber comisiones. Si el banco cobró una comisión a MCP930, se describe en
+   «Observaciones» (importe y concepto) y el importe que falte queda **pendiente**.
+3. El vendedor completa la diferencia con otra transferencia. **No** se usa un ajuste «diferencia» para cubrir comisiones bancarias
+   salvo decisión expresa y escrita del propietario para un caso concreto (DEC-RC8-2).
+4. Quien valida el cobro comprueba el importe contra el extracto y que no se ha anotado ninguna comisión como recibida.
+
+**P-CRE · Créditos a favor del vendedor (DEC-Q4).**
+1. Cada mes, una persona con permiso financiero exporta el informe «vendedores» (columna «a favor del vendedor») **y** el informe
+   «Ajustes por vendedor» (fecha y saldo de cada crédito vinculado a una operación). Los créditos nacidos de un **exceso** solo
+   aparecen en el saldo del informe «vendedores»: su fecha se consulta en la regularización aprobada de la liquidación de origen.
+2. Todo crédito con saldo y **90 días o más** se notifica **manualmente** al responsable designado (correo o mensaje, con copia
+   archivada).
+3. Los créditos no caducan. Se aplican solo con un ajuste «crédito aplicado» propuesto por una persona y aprobado por otra.
+4. Archivar la revisión mensual (fecha, responsable, créditos revisados, notificaciones enviadas).
+
+**P-REE · Reembolsos (DEC-Q3).**
+1. Por defecto, **reembolso total** de la operación.
+2. Un reembolso **parcial** es excepcional: antes de registrarlo, se documenta la justificación (motivo, unidades o importe,
+   acuerdo con el comprador y el vendedor) y se obtiene la **revisión contable previa** por escrito; el motivo registrado en el
+   sistema remite a ese documento.
+
+**P-AJU · Ajustes financieros (DEC-RC8-2).** Todo ajuste «diferencia» exige un **acuerdo escrito con el vendedor** (firmado o
+aceptado por escrito) **y** evidencia documental, ambos adjuntos como evidencia. Quien aprueba comprueba que el adjunto es ese
+acuerdo; si no, rechaza con motivo. Los ajustes de exceso (devolución o crédito) siguen el mismo criterio de soporte.
+
+**P-CUS · Custodia documental (DEC-Q7).** Justificantes solo en el almacenamiento privado del sistema (acceso por permiso, enlaces
+de 60 s). Exportaciones solo en una ubicación privada de MCP930 con acceso restringido, sin reenvío, registrando quién las guarda.
+Plazos por tipo de documento: **pendientes del dictamen** (dossier §5, Q7); hasta entonces no se elimina nada.
+
+**Acuerdo de colaboración con los vendedores (añadir antes del alta real, acción O-4):** porcentaje(s) de aporte; moneda DOP;
+**comisiones bancarias a cargo del vendedor y obligación de que MCP930 reciba el aporte íntegro** (DEC-Q6); créditos a favor sin
+caducidad, aplicados con acuerdo (DEC-Q4); reembolsos parciales solo excepcionales (DEC-Q3); ajustes solo con acuerdo escrito
+(DEC-RC8-2); responsabilidad fiscal del vendedor y emisión de sus comprobantes (P06, P15). La redacción jurídica corresponde al
+asesor del propietario.

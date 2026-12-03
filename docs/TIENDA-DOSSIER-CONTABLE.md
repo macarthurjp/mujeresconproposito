@@ -1,5 +1,7 @@
 # Tienda Solidaria · Dossier contable
 
+> **Histórico.** Para enviar al profesional usar `TIENDA-DOSSIER-CONTABLE-DEFINITIVO-ES.md` / `-FR.md` (2026-12-03).
+
 **Estado: PENDIENTE DE VALIDACIÓN CONTABLE EXTERNA (DR-10).** Este dossier describe cómo calcula y clasifica el sistema.
 No es una opinión contable ni fiscal y no declara cumplimiento normativo. Producción: **NO-GO** hasta la firma del cuestionario.
 **Actualización 2026-12-03 (RC5, sin cambios funcionales):** el propietario aprobó 17 reglas de negocio (P01-P17). §9 consolida qué es

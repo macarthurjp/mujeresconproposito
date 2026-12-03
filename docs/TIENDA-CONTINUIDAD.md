@@ -120,3 +120,11 @@ Documentos RC7: ARQUITECTURA-Y-MODELO, CRITERIOS-Y-TRAZABILIDAD, GUIA-OPERATIVA,
 - Recuperación: `supabase/scripts/recuperacion_rc8_docker.sh`; estabilidad: `supabase/scripts/campana_estabilidad_rc8.sh`.
 - Documentos: `TIENDA-RC8-INFORME-FINAL.md`, `TIENDA-RC8-ARQUITECTURA-Y-MODELO.md`, `TIENDA-RC8-UAT.md`, `TIENDA-RC8-CRITERIOS-Y-TRAZABILIDAD.md`.
 - No habrá RC9: los cambios futuros solo tras la aceptación del propietario y con su autorización expresa.
+
+## Aceptación operativa y contable (2026-12-03) — solo documentación
+- RC8 aceptada por el propietario como candidata técnica local definitiva; código congelado (`10a0186`).
+- Decisiones del propietario DEC-Q3…DEC-Q7 y DEC-RC8-2 registradas (`TIENDA-DECISIONES-APROBADAS.md`), con procedimientos P-MON,
+  P-COB, P-CRE, P-REE, P-AJU y P-CUS (`TIENDA-PROCEDIMIENTOS-FINANCIEROS-EXTERNOS.md` §RC8).
+- Dossier para el profesional: `TIENDA-DOSSIER-CONTABLE-DEFINITIVO-ES.md` y `-FR.md`. Compatibilidad con RC8 e incompatibilidades:
+  `TIENDA-CIERRE-DOCUMENTAL-DR10.md`. Acciones: O-1…O-14.
+- Siguiente paso: enviar el dossier (propietario). DR-10 abierto; no hay RC9; producción NO-GO.
