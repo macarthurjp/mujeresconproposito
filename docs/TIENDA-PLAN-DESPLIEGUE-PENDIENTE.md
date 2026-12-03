@@ -62,3 +62,79 @@ Controles obligatorios durante W2-M2 (`TIENDA-COMPATIBILIDAD-LANZAMIENTO-WEB.md`
     existentes; importes distintos a los casos financieros; correos rechazados por configuración.
 11. **Recuperación preservando datos** (DR-36): desactivar la tienda (`activa=false`) y corregir hacia delante con una migración
     incremental; rollback destructivo solo con autorización específica.
+
+## Actualización RC6 (2026-12-03) — PREPARADO, NO EJECUTADO
+Candidata: RC6 funcional `558d9359467fbc3756d7e630c29d500b045b0858`. Sustituye las listas de W2 pasos 3-6 anteriores. Ninguna
+acción de esta sección se ha ejecutado; cada una requiere la autorización indicada. Aceptación y bloqueos:
+`TIENDA-RC6-ACEPTACION-FINAL.md` (B1-B8).
+
+### 1. Migraciones incrementales (orden exacto; producción tiene 41, la última `20261130100000`)
+| # | Migración | Contenido |
+|---|---|---|
+| 1 | `20261202100000_tienda_solidaria_core.sql` | Catálogo, variantes, configuración |
+| 2 | `20261202110000_tienda_solidaria_orders.sql` | Órdenes y líneas |
+| 3 | `20261202120000_tienda_solidaria_finance.sql` | Finanzas RC5 (aportes, dashboard, reporte) |
+| 4 | `20261202130000_tienda_fallback_action.sql` | Acción `store-order` del formulario de respaldo |
+| 5 | `20261203100000_tienda_reservas.sql` | Reservas 72 h, expiración |
+| 6 | `20261204100000_tienda_imagenes_url_local.sql` | Imágenes |
+| 7 | `20261204110000_tienda_reservas_permisos_columnas.sql` | Permisos por columna |
+| 8 | `20261205100000_tienda_rc6_vendedores.sql` | Vendedores, permisos `store_vendors` |
+| 9 | `20261205110000_tienda_rc6_operaciones.sql` | Operación por vendedor, estados derivados, conversión «legado» |
+| 10 | `20261205120000_tienda_rc6_finanzas.sql` | Reembolsos, ajustes, liquidaciones, conciliaciones, justificantes, bucket privado `tienda-justificantes`, permisos financieros explícitos |
+| 11 | `20261205130000_tienda_rc6_reporte_volatil.sql` | `tienda_reporte` VOLATILE (exportación auditada) |
+
+Antes de aplicar: `supabase migration list` contra producción (lectura) y comprobar que **solo** faltan estas 11 y en este orden.
+`supabase db push` (cada migración es atómica, probado en §35 b). Nunca `migration repair` ni migraciones históricas modificadas.
+Rollback de esquema generado: `supabase/rollbacks/tienda_rc6.down.sql` (se **niega** si hay datos propios de RC6; la vía es
+restaurar el respaldo previo).
+
+### 2. Edge Functions
+- Nuevas/cambiadas de la tienda: `submit-store-order`, `send-store-notifications`, `form-fallback-token` (acepta `store-order`).
+- `_shared` cambia (`email.ts`, `site.ts`, `turnstile.ts`): **todas** las funciones que lo importan deben redesplegarse con el mismo
+  código o quedarán con la versión anterior: `email-unsubscribe`, `get-today-birthdays`, `manage-users`, `notify-meeting-start`,
+  `send-admin-notification`, `send-birthday-emails`, `send-birthday-push`, `send-birthday-reminders`, `send-broadcast`,
+  `send-contact-email`, `send-content-push`, `send-devotional-review-notification`, `send-devotional-updates`, `send-welcome-email`,
+  `submit-contact`, `submit-join`. Mantener sus `verify_jwt` de `supabase/config.toml`.
+- Secretos (solo nombres, nunca valores en documentos): `BREVO_API_KEY`, `EMAIL_FROM`, `CONTACT_EMAIL`, `TURNSTILE_SECRET`;
+  **ausentes** en producción: `TURNSTILE_TEST_HOSTNAMES`, `EMAIL_ALLOWLIST`, `SITE_URL`.
+
+### 3. Web (GitHub Pages desde `main` del repo público; requiere autorización DEC-7)
+Tienda: `tienda.html`, `tienda-admin.html`, `orden.html`, `assets/js/tienda.js`, `tienda-core.js`, `tienda-admin.js`,
+`assets/css/tienda.css`, `tienda-admin.css`, `assets/vendor/write-excel-file-4.1.1.min.js` (+ `LICENSE`).
+Compartidos (cambios pequeños, revisar el diff en la ventana de despliegue): `admin.html` + `assets/js/roles-admin.js` (módulos
+`store_*`), `assets/js/supabase.js` (perfil de imagen `tienda`), `app-verify.html` (acción `store-order`), `index.html` (enlace a la
+tienda), `assets/css/app-parity.css`. Comprobar que `main` no haya cambiado esos archivos desde la base común (hoy no: `main` solo
+tiene 2 commits «Sync share pages» sin cambios en ellos). Integración por rama + revisión; nunca force push.
+
+### 4. Configuración, almacenamiento, permisos, cron, dependencias
+- `tienda_config.activa = false` hasta la apertura (W3); destinatarios = `CONTACT_EMAIL`; parámetros (moneda DOP, ITBIS, reserva 72 h).
+- Buckets: `tienda-justificantes` lo crea la migración 10 (privado, 10 MB, pdf/jpeg/png/webp, sin políticas de borrado);
+  `mcp930-images` (público) existente, sin cambios.
+- Permisos: crear roles y asignaciones **después** de las migraciones y **solo desde la web** (C-1, DR-40), según
+  `TIENDA-RC6-GUIA-OPERATIVA-PROPIETARIO.md` §8.
+- Cron: `supabase/scripts/tienda_programar_expiracion.sql` (pg_cron, cada 15 min), manual, una vez, con autorización.
+- Dependencias: sin paquetes nuevos en el servidor; web con `write-excel-file` local y jsPDF por CDN (ya usado).
+
+### 5. Compatibilidad con la app publicada y protección OTA
+- La app publicada no usa tablas ni funciones de la tienda; las migraciones solo añaden objetos y la conversión «legado» no
+  afecta a módulos existentes (comprobar inicio de sesión, eventos, devocionales, avisos y destinatarios tras desplegar).
+- **C-1**: la gestión de permisos de la tienda solo desde la web. **C-2**: ninguna OTA ni compilación desde `main` ni desde la
+  rama mientras la app publicada no incluya la tienda validada en dispositivo (DR-41). Los archivos `mobile/` de la rama **no**
+  se integran en `main` en el despliegue web.
+
+### 6. Respaldo y recuperación (procedimiento; respaldo remoto NO ejecutado)
+1. Autorización expresa para un respaldo lógico de producción según `TIENDA-PLAN-RESPALDO-PRODUCCION.md`, con almacenamiento
+   cifrado y sin compartir.
+2. Verificar su restauración en la instancia desechable (equivalente a `recuperacion_rc6_docker.sh` §a-§c con `PREVIO=<respaldo>`).
+3. Solo con 1 y 2 en verde: migraciones. Si una falla: se aborta sola (atómica); se analiza y se reaplica. Si RC6 ya tiene
+   datos: no hay rollback destructivo; desactivar la tienda y corregir hacia delante.
+4. Respaldo local de referencia: `~/MCP930-respaldos-tienda/20261203-133304-rc6/` (bundle + `SHA256SUMS`).
+
+### 7. Comprobaciones posteriores (tienda aún inactiva salvo prueba controlada)
+`migration list` = 52; las 3 funciones de la tienda responden; bucket privado (acceso anónimo denegado); `tienda_liquidar`
+deshabilitada; funciones VOLATILE donde escriben (RC6-M24); módulos existentes funcionando; orden de prueba controlada solo
+con autorización y cancelada después; revisión en Brevo; auditoría sin errores.
+
+### 8. Autorizaciones necesarias (ninguna concedida)
+A-1 respaldo remoto · A-2 migraciones en producción · A-3 despliegue de Edge + secretos · A-4 integración web en `main` y
+publicación · A-5 cron · A-6 creación de roles y asignaciones · A-7 apertura de la tienda (`activa=true`). Producción: **NO-GO**.

@@ -17,3 +17,9 @@ Solo lo que necesita una persona, una decisión externa o una autorización. Las
 | **D · Autorización producción** | D1 | Autorizar el respaldo de producción y su verificación | Respaldo NOT TESTED | Confirmación escrita; se sigue `TIENDA-PLAN-RESPALDO-PRODUCCION.md` | W2 |
 | D · Autorización | D2 | Autorizar el lanzamiento web (W2) | Producción NO-GO | Tras A1-A3 y D1; `TIENDA-CHECKLIST-LANZAMIENTO.md` | W2 |
 | D · Autorización | D3 | Autorizar publicaciones móviles (M2, M4) | DR-38 | Tras M1/M3 | M2, M4 |
+
+## Aceptación final RC6 (2026-12-03)
+Las decisiones DEC-1…DEC-7 (vía excepcional del superadministrador frente a P17, separación de funciones, confirmación con
+diferencia, aviso a vendedores, personas por rol, lanzamiento con liquidaciones en espera, integración web en `main`), los bloqueos
+B1-B8 y las siete preguntas contables están en `TIENDA-RC6-ACEPTACION-FINAL.md`. Procedimientos y matriz de permisos:
+`TIENDA-RC6-GUIA-OPERATIVA-PROPIETARIO.md`. Guion UAT para firmar: `TIENDA-RC6-UAT.md`.

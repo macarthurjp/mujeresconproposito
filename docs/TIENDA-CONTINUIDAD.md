@@ -99,3 +99,8 @@ Reglas vigentes: sin commit/push/deploy, producción nunca es entorno de pruebas
 
 ## Estado 4A-R (autónoma, sin computador)
 Hecho sin Docker: herramientas de baseline/reconciliación y volcado probadas con datos sintéticos; `validar_todo.py`; suite real-local preparada; 6 pruebas Deno de Edge; corrección de imágenes huérfanas en admin web (+2 pruebas); checklist móvil; docs de staging. Bloqueado: Supabase local real, volcado de producción, push (repo público), dispositivos, Brevo/Turnstile reales, validación contable. Siguiente paso: `TIENDA-ACCIONES-PENDIENTES-PROPIETARIO.md`.
+
+## Aceptación final RC6 (2026-12-03)
+RC6 congelada en `558d935` (sin RC7). Paquete de aceptación (solo documentación): `TIENDA-RC6-ACEPTACION-FINAL.md`,
+`TIENDA-RC6-GUIA-OPERATIVA-PROPIETARIO.md`, `TIENDA-RC6-UAT.md` y `TIENDA-PLAN-DESPLIEGUE-PENDIENTE.md` §RC6. Veredicto web:
+candidata técnica aceptable para UAT, lanzamiento no autorizado (B1-B8). Producción NO-GO. DR-10 abierto.
