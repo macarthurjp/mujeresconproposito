@@ -230,3 +230,16 @@ reales, la recuperación y la campaña de estabilidad (~30 min).
 | Preparación UAT | **GO** (guion y entorno listos) |
 | Preparación para lanzamiento web | **BLOCKED** (DR-10, UAT, designaciones, gobernanza G-1, respaldo de producción, autorizaciones) |
 | Producción | **NO-GO** |
+
+## Adenda — decisiones del propietario tras el cierre (2026-12-03)
+Registradas en `TIENDA-DECISIONES-APROBADAS.md` sin modificar RC7 (`3bef61c`):
+- **GOB-1** (sustituye G-1/G-2 y la recomendación de §33): gobernanza simplificada con los permisos granulares existentes, sin roles
+  nuevos obligatorios ni varias superadministradoras; se conservan la prohibición de autoasignación y de autoaprobación, la auditoría
+  de asignaciones y revocaciones, la doble validación de liquidaciones entre dos personas y la ausencia de permisos financieros
+  automáticos para superadministradoras. Se implementará y probará en **RC8** (no iniciada; requiere autorización). Hasta entonces
+  RC7 funciona con su modelo actual (solicitud + aprobación por otra superadministradora).
+- **REE-1:** sin doble validación de reembolsos (S-09 aceptada con revisión mensual). **JUS-1:** S-05 aceptada.
+- **DR-ANT:** DR-01…DR-05 se registran como antecedentes no localizados (no como inexistentes); la primera decisión documentada es
+  DR-06; los requisitos aprobados actuales son la referencia oficial. No bloquea RC7 ni el lanzamiento.
+Veredictos actualizados: Seguridad y Permisos siguen **GO CON SALVEDADES** (designación de responsables y simplificación RC8
+pendientes); el bloqueo de gobernanza G-1 deja de figurar entre los bloqueos de lanzamiento y pasa a ser trabajo de RC8.

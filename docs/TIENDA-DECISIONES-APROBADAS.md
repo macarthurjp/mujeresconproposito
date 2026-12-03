@@ -109,3 +109,13 @@ Prevalecen sobre cualquier comportamiento anterior incompatible. Las decisiones 
 | DEC-7 | Desarrollo en el repositorio privado; integrar solo archivos autorizados tras correcciones, UAT, validación contable, respaldo y autorización | `TIENDA-RC7-INVENTARIO-INTEGRACION.md` (solo preparación) |
 
 DR-01…DR-05: **no documentadas** en ninguna fuente del proyecto (ver `TIENDA-RC7-INFORME-FINAL.md` §15). No se reconstruyen.
+
+## Decisiones del propietario tras el cierre de RC7 (2026-12-03)
+Registradas sin modificar RC7 (`3bef61c`). Se aplicarán en la fase de simplificación definitiva **RC8** cuando se autorice.
+
+| ID | Decisión | Efecto |
+|---|---|---|
+| GOB-1 | **Gobernanza simplificada con el sistema de permisos granulares existente de MCP930.** No crear roles nuevos obligatorios ni exigir dos o tres superadministradoras activas. Los permisos financieros específicos se asignan a las personas autorizadas. Se mantiene: impedir la autoasignación de permisos financieros; auditar asignaciones y revocaciones; impedir que una persona apruebe su propia autorización financiera; doble validación obligatoria de liquidaciones entre dos personas distintas, independientemente de su rol; ningún permiso financiero automático por ser superadministradora. | Sustituye a G-1/G-2 (`TIENDA-ACCIONES-PENDIENTES-PROPIETARIO.md`). RC7 sigue exigiendo hoy solicitud + aprobación por otra superadministradora; el diseño simplificado se define y prueba en RC8. |
+| REE-1 | Reembolsos: «Marcar ejecutado» se mantiene como **declaración con justificante** de una sola persona (sin doble validación). | Propuesta de doble validación de reembolsos **descartada**. Salvedad S-09 aceptada con revisión mensual. |
+| JUS-1 | Se **acepta** la URL firmada de 60 s para consultar justificantes (lectura auditada y solo con autorización financiera). | Salvedad S-05 aceptada. |
+| DR-ANT | DR-01…DR-05: **antecedentes no localizados**. No se afirma que nunca existieran ni se inventa su contenido; la primera decisión formal localizada y documentada es **DR-06**. Los requisitos funcionales y técnicos actualmente aprobados son la fuente de referencia oficial. No se dedica más tiempo a reconstruirlas salvo que aparezca un requisito funcional relevante no cubierto. | No bloquea el cierre de RC7 ni el lanzamiento. |

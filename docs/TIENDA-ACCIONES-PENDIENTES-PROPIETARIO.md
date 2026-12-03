@@ -25,6 +25,7 @@ B1-B8 y las siete preguntas contables están en `TIENDA-RC6-ACEPTACION-FINAL.md`
 `TIENDA-RC6-GUIA-OPERATIVA-PROPIETARIO.md`. Guion UAT para firmar: `TIENDA-RC6-UAT.md`.
 
 ## RC7 (2026-12-03) — acciones del propietario
+**Actualización (2026-12-03, tras el cierre de RC7):** G-1 y G-2 → decididas como GOB-1 (gobernanza simplificada con permisos granulares, para RC8); P-2 → DR-ANT (antecedentes no localizados, sin bloqueo); P-3 → REE-1 (sin doble validación de reembolsos); P-4 → JUS-1 (S-05 aceptada). Ver `TIENDA-DECISIONES-APROBADAS.md`. Siguen abiertas: P-1 (designar responsables) y P-5 (UAT).
 | ID | Acción | Por qué | Cuándo |
 |---|---|---|---|
 | G-1 | Decidir la gobernanza de las autorizaciones financieras: mantener ≥ 2 superadministradoras activas (recomendado) o designar otra figura aprobadora | El procedimiento de dos personas es imposible con una sola superadministradora | Antes de A-6 |
