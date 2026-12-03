@@ -124,7 +124,7 @@ clôture.
 | DEC-Q4 | Revue **mensuelle** des avoirs ; notification **manuelle** à **90 jours** ; **pas d'expiration** ; application manuelle avec double validation | Traitement des avoirs et de leur imputation |
 | DEC-Q3 | Privilégier les remboursements **totaux** ; partiels seulement à titre exceptionnel, avec justification documentée et **revue comptable préalable** | Méthode de ventilation de E4 |
 | DEC-Q7 | Obligations légales ; durées **différenciées** par type de document ; conservation privée, accès restreint et audit | **Durées** précises par type de document |
-| DEC-RC8-2 | Tout ajustement exige un **accord écrit avec le vendeur + une preuve documentaire** ; double validation et traçabilité | Suffisance du justificatif |
+| DEC-RC8-2 | Tout ajustement **de différence** exige un **accord écrit avec le vendeur + une preuve documentaire** ; double validation et traçabilité (les avoirs issus de remboursements ou d'excédents ne sont pas des ajustements de différence) | Suffisance du justificatif |
 
 ## 5. Questions au professionnel
 

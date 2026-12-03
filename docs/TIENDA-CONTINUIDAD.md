@@ -1,6 +1,98 @@
 # Tienda Solidaria · Continuidad entre sesiones
 
-> **Estado 2026-12-03 (RC6), funcional `558d9359467fbc3756d7e630c29d500b045b0858` — leer primero.** Informe: `TIENDA-RC6-INFORME-FINAL.md`.
+> **Única fuente vigente: §1 (RC8.1).** Todo lo que aparece en §3 es **HISTÓRICO**: puede citar instancias, puertos, rutas de sandbox,
+> Staging, versiones o reglas ya sustituidas. **No lo ejecutes como instrucción vigente.**
+
+## 1. Estado vigente — RC8.1, candidata técnica definitiva (2026-12-03)
+
+| Elemento | Valor |
+|---|---|
+| Versión | **RC8.1**, aceptada técnicamente en local (O-16 ejecutada y verificada). Alcance **congelado**: sin RC9 ni nuevas funcionalidades |
+| **SHA funcional** (código validado; no cambia con commits de documentación) | `b0040195df678d596239405c12c2677fde3f593c` |
+| **HEAD documental** (avanza con cada commit solo de documentación; confirmar con `git log -1`) | `4a15965cdb91afc43e7b667fcb054fb615b0d7a9` al cierre de O-16. Los documentos de la Fase A **no están comprometidos**: pendientes de autorización |
+| Repositorio | `macarthurjp/mcp930-development` (**privado**), remoto `development`, rama `feature/tienda-solidaria`. Nunca el repositorio público, `main`, PR ni push forzado |
+| Estado | DR-10 **ABIERTO** · Producción **NO-GO** |
+
+**Documentos vigentes:**
+- *Informe:* `TIENDA-RC81-INFORME-FINAL.md`.
+- *Modelo y arquitectura:* `TIENDA-RC8-ARQUITECTURA-Y-MODELO.md` (con su anexo RC8.1).
+- *Permisos y seguridad:* `TIENDA-RC81-MATRIZ-PERMISOS-Y-SEGURIDAD.md`.
+- *Decisiones:* `TIENDA-DECISIONES-APROBADAS.md` (las vigentes, abajo).
+- *Contabilidad:* `TIENDA-DOSSIER-CONTABLE-DEFINITIVO-ES.md` / `-FR.md`, `TIENDA-RESUMEN-CONTABLE.md`, `TIENDA-MATRIZ-FORMULAS.md`.
+- *Compatibilidad:* `TIENDA-CIERRE-DOCUMENTAL-DR10.md`.
+- *Acciones:* `TIENDA-ACCIONES-PENDIENTES-PROPIETARIO.md` (O-1…O-16).
+- *Despliegue y rollback:* `TIENDA-PLAN-DESPLIEGUE-PENDIENTE.md` §RC8, `TIENDA-PLAN-ROLLBACK.md` §RC8 y `supabase/rollbacks/tienda_rc81.down.sql`.
+- *Preparación del lanzamiento (Fase A):* `TIENDA-LANZAMIENTO-FASE-A.md`, índice de A1-A5:
+  - A1 acuerdo con vendedores;
+  - A2 incorporación de vendedores;
+  - A3 responsables financieros;
+  - A4 guía financiera operativa, que es la **guía vigente** y consolida P-MON…P-PER;
+  - A5 preparación del UAT; el guion es `TIENDA-RC8-UAT.md` (pasos 1-22, M1-M5, R1-R12, S1-S10).
+
+**Decisiones vigentes:**
+- GOB-1 (ajustada por DEC-SA), REE-1, JUS-1, DR-ANT;
+- RC8-01…06;
+- DEC-Q3…Q7, DEC-RC8-2;
+- DEC-CTA (cuenta en República Dominicana, DOP), DEC-O2/O3, DEC-SA, O-15, O-16.
+
+**Modelo en una línea:**
+- vendedores externos y propietarios de sus artículos;
+- el comprador paga al vendedor;
+- el vendedor entrega el aporte (sobre la venta neta, antes del ITBIS) en DOP a la cuenta de MCP930 en República Dominicana;
+- esperado − recibido − ajustes autorizados = pendiente;
+- dos personas en cada paso financiero;
+- permisos granulares centrales; la superadministración no concede dinero.
+
+**Migraciones:** 16 de la tienda, de `20261202100000` a `20261208100000`. Las versiones RC6-RC8.1 tienen fecha futura: en el
+despliegue, aplicarlas en orden antes de cualquier migración nueva (informe RC8.1 §15).
+
+**Pruebas de la versión vigente:**
+- `validar_todo --modo todo` 23/23 (942);
+- store_audit 101/101;
+- seguridad 16/16;
+- estabilidad 20/20 (540);
+- recuperación RC8.1 20/20;
+- 418/418 pares de permisos preservados.
+
+**Respaldos (no borrar):**
+- `~/MCP930-respaldos-tienda/20261203-195745-rc8/` (RC8, 61/61);
+- `~/MCP930-respaldos-tienda/20261203-215846-rc81/` (RC8.1, 66/66; `comprometido/` con la rama en `4a15965`).
+
+**Limitaciones:**
+- cuentas secundarias (control organizativo O-15);
+- sin prueba en dispositivo; sin envíos reales;
+- intentos rechazados solo en los registros del servidor;
+- DR-10 abierto.
+
+**Siguiente trabajo (exclusivamente):**
+- preparación administrativa (Fase A);
+- validación contable (enviar el dossier);
+- UAT;
+- requisitos de lanzamiento.
+
+Sin RC9, sin cambios de código, sin producción.
+
+## 2. Instrucciones operativas vigentes (entorno local, solo cuando haga falta)
+- **Instancia:** `WORK=$HOME/mcp930-rc8 bash supabase/scripts/staging_local.sh iniciar|detener`. API 58321, BD 58322, solo
+  127.0.0.1; los volúmenes se conservan.
+- **Edge (una sola instancia):** `supabase functions serve --workdir ~/mcp930-rc8 --env-file ~/mcp930-rc8/.env.funciones.e2e`
+  (o `.env.funciones.regresion` para la suite real). Ambas tienen `EMAIL_ALLOWLIST=@envio-bloqueado.invalid`.
+- **Regresión:** `SUPABASE_WORKDIR=~/mcp930-rc8 python3 supabase/scripts/validar_todo.py --modo todo`. Requiere:
+  - PostgreSQL nativo en 55440;
+  - `BASELINE=~/MCP930-volcado/baseline-20261130100000.sql` y `CORTE=20261130100000`.
+  Las suites destructivas, nunca contra datos que conservar.
+- **Recuperación:** `PREVIO=<volcado RC8 con datos> bash supabase/scripts/recuperacion_rc81_docker.sh`.
+  **Estabilidad:** `OUT_EST=<carpeta> WORK=~/mcp930-rc8 bash supabase/scripts/campana_estabilidad_rc8.sh 20 4`.
+- **Prohibido:**
+  - producción, migraciones remotas, despliegues, OTA o publicación, correos reales;
+  - tocar MatMax (`matmax-b2-disposable-closure`, solo contar nombres);
+  - `docker system/volume prune`, `docker volume rm`, `compose down -v`;
+  - consultar `user_roles_role_backup_20260904`.
+
+## 3. HISTÓRICO (no usar como instrucciones vigentes)
+Se conserva íntegro para trazabilidad, en su orden original (los avisos de estado, del más reciente al más antiguo; las secciones, en orden cronológico).
+
+> **[HISTÓRICO] Estado 2026-12-03 (RC6), funcional `558d9359467fbc3756d7e630c29d500b045b0858` — HISTÓRICO.** Informe: `TIENDA-RC6-INFORME-FINAL.md`.
 > - Vendedores, pedidos multivendedor, exigibilidad forzada, reembolsos parciales, créditos FIFO, liquidaciones por vendedor, conciliación
 >   DOP/EUR y justificantes privados (DR-40…DR-51 en `TIENDA-DECISIONES-APROBADAS.md`). Fórmulas sin cambios. DR-10 PENDIENTE; producción NO-GO.
 > - Documentos RC6: criterios y trazabilidad (`TIENDA-RC6-CRITERIOS-Y-TRAZABILIDAD.md`), seguridad (`TIENDA-RC6-SEGURIDAD.md`), contable
@@ -13,21 +105,21 @@
 >   Recuperación: `PREVIO=…/pre-rc6.dump bash supabase/scripts/recuperacion_rc6_docker.sh`.
 > - Lección RC6: lo que la emulación no ve (PostgREST en solo lectura para STABLE, disparadores de Storage) solo aparece en la pila real.
 
-> **Estado 2026-12-03 (validación contable P01-P17), RC5 `2608169` sin cambios — leer primero.** Informe: `TIENDA-INFORME-VALIDACION-CONTABLE-RC5.md`.
+> **[HISTÓRICO] Estado 2026-12-03 (validación contable P01-P17), RC5 `2608169` sin cambios — HISTÓRICO.** Informe: `TIENDA-INFORME-VALIDACION-CONTABLE-RC5.md`.
 > - 17 reglas de negocio del propietario contrastadas con RC5 (`TIENDA-DECISIONES-FINANCIERAS-P01-P17.md`): cálculo y permisos correctos;
 >   diferencias I-01…I-09 (vendedor, exigibilidad, reembolso parcial, EUR, justificante) → procedimientos externos y DR-44…46 **propuestas**.
 > - Pruebas: `DB_URL=postgresql://postgres:postgres@127.0.0.1:56322/postgres python3 supabase/tests/store/casos_decisiones_rc5.py` (39/39) y
 >   `casos_financieros.py` (20/20) sobre la instancia desechable (`WORK=$HOME/mcp930-regresion-rc4b bash supabase/scripts/staging_local.sh iniciar|detener`).
 > - DR-40…DR-43 no están en el repositorio (pedir texto). DR-10 PENDIENTE; producción NO-GO; no crear RC6 sin aprobación.
 
-> **Estado 2026-12-03 (estabilización), RC5 `260816978aae1f0f436e3e668f5e43e2145cf03b` — leer primero.**
+> **[HISTÓRICO] Estado 2026-12-03 (estabilización), RC5 `260816978aae1f0f436e3e668f5e43e2145cf03b` — HISTÓRICO.**
 > - **Arrancar Staging SIEMPRE con `bash supabase/scripts/staging_local.sh iniciar`** (solo 127.0.0.1, verificado; DR-35). `supabase start`
 >   directo vuelve a publicar en 0.0.0.0. Dispositivo físico: `staging_dispositivo.sh abrir|cerrar` (temporal, solo API).
 > - F-RC4-2 cerrado (`TIENDA-ESTABILIDAD-F-RC4-2.md`). Campañas: script de ciclos con Edge en frío; inyección `E2E_RETRASO_LISTA_MS`.
 > - Lanzamiento: web primero (DR-38); controles C-1/C-2 en `TIENDA-COMPATIBILIDAD-LANZAMIENTO-WEB.md`.
 > - Clave Brevo de Staging: pendiente de revocación por la propietaria (DR-39); tras su aviso, verificar con una consulta de solo lectura y retirarla de los archivos.
 
-> **Estado anterior (cierre técnico), RC4 `910f324b6e0dd2a74d6ff7a400ba25bdecdff648` — leer primero.** Informe: `TIENDA-INFORME-CIERRE-TECNICO.md`.
+> **[HISTÓRICO] Estado anterior (cierre técnico), RC4 `910f324b6e0dd2a74d6ff7a400ba25bdecdff648` — HISTÓRICO.** Informe: `TIENDA-INFORME-CIERRE-TECNICO.md`.
 > - **Suites destructivas (`store_audit`, `rbac_audit`, `--modo real-local/todo`) NUNCA contra Staging**: crear una instancia desechable
 >   `PROJECT_ID=mcp930-regresion-rc4 PUERTOS_DESPLAZAMIENTO=2000 WORK=$HOME/mcp930-regresion-rc4b … bash supabase/scripts/local_up.sh`
 >   y lanzar `validar_todo.py --modo todo` con `SUPABASE_WORKDIR` apuntando a ella (comando exacto en `TIENDA-REGRESION-DEFINITIVA.md`).
@@ -37,34 +129,34 @@
 > - Maestro: `MAESTRO_DRIVER_STARTUP_TIMEOUT=240000`. La Taza sintética de Staging se repuso a 10 unidades.
 > - Turnstile nativo con humano pendiente: Metro con `EXPO_PUBLIC_SITE_URL=http://localhost:8090` + Edge con `.env.funciones.turnstile-real`.
 
-> **Estado 2026-12-03, RC3 `42bea49` (leer primero).** Brevo real validado en Staging (GO con salvedades; `TIENDA-BREVO-VALIDACION.md`).
+> **[HISTÓRICO] Estado 2026-12-03, RC3 `42bea49` (HISTÓRICO).** Brevo real validado en Staging (GO con salvedades; `TIENDA-BREVO-VALIDACION.md`).
 > Edge con Brevo real: `--env-file ~/mcp930-tienda-staging-local/.env.funciones.brevo-real`. Tras cambiar funciones, sincronizar la copia
 > de Staging (`rsync -a supabase/functions/ ~/mcp930-tienda-staging-local/supabase/functions/`) tras respaldarla.
 
-> **Estado 2026-12-03, RC2 `0383fe4` (leer primero).** Turnstile real «MCP930 Staging» probado con humano en web (GO).
+> **[HISTÓRICO] Estado 2026-12-03, RC2 `0383fe4` (HISTÓRICO).** Turnstile real «MCP930 Staging» probado con humano en web (GO).
 > Reanudar la prueba humana: `bash supabase/scripts/staging_turnstile_humano.sh iniciar|verificar|detener` (`TIENDA-TURNSTILE-PRUEBA-HUMANA.md`).
 > **No ejecutar `validar_todo --modo real-local/todo` contra Staging** (vacía datos; ahora bloqueado salvo autorización tras respaldo).
 
-> **Estado 2026-12-02, FASE FINAL.** RC1 en `TIENDA-RELEASE-CANDIDATE.md`. Informe: `TIENDA-INFORME-FINAL-ACEPTACION.md`.
+> **[HISTÓRICO] Estado 2026-12-02, FASE FINAL.** RC1 en `TIENDA-RELEASE-CANDIDATE.md`. Informe: `TIENDA-INFORME-FINAL-ACEPTACION.md`.
 > Staging Docker = preproducción definitiva (DR-25). iOS simulador: compra nativa real contra Staging (GO con salvedades). Android: BLOCKED
 > (disco). Dossier contable entregado; DR-10 PENDIENTE DE VALIDACIÓN CONTABLE EXTERNA. Rollback completo probado. Producción **NO-GO**.
 > Acciones del propietario: `TIENDA-ACCIONES-PENDIENTES-PROPIETARIO.md`.
 
-> **Estado 2026-12-02, Fase 4B-DOCKER (histórico).** Staging Docker `mcp930-tienda-staging-local` (API 55321, candidata `67580b9`) operativo
+> **[HISTÓRICO] Estado 2026-12-02, Fase 4B-DOCKER (histórico).** Staging Docker `mcp930-tienda-staging-local` (API 55321, candidata `67580b9`) operativo
 > y detenido al terminar (datos conservados). Regresión 697/697. Ver `TIENDA-INFORME-FINAL-FASE4B-DOCKER.md` y `TIENDA-STAGING-DOCKER.md`.
 
-> **Estado 2026-12-02, Fase 4A-CLOSE + 4B (leer primero).** Código preservado en `macarthurjp/mcp930-development` (privado; remoto `development`).
+> **[HISTÓRICO] Estado 2026-12-02, Fase 4A-CLOSE + 4B (HISTÓRICO).** Código preservado en `macarthurjp/mcp930-development` (privado; remoto `development`).
 > Fase 4A GO (689/689; flujo web real 4/4; actualización real 20/20). Staging NO creado (plan no verificable). Ver `TIENDA-INFORME-FINAL-FASE4B.md`.
 > Flujo web real: `MCP_E2E_REAL=1 SB_URL=… SB_ANON=… SB_SERVICE=… npx playwright test tests/tienda-real.spec.js` (Edge con `TURNSTILE_SECRET=1x…AA`
 > y `TURNSTILE_TEST_HOSTNAMES=example.com`, solo local). Push SOLO a `development`.
 
-> **Estado 2026-12-02, Fase 4A-FINAL (leer primero).** Cierre técnico local **GO**: Supabase LOCAL real validado (suite real 30/30,
+> **[HISTÓRICO] Estado 2026-12-02, Fase 4A-FINAL (HISTÓRICO).** Cierre técnico local **GO**: Supabase LOCAL real validado (suite real 30/30,
 > RBAC 107/107, tienda 53/53, actualización 18/18). Ver `TIENDA-INFORME-FINAL-FASE4A.md` y `TIENDA-VALIDACION-SUPABASE-REAL.md`.
 > Preservación remota **NO-GO**: repo público (Pages + plan no verificable), commits solo locales. Staging/producción NO-GO.
 > Un comando (Supabase local levantado con `local_up.sh` y PostgreSQL local para los modos nativos):
 > `SUPABASE_WORKDIR=<WORK> BASELINE=~/MCP930-volcado/baseline-20261130100000.sql CORTE=20261130100000 python3 supabase/scripts/validar_todo.py --modo todo`
 
-> **Estado 2026-12-02 (4A-R en el Mac del propietario) — leer primero.** Rama `feature/tienda-solidaria` (commits locales, repo **público** → sin push).
+> **[HISTÓRICO] Estado 2026-12-02 (4A-R en el Mac del propietario) — HISTÓRICO.** Rama `feature/tienda-solidaria` (commits locales, repo **público** → sin push).
 > Hecho: volcado estructural de producción (lectura, `~/MCP930-volcado/`, fuera del repo) y reconciliación real del baseline (estrategia A):
 > instala limpio; store 53/53 y RBAC 107/107 sobre la estructura de producción. Ver `TIENDA-RECONCILIACION-BASELINE.md`.
 > Validación completa (un comando, requiere PostgreSQL local, p. ej. Homebrew 17):
@@ -77,14 +169,14 @@
 **Estado (2026-12-02, fin de Fase 3):** código local completo (BD + Edge + web + app). **Nada commiteado, desplegado ni aplicado a ninguna base remota.**
 Respaldos del estado inicial: `/home/claude/backups/` (con `SHA256SUMS.txt`).
 
-## Re-ejecutar pruebas
+### [HISTÓRICO] Re-ejecutar pruebas
 - BD tienda: `service postgresql start; cd supabase; bash tests/store/reload.sh; PSQL="psql -d mcp_store" python3 tests/store_audit.py` → 53/53
 - RBAC: `bash tests/store/build_full.sh; PSQL="psql -d mcp_full" python3 tests/rbac_audit.py` → 107/107
 - Web: `PDF_LIBS_DIR=/tmp/pdfdeps/node_modules npx playwright test` → 52/52 (requiere supabase-js UMD en `/tmp/sbjs`)
 - Edge: `deno test --allow-env --no-lock supabase/functions/submit-store-order/index.test.ts` → 6/6 (deno vía `npm i deno`)
 - App: `cd mobile; npx tsc --noEmit; npm test` (24) `; npm run test:components` (8) `; npm run lint; npx expo export --platform android`
 
-## Pendiente (Fase 4, requiere al propietario)
+### [HISTÓRICO] Pendiente (Fase 4, requiere al propietario)
 1. Volcado de esquema de producción (solo lectura) → baseline real; ejecutar Docker local en su máquina.
 2. Validación contable de DR-10.
 3. Staging real (Turnstile/Brevo de prueba), simulador/dispositivo iOS/Android, cámara si se quiere.
@@ -92,27 +184,27 @@ Respaldos del estado inicial: `/home/claude/backups/` (con `SHA256SUMS.txt`).
 
 Reglas vigentes: sin commit/push/deploy, producción nunca es entorno de pruebas, sin secretos reales, migraciones históricas intactas.
 
-## Herramientas añadidas (preparatorias, sin Docker)
+### [HISTÓRICO] Herramientas añadidas (preparatorias, sin Docker)
 - `supabase/scripts/comparar_esquemas.py "psql -d A" "psql -d B" [--json f]`: compara estructura (tablas, columnas, funciones, triggers, índices, restricciones, RLS, grants, extensiones) en solo lectura. Probado entre `mcp_full` e `inv_b` (detecta p. ej. `eventos.id`) y consigo mismo (0 diferencias). Úsalo para la matriz del lote 4AR-06 cuando llegue el volcado.
 - `supabase/scripts/local_up.sh` (SIN PROBAR: necesita Docker): `REF_SQL=baseline.sql FROM=<versión> bash supabase/scripts/local_up.sh`.
 - `docs/PLAN-MIGRACION-ALOJAMIENTO.md`: plan, no ejecutado.
 
-## Estado 4A-R (autónoma, sin computador)
+### [HISTÓRICO] Estado 4A-R (autónoma, sin computador)
 Hecho sin Docker: herramientas de baseline/reconciliación y volcado probadas con datos sintéticos; `validar_todo.py`; suite real-local preparada; 6 pruebas Deno de Edge; corrección de imágenes huérfanas en admin web (+2 pruebas); checklist móvil; docs de staging. Bloqueado: Supabase local real, volcado de producción, push (repo público), dispositivos, Brevo/Turnstile reales, validación contable. Siguiente paso: `TIENDA-ACCIONES-PENDIENTES-PROPIETARIO.md`.
 
-## Aceptación final RC6 (2026-12-03)
+### [HISTÓRICO] Aceptación final RC6 (2026-12-03)
 RC6 congelada en `558d935` (sin RC7). Paquete de aceptación (solo documentación): `TIENDA-RC6-ACEPTACION-FINAL.md`,
 `TIENDA-RC6-GUIA-OPERATIVA-PROPIETARIO.md`, `TIENDA-RC6-UAT.md` y `TIENDA-PLAN-DESPLIEGUE-PENDIENTE.md` §RC6. Veredicto web:
 candidata técnica aceptable para UAT, lanzamiento no autorizado (B1-B8). Producción NO-GO. DR-10 abierto.
 
-## RC7 (2026-12-03)
+### [HISTÓRICO] RC7 (2026-12-03)
 Instancia desechable propia `~/mcp930-rc7` (API 57321, solo 127.0.0.1; iniciar/detener con `WORK=$HOME/mcp930-rc7 staging_local.sh`).
 Edge con `.env.funciones` (suite real) o `.env.funciones.e2e` (E2E; `EMAIL_ALLOWLIST` en dominio `.invalid`: ningún envío).
 E2E real: `MCP_E2E_REAL=1 … npx playwright test tests/tienda-real-rc7.spec.js tests/tienda-real-rc6.spec.js tests/tienda-real.spec.js --workers=1`.
 Recuperación: `PREVIO=<respaldo RC6> bash supabase/scripts/recuperacion_rc7_docker.sh`. Estabilidad: `campana_estabilidad_rc7.sh`.
 Documentos RC7: ARQUITECTURA-Y-MODELO, CRITERIOS-Y-TRAZABILIDAD, GUIA-OPERATIVA, UAT, INVENTARIO-INTEGRACION, INFORME-FINAL.
 
-## RC8 (2026-12-07) · simplificación definitiva (alcance congelado)
+### [HISTÓRICO] RC8 (2026-12-07) · simplificación definitiva (alcance congelado)
 - Instancia local: `~/mcp930-rc8` (API 58321, BD 58322; solo 127.0.0.1). Edge: `supabase functions serve --workdir ~/mcp930-rc8 --env-file ~/mcp930-rc8/.env.funciones.e2e`
   (o `.env.funciones.regresion` para la suite real; ambas con `EMAIL_ALLOWLIST=@envio-bloqueado.invalid`).
 - Regresión: `SUPABASE_WORKDIR=~/mcp930-rc8 python3 supabase/scripts/validar_todo.py --modo todo` (requiere PostgreSQL nativo en 55440,
@@ -121,7 +213,7 @@ Documentos RC7: ARQUITECTURA-Y-MODELO, CRITERIOS-Y-TRAZABILIDAD, GUIA-OPERATIVA,
 - Documentos: `TIENDA-RC8-INFORME-FINAL.md`, `TIENDA-RC8-ARQUITECTURA-Y-MODELO.md`, `TIENDA-RC8-UAT.md`, `TIENDA-RC8-CRITERIOS-Y-TRAZABILIDAD.md`.
 - No habrá RC9: los cambios futuros solo tras la aceptación del propietario y con su autorización expresa.
 
-## Aceptación operativa y contable (2026-12-03) — solo documentación
+### [HISTÓRICO] Aceptación operativa y contable (2026-12-03) — solo documentación
 - RC8 aceptada por el propietario como candidata técnica local definitiva; código congelado (`10a0186`).
 - Decisiones del propietario DEC-Q3…DEC-Q7 y DEC-RC8-2 registradas (`TIENDA-DECISIONES-APROBADAS.md`), con procedimientos P-MON,
   P-COB, P-CRE, P-REE, P-AJU y P-CUS (`TIENDA-PROCEDIMIENTOS-FINANCIEROS-EXTERNOS.md` §RC8).
@@ -129,7 +221,7 @@ Documentos RC7: ARQUITECTURA-Y-MODELO, CRITERIOS-Y-TRAZABILIDAD, GUIA-OPERATIVA,
   `TIENDA-CIERRE-DOCUMENTAL-DR10.md`. Acciones: O-1…O-14.
 - Siguiente paso: enviar el dossier (propietario). DR-10 abierto; no hay RC9; producción NO-GO.
 
-## RC8.1 (2026-12-03) · Autorización financiera de superadministradoras — local, SIN commit
+### [HISTÓRICO] RC8.1 (2026-12-03) · Autorización financiera de superadministradoras — local, SIN commit
 - Migración `20261208100000_tienda_rc81_superadmin_financiero.sql`; pruebas `supabase/tests/store_audit_rc81.py` (RC81-01…16) y
   `tests/roles-financieros.spec.js`; rollback `supabase/rollbacks/tienda_rc81.down.sql` (generado por `generar_rollback_rc81.py`);
   recuperación `supabase/scripts/recuperacion_rc81_docker.sh` (PREVIO = respaldo RC8 con datos).
@@ -137,7 +229,7 @@ Documentos RC7: ARQUITECTURA-Y-MODELO, CRITERIOS-Y-TRAZABILIDAD, GUIA-OPERATIVA,
 - Estado: congelada en local; commit y push **pendientes de autorización** (O-16). DR-10 abierto; producción NO-GO.
 - O-15 aprobada (cuentas personales, identidad verificada, revisión mensual, revocación): control organizativo en P-PER; ejecución pendiente.
 
-## Estado definitivo tras RC8.1 (2026-12-03) — candidata técnica definitiva
+### [HISTÓRICO] Cierre RC8.1 previo a la Fase A
 - **Código:** rama privada `feature/tienda-solidaria` de `macarthurjp/mcp930-development`. RC8.1 aceptada técnicamente en local (O-16).
   SHA en `TIENDA-RC81-INFORME-FINAL.md` §15 y en el commit de documentación posterior.
 - **Arquitectura y modelo:** `TIENDA-RC8-ARQUITECTURA-Y-MODELO.md` (moneda única DOP, compensación simplificada, móvil completo) y

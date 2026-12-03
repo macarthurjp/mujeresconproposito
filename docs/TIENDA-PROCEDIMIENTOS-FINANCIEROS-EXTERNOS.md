@@ -143,7 +143,9 @@ importes en otra moneda; si el vendedor paga desde otra moneda, se registra el i
 
 **P-AJU · Ajustes financieros (DEC-RC8-2).** Todo ajuste «diferencia» exige un **acuerdo escrito con el vendedor** (firmado o
 aceptado por escrito) **y** evidencia documental, ambos adjuntos como evidencia. Quien aprueba comprueba que el adjunto es ese
-acuerdo; si no, rechaza con motivo. Los ajustes de exceso (devolución o crédito) siguen el mismo criterio de soporte.
+acuerdo; si no, rechaza con motivo. Los créditos legítimos derivados de reembolsos o de pagos de más (crédito aplicado, exceso
+devuelto o como crédito) **no** son ajustes por diferencia: justificación, evidencia que pida el sistema y dos personas, sin acuerdo
+escrito (aclaración del propietario, 2026-12-03).
 
 **P-CUS · Custodia documental (DEC-Q7).** Justificantes solo en el almacenamiento privado del sistema (acceso por permiso, enlaces
 de 60 s). Exportaciones solo en una ubicación privada de MCP930 con acceso restringido, sin reenvío, registrando quién las guarda.
@@ -151,7 +153,7 @@ Plazos por tipo de documento: **pendientes del dictamen** (dossier §5, Q7); has
 
 **Acuerdo de colaboración con los vendedores (añadir antes del alta real, acción O-4):** porcentaje(s) de aporte; moneda DOP;
 **comisiones bancarias a cargo del vendedor y obligación de que MCP930 reciba el aporte íntegro** (DEC-Q6); créditos a favor sin
-caducidad, aplicados con acuerdo (DEC-Q4); reembolsos parciales solo excepcionales (DEC-Q3); ajustes solo con acuerdo escrito
+caducidad, aplicados por dos personas y comunicados al vendedor (DEC-Q4); reembolsos parciales solo excepcionales (DEC-Q3); ajustes por diferencia solo con acuerdo escrito
 (DEC-RC8-2); responsabilidad fiscal del vendedor y emisión de sus comprobantes (P06, P15). La redacción jurídica corresponde al
 asesor del propietario.
 
@@ -175,3 +177,6 @@ asesor del propietario.
    el acceso.
 6. Los aportes se reciben en la cuenta bancaria de MCP930 en **República Dominicana, en DOP** (DEC-CTA). Los datos de la cuenta
    no se registran en el sistema.
+
+> **Consolidado (2026-12-03, Fase A):** la guía operativa vigente es `TIENDA-LANZAMIENTO-A4-GUIA-FINANCIERA.md` (con plantillas). Los
+> procedimientos P-MON…P-PER de arriba se conservan como origen y referencia.

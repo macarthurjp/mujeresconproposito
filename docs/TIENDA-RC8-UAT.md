@@ -14,8 +14,9 @@ aplicado y cobro con comisión) y `tests/tienda-real.spec.js`. Los importes sale
    (Turnstile de prueba; `EMAIL_ALLOWLIST=@envio-bloqueado.invalid`: ningún correo sale).
 3. Web: `./node_modules/.bin/http-server -a 127.0.0.1 -p 4173 -c-1`; en la consola del navegador, `localStorage.setItem("mcp930.localSupabase",
    JSON.stringify({url:"http://127.0.0.1:58321", anonKey:"<clave anon LOCAL>"}))` (la clave local no se copia en documentos).
-4. Cuentas ficticias (Auth local) con fila en `user_roles`: `uat-sa1@test.local` (superadministración), `uat-tienda`,
-   `uat-pedidos`, `uat-tp`, `uat-tv`, `uat-aud` (`@test.local`, sin superadministración). **Una sola** superadministradora basta.
+4. Cuentas ficticias (Auth local) con fila en `user_roles`: `uat-sa1@test.local` y `uat-sa2@test.local` (superadministración;
+   la segunda solo es necesaria para estos escenarios de prueba, R4 y S1-S10, y no es un requisito general de MCP930), `uat-tienda`, `uat-pedidos`, `uat-tp`, `uat-tv`, `uat-aud`
+   (`@test.local`, sin superadministración). Preparación completa: `TIENDA-LANZAMIENTO-A5-PREPARACION-UAT.md`.
 5. Configuración de la tienda: moneda **DOP**, tienda activa.
 6. Al terminar: `staging_local.sh detener` (conserva volúmenes).
 

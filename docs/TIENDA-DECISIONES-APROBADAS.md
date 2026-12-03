@@ -178,3 +178,12 @@ inmutable) y de revocación, pero no verifica identidades.
 Aceptación técnica local de RC8.1, commit y push sin forzar al repositorio privado, previa revisión de seguridad. RC8.1 es la
 candidata técnica definitiva (alcance congelado: sin RC9, sin nuevas funcionalidades, sin cambios de fórmulas ni de migraciones
 históricas, sin fusión con `main`, sin PR, sin despliegues). DR-10 abierto; producción NO-GO.
+
+### Aclaración de DEC-RC8-2 y aceptación documental de la Fase A (2026-12-03) — propietario
+- **Aclaración del propietario sobre DEC-RC8-2:** el acuerdo escrito obligatorio con el vendedor corresponde a los **ajustes por
+  diferencia**, conforme a la decisión aprobada. Los créditos legítimos derivados de reembolsos o de pagos de más (crédito aplicado,
+  exceso devuelto o convertido en crédito) no son ajustes por diferencia: requieren justificación, la evidencia que pida el sistema y
+  la aprobación de dos personas distintas. Se mantienen los permisos granulares y la separación de responsabilidades.
+- **Aceptación documental de la Fase A** y autorización de commit y push sin forzar al repositorio privado, previa revisión
+  documental y de seguridad: **aprobada**. Ninguna acción administrativa de la Fase A se considera ejecutada por ello.
+- Dos superadministradoras solo son necesarias para determinados escenarios del UAT; **no** son un requisito general de MCP930.

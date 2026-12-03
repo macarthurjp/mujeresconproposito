@@ -63,7 +63,7 @@ Comprobado con aritmética decimal independiente y con las mismas expresiones en
 El propietario aprobó **decisiones de gestión** (no dictámenes) para Q3, Q4, Q5, Q6, Q7 y RC8-2: moneda **DOP**; comisiones bancarias
 **a cargo del vendedor** (MCP930 recibe el aporte íntegro); revisión **mensual** de créditos con aviso manual a los **90 días** y sin
 caducidad; reembolsos **totales** por defecto y parciales solo excepcionales con revisión contable previa; conservación con plazos
-diferenciados pendientes del profesional; ajustes solo con **acuerdo escrito + evidencia**. Detalle: `TIENDA-DECISIONES-APROBADAS.md`.
+diferenciados pendientes del profesional; ajustes **por diferencia** solo con **acuerdo escrito + evidencia**. Detalle: `TIENDA-DECISIONES-APROBADAS.md`.
 
 **Consecuencia para el registro de cobros:** se anota como «importe recibido» **lo efectivamente acreditado** a MCP930; el campo de
 comisión no se usa para absorber comisiones (procedimiento P-COB en `TIENDA-PROCEDIMIENTOS-FINANCIEROS-EXTERNOS.md`).

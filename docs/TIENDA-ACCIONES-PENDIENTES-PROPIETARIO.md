@@ -85,3 +85,8 @@ justificante real, O-2/O-3, O-5, O-9 y O-10. Producción: **NO-GO**.
 | O-10 | Moneda DOP y **cuenta receptora en República Dominicana** (DEC-CTA) aprobadas | Despliegue no autorizado; datos de la cuenta no comunicados al profesional |
 | O-15 | **Aprobada** (2026-12-03): cuentas personales e intransferibles; sin cuentas compartidas ni secundarias; identidad verificada antes de conceder permisos financieros; revisión mensual (incluido quién concedió); revocación ante incumplimientos | **Pendiente**: ninguna identidad verificada ni revisión mensual realizada (procedimiento P-PER) |
 | O-16 | **Aprobada** (2026-12-03): aceptación técnica local de RC8.1, commit y push sin forzar al repositorio privado | **EJECUTADA y verificada**: commit `b0040195df678d596239405c12c2677fde3f593c` subido sin forzar a `feature/tienda-solidaria` (privado); local = remoto; historial de RC8 conservado |
+
+### Fase A (2026-12-03) · Materiales preparados por acción (solo documentación; ninguna acción ejecutada por ello)
+O-2/O-3/O-15 → `TIENDA-LANZAMIENTO-A3-RESPONSABLES-FINANCIEROS.md` · O-4/O-11 → `TIENDA-LANZAMIENTO-A1-ACUERDO-VENDEDOR.md` y
+`TIENDA-LANZAMIENTO-A2-INCORPORACION-VENDEDORES.md` · O-5 → `TIENDA-LANZAMIENTO-A5-PREPARACION-UAT.md` · O-12/O-13/O-14/O-8 →
+`TIENDA-LANZAMIENTO-A4-GUIA-FINANCIERA.md` (plantillas C, N, J, R, K). Lista personal del propietario: `TIENDA-LANZAMIENTO-FASE-A.md` §2.
