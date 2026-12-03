@@ -6,7 +6,8 @@
 > orden **MCP-2026-000596** (590,00; 1 orden; reserva e inventario correctos). Token falso rechazado por Cloudflare con la clave real.
 > Navegador automatizado rechazado por Cloudflare (esperado; no se elude). Regresión: unit 7/7, real-local 4/4, Playwright 54/54,
 > E2E real 5/5, Maestro iOS OK. **Incidencia F-FIN-5**: la regresión real-local vació los datos sintéticos de Staging (órdenes 000596 y
-> 000360 incluidas, evidencia registrada antes); corregido con una guarda. Veredicto 10 → ver tabla. Detalle: `TIENDA-TURNSTILE-PRUEBA-HUMANA.md`.
+> 000360 incluidas, evidencia registrada antes); corregido con una guarda. Veredicto 10 → ver tabla. Repetida con el procedimiento reproducible: orden **MCP-2026-000740**, `verificar` PASS, datos respaldados.
+> Detalle: `TIENDA-TURNSTILE-PRUEBA-HUMANA.md`.
 
 ## 1. Resumen en 50 puntos
 1. Rama `feature/tienda-solidaria`, punto de partida `5c4bb34` = remoto privado, árbol limpio.

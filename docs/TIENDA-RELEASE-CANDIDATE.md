@@ -8,7 +8,7 @@
 | Cambios funcionales (se despliegan) | `assets/js/tienda.js` (`9971a379b22b1237`), `app-verify.html` (`cc55fd1d8cfc8b31`): en `localhost` usan el widget «MCP930 Staging»; `app-verify` en `127.0.0.1` usa la clave oficial de prueba (Maestro). **En mcp930.org, www y github.io la sitekey de producción no cambia** (comprobado en 6 orígenes) |
 | Herramientas (no se despliegan) | `staging_turnstile_humano.sh`, `staging_web_local.py`, guarda de `validar_todo.py` (F-FIN-5) |
 | Sin cambios | Migraciones, rollbacks, Edge Functions, app móvil (`mobile/`) |
-| Evidencia | Turnstile real humano en web (**MCP-2026-000596**); Playwright 54/54 + E2E real 5/5; unit 7/7 (89); real-local 4/4 (214); Maestro iOS (**MCP-2026-000719**) — ver `TIENDA-TURNSTILE-PRUEBA-HUMANA.md` |
+| Evidencia | Turnstile real humano en web (**MCP-2026-000596** y, con el script reproducible, **000740** PASS); Playwright 54/54 + E2E real 5/5; unit 7/7 (89); real-local 4/4 (214); Maestro iOS (**MCP-2026-000719**) — ver `TIENDA-TURNSTILE-PRUEBA-HUMANA.md` |
 | Estado | Candidata técnica. **Producción NO-GO** (mismos bloqueos que RC1) |
 
 ## RC1 (histórico)

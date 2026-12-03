@@ -51,5 +51,12 @@ rellena el formulario ni toca la verificación.
 `validar_todo.py` bloquea esos pasos contra Staging salvo `STAGING_REINICIO_AUTORIZADO=1` tras un respaldo, y se tomó un
 respaldo de datos (`~/MCP930-respaldos-tienda/20261203-070549-turnstile/staging-datos-*.dump`).
 
-## 5. Pendiente
+## 5. Repetición con el procedimiento reproducible (2026-12-03, tras F-FIN-5)
+`staging_turnstile_humano.sh iniciar` → compra humana en el navegador habitual → `verificar`: **PASS**.
+Orden **MCP-2026-000740** (TAZA-001, 1 × 500,00, ITBIS 90,00, total 590,00, aporte 250,00, reserva 3 días): Edge con la clave secreta
+REAL, exactamente 1 orden nueva, importes F1-F6 conformes, total = suma de líneas, reserva sin sobreventa, sin claves de idempotencia
+duplicadas, 0 peticiones a `*.supabase.co`. Evidencia conservada en
+`~/MCP930-respaldos-tienda/20261203-070549-turnstile/staging-datos-orden-000740-*.dump` (con SHA256SUMS).
+
+## 6. Pendiente
 Widget real **en la app nativa** con un humano (`localhost` en `EXPO_PUBLIC_SITE_URL`) y en un iPhone físico.
