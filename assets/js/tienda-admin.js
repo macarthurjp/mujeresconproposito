@@ -8,7 +8,7 @@
   const $ = (id) => document.getElementById(id);
   const client = () => S.getSupabaseBrowserClient();
 
-  const state = { superAdmin: false, perms: new Set(), tab: "", config: null, categorias: [], articulos: [], vendedores: [], fin: { superadministrador: false, explicitos: [] }, busy: false };
+  const state = { superAdmin: false, perms: new Set(), tab: "", config: null, categorias: [], articulos: [], vendedores: [], fin: { superadministrador: false, explicitos: [] }, busy: false, turno: 0 };
   const can = (module, action) => state.superAdmin || state.perms.has(`${module}.${action}`);
   // Acciones financieras (DR-49): exigen el permiso EXPLÍCITO; un superadministrador sin él solo actúa como intervención
   // excepcional con motivo (mín. 15 caracteres) que la base de datos audita. La interfaz solo lo presenta.
@@ -112,6 +112,9 @@
   function selectTab(key) { state.tab = key; showTabs(); const render = { articulos: renderArticulos, ordenes: renderOrdenes, vendedores: renderVendedores, finanzas: renderFinanzas, config: renderConfig }[key]; $("panel").replaceChildren(el("p", { class: "muted", text: "Cargando…" })); Promise.resolve().then(render).catch(fail); }
 
   // ---------- campos reutilizables ----------
+  // Turno de pintado: cada render toma un turno; si al terminar ya empezó otro (cambio de pestaña o recarga más reciente), no
+  // pinta. Antes, un informe lento que terminaba tras pasar a «Órdenes» sobrescribía esa pestaña con datos de otra (RC6).
+  const pintar = (turno, ...nodos) => { if (turno !== state.turno) return false; $("panel").replaceChildren(...nodos); return true; };
   function field(label, input, hint) { return el("label", { class: "ta-field" }, [label, input, hint ? el("span", { class: "muted", style: "font-weight:400", text: hint }) : null]); }
   function pill(text, cls) { return el("span", { class: `pill ${cls || ""}`, text }); }
   const ESTADO_ART = { borrador: ["Borrador", "warn"], publicado: ["Publicado", "ok"], agotado: ["Agotado", "bad"], desactivado: ["Desactivado", ""] };
@@ -130,6 +133,7 @@
   // ARTÍCULOS
   // ====================================================================================
   async function renderArticulos() {
+    const turno = ++state.turno;
     const rows = await must(client().from("tienda_articulos").select("*, tienda_variantes(id,talla,color,cantidad,reservada), tienda_imagenes(id,url,orden,principal)").order("created_at", { ascending: false }));
     state.articulos = rows || [];
     const q = el("input", { type: "search", class: "grow", placeholder: "Buscar por nombre o SKU…", "aria-label": "Buscar artículos" });
@@ -164,7 +168,7 @@
     const sinVendedor = state.articulos.filter((a) => !a.vendedor_id).length;
     const aviso = sinVendedor ? el("div", { class: "ta-bar ta-alert", role: "status" }, [el("span", { text: `${sinVendedor} ${sinVendedor === 1 ? "artículo no tiene" : "artículos no tienen"} vendedor asignado: no pueden publicarse hasta asignarlo.` }),
       can("store_articles", "edit") ? el("button", { class: "ta-btn small soft", type: "button", text: "Revisar y asignar", onclick: () => run(openSinVendedor) }) : null]) : null;
-    $("panel").replaceChildren(aviso || "", el("div", { class: "ta-bar" }, [q, est, can("store_articles", "create") ? el("button", { class: "ta-btn", type: "button", text: "Nuevo artículo", onclick: () => openArticleEditor(null) }) : null]), list);
+    pintar(turno, aviso || "", el("div", { class: "ta-bar" }, [q, est, can("store_articles", "create") ? el("button", { class: "ta-btn", type: "button", text: "Nuevo artículo", onclick: () => openArticleEditor(null) }) : null]), list);
     draw();
   }
 
@@ -180,7 +184,7 @@
           fields: [{ key: "v", label: "Vendedor", type: "select", options: activos.map((v) => [v.id, `${v.nombre} (${v.codigo})`]) }, { key: "motivo", label: "Motivo", type: "textarea", required: true }] });
         if (!r) return;
         await must(client().rpc("tienda_asignar_vendedor_articulo", { p_articulo: a.id, p_vendedor: r.v, p_motivo: r.motivo }));
-        dlg.close(); toast("Vendedor asignado"); await renderArticulos();
+        dlg.close(); await renderArticulos(); toast("Vendedor asignado");
       }) })])])));
     dlg = openModal("Artículos sin vendedor", el("div", {}, [activos.length ? null : el("p", { class: "t-error", text: "No hay vendedores activos: crea o activa uno en la pestaña Vendedores." }), list]), { wide: true });
   }
@@ -290,7 +294,7 @@
       const problems = validateArticle(f, model);
       if (problems.length) { err.textContent = problems.join(" "); err.hidden = false; return; }
       save.disabled = true; save.textContent = "Guardando…";
-      try { await persistArticle(a, isNew, f, model); dlg.close(); toast(isNew ? "Artículo creado" : "Cambios guardados"); await renderArticulos(); }
+      try { await persistArticle(a, isNew, f, model); dlg.close(); await renderArticulos(); toast(isNew ? "Artículo creado" : "Cambios guardados"); }
       catch (e) { err.textContent = e.message; err.hidden = false; save.disabled = false; save.textContent = isNew ? "Crear artículo" : "Guardar cambios"; }
     }));
   }
@@ -371,6 +375,7 @@
   // ÓRDENES
   // ====================================================================================
   async function renderOrdenes() {
+    const turno = ++state.turno;
     const q = el("input", { type: "search", class: "grow", placeholder: "Buscar por número, nombre o teléfono…", "aria-label": "Buscar órdenes" });
     const est = el("select", { "aria-label": "Estado" }, [el("option", { value: "", text: "Todos los estados" }), ...Object.entries(ESTADO_ORD).map(([k, [t]]) => el("option", { value: k, text: t }))]);
     const pago = el("select", { "aria-label": "Pago" }, [el("option", { value: "", text: "Todos los pagos" }), ...Object.entries(ESTADO_PAGO).map(([k, [t]]) => el("option", { value: k, text: t }))]);
@@ -405,7 +410,7 @@
       resumen.replaceChildren(pill(`Reservas activas: ${r.activas}`, "info"), pill(`Por vencer (24 h): ${r.proximas}`, r.proximas ? "warn" : ""), pill(`Vencidas sin liberar: ${r.vencidas_sin_liberar}`, r.vencidas_sin_liberar ? "bad" : ""), pill(`Expiradas: ${r.expiradas}`, ""), el("small", { class: "muted", text: `Plazo de reserva: ${r.reserva_horas} h` }));
     };
     const loadAll = async () => { await Promise.all([load(), loadResumen()]); };
-    $("panel").replaceChildren(resumen, el("div", { class: "ta-bar" }, [q, est, pago, field("Desde", desde), field("Hasta", hasta)]), list);
+    pintar(turno, resumen, el("div", { class: "ta-bar" }, [q, est, pago, field("Desde", desde), field("Hasta", hasta)]), list);
     await loadAll();
   }
 
@@ -526,11 +531,12 @@
       const box = el("li", {}, [`${r.fecha} · ${money(r.total)} · aporte ${money(r.aporte)}${r.aporte_ya_liquidado ? " (ya liquidado → crédito a favor del vendedor)" : ""} · ${r.motivo}`,
         r.ejecutado_at ? ` · ejecutado (${r.ejecutado_referencia || "sin referencia"})` : " · pendiente de ejecutar por el vendedor", r.excepcional ? " · intervención excepcional" : "",
         ...js.map((j) => el("button", { class: "ta-btn small ghost", type: "button", text: `Ver ${j.nombre_archivo}`, onclick: () => run(() => verJustificante(j.id)) }))]);
-      if (finCan("refund") && !r.ejecutado_at) box.appendChild(el("button", { class: "ta-btn small soft", type: "button", text: "Marcar ejecutado", onclick: () => run(async () => {
+      // Como el resto de acciones de la operación: cierra el detalle, recarga y avisa (el detalle reabierto muestra el cambio).
+      if (finCan("refund") && !r.ejecutado_at) button(box, "Marcar ejecutado", async () => {
         const x = await ask({ title: "Reembolso ejecutado", text: "Registra que el vendedor devolvió el dinero al comprador.", confirmLabel: "Registrar", fields: [{ key: "ref", label: "Referencia del pago del reembolso", required: true, max: 300 }, ...excFields("refund")] });
-        if (!x) return; await call("tienda_reembolso_ejecutado", { p_reembolso: r.id, p_referencia: x.ref, p_excepcion: excArg(x) }); toast("Reembolso actualizado");
-      }) }));
-      if (finCan("refund")) box.appendChild(el("button", { class: "ta-btn small soft", type: "button", text: "Adjuntar justificante", onclick: () => run(() => subirJustificante("reembolso", r.id, "refund")) }));
+        if (!x) return false; await call("tienda_reembolso_ejecutado", { p_reembolso: r.id, p_referencia: x.ref, p_excepcion: excArg(x) });
+      });
+      if (finCan("refund")) button(box, "Adjuntar justificante", () => subirJustificante("reembolso", r.id, "refund"));
       return box;
     });
     return el("section", { class: "ta-op", "aria-label": `Operación ${s.referencia}` }, [
@@ -612,14 +618,14 @@
     const r = await ask({ title: "Adjuntar justificante", text: "PDF, JPG, PNG o WebP de hasta 10 MB. Se guarda en almacenamiento privado; no se puede reemplazar ni borrar.", confirmLabel: "Adjuntar",
       fields: [{ key: "file", label: "Archivo", type: "file", accept: "application/pdf,image/jpeg,image/png,image/webp", required: true }, ...excFields(accion)],
       validate: (v) => (!/^(application\/pdf|image\/(jpeg|png|webp))$/.test(v.file.type) ? "Tipo de archivo no admitido (PDF, JPG, PNG o WebP)." : v.file.size > 10 * 1024 * 1024 ? "El archivo supera 10 MB." : v.file.size <= 0 ? "El archivo está vacío." : "") });
-    if (!r) return;
+    if (!r) return false;
     const ext = { "application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" }[r.file.type];
     const uuid = crypto.randomUUID ? crypto.randomUUID() : "00000000-0000-4000-8000-000000000000".replace(/0/g, () => Math.floor(Math.random() * 16).toString(16));
     const ruta = `${tipo === "conciliacion" ? "conciliaciones" : "reembolsos"}/${padre}/${uuid}.${ext}`;
     const { error } = await client().storage.from("tienda-justificantes").upload(ruta, r.file, { contentType: r.file.type, upsert: false });
     if (error) throw new Error(`No se pudo subir el archivo: ${error.message}`);
     await must(client().rpc("tienda_justificante_registrar", { p_tipo: tipo, p_padre: padre, p_ruta: ruta, p_nombre: r.file.name, p_excepcion: excArg(r) }));
-    toast("Justificante adjuntado");
+    return true;
   }
   async function verJustificante(id) {
     const ruta = await must(client().rpc("tienda_justificante_acceso", { p_justificante: id }));
@@ -636,7 +642,8 @@
   const stat = (label, value, hint) => el("div", { class: "ta-stat", title: hint || null }, [el("span", { text: label }), el("strong", { text: value })]);
 
   async function renderFinanzas() {
-    const panel = $("panel"); panel.replaceChildren();
+    const turno = ++state.turno;
+    if (!pintar(turno)) return;
     const canView = can("store_finance", "view");
     const wrap = el("div", {});
     if (canView) {
@@ -681,7 +688,7 @@
       wrap.appendChild(el("div", { style: "overflow-x:auto" }, [reportTable(finState.tipo, rows || [])]));
     }
     if (can("store_finance", "contributions") || canView || can("store_finance", "prepare") || can("store_finance", "settle")) wrap.appendChild(await settlementsBlock());
-    panel.replaceChildren(wrap);
+    pintar(turno, wrap);
   }
 
   // ---------- informes ----------
@@ -789,7 +796,7 @@
               fields: [{ key: "desde", label: "Periodo desde (opcional)", type: "date" }, { key: "hasta", label: "Periodo hasta (opcional)", type: "date" }, { key: "notas", label: "Notas (opcional)", type: "textarea", max: 1000 }, ...excFields("prepare")] });
             if (!r) return;
             await must(client().rpc("tienda_liquidacion_preparar", { p_vendedor: vSel.value, p_operaciones: ids, p_desde: r.desde || null, p_hasta: r.hasta || null, p_notas: r.notas || null, p_excepcion: excArg(r) }));
-            toast("Liquidación preparada"); await renderFinanzas();
+            await renderFinanzas(); toast("Liquidación preparada");
           }) })]));
       };
       box.appendChild(el("h3", { text: "Preparar liquidación por vendedor" }));
@@ -822,7 +829,7 @@
     const recibido = concs.filter((c) => c.estado === "registrada").reduce((t, c) => t + Number(c.equivalente_dop), 0);
     const acts = el("div", { class: "acts" });
     const btn = (label, fn, cls) => acts.appendChild(el("button", { class: `ta-btn small ${cls || "soft"}`, type: "button", text: label, onclick: () => run(fn) }));
-    const reload = async (msg) => { toast(msg); await renderFinanzas(); };
+    const reload = async (msg) => { await renderFinanzas(); toast(msg); };
     if (l.estado === "preparada") {
       if (finCan("settle")) btn("Registrar conciliación", async () => { if (await openConciliacion(l)) await reload("Conciliación registrada"); });
       if (finCan("settle")) btn("Confirmar", async () => {
@@ -844,7 +851,7 @@
         js.length ? "" : (c.estado === "registrada" ? " · sin justificante" : ""),
         ...js.map((j) => el("button", { class: "ta-btn small ghost", type: "button", text: `Ver ${j.nombre_archivo}`, onclick: () => run(() => verJustificante(j.id)) }))]);
       if (c.estado === "registrada" && finCan("settle")) {
-        li.appendChild(el("button", { class: "ta-btn small soft", type: "button", text: "Adjuntar justificante", onclick: () => run(async () => { await subirJustificante("conciliacion", c.id, "settle"); await renderFinanzas(); }) }));
+        li.appendChild(el("button", { class: "ta-btn small soft", type: "button", text: "Adjuntar justificante", onclick: () => run(async () => { if (await subirJustificante("conciliacion", c.id, "settle")) { await renderFinanzas(); toast("Justificante adjuntado"); } }) }));
         if (l.estado === "preparada") li.appendChild(el("button", { class: "ta-btn small ghost", type: "button", text: "Anular", onclick: () => run(async () => {
           const r = await ask({ title: "Anular conciliación", text: "Solo antes de confirmar la liquidación. Queda auditado.", confirmLabel: "Anular", danger: true, fields: [{ key: "motivo", label: "Motivo", type: "textarea", required: true }, ...excFields("settle")] });
           if (!r) return; await must(client().rpc("tienda_conciliacion_anular", { p_conciliacion: c.id, p_motivo: r.motivo, p_excepcion: excArg(r) })); await reload("Conciliación anulada");
@@ -887,6 +894,7 @@
   // ====================================================================================
   const FRECUENCIA = [["a_demanda", "A demanda"], ["semanal", "Semanal"], ["quincenal", "Quincenal"], ["mensual", "Mensual"], ["trimestral", "Trimestral"], ["otra", "Otra"]];
   async function renderVendedores() {
+    const turno = ++state.turno;
     const rows = await must(client().from("tienda_vendedores").select("*").order("nombre_comercial")) || [];
     const q = el("input", { type: "search", class: "grow", placeholder: "Buscar por nombre o código…", "aria-label": "Buscar vendedores" });
     const est = el("select", { "aria-label": "Estado" }, [el("option", { value: "", text: "Todos" }), el("option", { value: "1", text: "Activos" }), el("option", { value: "0", text: "Inactivos" })]);
@@ -905,11 +913,11 @@
             const r = await ask({ title: `${v.activo ? "Desactivar" : "Activar"} ${v.nombre_comercial}`, text: v.activo ? "Sus artículos dejan de mostrarse en la tienda y no admiten nuevas ventas. Sus operaciones, liquidaciones e historial se conservan." : "Sus artículos publicados vuelven a mostrarse.", confirmLabel: v.activo ? "Desactivar" : "Activar", danger: v.activo,
               fields: [{ key: "motivo", label: "Motivo", type: "textarea", required: true }] });
             if (!r) return; await must(client().rpc("tienda_vendedor_activar", { p_id: v.id, p_activo: !v.activo, p_motivo: r.motivo }));
-            await loadVendedores(); toast("Vendedor actualizado"); await renderVendedores();
+            await loadVendedores(); await renderVendedores(); toast("Vendedor actualizado");
           }) }) : null])])));
     };
     q.addEventListener("input", draw); est.addEventListener("change", draw);
-    $("panel").replaceChildren(el("div", { class: "ta-bar" }, [q, est, manage ? el("button", { class: "ta-btn", type: "button", text: "Nuevo vendedor", onclick: () => openVendedor(null, false) }) : null]), list);
+    pintar(turno, el("div", { class: "ta-bar" }, [q, est, manage ? el("button", { class: "ta-btn", type: "button", text: "Nuevo vendedor", onclick: () => openVendedor(null, false) }) : null]), list);
     draw();
   }
 
@@ -950,7 +958,7 @@
       if (!isNew && !Object.keys(datos).length) { dlg.close(); return; }
       try { await must(client().rpc("tienda_vendedor_guardar", { p_id: isNew ? null : d.id, p_datos: datos })); }
       catch (e) { err.textContent = e.message; err.hidden = false; return; }
-      dlg.close(); await loadVendedores(); toast(isNew ? "Vendedor creado" : "Cambios guardados"); await renderVendedores();
+      dlg.close(); await loadVendedores(); await renderVendedores(); toast(isNew ? "Vendedor creado" : "Cambios guardados");
     }));
   }
 
@@ -958,6 +966,7 @@
   // CONFIGURACIÓN
   // ====================================================================================
   async function renderConfig() {
+    const turno = ++state.turno;
     const wrap = el("div", {});
     if (can("store_settings", "params")) {
       const cfg = state.config;
@@ -992,7 +1001,7 @@
       };
       await draw();
     }
-    $("panel").replaceChildren(wrap);
+    pintar(turno, wrap);
   }
 
   // ====================================================================================

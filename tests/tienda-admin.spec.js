@@ -554,3 +554,21 @@ test("RC6: el informe se elige por tipo y la exportación pide ese tipo", async 
   expect(dl.suggestedFilename()).toMatch(/^tienda-solidaria-liquidaciones-\d{4}-\d{2}-\d{2}\.xlsx$/);
   expect(log.rpc.reporte.at(-1)).toMatchObject({ p_tipo: "liquidaciones", p_para_exportar: true });
 });
+
+test("RC6 (§34): un informe lento que termina tras cambiar de pestaña no sobrescribe «Órdenes» (turno de pintado)", async ({ page }) => {
+  // Defecto hallado en el E2E real RC6: «Aportes y reportes» tardaba, la persona pasaba a «Órdenes» y, al terminar, el panel de
+  // finanzas reemplazaba la lista de órdenes (pestaña «Órdenes» marcada con contenido de otra; «Ver detalle» desaparecía).
+  await setup(page);
+  let soltar; const retenido = new Promise((ok) => { soltar = ok; });
+  await page.route("**/rest/v1/rpc/tienda_reporte", async (r) => { await retenido; await r.fallback(); });
+  await page.goto("/tienda-admin.html");
+  await page.getByRole("tab", { name: "Aportes y reportes" }).click();
+  await page.getByRole("tab", { name: "Órdenes" }).click();
+  await expect(page.getByRole("button", { name: "Ver detalle" })).toBeVisible();
+  const respuesta = page.waitForResponse("**/rest/v1/rpc/tienda_reporte");
+  soltar();
+  await respuesta;
+  await page.evaluate(() => new Promise((ok) => setTimeout(ok, 300)));   // deja terminar el render tardío (aserción negativa)
+  await expect(page.getByRole("button", { name: "Ver detalle" })).toBeVisible();
+  await expect(page.locator("#panel")).not.toContainText("Aportes a la comunidad");
+});

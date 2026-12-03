@@ -553,6 +553,19 @@ def r6_comprador(n):
     return '{"nombre":"Conc","apellido":"' + str(n) + '","telefono":"+1 809 888 ' + f"{n:04d}" + '","privacidad":true}'
 
 
+@test("RC6-M24  Ninguna función no volátil escribe: PostgREST ejecuta STABLE/IMMUTABLE en solo lectura (exportación auditada)")
+def _():
+    # Defecto hallado en el E2E real: tienda_reporte (STABLE) auditaba la exportación → «read-only transaction» vía PostgREST.
+    return r6_run([
+        check("service", "select coalesce(string_agg(proname, ',' order by proname), 'ninguna') from pg_proc where pronamespace = 'public'::regnamespace "
+                         "and proname like 'tienda%' and provolatile <> 'v' and (prosrc ~* '\\m(insert|update|delete)\\M' or prosrc ~* 'tienda_auditar')", "ninguna"),
+        check("service", "select provolatile from pg_proc where proname = 'tienda_reporte'", "v"),
+        # La exportación deja su rastro en la auditoría.
+        ("FINX", "select jsonb_typeof(tienda_reporte(null, null, null, null, null, null, true, null, 'vendedores'))", ("val", "array")),
+        check("service", "select count(*) > 0 from tienda_auditoria where accion = 'informe.exportado'", "t"),
+    ])
+
+
 @test("RC6-C31  Concurrencia: última unidad, reintentos idempotentes, pagos, reembolsos, liquidaciones, compensaciones y expiración")
 def _():
     res = []

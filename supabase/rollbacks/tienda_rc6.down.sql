@@ -1,4 +1,4 @@
--- ROLLBACK de RC6 → RC5 de la Tienda Solidaria (migraciones 20261205100000, 20261205110000, 20261205120000).
+-- ROLLBACK de RC6 → RC5 de la Tienda Solidaria (migraciones 20261205100000, 20261205110000, 20261205120000, 20261205130000).
 -- GENERADO por supabase/scripts/generar_rollback_rc6.py: no editar a mano (regenerar y comprobar con --comprobar).
 -- Restaura el ESQUEMA de RC5 y CONSERVA los datos de RC5 (órdenes, líneas, liquidaciones y ajustes de RC5).
 -- Probado en local (supabase/tests/store/escenario_rc5_rc6.py). NO ejecutado nunca en producción.

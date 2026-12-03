@@ -73,9 +73,20 @@ test("preparación: administradora sintética real (Auth), tienda activa y categ
   const u = await svc("POST", "/auth/v1/admin/users", { email: ADMIN.email, password: ADMIN.password, email_confirm: true });
   ctx.uid = u.id;
   await svc("POST", "/rest/v1/user_roles", { user_id: u.id, email: ADMIN.email, nombre: "Admin E2E", is_super_admin: true, permissions: ["read_only"], is_revoked: false });
+  // RC6 (DR-49): las acciones financieras exigen permiso EXPLÍCITO; sin él, un superadministrador debe justificar cada intervención.
+  const [rol] = await svc("POST", "/rest/v1/admin_roles", { name: `E2E finanzas ${RUN}`, description: "Rol sintético de prueba E2E", view_only: false });
+  await svc("POST", "/rest/v1/admin_role_permissions", ["view", "contributions", "export", "refund", "prepare", "settle", "receipts", "adjust"].map((a) => ({ role_id: rol.id, permission_key: `store_finance.${a}` })));
+  await svc("POST", "/rest/v1/admin_role_assignments", { user_id: u.id, role_id: rol.id });
   await svc("PATCH", "/rest/v1/tienda_config?id=not.is.null", { activa: true });
   const [cat] = await svc("POST", "/rest/v1/tienda_categorias", { nombre: `Ropa E2E ${RUN}` });
   ctx.cat = cat.id;
+  // RC6 (DR-44): todo artículo publicable necesita un vendedor activo. Alta con la función real y la sesión real de la administradora.
+  const tok = await (await fetch(`${API}/auth/v1/token?grant_type=password`, { method: "POST", headers: { apikey: ANON, "Content-Type": "application/json" }, body: JSON.stringify(ADMIN) })).json();
+  const r = await fetch(`${API}/rest/v1/rpc/tienda_vendedor_guardar`, { method: "POST", headers: { apikey: ANON, Authorization: `Bearer ${tok.access_token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ p_id: null, p_datos: { nombre_comercial: `Vendedor E2E ${RUN}` } }) });
+  expect(r.ok).toBe(true);
+  const [v] = await svc("GET", `/rest/v1/tienda_vendedores?nombre_comercial=eq.${encodeURIComponent(`Vendedor E2E ${RUN}`)}&select=id`);
+  ctx.vendedor = v.id;
 });
 
 test("administración: inicio de sesión real, crear artículo con imagen real en Storage, variantes y publicar", async ({ page }) => {
@@ -89,6 +100,7 @@ test("administración: inicio de sesión real, crear artículo con imagen real e
   await dlg.locator("label:has-text('Categoría') select").selectOption(ctx.cat);
   await dlg.locator("label:has-text('Precio unitario') input").fill("1000");
   await dlg.locator("label:has-text('Aporte a la comunidad') input").fill("10");
+  await dlg.locator("label:has-text('Vendedor') select").selectOption(ctx.vendedor);
   // Imagen sintética real (PNG 1×1) subida a Storage local.
   const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
   await page.locator("#imgFiles").setInputFiles({ name: "e2e.png", mimeType: "image/png", buffer: png });
@@ -186,19 +198,38 @@ test("administración: confirmar pago, completar, entregar, finanzas, exportacio
     expect(bytes.subarray(0, ext === ".pdf" ? 5 : 2).toString()).toBe(ext === ".pdf" ? "%PDF-" : "PK");   // .xlsx es un ZIP
     ctx[boton] = d.suggestedFilename();
   }
-  await page.getByRole("checkbox", { name: `Incluir ${ctx.numero}` }).check();
-  await page.getByRole("button", { name: "Registrar entrega" }).click();
-  await page.getByRole("dialog", { name: "Registrar entrega de aportes" }).getByRole("button", { name: "Registrar entrega" }).click();
-  await expect(page.locator("#toast")).toContainText("Entrega registrada", { timeout: 15000 });
-  const liq = await svc("GET", `/rest/v1/tienda_liquidacion_ordenes?orden_id=eq.${ctx.orden}&select=importe_aporte`);
-  expect(liq).toHaveLength(1);
+  // RC6 (DR-45/48): liquidación por vendedor — preparar, conciliar lo recibido con justificante y confirmar.
+  const [opv] = await svc("GET", `/rest/v1/tienda_orden_vendedores?orden_id=eq.${ctx.orden}&select=id,referencia,aporte`);
+  await page.getByLabel("Vendedor a liquidar").selectOption(ctx.vendedor);
+  await page.getByRole("checkbox", { name: `Incluir ${opv.referencia}` }).check();
+  await page.getByRole("button", { name: "Preparar liquidación" }).click();
+  await page.getByRole("dialog", { name: "Preparar liquidación" }).getByRole("button", { name: "Preparar" }).click();
+  await expect(page.locator("#toast")).toContainText("Liquidación preparada", { timeout: 15000 });
+  const [lv] = await svc("GET", `/rest/v1/tienda_liquidaciones_vendedor?vendedor_id=eq.${ctx.vendedor}&estado=eq.preparada&select=id,numero,aporte_neto`);
+  const fila = page.locator(`[aria-label="Liquidación ${lv.numero}"]`);
+  await fila.getByRole("button", { name: "Registrar conciliación" }).click();
+  const dc = page.getByRole("dialog", { name: `Conciliación · ${lv.numero}` });
+  await dc.getByLabel("Importe bruto recibido").fill(String(lv.aporte_neto));
+  await dc.getByRole("button", { name: "Registrar" }).click();
+  await expect(page.locator("#toast")).toContainText("Conciliación registrada", { timeout: 15000 });
+  await fila.getByRole("button", { name: "Adjuntar justificante" }).click();
+  const dj = page.getByRole("dialog", { name: "Adjuntar justificante" });
+  await dj.locator("input[type=file]").setInputFiles({ name: "justificante.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64") });
+  await dj.getByRole("button", { name: "Adjuntar" }).click();
+  await expect(page.locator("#toast")).toContainText("Justificante adjuntado", { timeout: 15000 });
+  await fila.getByRole("button", { name: "Confirmar", exact: true }).click();
+  await page.getByRole("dialog", { name: `Confirmar ${lv.numero}` }).getByRole("button", { name: "Confirmar liquidación" }).click();
+  await expect(page.locator("#toast")).toContainText("Liquidación confirmada", { timeout: 15000 });
+  const items = await svc("GET", `/rest/v1/tienda_liquidacion_items?liquidacion_id=eq.${lv.id}&activo=eq.true&select=aporte_exigible`);
+  expect(items).toHaveLength(1);
   const [ord] = await svc("GET", `/rest/v1/tienda_ordenes?id=eq.${ctx.orden}&select=aporte_total`);
-  expect(Number(liq[0].importe_aporte)).toBe(Number(ord.aporte_total));   // lo liquidado = aporte de la orden
-  ctx.liquidado = Number(liq[0].importe_aporte);
+  expect(Number(items[0].aporte_exigible)).toBe(Number(ord.aporte_total));   // lo liquidado = aporte de la orden
+  expect((await svc("GET", `/rest/v1/tienda_liquidaciones_vendedor?id=eq.${lv.id}&select=estado`))[0].estado).toBe("confirmada");
+  ctx.liquidado = Number(items[0].aporte_exigible);
 });
 
 test("concurrencia real: 8 órdenes simultáneas por 3 unidades → exactamente 3 se crean y no hay sobreventa", async () => {
-  const [art] = await svc("POST", "/rest/v1/tienda_articulos", { sku: `${SKU}-C`, nombre: `${ART} C`, descripcion: "concurrencia", categoria_id: ctx.cat, precio: 100, aporte_pct: 10, usa_variantes: true, estado: "borrador" });
+  const [art] = await svc("POST", "/rest/v1/tienda_articulos", { sku: `${SKU}-C`, nombre: `${ART} C`, descripcion: "concurrencia", categoria_id: ctx.cat, precio: 100, aporte_pct: 10, usa_variantes: true, estado: "borrador", vendedor_id: ctx.vendedor });
   const [v] = await svc("POST", "/rest/v1/tienda_variantes", { articulo_id: art.id, talla: "U", color: "Único", cantidad: 3 });
   await svc("PATCH", `/rest/v1/tienda_articulos?id=eq.${art.id}`, { estado: "publicado" }).catch(() => {});
   const pedir = (i) => fetch(`${API}/functions/v1/submit-store-order`, { method: "POST",
