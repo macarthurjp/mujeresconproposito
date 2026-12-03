@@ -79,6 +79,8 @@ check("datos sintéticos previos cargados en el esquema de producción sin la ti
 antes = {t: huella(B, t) for t in TABLAS}
 claves_previas = q(B, "select permission_key from public.admin_permission_catalog order by 1").split("\n")
 huella_previas = q(B, "select count(*)||':'||md5(string_agg(x::text, '|' order by x::text)) from public.admin_permission_catalog x")
+antes_cols = {"public.admin_roles": q(B, "select count(*)||':'||md5(string_agg(x::text, '|' order by x::text)) from (select id, name, description, created_by, created_at, updated_at, view_only from public.admin_roles) x"),
+              "public.admin_role_permissions": q(B, "select count(*)||':'||md5(string_agg(x::text, '|' order by x::text)) from (select role_id, permission_key from public.admin_role_permissions) x")}
 err = aplicar_tienda(B)
 check(f"las {len(migraciones_tienda())} migraciones de la tienda se aplican sobre datos existentes", err == "", err)
 despues = {t: huella(B, t) for t in TABLAS}
@@ -89,7 +91,15 @@ for t in TABLAS:
         igual = q(B, f"select count(*)||':'||md5(string_agg(t, '|' order by t)) from ({previas}) s(t)") == huella_previas
         nuevos = int(q(B, "select count(*) from public.admin_permission_catalog") or 0) - len(claves_previas)
         # RC5: 16 permisos de la tienda; RC6: +6 (store_vendors.view/manage, store_finance.refund/prepare/adjust/receipts).
-        check(f"{t}: las {len(claves_previas)} filas previas se conservan y la tienda añade {nuevos} permisos", igual and nuevos == 16 + 6, f"igual={igual} nuevos={nuevos}")
+        # RC7: +1 (roles_audit.view, historial de permisos).
+        check(f"{t}: las {len(claves_previas)} filas previas se conservan y la tienda añade {nuevos} permisos", igual and nuevos == 16 + 6 + 1, f"igual={igual} nuevos={nuevos}")
+    elif t in ("public.admin_roles", "public.admin_role_permissions"):
+        # RC7 (DEC-5) añade seis plantillas de perfil (y sus permisos): las filas PREVIAS deben seguir idénticas.
+        cols = "id, name, description, created_by, created_at, updated_at, view_only" if t == "public.admin_roles" else "role_id, permission_key"
+        filtro = "not es_plantilla" if t == "public.admin_roles" else "role_id in (select id from public.admin_roles where not es_plantilla)"
+        previas_ok = q(B, f"select count(*)||':'||md5(string_agg(x::text, '|' order by x::text)) from (select {cols} from {t} where {filtro}) x") == antes_cols[t]
+        plantillas = q(B, "select count(*) from public.admin_roles where es_plantilla")
+        check(f"{t}: filas previas conservadas sin cambios; RC7 solo añade las plantillas ({plantillas})", previas_ok and plantillas == "6", f"previas={previas_ok} plantillas={plantillas}")
     else:
         check(f"{t}: filas conservadas sin cambios", antes[t] == despues[t], f"{antes[t]} → {despues[t]}")
 check("todas las restricciones del proyecto quedan validadas (ninguna NOT VALID en public)", q(B, "select count(*) from pg_constraint where not convalidated and connamespace = 'public'::regnamespace") == "0")

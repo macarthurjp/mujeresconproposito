@@ -15,6 +15,8 @@ Solo acepta bases en 127.0.0.1/localhost (nunca producción).
 """
 import argparse, json, os, re, subprocess, sys, uuid
 from decimal import Decimal as D, ROUND_HALF_UP
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+from permisos_financieros_prueba import FINANCIERAS, sql_conceder  # noqa: E402
 
 DB = os.environ.get("DB_URL", "postgresql://postgres:postgres@127.0.0.1:55322/postgres")
 if not re.match(r"^postgres(ql)?://[^@]+@(127\.0\.0\.1|localhost):\d+/", DB) or "supabase.co" in DB:
@@ -24,6 +26,7 @@ NS = uuid.UUID("6b7a0d1e-0000-4000-8000-00000000f1a0")
 SA = "00000000-0000-0000-0000-00000000fa01"
 # RC6 (DR-49): las acciones financieras exigen permiso EXPLÍCITO; el super admin solo crea el catálogo.
 FIN = "00000000-0000-0000-0000-00000000fa02"
+VAL = "00000000-0000-0000-0000-00000000fa03"   # RC7 (DEC-2): valida y cierra
 VEND = str(uuid.uuid5(uuid.UUID("6b7a0d1e-0000-4000-8000-00000000f1a0"), "vendedor"))
 CAT = str(uuid.uuid5(NS, "categoria"))
 q2 = lambda x: D(x).quantize(D("0.01"), rounding=ROUND_HALF_UP)
@@ -91,7 +94,7 @@ def psql(script):
 
 
 def como(rol, sql):
-    claims = {"role": "service_role"} if rol == "service" else {"sub": FIN if rol == "fin" else SA, "role": "authenticated"}
+    claims = {"role": "service_role"} if rol == "service" else {"sub": {"fin": FIN, "val": VAL}.get(rol, SA), "role": "authenticated"}
     r = "service_role" if rol == "service" else "authenticated"
     return (f"reset role; select set_config('request.jwt.claims', {lit(json.dumps(claims))}, true) \\g /dev/null\n"
             f"set local role {r};\n{sql}{'' if '\\g' in sql else ';'}\nreset role;\n")
@@ -110,8 +113,14 @@ def main():
          f"insert into public.user_roles (user_id, email, is_super_admin, is_revoked) values ({lit(FIN)}, 'casos-financieros-fin@example.org', false, false);",
          "insert into public.admin_roles (name, view_only) values ('Casos financieros RC6 (sintético)', false);",
          "insert into public.admin_role_permissions select r.id, c.permission_key from public.admin_roles r, public.admin_permission_catalog c "
-         "where r.name = 'Casos financieros RC6 (sintético)' and c.module_key in ('store_orders', 'store_finance');",
+         "where r.name = 'Casos financieros RC6 (sintético)' and c.module_key in ('store_orders', 'store_finance') and not public.admin_es_permiso_financiero(c.permission_key);",
          f"insert into public.admin_role_assignments select {lit(FIN)}, id from public.admin_roles where name = 'Casos financieros RC6 (sintético)';",
+         *sql_conceder(FIN, FINANCIERAS),   # RC7 (DEC-1): claves financieras por autorización, no por rol
+         # RC7 (DEC-2): segunda persona que valida y cierra lo que prepara FIN.
+         f"insert into auth.users (id, email) values ({lit(VAL)}, 'casos-financieros-val@example.org');",
+         f"insert into public.user_roles (user_id, email, is_super_admin, is_revoked) values ({lit(VAL)}, 'casos-financieros-val@example.org', false, false);",
+         f"insert into public.admin_role_assignments select {lit(VAL)}, id from public.admin_roles where name = 'Casos financieros RC6 (sintético)';",
+         *sql_conceder(VAL, {"store_finance.settle", "store_finance.receipts"}),
          f"insert into public.tienda_vendedores (id, codigo, nombre_comercial) values ({lit(VEND)}, 'V9001', 'Vendedor de casos financieros (sintético)');",
          f"insert into public.tienda_categorias (id, nombre) values ({lit(CAT)}, 'Casos financieros (sintético)');"]
     var_id = {}
@@ -142,12 +151,14 @@ def main():
                 archivo = str(uuid.uuid5(NS, "justificante-" + cid)) + ".pdf"
                 s.append(f"reset role;\nselect id as op_{c} from public.tienda_orden_vendedores where orden_id = {oid_sql} \\gset")
                 s.append(como("fin", f"select public.tienda_liquidacion_preparar({lit(VEND)}, array[:'op_{c}'::uuid]) as l_{c} \\gset"))
+                s.append(como("val", f"select public.tienda_liquidacion_validar(:'l_{c}'::uuid, true) \\g /dev/null"))   # RC7 (DEC-2)
                 s.append(como("fin", f"select public.tienda_conciliacion_registrar(:'l_{c}'::uuid, jsonb_build_object('fecha', current_date, 'moneda', 'DOP', "
                                      f"'importe_bruto', (select aporte_neto from public.tienda_liquidaciones_vendedor where id = :'l_{c}'::uuid), 'referencia_bancaria', 'TRF-{cid}')) as c_{c} \\gset"))
                 s.append(como("fin", f"insert into storage.objects (bucket_id, name, owner, metadata) values ('tienda-justificantes', 'conciliaciones/' || :'c_{c}' || '/{archivo}', "
                                      f"auth.uid(), '{{\"mimetype\": \"application/pdf\", \"size\": 1024}}')"))
                 s.append(como("fin", f"select public.tienda_justificante_registrar('conciliacion', :'c_{c}'::uuid, 'conciliaciones/' || :'c_{c}' || '/{archivo}', 'extracto-{cid}.pdf') \\g /dev/null"))
-                s.append(como("fin", f"select public.tienda_liquidacion_confirmar(:'l_{c}'::uuid)"))
+                s.append(como("val", f"select public.tienda_cobro_validar(:'c_{c}'::uuid, true) \\g /dev/null"))       # RC7 (DEC-3)
+                s.append(como("val", f"select public.tienda_liquidacion_confirmar(:'l_{c}'::uuid)"))
             elif acc == "entregar": s.append(como("fin", f"select public.tienda_entregar_orden({oid_sql})"))
             elif acc == "expirar": s.append(como("service", "select public.tienda_expirar_reservas(now() + interval '10000 hours')"))
     s.append("\\echo @@ORDENES")

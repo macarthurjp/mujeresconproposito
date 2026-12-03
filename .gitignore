@@ -10,3 +10,4 @@ tmp/
 !.env.example
 supabase/.branches/
 supabase/.temp/
+__pycache__/

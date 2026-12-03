@@ -11,6 +11,7 @@ U.update({
     "PREP": "00000000-0000-0000-0000-0000000000b2",   # solo prepara liquidaciones
     "FVIEW": "00000000-0000-0000-0000-0000000000b3",  # finanzas: solo ver (sin justificantes)
     "VEND": "00000000-0000-0000-0000-0000000000b4",   # administra vendedores
+    "VALX": "00000000-0000-0000-0000-0000000000b5",   # RC7 (DEC-2): segunda persona de tesorería (valida y cierra)
 })
 ROLES.update({
     "FinX": ({"store_finance.view", "store_finance.contributions", "store_finance.refund", "store_finance.prepare", "store_finance.settle",
@@ -20,8 +21,10 @@ ROLES.update({
     "Prep": ({"store_finance.view", "store_finance.contributions", "store_finance.prepare", "store_orders.view"}, False),
     "FView": ({"store_finance.view"}, False),
     "Vend": ({"store_vendors.view", "store_vendors.manage"}, False),
+    "ValX": ({"store_finance.view", "store_finance.contributions", "store_finance.adjust", "store_finance.settle", "store_finance.receipts",
+              "store_finance.export", "store_orders.view"}, False),
 })
-ASSIGN.update({"FINX": "FinX", "PREP": "Prep", "FVIEW": "FView", "VEND": "Vend"})
+ASSIGN.update({"FINX": "FinX", "PREP": "Prep", "FVIEW": "FView", "VEND": "Vend", "VALX": "ValX"})
 
 # --- Modelo independiente ---------------------------------------------------------------------------------------------
 r6_q2 = lambda x: R6_D(x).quantize(R6_D("0.01"), rounding=ROUND_HALF_UP)
@@ -124,18 +127,33 @@ def r6_fila(L):
 R6_COLS = "subtotal || '|' || descuento || '|' || venta_neta || '|' || itbis || '|' || total || '|' || aporte"
 
 
-def r6_conciliar(liq, datos, archivo="aaaaaaaa-0000-4000-8000-0000000000c1", quien="FINX", nombre="extracto.pdf"):
+def r6_validar_liq(liq, quien="VALX"):
+    """RC7 (DEC-2): OTRA persona valida la liquidación (si aún está pendiente de validación)."""
+    return (quien, f"select case when estado = 'preparada' then tienda_liquidacion_validar(id, true) else estado end from tienda_liquidaciones_vendedor where id = {liq}", "ok")
+
+
+def r6_cerrar(liq, args="", quien="VALX"):
+    """RC7: validar (si procede) y cerrar con una persona distinta de quien preparó."""
+    return [r6_validar_liq(liq), (quien, f"select tienda_liquidacion_confirmar({liq}{args})", "ok")]
+
+
+def r6_conciliar(liq, datos, archivo="aaaaaaaa-0000-4000-8000-0000000000c1", quien="FINX", nombre="extracto.pdf", validador="VALX"):
+    """Cobro registrado y justificado por `quien` y VALIDADO por otra persona (RC7, DEC-3)."""
     return [
+        r6_validar_liq(liq, validador),
         (quien, f"select set_config('t.conc', tienda_conciliacion_registrar({liq}, '{datos}'::jsonb)::text, false) is not null", ("val", "t")),
         (quien, f"insert into storage.objects (bucket_id, name, owner, metadata) values ('tienda-justificantes', 'conciliaciones/' || current_setting('t.conc') || '/{archivo}.pdf', "
                 f"auth.uid(), '{{\"mimetype\":\"application/pdf\",\"size\":4096}}')", "ok"),
         (quien, f"select tienda_justificante_registrar('conciliacion', current_setting('t.conc')::uuid, 'conciliaciones/' || current_setting('t.conc') || '/{archivo}.pdf', '{nombre}') is not null", ("val", "t")),
+        (validador, "select tienda_cobro_validar(current_setting('t.conc')::uuid, true) is not null", ("val", "t")),
     ]
 
 
-def R6_LIQ(cod, estado="preparada"):
+def R6_LIQ(cod, estado="viva"):
+    # RC7: «viva» = pendiente de validación, validada o parcialmente conciliada (antes solo existía «preparada»).
     v = f"'{R6_VA}'" if cod == "V0001" else R6_VB
-    return f"(select id from tienda_liquidaciones_vendedor lv where lv.estado = '{estado}' and lv.vendedor_id = {v} order by lv.preparada_at desc, lv.numero desc limit 1)"
+    cond = "lv.estado in ('preparada', 'validada', 'conciliada_parcial')" if estado == "viva" else f"lv.estado = '{estado}'"
+    return f"(select id from tienda_liquidaciones_vendedor lv where {cond} and lv.vendedor_id = {v} order by lv.preparada_at desc, lv.numero desc limit 1)"
 
 
 # --- M01-M04: un vendedor con varios artículos, varios vendedores en un carrito, ITBIS distintos, exento, redondeo límite ------
@@ -304,10 +322,11 @@ def _():
         r6_pedido("m12", ("X3", 2)),
         ("ORD_PAY", f"select tienda_confirmar_pago({R6_ORD('m12')})", "ok"), ("ORD_DELIVER", f"select tienda_entregar_orden({R6_ORD('m12')})", "ok"),
         ("PREP", f"select tienda_liquidacion_preparar({R6_VB}, array[{R6_OPV('m12', 'V0002')}])", "ok"),
-        # Con la operación en una liquidación preparada no se registran reembolsos (evita liquidar importes ya reembolsados).
-        ("FINX", f"select tienda_reembolsar_total({R6_OPV('m12', 'V0002')}, 'Devolución completa', 'devolucion_reponer')", ("err", "liquidación preparada")),
     ] + r6_conciliar(liq(), f'{{"fecha":"2026-12-01","moneda":"DOP","importe_bruto":{r6_s2(cred)},"referencia_bancaria":"TRF-B-1"}}') + [
-        ("FINX", f"select tienda_liquidacion_confirmar({liq()}, '2026-12-01')", "ok"),
+        # RC6: con la operación en una liquidación preparada no se registraban reembolsos. RC7 (DEC-2): con cobros en curso
+        # tampoco (sin ellos, el reembolso invalida la liquidación: ver RC7-L06). Mismo objetivo: no liquidar lo reembolsado.
+        ("FINX", f"select tienda_reembolsar_total({R6_OPV('m12', 'V0002')}, 'Devolución completa', 'devolucion_reponer')", ("err", "cobros o regularizaciones en curso")),
+    ] + r6_cerrar(liq(), ", '2026-12-01'") + [
         ("FINX", f"select tienda_reembolsar_total({R6_OPV('m12', 'V0002')}, 'Devolución completa', 'devolucion_reponer')", "ok"),
         check("FINX", "select tipo || '|' || importe || '|' || (liquidacion_origen_id is not null) from tienda_ajustes_vendedor", f"credito_vendedor|{r6_s2(cred)}|true"),
         check("FINX", f"select aporte_neto || '|' || estado from tienda_liquidaciones_vendedor where vendedor_id = {R6_VB}", f"{r6_s2(cred)}|confirmada"),   # original intacta
@@ -317,7 +336,7 @@ def _():
         ("ORD_PAY", f"select tienda_confirmar_pago({R6_ORD('m12b')})", "ok"), ("ORD_DELIVER", f"select tienda_entregar_orden({R6_ORD('m12b')})", "ok"),
         ("PREP", f"select tienda_liquidacion_preparar({R6_VB}, array[{R6_OPV('m12b', 'V0002')}])", "ok"),
         check("FINX", f"select aporte_bruto || '|' || ajustes_aplicados || '|' || aporte_neto from tienda_liquidaciones_vendedor where id = {liq()}", f"{r6_s2(X4['apo'])}|{r6_s2(c1)}|{r6_s2(X4['apo'] - c1)}"),
-        ("FINX", f"select tienda_liquidacion_confirmar({liq()})", "ok"),                                          # neto 0: sin conciliación
+    ] + r6_cerrar(liq()) + [                                                                                 # neto 0: sin cobros
         check("FINX", "select a.importe - (select sum(x.importe) from tienda_ajuste_aplicaciones x where x.ajuste_id = a.id and x.activo) from tienda_ajustes_vendedor a", r6_s2(saldo1)),
         # Compensación del resto (total del crédito) en la siguiente; el neto restante se concilia.
         r6_pedido("m12c", ("X3", 2)),
@@ -350,7 +369,11 @@ def _():
         r6_pedido("m18", ("X1", 3)),
         ("ORD_PAY", f"select tienda_confirmar_pago({R6_ORD('m18')})", "ok"), ("ORD_DELIVER", f"select tienda_entregar_orden({R6_ORD('m18')})", "ok"),
         ("PREP", f"select tienda_liquidacion_preparar('{R6_VA}', array[{R6_OPV('m18', 'V0001')}], current_date - 30, current_date, 'Diciembre')", "ok"),
-        ("PREP", f"select tienda_conciliacion_registrar({liq}, '{{\"fecha\":\"2026-12-01\",\"moneda\":\"EUR\",\"importe_bruto\":9.10,\"tipo_cambio\":63.25}}'::jsonb)", ("err", "permiso")),
+        # RC7 (DEC-2/3): los cobros se registran después de la validación por otra persona.
+        ("FINX", f"select tienda_conciliacion_registrar({liq}, '{{\"fecha\":\"2026-12-01\",\"moneda\":\"DOP\",\"importe_bruto\":540,\"referencia_bancaria\":\"X\"}}'::jsonb)", ("err", "aún no está validada")),
+        r6_validar_liq(liq),
+        # RC6: PREP no podía registrar (solo settle). RC7 (perfil 4): quien prepara registra cobros; quien solo consulta, no.
+        ("FVIEW", f"select tienda_conciliacion_registrar({liq}, '{{\"fecha\":\"2026-12-01\",\"moneda\":\"EUR\",\"importe_bruto\":9.10,\"tipo_cambio\":63.25}}'::jsonb)", ("err", "permiso")),
         ("FINX", f"select tienda_conciliacion_registrar({liq}, '{{\"fecha\":\"2026-12-01\",\"moneda\":\"DOP\",\"importe_bruto\":540,\"tipo_cambio\":2}}'::jsonb)", ("err", "es 1")),
         ("FINX", f"select tienda_conciliacion_registrar({liq}, '{{\"fecha\":\"2026-12-01\",\"moneda\":\"EUR\",\"importe_bruto\":9.10}}'::jsonb)", ("err", "tipo de cambio")),
         ("FINX", f"select tienda_conciliacion_registrar({liq}, '{{\"fecha\":\"2999-01-01\",\"moneda\":\"EUR\",\"importe_bruto\":9.10,\"tipo_cambio\":63.25}}'::jsonb)", ("err", "no futura")),
@@ -361,12 +384,18 @@ def _():
         check("FINX", "select importe_neto || '|' || equivalente_dop || '|' || equivalente_neto_dop || '|' || comision_dop || '|' || diferencia_cambio_dop from tienda_conciliaciones",
               f"{r6_s2(neto)}|{r6_s2(eq)}|{r6_s2(eqn)}|{r6_s2(cdop)}|{r6_s2(dif)}"),
         # Comisión en otra moneda: se registra sin convertir (no se asume quién la soporta ni su cambio).
-        ("FINX", f"select tienda_conciliacion_registrar({liq}, '{{\"fecha\":\"2026-12-02\",\"moneda\":\"EUR\",\"importe_bruto\":0.50,\"comision\":0.30,\"comision_moneda\":\"USD\",\"importe_neto\":0.50,\"tipo_cambio\":63.25}}'::jsonb) is not null", ("val", "t")),
+        ("FINX", f"select tienda_conciliacion_registrar({liq}, '{{\"fecha\":\"2026-12-02\",\"moneda\":\"EUR\",\"importe_bruto\":0.50,\"comision\":0.30,\"comision_moneda\":\"USD\",\"importe_neto\":0.50,\"tipo_cambio\":63.25,\"referencia_bancaria\":\"SEPA-USD-1\"}}'::jsonb) is not null", ("val", "t")),
         check("FINX", "select comision_dop is null from tienda_conciliaciones where comision_moneda = 'USD'", "t"),
         ("FINX", f"select tienda_conciliacion_anular((select id from tienda_conciliaciones where comision_moneda = 'USD'), 'Registrada por error')", "ok"),
-        ("FINX", f"select tienda_liquidacion_confirmar({liq})", "ok"),
-        ("FINX", f"select tienda_conciliacion_anular((select id from tienda_conciliaciones where estado = 'registrada' limit 1), 'Tarde')", ("err", "ya está confirmada")),
-        ("service", "update tienda_conciliaciones set importe_bruto = 1 where estado = 'registrada'", ("err", "no se modifica")),
+        # RC6 cerraba con la diferencia solo auditada. RC7 (DEC-3): el exceso recibido (eq − A) debe tratarse antes del cierre.
+        ("VALX", f"select tienda_liquidacion_confirmar({liq})", ("err", "exceso")),
+        ("FINX", f"select set_config('t.reg', tienda_regularizacion_proponer({liq}, 'exceso_credito', {r6_s2(eq - A)}, 'Exceso por tipo de cambio: crédito a favor del vendedor')::text, false) is not null", ("val", "t")),
+        ("FINX", "insert into storage.objects (bucket_id, name, owner, metadata) values ('tienda-justificantes', 'regularizaciones/' || current_setting('t.reg') || '/aaaaaaaa-0000-4000-8000-0000000000e1.pdf', auth.uid(), '{\"mimetype\":\"application/pdf\",\"size\":100}')", "ok"),
+        ("FINX", "select tienda_justificante_registrar('regularizacion', current_setting('t.reg')::uuid, 'regularizaciones/' || current_setting('t.reg') || '/aaaaaaaa-0000-4000-8000-0000000000e1.pdf', 'acuerdo.pdf') is not null", ("val", "t")),
+        ("VALX", "select tienda_regularizacion_resolver(current_setting('t.reg')::uuid, true) is not null", ("val", "t")),
+        ("VALX", f"select tienda_liquidacion_confirmar({liq})", "ok"),
+        ("VALX", f"select tienda_conciliacion_anular((select id from tienda_conciliaciones where estado = 'validada' limit 1), 'Tarde')", ("err", "ya está cerrada")),
+        ("service", "update tienda_conciliaciones set importe_bruto = 1 where estado = 'validada'", ("err", "no se modifica")),
         ("service", "update tienda_liquidaciones_vendedor set notas = 'cambio' where estado = 'confirmada'", ("err", "no se modifica")),
         # El aporte en DOP nunca cambia por el tipo de cambio; la diferencia con lo recibido se informa aparte.
         check("FINX", "select aporte_neto from tienda_liquidaciones_vendedor where estado = 'confirmada'", r6_s2(A)),
@@ -384,6 +413,7 @@ def _():
     base = R6_MV + [r6_pedido("m19", ("X1", 1)), ("ORD_PAY", f"select tienda_confirmar_pago({R6_ORD('m19')})", "ok"),
                  ("ORD_DELIVER", f"select tienda_entregar_orden({R6_ORD('m19')})", "ok"),
                  ("PREP", f"select tienda_liquidacion_preparar('{R6_VA}', array[{R6_OPV('m19', 'V0001')}])", "ok"),
+                 r6_validar_liq(liq),
                  ("FINX", f"select set_config('t.conc', tienda_conciliacion_registrar({liq}, '{{\"fecha\":\"2026-12-01\",\"moneda\":\"DOP\",\"importe_bruto\":180}}'::jsonb)::text, false) is not null", ("val", "t"))]
     ruta = "'conciliaciones/' || current_setting('t.conc') || '/{}'"
     obj = lambda quien, nombre, mime="application/pdf", tam=2048: (quien, f"insert into storage.objects (bucket_id, name, owner, metadata) values ('tienda-justificantes', {ruta.format(nombre)}, auth.uid(), "
@@ -399,7 +429,8 @@ def _():
         obj("FINX", f"{u(1)}.pdf"),
         reg("FINX", "../../etc/passwd") + (("err", "Ruta"),),
         reg("FINX", f"{u(2)}.pdf") + (("err", "no se encontró"),),
-        obj("SA", f"{u(3)}.pdf"), reg("FINX", f"{u(3)}.pdf") + (("err", "Solo quien subió"),),
+        # RC7 (DEC-1): el SA ya no sube justificantes sin autorización financiera; el propietario distinto es VALX.
+        obj("SA", f"{u(3)}.pdf")[:2] + (("err", "row-level security"),), obj("VALX", f"{u(3)}.pdf"), reg("FINX", f"{u(3)}.pdf") + (("err", "Solo quien subió"),),
         obj("FINX", f"{u(4)}.png", mime="text/html"), reg("FINX", f"{u(4)}.png") + (("err", "Tipo de archivo"),),
         obj("FINX", f"{u(5)}.pdf", tam=20971520), reg("FINX", f"{u(5)}.pdf") + (("err", "10 MB"),),
         ("FINX", f"select tienda_justificante_registrar('conciliacion', current_setting('t.conc')::uuid, {ruta.format(u(1) + '.pdf')}, 'extracto <b>.pdf') is not null", ("val", "t")),
@@ -419,12 +450,15 @@ def _():
                       "and (coalesce(qual, '') || coalesce(with_check, '')) like '%tienda-justificantes%'", "0"),
         check("FINX", "with d as (update storage.objects set name = name || 'x' where bucket_id = 'tienda-justificantes' returning 1) select count(*) from d", "0"),
         ("service", "delete from tienda_justificantes", ("err", "no se elimina")),
-        ("FINX", f"select tienda_liquidacion_confirmar({liq})", "ok"),
+        ("VALX", "select tienda_cobro_validar(current_setting('t.conc')::uuid, true) is not null", ("val", "t")),
+        ("VALX", f"select tienda_liquidacion_confirmar({liq})", "ok"),
     ])
 
 
 # --- M20: autorización financiera explícita e intervención excepcional del super admin (DR-49) --------------------------------
-@test("RC6-M20  Permisos: preparar ≠ confirmar; super admin solo con motivo auditado; sin permiso, rechazo")
+# RC7 (DEC-1) sustituye la intervención excepcional de DR-49: el superadministrador ya no actúa con motivo; se conserva la
+# prueba con la expectativa nueva (rechazo, sin registro «acceso_excepcional») y la confirmación la hace otra persona autorizada.
+@test("RC6-M20  Permisos: preparar ≠ confirmar; super admin sin vía excepcional (DEC-1); sin permiso, rechazo")
 def _():
     liq = R6_LIQ("V0001")
     return r6_run(R6_MV + [
@@ -437,10 +471,11 @@ def _():
         ("PREP", f"select tienda_liquidacion_confirmar({liq})", ("err", "permiso")),
         ("anon", f"select tienda_liquidacion_confirmar({liq})", ("err", "permission denied")),
         ("SA", f"select tienda_liquidacion_confirmar({liq})", ("err", "permiso explícito")),
-        ("SA", f"select tienda_liquidacion_confirmar({liq}, null, 'Ausencia de la tesorera: confirmación excepcional autorizada')", "ok"),
-        check("FINX", "select count(*) from tienda_auditoria where accion = 'acceso_excepcional' and entidad_id = 'settle'", "1"),
-        check("FINX", "select excepcional_confirmacion from tienda_liquidaciones_vendedor where estado = 'confirmada'", "t"),
-        check("FINX", "select (detalle ->> 'misma_persona_que_preparo') from tienda_auditoria where accion = 'liquidacion.confirmada'", "false"),
+        ("SA", f"select tienda_liquidacion_confirmar({liq}, null, 'Ausencia de la tesorera: confirmación excepcional autorizada')", ("err", "permiso explícito")),
+        check("FINX", "select count(*) from tienda_auditoria where accion = 'acceso_excepcional'", "0"),
+        ("VALX", f"select tienda_liquidacion_confirmar({liq})", "ok"),
+        check("FINX", "select excepcional_confirmacion from tienda_liquidaciones_vendedor where estado = 'confirmada'", "f"),
+        check("FINX", "select (detalle ->> 'preparada_por') <> (detalle ->> 'confirmada_por') from tienda_auditoria where accion = 'liquidacion.confirmada'", "t"),
         check("FINX", "select tienda_mis_permisos_financieros() ->> 'superadministrador'", "false"),
         check("SA", "select (tienda_mis_permisos_financieros() -> 'explicitos')::text", "[]"),
         ("anon", "select tienda_exigir_financiero('settle', 'motivo suficientemente largo')", ("err", "permission denied")),
@@ -617,12 +652,14 @@ def _():
 
     # 6. Compensaciones simultáneas: un crédito de 510 y dos liquidaciones del mismo vendedor a la vez → nunca más de 510 aplicado.
     liq = r6_val(f"select id from tienda_liquidaciones_vendedor where vendedor_id = '{vb}' and estado = 'preparada'")
-    r6_commit([("FINX", f"select tienda_conciliacion_registrar('{liq}', '{{\"fecha\":\"2026-12-01\",\"moneda\":\"DOP\",\"importe_bruto\":510}}'::jsonb)", "ok")])
+    r6_commit([("VALX", f"select tienda_liquidacion_validar('{liq}', true)", "ok"),       # RC7 (DEC-2): valida otra persona
+               ("FINX", f"select tienda_conciliacion_registrar('{liq}', '{{\"fecha\":\"2026-12-01\",\"moneda\":\"DOP\",\"importe_bruto\":510,\"referencia_bancaria\":\"TRF-C31\"}}'::jsonb)", "ok")])
     conc = r6_val(f"select id from tienda_conciliaciones where liquidacion_id = '{liq}'")
     ruta = f"conciliaciones/{conc}/aaaaaaaa-0000-4000-8000-0000000000f1.pdf"
     out = r6_commit([("FINX", f"insert into storage.objects (bucket_id, name, owner, metadata) values ('tienda-justificantes', '{ruta}', auth.uid(), '{{\"mimetype\":\"application/pdf\",\"size\":10}}')", "ok"),
                      ("FINX", f"select tienda_justificante_registrar('conciliacion', '{conc}', '{ruta}', 'x.pdf')", "ok"),
-                     ("FINX", f"select tienda_liquidacion_confirmar('{liq}')", "ok"),
+                     ("VALX", f"select tienda_cobro_validar('{conc}', true)", "ok"),
+                     ("VALX", f"select tienda_liquidacion_confirmar('{liq}')", "ok"),
                      ("FINX", f"select tienda_reembolsar_total('{opl}', 'Devolución tras liquidar', 'devolucion_reponer')", "ok")])
     for k, n_ in (("conc-comp-01", 500), ("conc-comp-02", 501)):
         r6_commit([("service", f"select {crear(k, n_, [('X3', 2)])}", "ok")])

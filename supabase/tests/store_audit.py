@@ -16,6 +16,8 @@ import shlex
 import subprocess
 import sys
 
+from permisos_financieros_prueba import separar, sql_conceder
+
 PSQL = shlex.split(os.environ.get("PSQL", "psql -d mcp_store"))
 
 VENDEDOR = "b0b0b0b0-0000-0000-0000-000000000001"
@@ -35,11 +37,14 @@ U = {
     "ORD_CANCEL": "00000000-0000-0000-0000-0000000000ca",  # ver + cancelar
     "ORD_DELIVER": "00000000-0000-0000-0000-0000000000cb",  # ver + entregar
     "ORD_REFUND": "00000000-0000-0000-0000-0000000000cc",  # ver + cancelar + confirmar pago
+    "VAL": "00000000-0000-0000-0000-0000000000cf",      # RC7 (DEC-2): segunda persona de tesorería (valida y cierra)
     "SETTLE": "00000000-0000-0000-0000-0000000000cd",   # finanzas ver + liquidar
     "EXPORT": "00000000-0000-0000-0000-0000000000ce",   # finanzas ver + exportar
     "NOROLE": "00000000-0000-0000-0000-0000000000e1",  # sin rol asignado
     "REV": "00000000-0000-0000-0000-0000000000f1",     # revocado con rol
 }
+
+SUPERADMINS = {"SA"}   # RC7: las pruebas de autorización financiera necesitan varias superadministradoras (SA2, SA3)
 
 ROLES = {
     "Viewer": ({"store_articles.view", "store_orders.view", "store_finance.view"}, True),
@@ -60,11 +65,13 @@ ROLES = {
     # RC6: preparar (prepare) y confirmar (settle) son permisos distintos; este rol de prueba tiene ambos.
     "Settle": ({"store_finance.view", "store_finance.contributions", "store_finance.prepare", "store_finance.settle", "store_orders.view"}, False),
     "Export": ({"store_finance.view", "store_finance.export"}, False),
+    # RC7 (DEC-2): quien prepara (SETTLE) no valida ni cierra; lo hace otra persona con settle.
+    "Valida": ({"store_finance.view", "store_finance.contributions", "store_finance.settle", "store_finance.receipts", "store_orders.view"}, False),
 }
 ASSIGN = {"VWR": "Viewer", "ART_VIEW": "ArtView", "EDT": "ArtEdit", "PUB": "ArtPub", "DEL": "ArtDel", "RCP": "Rcp",
           "PRM": "Prm", "FIN": "Fin", "ORD_VIEW": "OrdView", "ORD_STATUS": "OrdStatus", "ORD_PAY": "OrdPay",
           "ORD_CANCEL": "OrdCancel", "ORD_DELIVER": "OrdDeliver", "ORD_REFUND": "OrdRefund", "SETTLE": "Settle",
-          "EXPORT": "Export", "REV": "ArtPub"}
+          "EXPORT": "Export", "REV": "ArtPub", "VAL": "Valida"}
 
 
 def lit(text):
@@ -89,13 +96,21 @@ def setup():
     for key, uid in U.items():
         sql.append(f"insert into auth.users (id, email) values ({lit(uid)}, {lit(key.lower() + '@test.local')});")  # columnas explícitas: en Supabase real auth.users no empieza por id
         sql.append(f"insert into public.user_roles (user_id, email, is_super_admin, is_revoked) values "
-                   f"({lit(uid)}, {lit(key.lower() + '@test.local')}, {'true' if key == 'SA' else 'false'}, {'true' if key == 'REV' else 'false'});")
+                   f"({lit(uid)}, {lit(key.lower() + '@test.local')}, {'true' if key in SUPERADMINS else 'false'}, {'true' if key == 'REV' else 'false'});")
     for name, (perms, view_only) in ROLES.items():
         sql.append(f"insert into public.admin_roles (name, view_only) values ({lit(name)}, {'true' if view_only else 'false'});")
-        for p in sorted(perms):
+        # RC7 (DEC-1): las claves financieras ya no van en el rol (el sistema lo rechaza); se conceden por autorización (abajo).
+        for p in sorted(separar(perms)[0]):
             sql.append(f"insert into public.admin_role_permissions select id, {lit(p)} from public.admin_roles where name = {lit(name)};")
     for user, role in ASSIGN.items():
         sql.append(f"insert into public.admin_role_assignments select {lit(U[user])}, id from public.admin_roles where name = {lit(role)};")
+        sql.extend(sql_conceder(U[user], separar(ROLES[role][0])[1]))
+    # RC7 (DEC-5): el truncado de auth.users arrastra admin_roles (FK created_by); se vuelven a sembrar las plantillas tal como
+    # las crea la migración (mismo bloque SQL), para que las pruebas trabajen con las seis plantillas reales.
+    mig = os.path.join(os.path.dirname(__file__), "..", "migrations", "20261206100000_tienda_rc7_permisos.sql")
+    if os.path.exists(mig):
+        texto = open(mig, encoding="utf-8").read()
+        sql.append(texto[texto.index("do $$\ndeclare\n  p record; rid uuid;"):])
     out = psql("\\set ON_ERROR_STOP 1\nbegin;\n" + "\n".join(sql) + "\ncommit;\n")
     if "ERROR" in out:
         sys.exit("SETUP FALLÓ:\n" + out)
@@ -172,7 +187,7 @@ BASE = [("SA", CAT, "ok"), ("SA", ART, "ok")]
 
 def load_extra_tests():
     ns = dict(globals())   # un único espacio de nombres: las pruebas de finanzas reutilizan los datos de órdenes
-    for name in ("store_audit_orders", "store_audit_finance", "store_audit_phase2", "store_audit_phase3", "store_audit_phase4a", "store_audit_rc6"):
+    for name in ("store_audit_orders", "store_audit_finance", "store_audit_phase2", "store_audit_phase3", "store_audit_phase4a", "store_audit_rc6", "store_audit_rc7"):
         path = os.path.join(os.path.dirname(__file__), name + ".py")
         if os.path.exists(path):
             exec(compile(open(path).read(), path, "exec"), ns)
@@ -362,18 +377,23 @@ def main():
     load_extra_tests()
     setup()
     failures = 0
+    omitidas = 0
     solo = os.environ.get("STORE_AUDIT_SOLO", "")   # depuración: solo las pruebas cuyo nombre empieza así
     for name, fn in TESTS:
         if solo and not name.startswith(solo):
             continue
         results = fn()
+        if len(results) == 1 and results[0][0] is None:   # omitida en este entorno (nunca cuenta como superada)
+            print("OMITIDA", name, f"— {results[0][1]}")
+            omitidas += 1
+            continue
         bad = [d for ok, d in results if not ok]
         print(("PASS" if not bad else "FAIL"), name, f"({len(results)} comprobaciones)")
         for d in bad:
             print("      ✗", d)
         failures += bool(bad)
-    total = sum(1 for n, _ in TESTS if not solo or n.startswith(solo))
-    print(f"\n{total - failures}/{total} pruebas OK")
+    total = sum(1 for n, _ in TESTS if not solo or n.startswith(solo)) - omitidas
+    print(f"\n{total - failures}/{total} pruebas OK" + (f" ({omitidas} omitidas en este entorno)" if omitidas else ""))
     sys.exit(1 if failures else 0)
 
 

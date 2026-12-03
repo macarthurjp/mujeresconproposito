@@ -87,7 +87,7 @@ def _():
         ("service", PAST, "ok"),
         ("service", "select tienda_expirar_reservas()", ("val", "1")),
         ("ORD_PAY", f"select tienda_confirmar_pago({OID}, 'ref')", ("err", "expiró")),
-        ("SA", f"select tienda_confirmar_pago({OID}, 'ref')", ("err", "expiró")),
+        ("ORD_PAY", f"select tienda_confirmar_pago({OID}, 'ref')", ("err", "expiró")),  # RC7 (DEC-1): el SA ya no confirma pagos sin autorización
         ("ORD_CANCEL", f"select tienda_cancelar_orden({OID}, 'x')", ("err", "expiró")),
         ("ORD_STATUS", f"select tienda_prorrogar_reserva({OID}, 24, 'tarde')", ("err", "expiró")),
         ("ORD_STATUS", f"select tienda_cambiar_estado({OID}, 'en_proceso')", ("err", "recibida")),

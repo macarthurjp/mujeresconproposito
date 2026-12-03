@@ -2,6 +2,7 @@ import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 
+import { canAdminPure, isAppEditableModule, isFinancialPermission } from './permisos-financieros';
 import { SUPABASE_PROJECT, supabase } from './supabase';
 
 // ---------- Access ----------
@@ -23,7 +24,8 @@ export async function getAccess(): Promise<Access | null> {
   let modulePermissions: string[] = [];
   const { data: moduleData } = await supabase.rpc('admin_current_module_permissions');
   if (Array.isArray(moduleData)) modulePermissions = moduleData.filter((entry: { allowed?: boolean }) => entry.allowed).map((entry: { permission_key: string }) => entry.permission_key);
-  else if (isSuperAdmin) modulePermissions = ADMIN_PERMISSION_CATALOG.map((permission) => permission.key);
+  // RC7 (DEC-1): sin respuesta del servidor, el superadministrador no obtiene claves financieras.
+  else if (isSuperAdmin) modulePermissions = ADMIN_PERMISSION_CATALOG.map((permission) => permission.key).filter((key) => !isFinancialPermission(key));
   let roleName: string | null = null;
   if (!isSuperAdmin) {
     const { data: assignment } = await supabase.from('admin_role_assignments').select('admin_roles(name)').eq('user_id', user.id).maybeSingle();
@@ -56,7 +58,11 @@ export const ADMIN_MODULES: { key: AdminModule; label: string; permissions: { ke
   { key: 'store_settings', label: 'Tienda · Configuración', permissions: [{key:'recipients',label:'Destinatarios'},{key:'params',label:'Parámetros'}] },
 ];
 export const ADMIN_PERMISSION_CATALOG = ADMIN_MODULES.flatMap((module) => module.permissions.map((permission) => ({...permission,module:module.key,key:`${module.key}.${permission.key}`})));
-export const canAdmin = (access: Access | null, module: AdminModule, action: string) => Boolean(access && !access.isRevoked && (access.isSuperAdmin || access.modulePermissions.includes(`${module}.${action}`)));
+// RC7 (DEC-1): el superadministrador no hereda las claves financieras (solo con autorización vigente devuelta por el servidor).
+export const canAdmin = (access: Access | null, module: AdminModule, action: string) => canAdminPure(access, module, action);
+// DR-40: la app no edita permisos de la Tienda Solidaria; solo la web.
+export const APP_EDITABLE_MODULES = ADMIN_MODULES.filter((module) => isAppEditableModule(module.key));
+export const APP_EDITABLE_CATALOG = APP_EDITABLE_MODULES.flatMap((module) => module.permissions.map((permission) => ({...permission,module:module.key,key:`${module.key}.${permission.key}`})));
 
 export type AdminRole = { id: string; name: string; description: string; view_only?: boolean };
 export async function listAdminRoles() {

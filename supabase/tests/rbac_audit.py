@@ -295,9 +295,10 @@ def main():
       select set_config('request.jwt.claims', '{sa_claims}', true);
       select public.admin_save_user_overrides('{U['EDT']}', '{{"devotionals.publish":true}}'::jsonb);
       select set_config('request.jwt.claims', '{{"role":"service_role"}}', true);
-      select string_agg(f.email, ',' order by f.email) filter (where f.email like '%@test.local') || '|' ||
-             coalesce(bool_and(coalesce(ur.is_super_admin, false)) filter (where f.email not like '%@test.local'), true)
+      select string_agg(f.email, ',' order by f.email) filter (where f.email like '%@test.local' and not (coalesce(ur.is_super_admin, false) and f.email <> 'sa@test.local')) || '|' ||
+             coalesce(bool_and(coalesce(ur.is_super_admin, false)) filter (where f.email not like '%@test.local' or (coalesce(ur.is_super_admin, false) and f.email <> 'sa@test.local')), true)
         from public.admin_users_with_permission('devotionals','publish') f left join public.user_roles ur on ur.email = f.email;""",
+          # RC7: también las superadministradoras sintéticas de otras suites en @test.local (sa2, sa3 de store_audit_rc7).
           # Usuarios ajenos a la prueba (p. ej. superadministradores sintéticos de un E2E previo en la misma instancia) son
           # destinatarios legítimos si son Super Admin: se exige exactamente edt+sa entre los de la prueba y Super Admin en el resto.
           None, "service_role", must_contain="edt@test.local,sa@test.local|t")

@@ -21,6 +21,9 @@ const PASS = `Prueba-${RUN}-x9!`;
 const FIN = { email: `fin-rc6-${RUN}@example.org`, password: PASS };     // permisos explícitos de tienda (finanzas incluidas)
 const SA = { email: `sa-rc6-${RUN}@example.org`, password: PASS };       // superadministrador SIN permisos financieros explícitos
 const VER = { email: `ver-rc6-${RUN}@example.org`, password: PASS };     // solo consulta
+// RC7 (DEC-2): segunda persona de tesorería. Quien prepara (FIN) no valida ni cierra; lo hace VAL.
+const VAL = { email: `val-rc6-${RUN}@example.org`, password: PASS };
+const PERMISOS_VAL = ["store_orders.view", "store_vendors.view", "store_finance.view", "store_finance.contributions", "store_finance.adjust", "store_finance.settle", "store_finance.receipts"];
 const PERMISOS = ["store_articles.view", "store_articles.create", "store_articles.edit", "store_articles.publish", "store_orders.view", "store_orders.status",
   "store_orders.confirm_payment", "store_orders.deliver", "store_orders.cancel", "store_vendors.view", "store_vendors.manage", "store_finance.view",
   "store_finance.contributions", "store_finance.export", "store_finance.refund", "store_finance.prepare", "store_finance.settle", "store_finance.adjust", "store_finance.receipts"];
@@ -95,7 +98,7 @@ const entregar = (page, numero, ref) => accionOp(page, numero, ref, "Marcar entr
 });
 const op = async (ref) => (await svc("GET", `/rest/v1/tienda_orden_vendedores?referencia=eq.${ref}&select=*`))[0];
 const variante = async (k) => (await svc("GET", `/rest/v1/tienda_variantes?id=eq.${ctx.var[k]}&select=cantidad,reservada`))[0];
-const liqAbierta = async (v) => (await svc("GET", `/rest/v1/tienda_liquidaciones_vendedor?vendedor_id=eq.${ctx.vend[v]}&estado=eq.preparada&select=*`))[0];
+const liqAbierta = async (v) => (await svc("GET", `/rest/v1/tienda_liquidaciones_vendedor?vendedor_id=eq.${ctx.vend[v]}&estado=in.(preparada,validada,conciliada_parcial)&select=*`))[0];
 
 async function prepararLiquidacion(page, v, refs) {
   await pestana(page, "Aportes y reportes");
@@ -108,17 +111,18 @@ async function prepararLiquidacion(page, v, refs) {
   return liqAbierta(v);
 }
 const filaLiq = (page, numero) => page.locator(`[aria-label="Liquidación ${numero}"]`);
+// RC7: el cobro se registra en una liquidación ya VALIDADA por otra persona (antes: «Registrar conciliación» sobre una preparada).
 async function conciliar(page, l, datos) {
   await conAviso(page, async () => {
-    await filaLiq(page, l.numero).getByRole("button", { name: "Registrar conciliación" }).click();
-    const d = page.getByRole("dialog", { name: `Conciliación · ${l.numero}` });
+    await filaLiq(page, l.numero).getByRole("button", { name: "Registrar cobro" }).click();
+    const d = page.getByRole("dialog", { name: `Registrar cobro · ${l.numero}` });
     await d.getByLabel("Moneda recibida").selectOption(datos.moneda);
     await d.getByLabel("Importe bruto recibido").fill(datos.bruto);
     if (datos.comision) await d.getByLabel("Comisión (opcional)").fill(datos.comision);
     if (datos.tc) await d.getByLabel("Tipo de cambio efectivo (DOP por 1 unidad)").fill(datos.tc);
     await d.getByLabel("Referencia bancaria (opcional)").fill(datos.ref);
-    await d.getByRole("button", { name: "Registrar" }).click();
-  }, "Conciliación registrada");
+    await d.getByRole("button", { name: "Registrar cobro" }).click();
+  }, "Cobro registrado");
 }
 async function adjuntar(page, contenedor, archivo, aviso = "Justificante adjuntado") {
   await conAviso(page, async () => {
@@ -128,11 +132,36 @@ async function adjuntar(page, contenedor, archivo, aviso = "Justificante adjunta
     await d.getByRole("button", { name: "Adjuntar" }).click();
   }, aviso);
 }
-async function confirmarLiq(page, l, avisoEsperado = "Liquidación confirmada") {
-  await conAviso(page, async () => {
-    await filaLiq(page, l.numero).getByRole("button", { name: "Confirmar", exact: true }).click();
-    await page.getByRole("dialog", { name: `Confirmar ${l.numero}` }).getByRole("button", { name: "Confirmar liquidación" }).click();
+// RC7: cerrar (antes «Confirmar») lo hace la segunda persona (página de VAL), tras validar los cobros.
+async function confirmarLiq(pv, l, avisoEsperado = "Liquidación cerrada") {
+  await recargarFin(pv);
+  await conAviso(pv, async () => {
+    await filaLiq(pv, l.numero).getByRole("button", { name: "Cerrar liquidación" }).click();
+    await pv.getByRole("dialog", { name: `Cerrar ${l.numero}` }).getByRole("button", { name: "Cerrar liquidación" }).click();
   }, avisoEsperado);
+}
+async function recargarFin(pv) { await pestana(pv, "Órdenes"); await pestana(pv, "Aportes y reportes"); }
+/** Página de la segunda persona (VAL) en el mismo navegador de prueba (otra pestaña, otra sesión). */
+// Otro CONTEXTO de navegador (la sesión vive en localStorage: en la misma ventana se compartiría con FIN).
+async function paginaVal(browser) {
+  const cx = await browser.newContext({ baseURL: test.info().project.use.baseURL, acceptDownloads: true });
+  const pv = await cx.newPage(); await prepararPagina(pv); await login(pv, VAL); await pestana(pv, "Aportes y reportes"); return pv;
+}
+async function validarLiq(pv, l) {
+  await recargarFin(pv);
+  await conAviso(pv, async () => {
+    await filaLiq(pv, l.numero).getByRole("button", { name: "Validar", exact: true }).click();
+    await pv.getByRole("dialog", { name: `Validar ${l.numero}` }).getByRole("button", { name: "Validar" }).click();
+  }, "Liquidación validada");
+}
+async function validarCobros(pv, l) {
+  await recargarFin(pv);
+  const fila = filaLiq(pv, l.numero);
+  await expect(fila).toBeVisible({ timeout: 20000 });                      // el panel se vacía antes de pintarse: esperar la fila
+  await expect(fila.getByRole("button", { name: "Validar cobro" }).first()).toBeVisible({ timeout: 20000 });
+  while (await fila.getByRole("button", { name: "Validar cobro" }).count()) {
+    await conAviso(pv, () => fila.getByRole("button", { name: "Validar cobro" }).first().click(), "Cobro validado");
+  }
 }
 const PDF = (nombre) => ({ name: nombre, mimeType: "application/pdf", buffer: Buffer.from(`%PDF-1.4\n% justificante sintético ${RUN}\n%%EOF\n`) });
 
@@ -142,8 +171,9 @@ test("preparación: usuarios reales (finanzas explícitas, superadministrador, c
     FIN: await crearUsuario({ ...FIN, nombre: "Finanzas RC6", permisos: PERMISOS, rol: `E2E RC6 tienda ${RUN}` }),
     SA: await crearUsuario({ ...SA, nombre: "Superadmin RC6", superadmin: true }),
     VER: await crearUsuario({ ...VER, nombre: "Consulta RC6", permisos: ["store_articles.view", "store_orders.view", "store_vendors.view", "store_finance.view"], rol: `E2E RC6 consulta ${RUN}` }),
+    VAL: await crearUsuario({ ...VAL, nombre: "Validación RC7", permisos: PERMISOS_VAL, rol: `E2E RC7 validación ${RUN}` }),
   };
-  for (const k of ["FIN", "SA", "VER"]) ctx.tok[k] = await token({ FIN, SA, VER }[k].email, PASS);
+  for (const k of ["FIN", "SA", "VER", "VAL"]) ctx.tok[k] = await token({ FIN, SA, VER, VAL }[k].email, PASS);
   await svc("PATCH", "/rest/v1/tienda_config?id=not.is.null", { activa: true });
   const [cat] = await svc("POST", "/rest/v1/tienda_categorias", { nombre: `RC6 E2E ${RUN}` });
   ctx.cat = cat.id;
@@ -278,7 +308,7 @@ test("pasos 7-9: pago y entrega de A; B sigue pendiente y no es liquidable (DR-4
   ctx.negativos = { b_no_exigible: r1.txt.slice(0, 160), cruce_vendedor: r2.txt.slice(0, 160) };
 });
 
-test("paso 10: liquidar exclusivamente el aporte de A (conciliación DOP, justificante obligatorio)", async ({ page }) => {
+test("paso 10: liquidar exclusivamente el aporte de A (conciliación DOP, justificante obligatorio)", async ({ page, browser }) => {
   await prepararPagina(page);
   await login(page, FIN);
   await pestana(page, "Aportes y reportes");
@@ -287,10 +317,16 @@ test("paso 10: liquidar exclusivamente el aporte de A (conciliación DOP, justif
   const l = await prepararLiquidacion(page, "A", [ctx.refA]);
   expect([c(l.aporte_bruto), c(l.ajustes_aplicados), c(l.aporte_neto)]).toEqual([OPA.apo, 0, OPA.apo]);
   ctx.liq1 = l;
-  // Negativo: confirmar sin conciliación ni justificante.
-  await confirmarLiq(page, l, "registra la conciliación");
+  // RC7 (DEC-2): quien preparó no ve «Validar» ni «Cerrar»; valida otra persona.
+  await expect(filaLiq(page, l.numero).getByRole("button", { name: "Validar", exact: true })).toHaveCount(0);
+  await expect(filaLiq(page, l.numero)).toContainText("debe validarla otra persona");
+  const pv = await paginaVal(browser);
+  await validarLiq(pv, l);
+  // Negativo (DEC-3): cerrar sin cobro validado → saldo pendiente.
+  await confirmarLiq(pv, l, "saldo pendiente");
+  await recargarFin(page);
   await conciliar(page, l, { moneda: "DOP", bruto: dop(OPA.apo), ref: `BANCO-A1-${RUN}` });
-  await confirmarLiq(page, l, "registra la conciliación");                                       // negativo: conciliación sin justificante
+  await confirmarLiq(pv, l, "pendientes de validar");                                            // negativo: cobro sin validar
   // Negativo: tipo de archivo no admitido.
   await filaLiq(page, l.numero).getByRole("button", { name: "Adjuntar justificante" }).click();
   let d = page.getByRole("dialog", { name: "Adjuntar justificante" });
@@ -299,7 +335,8 @@ test("paso 10: liquidar exclusivamente el aporte de A (conciliación DOP, justif
   await expect(d.getByRole("alert")).toContainText("Tipo de archivo no admitido");
   await d.getByRole("button", { name: "Cancelar" }).click();
   await adjuntar(page, filaLiq(page, l.numero), { name: "transferencia-a.png", mimeType: "image/png", buffer: PNG });
-  await confirmarLiq(page, l);
+  await validarCobros(pv, l);
+  await confirmarLiq(pv, l);
   const [fin] = await svc("GET", `/rest/v1/tienda_liquidaciones_vendedor?id=eq.${l.id}&select=estado,aporte_neto`);
   expect(fin.estado).toBe("confirmada");
   expect((await op(ctx.refB)).estado_pago).toBe("pendiente");                                       // B intacta
@@ -352,7 +389,7 @@ test("pasos 12-13: nueva operación de A y compensación FIFO del crédito en su
   await expect.poll(async () => (await op(ctx.refA2)).estado, { timeout: 15000 }).toBe("entregada");
   const l = await prepararLiquidacion(page, "A", [ctx.refA2]);
   expect([c(l.aporte_bruto), c(l.ajustes_aplicados), c(l.aporte_neto)]).toEqual([OPA2.apo, REEMB.apo, OPA2.apo - REEMB.apo]);
-  await expect(filaLiq(page, l.numero)).toContainText(`neto`);
+  await expect(filaLiq(page, l.numero)).toContainText(`esperado`);
   ctx.liq2 = l;
 });
 
@@ -366,24 +403,30 @@ test("paso 14: confirmar pago y entrega de B", async ({ page }) => {
   expect(await variante("B1")).toMatchObject({ cantidad: 8, reservada: 0 });
 });
 
-test("pasos 15-16: conciliación EUR (comisión y tipo de cambio) y DOP, justificantes privados y confirmación", async ({ page, context }) => {
+test("pasos 15-16: conciliación EUR (comisión y tipo de cambio) y DOP, justificantes privados y confirmación", async ({ page, context, browser }) => {
   await prepararPagina(page);
   await login(page, FIN);
-  await pestana(page, "Aportes y reportes");
+  const pv = await paginaVal(browser);
   const l2 = ctx.liq2;
+  await validarLiq(pv, l2);
+  await pestana(page, "Aportes y reportes");
   await conciliar(page, l2, { moneda: "EUR", bruto: dop(EUR.bruto), comision: dop(EUR.comision), tc: "62.5", ref: `SEPA-${RUN}` });
   const [cz] = await svc("GET", `/rest/v1/tienda_conciliaciones?liquidacion_id=eq.${l2.id}&select=*`);
   expect([c(cz.importe_neto), c(cz.equivalente_dop), c(cz.equivalente_neto_dop), c(cz.comision_dop)]).toEqual([EUR.bruto - EUR.comision, EQUIV, EQUIV_NETO, COM_DOP]);
   ctx.conc = cz.id;
   await adjuntar(page, filaLiq(page, l2.numero), PDF("extracto-eur.pdf"));
-  await confirmarLiq(page, l2);
+  await validarCobros(pv, l2);
+  await confirmarLiq(pv, l2);
   // B: liquidación propia, conciliación DOP y justificante.
   const l3 = await prepararLiquidacion(page, "B", [ctx.refB]);
   expect([c(l3.aporte_bruto), c(l3.ajustes_aplicados), c(l3.aporte_neto)]).toEqual([OPB.apo, 0, OPB.apo]);
   ctx.liq3 = l3;
+  await validarLiq(pv, l3);
+  await recargarFin(page);
   await conciliar(page, l3, { moneda: "DOP", bruto: dop(OPB.apo), ref: `BANCO-B-${RUN}` });
   await adjuntar(page, filaLiq(page, l3.numero), PDF("deposito-b.pdf"));
-  await confirmarLiq(page, l3);
+  await validarCobros(pv, l3);
+  await confirmarLiq(pv, l3);
   // Justificante del reembolso (desde el detalle de la operación).
   const dlg = await abrirOrden(page, ctx.numero);
   await adjuntar(page, dlg.getByRole("region", { name: `Operación ${ctx.refA}` }), PDF("reembolso-a.pdf"), "Orden actualizada");
@@ -443,7 +486,7 @@ test("permisos: usuario de consulta (interfaz y API) no ejecuta acciones financi
   await pestana(page, "Aportes y reportes");
   await expect(page.getByRole("button", { name: "Exportar Excel" })).toHaveCount(0);
   await expect(page.getByLabel("Vendedor a liquidar")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Registrar conciliación" })).toHaveCount(0);
+  for (const b of ["Registrar cobro", "Validar", "Cerrar liquidación", "Registrar conciliación"]) await expect(page.getByRole("button", { name: b, exact: true })).toHaveCount(0);
   await pestana(page, "Vendedores");
   await expect(page.getByRole("button", { name: "Nuevo vendedor" })).toHaveCount(0);
   const t = ctx.tok.VER;
@@ -467,39 +510,42 @@ test("permisos: usuario de consulta (interfaz y API) no ejecuta acciones financi
   expect(Array.isArray(anonV.data) ? anonV.data.length : 0).toBe(0);
 });
 
-test("permisos: superadministrador sin permiso explícito interviene solo con motivo (≥ 15) y queda auditado (DR-49)", async ({ page }) => {
+// RC7 (DEC-1) sustituye la intervención excepcional de DR-49: el superadministrador sin autorización financiera es rechazado
+// SIEMPRE (con o sin motivo), no ve acciones financieras y no queda ningún «acceso_excepcional». La declaración de ejecución la
+// registra quien tiene la autorización (FIN), y se presenta como DECLARACIÓN, no como verificación.
+test("permisos: superadministrador sin autorización financiera es rechazado aunque indique un motivo (DEC-1 sustituye DR-49)", async ({ page, browser }) => {
   const sin = await rpcComo(ctx.tok.SA, "tienda_reembolso_ejecutado", { p_reembolso: ctx.reembolso, p_referencia: "DEV-1", p_excepcion: null });
   expect(sin.ok).toBe(false);
   expect(sin.txt).toContain("permiso explícito");
+  const conMotivo = await rpcComo(ctx.tok.SA, "tienda_reembolso_ejecutado", { p_reembolso: ctx.reembolso, p_referencia: "DEV-1", p_excepcion: "La tesorera está de baja; registro excepcional E2E" });
+  expect(conMotivo.ok).toBe(false);
   await prepararPagina(page);
   await login(page, SA);
-  const dlg = await abrirOrden(page, ctx.numero);
+  const dlgSa = await abrirOrden(page, ctx.numero);
+  for (const b of ["Marcar ejecutado", "Reembolsar", "Adjuntar justificante"]) await expect(dlgSa.getByRole("region", { name: `Operación ${ctx.refA}` }).getByRole("button", { name: b })).toHaveCount(0);
+  expect((await svc("GET", `/rest/v1/tienda_auditoria?user_id=eq.${ctx.uid.SA}&accion=eq.acceso_excepcional&select=id`)).length).toBe(0);
+  // Con autorización (FIN): declaración de ejecución.
+  const cx2 = await browser.newContext({ baseURL: test.info().project.use.baseURL }); const p2 = await cx2.newPage(); await prepararPagina(p2); await login(p2, FIN);
+  const dlg = await abrirOrden(p2, ctx.numero);
   await dlg.getByRole("region", { name: `Operación ${ctx.refA}` }).getByRole("button", { name: "Marcar ejecutado" }).click();
-  let d = page.getByRole("dialog", { name: "Reembolso ejecutado" });
+  const d = p2.getByRole("dialog", { name: "Declarar reembolso ejecutado" });
   await d.getByLabel("Referencia del pago del reembolso").fill(`DEV-${RUN}`);
-  await d.getByLabel(/Motivo de la intervención excepcional/).fill("corto");
-  await conAviso(page, () => d.getByRole("button", { name: "Registrar" }).click(), "15");              // negativo: motivo corto
-  expect((await svc("GET", `/rest/v1/tienda_reembolsos?id=eq.${ctx.reembolso}&select=ejecutado_at`))[0].ejecutado_at).toBeNull();
-  // Tras el rechazo el detalle sigue abierto (no se pierde el contexto): se reintenta desde él.
-  await expect(dlg).toBeVisible();
-  await dlg.getByRole("region", { name: `Operación ${ctx.refA}` }).getByRole("button", { name: "Marcar ejecutado" }).click();
-  d = page.getByRole("dialog", { name: "Reembolso ejecutado" });
-  await d.getByLabel("Referencia del pago del reembolso").fill(`DEV-${RUN}`);
-  await d.getByLabel(/Motivo de la intervención excepcional/).fill("La tesorera está de baja; registro excepcional E2E");
-  await conAviso(page, () => d.getByRole("button", { name: "Registrar" }).click(), "Orden actualizada");
-  const [r] = await svc("GET", `/rest/v1/tienda_reembolsos?id=eq.${ctx.reembolso}&select=ejecutado_at,ejecutado_referencia`);
+  await conAviso(p2, () => d.getByRole("button", { name: "Registrar declaración" }).click(), "Orden actualizada");
+  const [r] = await svc("GET", `/rest/v1/tienda_reembolsos?id=eq.${ctx.reembolso}&select=ejecutado_at,ejecutado_referencia,excepcional`);
   expect(r.ejecutado_referencia).toBe(`DEV-${RUN}`);
-  const exc = await svc("GET", `/rest/v1/tienda_auditoria?user_id=eq.${ctx.uid.SA}&accion=eq.acceso_excepcional&select=entidad,entidad_id,detalle`);
-  expect(exc.length).toBeGreaterThanOrEqual(1);
-  expect(JSON.stringify(exc)).toContain("La tesorera está de baja");
+  expect(r.excepcional).toBe(false);
+  const dlg2 = await abrirOrden(p2, ctx.numero);
+  await expect(dlg2.getByRole("region", { name: `Operación ${ctx.refA}` })).toContainText("no verificado");
 });
 
 test("paso 18: auditoría de todo el recorrido", async () => {
   const filas = await svc("GET", `/rest/v1/tienda_auditoria?at=gte.${encodeURIComponent(INICIO)}&select=accion,user_id,entidad,entidad_id&limit=1000`);
   const acciones = new Set(filas.map((f) => f.accion));
   ctx.auditoria = [...acciones].sort();
-  for (const a of ["orden.creada", "operacion.pago_confirmado", "operacion.entregada", "liquidacion.preparada", "conciliacion.registrada", "justificante.registrado",
-    "liquidacion.confirmada", "reembolso.registrado", "reembolso.ejecutado", "informe.exportado", "justificante.consultado", "acceso_excepcional"]) expect(acciones, a).toContain(a);
+  for (const a of ["orden.creada", "operacion.pago_confirmado", "operacion.entregada", "liquidacion.preparada", "justificante.registrado",
+    "liquidacion.confirmada", "reembolso.registrado", "reembolso.ejecutado", "informe.exportado", "justificante.consultado",
+    "liquidacion.validada", "cobro.registrado", "cobro.validado"]) expect(acciones, a).toContain(a);           // RC7: sin «acceso_excepcional»
+  expect(acciones.has("acceso_excepcional")).toBe(false);
   const deFin = filas.filter((f) => f.user_id === ctx.uid.FIN && f.accion === "informe.exportado").length;
   expect(deFin).toBeGreaterThanOrEqual(ctx.exportaciones.length);
 });

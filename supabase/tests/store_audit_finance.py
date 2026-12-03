@@ -71,7 +71,8 @@ def OP(total):
 
 OP1, OP2, OP3 = OP(2124), OP(2360), OP(590)
 O4 = "(select id from tienda_ordenes where total = 1062)"   # CAM-001 x1: aporte 180
-LIQ = "(select id from tienda_liquidaciones_vendedor where estado = 'preparada' and numero like 'LIQ-V%' order by preparada_at desc limit 1)"
+# RC7: la liquidación viva puede estar pendiente de validación, validada o parcialmente conciliada.
+LIQ = "(select id from tienda_liquidaciones_vendedor where estado in ('preparada', 'validada', 'conciliada_parcial') and numero like 'LIQ-V%' order by preparada_at desc limit 1)"
 ARCHIVO = "aaaaaaaa-0000-4000-8000-000000000001.pdf"
 
 
@@ -79,16 +80,22 @@ def preparar(ops, extra=""):
     return f"select tienda_liquidacion_preparar('{VENDEDOR}', array[{', '.join(ops)}]::uuid[]{extra})"
 
 
+# RC7 (DEC-2): la valida OTRA persona (VAL), no quien la preparó (SETTLE).
+VALIDAR = ("VAL", f"select tienda_liquidacion_validar({LIQ}, true)", ("val", "validada"))
+
+
 def conciliar_y_justificar(importe):
+    """Cobro registrado y justificado por SETTLE y validado por VAL (RC7, DEC-3: solo cuentan los cobros validados)."""
     return [
         ("SETTLE", f"select set_config('t.conc', tienda_conciliacion_registrar({LIQ}, ('{{\"fecha\":\"' || current_date || '\",\"moneda\":\"DOP\",\"importe_bruto\":{importe},\"referencia_bancaria\":\"TRF-1\"}}')::jsonb)::text, false)", "ok"),
         ("SETTLE", f"insert into storage.objects (bucket_id, name, owner, metadata) values ('tienda-justificantes', 'conciliaciones/' || current_setting('t.conc') || '/{ARCHIVO}', auth.uid(), '{{\"mimetype\":\"application/pdf\",\"size\":2048}}')", "ok"),
         ("SETTLE", f"select tienda_justificante_registrar('conciliacion', current_setting('t.conc')::uuid, 'conciliaciones/' || current_setting('t.conc') || '/{ARCHIVO}', 'extracto.pdf') is not null", ("val", "t")),
+        ("VAL", "select tienda_cobro_validar(current_setting('t.conc')::uuid, true) is not null", ("val", "t")),
     ]
 
 
 ENTREGAR = [("ORD_DELIVER", f"select tienda_entregar_orden({O1})", "ok"), ("ORD_DELIVER", f"select tienda_entregar_orden({O2})", "ok")]
-LIQUIDAR_O1_O2 = ENTREGAR + [("SETTLE", preparar([OP1, OP2]), "ok")] + conciliar_y_justificar(1360) + [("SETTLE", f"select tienda_liquidacion_confirmar({LIQ})", "ok")]
+LIQUIDAR_O1_O2 = ENTREGAR + [("SETTLE", preparar([OP1, OP2]), "ok"), VALIDAR] + conciliar_y_justificar(1360) + [("VAL", f"select tienda_liquidacion_confirmar({LIQ})", "ok")]
 
 
 @test("21/22  Liquidación de aportes y prevención de liquidaciones duplicadas")
@@ -115,12 +122,19 @@ def _():
         # También bloqueado en la tabla, aunque alguien saltara la función.
         ("service", f"insert into tienda_liquidaciones_vendedor (id, numero, vendedor_id, aporte_bruto, aporte_neto) values ('99999999-9999-9999-9999-999999999999', 'SEÑUELO', '{VENDEDOR}', 1, 1)", "ok"),
         ("service", f"insert into tienda_liquidacion_items (liquidacion_id, orden_vendedor_id, aporte_exigible) values ('99999999-9999-9999-9999-999999999999', {OP1}, 360)", ("err", "no liquidable")),
-        ("SETTLE", f"select tienda_liquidacion_confirmar({LIQ})", ("err", "conciliación")),                         # sin conciliación (P17)
+        # RC7 (DEC-2): quien preparó no cierra ni valida, aunque tenga settle; y nadie cierra antes de la validación.
+        ("SETTLE", f"select tienda_liquidacion_confirmar({LIQ})", ("err", "Doble validación")),
+        ("SETTLE", f"select tienda_liquidacion_validar({LIQ}, true)", ("err", "Doble validación")),
+        ("VAL", f"select tienda_liquidacion_confirmar({LIQ})", ("err", "pendiente de validación")),
+        VALIDAR,
+        # RC6 esperaba «conciliación»; RC7 (DEC-3): sin cobro validado queda saldo pendiente y no se cierra.
+        ("VAL", f"select tienda_liquidacion_confirmar({LIQ})", ("err", "saldo pendiente")),
     ] + conciliar_y_justificar(1360) + [
         ("FIN", f"select tienda_liquidacion_confirmar({LIQ})", ("err", "permiso")),
-        ("SA", f"select tienda_liquidacion_confirmar({LIQ})", ("err", "permiso explícito")),                         # super admin: no es un atajo silencioso (DR-49)
-        ("SETTLE", f"select tienda_liquidacion_confirmar({LIQ}, current_date + 1)", ("err", "futura")),
-        ("SETTLE", f"select tienda_liquidacion_confirmar({LIQ})", "ok"),
+        ("SA", f"select tienda_liquidacion_confirmar({LIQ})", ("err", "permiso explícito")),                         # RC7 (DEC-1): sin vía excepcional
+        ("VAL", f"select tienda_liquidacion_confirmar({LIQ}, current_date + 1)", ("err", "futura")),
+        ("VAL", f"select tienda_liquidacion_confirmar({LIQ})", "ok"),
+        ("VAL", "select tienda_liquidacion_confirmar((select id from tienda_liquidaciones_vendedor where estado = 'confirmada' limit 1))", ("err", "ya está cerrada")),
         check("SETTLE", "select count(*) from tienda_aportes_pendientes()", "0"),
         check("FIN", "select tienda_dashboard() #>> '{aportes,entregado}'", "1360.00"),
         check("FIN", "select tienda_dashboard() #>> '{aportes,pendiente_entrega}'", "0"),
@@ -157,7 +171,8 @@ def _():
         ("SETTLE", preparar([OP(1062)]), "ok"),
         check("FIN", f"select aporte_bruto || '|' || ajustes_aplicados || '|' || aporte_neto from tienda_liquidaciones_vendedor where id = {LIQ}", "180.00|180.00|0.00"),
         check("FIN", "select a.importe - (select sum(x.importe) from tienda_ajuste_aplicaciones x where x.ajuste_id = a.id and x.activo) from tienda_ajustes_vendedor a", "180.00"),
-        ("SETTLE", f"select tienda_liquidacion_confirmar({LIQ})", "ok"),                                         # neto 0: sin importe que conciliar
+        VALIDAR,
+        ("VAL", f"select tienda_liquidacion_confirmar({LIQ})", "ok"),                                            # neto 0: sin importe que conciliar
         check("FIN", "select tienda_dashboard() #>> '{aportes,saldo_favor_vendedores}'", "180.00"),
     ]) + run_scenario(FIN_SETUP + [
         # Reembolso ANTES de liquidar: reduce lo exigible (sin crédito) y la venta deja de ser liquidable.

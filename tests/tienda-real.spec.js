@@ -8,6 +8,8 @@ const os = require("os");
 const path = require("path");
 const fs = require("fs");
 const { test, expect } = require("@playwright/test");
+// RC7 (DEC-1/DEC-2): autorizaciones financieras por el procedimiento real y segunda persona que valida y cierra.
+const { concederFinancieros, crearUsuario, token, rpcComo } = require("./real-comun");
 
 const REAL = process.env.MCP_E2E_REAL === "1";
 const API = process.env.SB_URL || "";
@@ -73,10 +75,15 @@ test("preparación: administradora sintética real (Auth), tienda activa y categ
   const u = await svc("POST", "/auth/v1/admin/users", { email: ADMIN.email, password: ADMIN.password, email_confirm: true });
   ctx.uid = u.id;
   await svc("POST", "/rest/v1/user_roles", { user_id: u.id, email: ADMIN.email, nombre: "Admin E2E", is_super_admin: true, permissions: ["read_only"], is_revoked: false });
-  // RC6 (DR-49): las acciones financieras exigen permiso EXPLÍCITO; sin él, un superadministrador debe justificar cada intervención.
+  // RC6 (DR-49) exigía permiso explícito. RC7 (DEC-1): las claves financieras no van en el rol ni las da ser superadministradora;
+  // se conceden con una autorización aprobada por otra persona (aquí, el mismo modelo de datos con un aprobador sintético).
   const [rol] = await svc("POST", "/rest/v1/admin_roles", { name: `E2E finanzas ${RUN}`, description: "Rol sintético de prueba E2E", view_only: false });
-  await svc("POST", "/rest/v1/admin_role_permissions", ["view", "contributions", "export", "refund", "prepare", "settle", "receipts", "adjust"].map((a) => ({ role_id: rol.id, permission_key: `store_finance.${a}` })));
+  await svc("POST", "/rest/v1/admin_role_permissions", ["view", "contributions", "adjust"].map((a) => ({ role_id: rol.id, permission_key: `store_finance.${a}` })));
   await svc("POST", "/rest/v1/admin_role_assignments", { user_id: u.id, role_id: rol.id });
+  await concederFinancieros(u.id, ["store_orders.confirm_payment", "store_finance.export", "store_finance.refund", "store_finance.prepare", "store_finance.settle", "store_finance.receipts"]);
+  const VALIDA = { email: `valida-e2e-${RUN}@example.org`, password: ADMIN.password };
+  await crearUsuario({ ...VALIDA, nombre: "Validación E2E", permisos: ["store_finance.view", "store_finance.settle"], rol: `E2E validación ${RUN}` });
+  ctx.tokVal = await token(VALIDA.email, VALIDA.password);
   await svc("PATCH", "/rest/v1/tienda_config?id=not.is.null", { activa: true });
   const [cat] = await svc("POST", "/rest/v1/tienda_categorias", { nombre: `Ropa E2E ${RUN}` });
   ctx.cat = cat.id;
@@ -206,20 +213,26 @@ test("administración: confirmar pago, completar, entregar, finanzas, exportacio
   await page.getByRole("dialog", { name: "Preparar liquidación" }).getByRole("button", { name: "Preparar" }).click();
   await expect(page.locator("#toast")).toContainText("Liquidación preparada", { timeout: 15000 });
   const [lv] = await svc("GET", `/rest/v1/tienda_liquidaciones_vendedor?vendedor_id=eq.${ctx.vendedor}&estado=eq.preparada&select=id,numero,aporte_neto`);
+  // RC7 (DEC-2): la valida OTRA persona (API real con su sesión); quien preparó no puede.
+  expect((await rpcComo(ctx.tokVal, "tienda_liquidacion_validar", { p_liquidacion: lv.id, p_aprobar: true, p_motivo: null })).ok).toBe(true);
+  await page.getByRole("tab", { name: "Órdenes" }).click(); await page.getByRole("tab", { name: "Aportes y reportes" }).click();
   const fila = page.locator(`[aria-label="Liquidación ${lv.numero}"]`);
-  await fila.getByRole("button", { name: "Registrar conciliación" }).click();
-  const dc = page.getByRole("dialog", { name: `Conciliación · ${lv.numero}` });
+  await fila.getByRole("button", { name: "Registrar cobro" }).click();
+  const dc = page.getByRole("dialog", { name: `Registrar cobro · ${lv.numero}` });
   await dc.getByLabel("Importe bruto recibido").fill(String(lv.aporte_neto));
-  await dc.getByRole("button", { name: "Registrar" }).click();
-  await expect(page.locator("#toast")).toContainText("Conciliación registrada", { timeout: 15000 });
+  await dc.getByRole("button", { name: "Registrar cobro" }).click();
+  await expect(page.locator("#toast")).toContainText("Cobro registrado", { timeout: 15000 });
   await fila.getByRole("button", { name: "Adjuntar justificante" }).click();
   const dj = page.getByRole("dialog", { name: "Adjuntar justificante" });
   await dj.locator("input[type=file]").setInputFiles({ name: "justificante.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64") });
   await dj.getByRole("button", { name: "Adjuntar" }).click();
   await expect(page.locator("#toast")).toContainText("Justificante adjuntado", { timeout: 15000 });
-  await fila.getByRole("button", { name: "Confirmar", exact: true }).click();
-  await page.getByRole("dialog", { name: `Confirmar ${lv.numero}` }).getByRole("button", { name: "Confirmar liquidación" }).click();
-  await expect(page.locator("#toast")).toContainText("Liquidación confirmada", { timeout: 15000 });
+  // RC7: quien preparó no ve «Cerrar»; la segunda persona valida el cobro y cierra.
+  await expect(fila.getByRole("button", { name: "Cerrar liquidación" })).toHaveCount(0);
+  const [cobro] = await svc("GET", `/rest/v1/tienda_conciliaciones?liquidacion_id=eq.${lv.id}&select=id`);
+  expect((await rpcComo(ctx.tokVal, "tienda_cobro_validar", { p_cobro: cobro.id, p_aprobar: true, p_motivo: null })).ok).toBe(true);
+  const cierre = await rpcComo(ctx.tokVal, "tienda_liquidacion_confirmar", { p_liquidacion: lv.id, p_fecha: null, p_excepcion: null });
+  expect(cierre.ok, cierre.txt).toBe(true);
   const items = await svc("GET", `/rest/v1/tienda_liquidacion_items?liquidacion_id=eq.${lv.id}&activo=eq.true&select=aporte_exigible`);
   expect(items).toHaveLength(1);
   const [ord] = await svc("GET", `/rest/v1/tienda_ordenes?id=eq.${ctx.orden}&select=aporte_total`);

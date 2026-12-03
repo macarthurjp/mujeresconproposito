@@ -115,3 +115,94 @@ export function buyerEmail(o: Orden, site: string) {
   });
   return { subject: `Recibimos tu orden ${o.numero} · Mujeres con Propósito`, html };
 }
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// RC7 (DEC-4): avisos a VENDEDORES. Se generan con la instantánea guardada en la base («datos»), que solo contiene la operación o
+// la liquidación de ESE vendedor. Sin enlaces ni tokens (nada que dé acceso), sin justificantes adjuntos y sin correo del
+// comprador: solo su nombre y teléfono, lo mínimo para coordinar el cobro y la entrega.
+export type LineaVendedor = { articulo: string; sku: string; talla: string; color: string; cantidad: number; precio_unitario: number;
+  subtotal: number; descuento: number; itbis: number; total: number; aporte: number };
+export type DatosVendedor = {
+  evento: string; pedido?: string; operacion?: string; vendedor?: string; estado?: string; estado_pago?: string; reserva_vence_at?: string | null;
+  moneda?: string; comprador?: { nombre: string; telefono: string | null }; lineas?: LineaVendedor[];
+  subtotal?: number; descuento?: number; itbis?: number; total?: number; aporte?: number; aporte_exigible?: number; aporte_tipo?: string;
+  prorroga?: { anterior: string; nueva: string };
+  reembolso?: { total: number; aporte: number; efecto_aporte: string; fecha: string };
+  liquidacion?: string; aporte_neto?: number; aporte_bruto?: number; ajustes_aplicados?: number; operaciones?: { referencia: string; aporte: number }[];
+  saldo?: { esperado: number; validado: number; pendiente: number; exceso: number; regularizado: number };
+  cobro?: { fecha: string; moneda: string; importe: number; equivalente_dop: number };
+  ajuste?: { tipo: string; importe: number; motivo: string };
+  reenvio?: boolean;
+};
+
+const TITULOS: Record<string, string> = {
+  pedido_nuevo: "Nuevo pedido (pendiente de pago)", pago_registrado: "Pago registrado", cancelacion: "Pedido cancelado",
+  expiracion: "Reserva vencida", prorroga: "Reserva prorrogada", reembolso: "Reembolso registrado",
+  liquidacion_validada: "Liquidación de aportes", aporte_recibido: "Aporte recibido", liquidacion_cerrada: "Liquidación cerrada",
+  ajuste: "Ajuste en tu liquidación",
+};
+
+function tablaVendedor(lineas: LineaVendedor[], moneda: string) {
+  return tablaLineas(lineas.map((l) => ({ nombre: l.articulo, sku: l.sku, talla: l.talla, color: l.color, cantidad: l.cantidad,
+    precio_unitario: l.precio_unitario, descuento: l.descuento, itbis: l.itbis, total: l.total })), moneda);
+}
+
+export function vendorEmail(d: DatosVendedor) {
+  const m = d.moneda ?? "DOP";
+  const titulo = TITULOS[d.evento] ?? "Aviso de la Tienda Solidaria";
+  const esPedido = Boolean(d.operacion);
+  const ref = esPedido ? d.operacion! : d.liquidacion ?? "";
+  let intro = "";
+  let cuerpo = "";
+  if (esPedido) {
+    const aporteEtiqueta = d.aporte_tipo === "exigible" ? "Aporte solidario exigible" : "Aporte solidario estimado (exigible cuando esté pagado y entregado)";
+    intro = ({
+      pedido_nuevo: `Tienes un pedido nuevo en la Tienda Solidaria. Todavía NO está pagado: coordina el pago con la persona compradora según tus instrucciones${d.reserva_vence_at ? ` antes del ${formatDateEs(d.reserva_vence_at)}` : ""}.`,
+      pago_registrado: "Se registró el pago de tu operación. Ya puedes coordinar la entrega.",
+      cancelacion: "Tu operación fue cancelada. Los artículos vuelven a estar disponibles.",
+      expiracion: "La reserva venció sin pago. Los artículos vuelven a estar disponibles.",
+      prorroga: `La reserva de tu operación se prorrogó hasta el ${d.prorroga ? formatDateEs(d.prorroga.nueva) : ""}.`,
+      reembolso: `Se registró un reembolso de ${money(d.reembolso?.total ?? 0, m)} en tu operación.`,
+    } as Record<string, string>)[d.evento] ?? "";
+    cuerpo = infoTable([
+      { label: "Pedido", value: d.pedido ?? "" }, { label: "Tu operación", value: d.operacion ?? "" },
+      { label: "Estado", value: `${d.estado ?? ""} · pago ${d.estado_pago ?? ""}` },
+      { label: "Compradora / comprador", value: d.comprador?.nombre ?? "" }, { label: "Teléfono", value: d.comprador?.telefono ?? "" },
+    ]) + tablaVendedor(d.lineas ?? [], m) + infoTable([
+      { label: "Subtotal", value: money(d.subtotal ?? 0, m) },
+      { label: "Descuentos", value: (d.descuento ?? 0) > 0 ? `- ${money(d.descuento ?? 0, m)}` : "" },
+      { label: "ITBIS", value: money(d.itbis ?? 0, m) },
+      { label: "Total de tu operación", value: money(d.total ?? 0, m), accent: true },
+      { label: aporteEtiqueta, value: money(d.aporte_tipo === "exigible" ? d.aporte_exigible ?? 0 : d.aporte ?? 0, m) },
+      ...(d.reembolso ? [{ label: "Efecto en el aporte", value: d.reembolso.efecto_aporte === "credito_a_favor"
+        ? `Crédito a tu favor de ${money(d.reembolso.aporte, m)} en tu próxima liquidación` : `El aporte se reduce en ${money(d.reembolso.aporte, m)}` }] : []),
+    ]);
+  } else {
+    const s = d.saldo;
+    intro = ({
+      liquidacion_validada: `Tu liquidación ${d.liquidacion} está lista. Entrega el aporte solidario según lo acordado con Mujeres con Propósito.`,
+      aporte_recibido: `Recibimos tu entrega de ${d.cobro ? money(d.cobro.importe, d.cobro.moneda) : ""}. ¡Gracias!`,
+      liquidacion_cerrada: `Tu liquidación ${d.liquidacion} quedó cerrada. ¡Gracias por tu aporte!`,
+      ajuste: `Se aprobó un ajuste de ${money(d.ajuste?.importe ?? 0, "DOP")} en tu liquidación ${d.liquidacion}.`,
+    } as Record<string, string>)[d.evento] ?? "";
+    cuerpo = infoTable([
+      { label: "Liquidación", value: d.liquidacion ?? "" },
+      { label: "Aporte bruto", value: money(d.aporte_bruto ?? 0, "DOP") },
+      { label: "Créditos a tu favor aplicados", value: (d.ajustes_aplicados ?? 0) > 0 ? `- ${money(d.ajustes_aplicados ?? 0, "DOP")}` : "" },
+      { label: "Aporte a entregar", value: money(d.aporte_neto ?? 0, "DOP"), accent: true },
+      { label: "Recibido y validado", value: s ? money(s.validado, "DOP") : "" },
+      { label: "Pendiente", value: s ? money(s.pendiente, "DOP") : "" },
+      { label: "Exceso recibido (se te devolverá o quedará a tu favor)", value: s && s.exceso > 0 ? money(s.exceso, "DOP") : "" },
+    ]) + ((d.operaciones ?? []).length ? paragraph("Operaciones incluidas: " + (d.operaciones ?? []).map((o) => `${o.referencia} (${money(o.aporte, "DOP")})`).join(", ") + ".") : "");
+  }
+  const html = renderEmail({
+    preheader: `${titulo} · ${ref}`,
+    eyebrow: "Tienda Solidaria · Mujeres con Propósito",
+    title: titulo,
+    intro: (d.reenvio ? "(Reenvío) " : "") + intro,
+    body: cuerpo,
+    actions: [],
+    footnote: "Aviso informativo para el vendedor. No es una factura ni un comprobante fiscal. Si tienes dudas, responde a la persona de la tienda que te contactó.",
+  });
+  return { subject: `${titulo} · ${ref} · Tienda Solidaria`, html };
+}

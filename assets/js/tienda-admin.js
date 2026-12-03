@@ -8,13 +8,16 @@
   const $ = (id) => document.getElementById(id);
   const client = () => S.getSupabaseBrowserClient();
 
-  const state = { superAdmin: false, perms: new Set(), tab: "", config: null, categorias: [], articulos: [], vendedores: [], fin: { superadministrador: false, explicitos: [] }, busy: false, turno: 0 };
-  const can = (module, action) => state.superAdmin || state.perms.has(`${module}.${action}`);
-  // Acciones financieras (DR-49): exigen el permiso EXPLÍCITO; un superadministrador sin él solo actúa como intervención
-  // excepcional con motivo (mín. 15 caracteres) que la base de datos audita. La interfaz solo lo presenta.
-  const finCan = (accion) => state.fin.explicitos.includes(accion) || !!state.fin.superadministrador;
-  const excFields = (accion) => (state.fin.explicitos.includes(accion) ? [] : [{ key: "excepcion", label: "Motivo de la intervención excepcional (superadministrador, mínimo 15 caracteres; queda auditado)", type: "textarea", required: true, max: 500 }]);
-  const excArg = (r) => (r && r.excepcion ? r.excepcion : null);
+  const state = { uid: null, superAdmin: false, perms: new Set(), tab: "", config: null, categorias: [], articulos: [], vendedores: [], fin: { superadministrador: false, explicitos: [] }, busy: false, turno: 0 };
+  // RC7 (DEC-1): las seis claves financieras nunca se heredan por ser superadministrador ni por rol: solo con una autorización
+  // financiera vigente (aprobada por otra persona). Sin intervención excepcional. La base de datos lo exige; aquí solo se presenta.
+  const FIN_KEYS = new Set(["store_orders.confirm_payment", "store_finance.refund", "store_finance.prepare", "store_finance.settle", "store_finance.receipts", "store_finance.export"]);
+  const can = (module, action) => { const k = `${module}.${action}`; return state.perms.has(k) || (state.superAdmin && !FIN_KEYS.has(k)); };
+  const finCan = (accion) => state.fin.explicitos.includes(accion);
+  const excFields = () => [];
+  const excArg = () => null;
+  // DEC-2: quien preparó (o reenvió) una liquidación no puede validarla ni cerrarla; quien registra o propone no valida.
+  const soyOtraPersona = (...ids) => !!state.uid && ids.every((x) => !x || x !== state.uid);
   const money = (n) => T.money(n, state.config || {});
   const fmtDate = (iso) => (iso ? new Date(iso).toLocaleString("es-DO", { dateStyle: "medium", timeStyle: "short" }) : "—");
 
@@ -25,6 +28,14 @@
     try { return await fn(); } catch (e) { fail(e); } finally { state.busy = false; }
   }
   async function must(promise) { const { data, error } = await promise; if (error) throw new Error(error.message); return data; }
+  // RC7 (DEC-4): pide a la Edge Function que envíe los avisos ya registrados por la base (a vendedores). Nunca bloquea la acción.
+  async function procesarAvisos() {
+    try {
+      const { data: sess } = await client().auth.getSession();
+      if (!sess || !sess.session) return;
+      await fetch(`${S.SUPABASE_URL}/functions/v1/send-store-notifications`, { method: "POST", headers: { "Content-Type": "application/json", apikey: S.SUPABASE_ANON_KEY, Authorization: `Bearer ${sess.session.access_token}` }, body: JSON.stringify({ pendientes: true }) });
+    } catch (_) { /* sin red o sin función: los avisos quedan pendientes y se envían en el siguiente procesamiento */ }
+  }
 
   // ---------- diálogos ----------
   function openModal(title, content, { wide, onClose } = {}) {
@@ -76,9 +87,11 @@
     if (!uid) return false;
     const role = await must(client().from("user_roles").select("is_super_admin,is_revoked").eq("user_id", uid).maybeSingle());
     if (!role || role.is_revoked) return false;
+    state.uid = uid;
     state.superAdmin = !!role.is_super_admin;
     state.perms = new Set();
-    if (!state.superAdmin) { (await must(client().rpc("admin_current_module_permissions"))).filter((r) => r.allowed).forEach((r) => state.perms.add(r.permission_key)); }
+    // También para el superadministrador: el servidor devuelve las claves financieras solo si tiene autorización vigente.
+    (await must(client().rpc("admin_current_module_permissions"))).filter((r) => r.allowed).forEach((r) => state.perms.add(r.permission_key));
     state.fin = { superadministrador: state.superAdmin, explicitos: [] };
     try { const f = await must(client().rpc("tienda_mis_permisos_financieros")); if (f) state.fin = { superadministrador: !!f.superadministrador, explicitos: f.explicitos || [] }; }
     catch (_) { /* sin la función (base anterior a RC6): ninguna acción financiera nueva */ }
@@ -90,6 +103,7 @@
       can("store_orders", "view") && ["ordenes", "Órdenes"],
       (can("store_vendors", "view") || can("store_vendors", "manage")) && ["vendedores", "Vendedores"],
       (can("store_finance", "view") || can("store_finance", "contributions") || can("store_finance", "prepare") || can("store_finance", "settle")) && ["finanzas", "Aportes y reportes"],
+      (can("store_orders", "view") || can("store_finance", "view")) && ["avisos", "Avisos"],
       (can("store_settings", "params") || can("store_settings", "recipients")) && ["config", "Configuración"],
     ].filter(Boolean);
   }
@@ -109,7 +123,7 @@
     const nav = $("tabs"); nav.replaceChildren();
     tabs.forEach(([key, label]) => nav.appendChild(el("button", { class: "ta-tab", type: "button", role: "tab", "aria-selected": String(state.tab === key), text: label, onclick: () => selectTab(key) })));
   }
-  function selectTab(key) { state.tab = key; showTabs(); const render = { articulos: renderArticulos, ordenes: renderOrdenes, vendedores: renderVendedores, finanzas: renderFinanzas, config: renderConfig }[key]; $("panel").replaceChildren(el("p", { class: "muted", text: "Cargando…" })); Promise.resolve().then(render).catch(fail); }
+  function selectTab(key) { state.tab = key; showTabs(); const render = { articulos: renderArticulos, ordenes: renderOrdenes, vendedores: renderVendedores, finanzas: renderFinanzas, avisos: renderAvisos, config: renderConfig }[key]; $("panel").replaceChildren(el("p", { class: "muted", text: "Cargando…" })); Promise.resolve().then(render).catch(fail); }
 
   // ---------- campos reutilizables ----------
   // Turno de pintado: cada render toma un turno; si al terminar ya empezó otro (cambio de pestaña o recarga más reciente), no
@@ -430,7 +444,7 @@
     const actions = el("div", { class: "ta-dialog-actions", style: "flex-wrap:wrap" });
     let dlg;
     // F-RC4-2: el aviso sale cuando la lista ya está recargada; antes, un clic durante la recarga se descartaba sin respuesta.
-    const after = async () => { dlg.close(); await onChange(); toast("Orden actualizada"); };
+    const after = async () => { dlg.close(); await onChange(); toast("Orden actualizada"); procesarAvisos(); };
     const reservaViva = o.estado_pago === "pendiente" && ["recibida", "en_proceso"].includes(o.estado);
     const button = (box, label, fn, cls) => box.appendChild(el("button", { class: `ta-btn small ${cls || "soft"}`, type: "button", text: label, onclick: () => run(async () => { const done = await fn(); if (done !== false) await after(); }) }));
     const act = (label, fn, cls) => button(actions, label, fn, cls);
@@ -477,10 +491,10 @@
     });
     act("Descargar PDF", async () => { await T.downloadOrderPdf(o, state.config, { interno: true }); return false; }, "ghost");
 
-    const nBox = el("div", {}, [el("h3", { text: "Notificaciones" }), notifs.length ? el("ul", { class: "muted" }, notifs.map((n) => el("li", { text: `${n.tipo === "comprador" ? "Comprador" : "Administración"} · ${n.destinatario} · ${{ pendiente: "pendiente", enviando: "enviando", enviada: "aceptada por Brevo", fallida: "fallida" }[n.estado]}${n.ultimo_error ? ` (${n.ultimo_error})` : ""}` }))) : el("p", { class: "muted", text: "Sin notificaciones registradas." }),
+    const nBox = el("div", {}, [el("h3", { text: "Notificaciones" }), notifs.length ? el("ul", { class: "muted" }, notifs.map((n) => el("li", { text: `${n.tipo === "comprador" ? "Comprador" : n.tipo === "vendedor" ? `Vendedor (${EVENTO[n.evento] || n.evento})` : "Administración"} · ${n.destinatario || "sin correo"} · ${{ pendiente: "pendiente", enviando: "enviando", enviada: "aceptada por Brevo", omitida: "omitida (contacto manual)", fallida: "fallida" }[n.estado]}${n.ultimo_error ? ` (${n.ultimo_error})` : ""}` }))) : el("p", { class: "muted", text: "Sin notificaciones registradas." }),
       // DR-30: «aceptada» no es «entregada». La entrega se confirma en los registros de Brevo (procedimiento operativo).
       notifs.some((n) => n.estado === "enviada") ? el("p", { class: "muted", text: "«Aceptada por Brevo» no confirma la entrega: compruébala en los registros de Brevo (Transactional → Logs)." }) : null]);
-    if (can("store_orders", "status") && notifs.some((n) => n.estado !== "enviada")) {
+    if (can("store_orders", "status") && notifs.some((n) => n.estado === "fallida")) {
       nBox.appendChild(el("button", { class: "ta-btn small soft", type: "button", text: "Reintentar envío", onclick: () => run(async () => {
         await must(client().rpc("tienda_reintentar_notificaciones", { p_orden: id }));
         const { data: sess } = await client().auth.getSession();
@@ -525,15 +539,20 @@
         fields: [{ key: "v", label: "Vendedor", type: "select", options: state.vendedores.map((v) => [v.id, `${v.nombre} (${v.codigo})`]) }, { key: "motivo", label: "Motivo (mínimo 10 caracteres)", type: "textarea", required: true }] });
       if (!r) return false; await call("tienda_clasificar_operacion", { p_operacion: s.id, p_vendedor: r.v, p_motivo: r.motivo });
     });
-    const liq = s.liquidacion ? `Liquidación ${s.liquidacion.numero} (${s.liquidacion.estado})` : (s.liquidada_rc5 ? "Aporte entregado con el sistema anterior (RC5)" : "");
+    const liq = s.liquidacion ? `Liquidación ${s.liquidacion.numero} (${lbl(ESTADO_LIQ)(s.liquidacion.estado)})` : (s.liquidada_rc5 ? "Aporte entregado con el sistema anterior (RC5)" : "");
+    // DEC-4: contacto MANUAL con el vendedor por WhatsApp (enlace wa.me, sin API ni envíos automáticos). Mensaje mínimo, sin importes.
+    const telV = digits(s.vendedor_contacto && s.vendedor_contacto.telefono);
+    const waV = telV.length >= 10 ? `https://wa.me/${telV}?text=${encodeURIComponent(`Hola, te escribimos de Mujeres con Propósito sobre la operación ${s.referencia} de la Tienda Solidaria.`)}` : null;
+    if (waV) acts.appendChild(el("a", { class: "ta-btn small ghost", href: waV, target: "_blank", rel: "noopener noreferrer", text: "WhatsApp al vendedor" }));
+    if (s.vendedor_contacto && !s.vendedor_contacto.tiene_email && s.vendedor_id) acts.appendChild(el("span", { class: "muted", text: "Este vendedor no tiene correo: no recibe avisos automáticos." }));
     const reembolsos = (s.reembolsos || []).map((r) => {
       const js = justs.filter((j) => j.reembolso_id === r.id);
       const box = el("li", {}, [`${r.fecha} · ${money(r.total)} · aporte ${money(r.aporte)}${r.aporte_ya_liquidado ? " (ya liquidado → crédito a favor del vendedor)" : ""} · ${r.motivo}`,
-        r.ejecutado_at ? ` · ejecutado (${r.ejecutado_referencia || "sin referencia"})` : " · pendiente de ejecutar por el vendedor", r.excepcional ? " · intervención excepcional" : "",
+        ` · ${EJECUCION[r.estado_ejecucion] || (r.ejecutado_at ? "declarado ejecutado" : "pendiente de ejecutar por el vendedor")}${r.ejecutado_at ? ` (${r.ejecutado_referencia || "sin referencia"})` : ""}`, r.excepcional ? " · intervención excepcional (RC6)" : "",
         ...js.map((j) => el("button", { class: "ta-btn small ghost", type: "button", text: `Ver ${j.nombre_archivo}`, onclick: () => run(() => verJustificante(j.id)) }))]);
       // Como el resto de acciones de la operación: cierra el detalle, recarga y avisa (el detalle reabierto muestra el cambio).
       if (finCan("refund") && !r.ejecutado_at) button(box, "Marcar ejecutado", async () => {
-        const x = await ask({ title: "Reembolso ejecutado", text: "Registra que el vendedor devolvió el dinero al comprador.", confirmLabel: "Registrar", fields: [{ key: "ref", label: "Referencia del pago del reembolso", required: true, max: 300 }, ...excFields("refund")] });
+        const x = await ask({ title: "Declarar reembolso ejecutado", text: "Registra la DECLARACIÓN de que el vendedor devolvió el dinero al comprador. El sistema no puede comprobar la transferencia: adjunta el justificante.", confirmLabel: "Registrar declaración", fields: [{ key: "ref", label: "Referencia del pago del reembolso", required: true, max: 300 }, ...excFields("refund")] });
         if (!x) return false; await call("tienda_reembolso_ejecutado", { p_reembolso: r.id, p_referencia: x.ref, p_excepcion: excArg(x) });
       });
       if (finCan("refund")) button(box, "Adjuntar justificante", () => subirJustificante("reembolso", r.id, "refund"));
@@ -621,7 +640,7 @@
     if (!r) return false;
     const ext = { "application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" }[r.file.type];
     const uuid = crypto.randomUUID ? crypto.randomUUID() : "00000000-0000-4000-8000-000000000000".replace(/0/g, () => Math.floor(Math.random() * 16).toString(16));
-    const ruta = `${tipo === "conciliacion" ? "conciliaciones" : "reembolsos"}/${padre}/${uuid}.${ext}`;
+    const ruta = `${{ conciliacion: "conciliaciones", reembolso: "reembolsos", regularizacion: "regularizaciones" }[tipo]}/${padre}/${uuid}.${ext}`;
     const { error } = await client().storage.from("tienda-justificantes").upload(ruta, r.file, { contentType: r.file.type, upsert: false });
     if (error) throw new Error(`No se pudo subir el archivo: ${error.message}`);
     await must(client().rpc("tienda_justificante_registrar", { p_tipo: tipo, p_padre: padre, p_ruta: ruta, p_nombre: r.file.name, p_excepcion: excArg(r) }));
@@ -694,12 +713,23 @@
   // ---------- informes ----------
   const TIPO_APORTE = { estimado: "Estimado", confirmado: "Confirmado", entregado: "Entregado", "sin aporte": "Sin aporte" };
   const ESTADO_APORTE = { estimado: "Estimado", devengado: "Devengado", exigible: "Exigible", en_liquidacion: "En liquidación", liquidado: "Liquidado", liquidado_rc5: "Liquidado (anterior)", sin_aporte: "Sin aporte", "sin aporte": "Sin aporte", mixto: "Mixto" };
-  const ESTADO_LIQ = { preparada: ["Preparada", "warn"], confirmada: ["Confirmada", "ok"], descartada: ["Descartada", ""] };
+  // RC7 (DEC-2/DEC-3): ciclo de aprobación. «Borrador» no se guarda: es la selección previa a preparar.
+  const ESTADO_LIQ = { preparada: ["Pendiente de validación", "warn"], devuelta: ["Devuelta para corrección", "bad"], validada: ["Validada · sin cobros", "info"],
+    conciliada_parcial: ["Parcialmente conciliada", "warn"], confirmada: ["Conciliada y cerrada", "ok"], descartada: ["Descartada", ""] };
+  const ESTADO_COBRO = { registrada: ["Pendiente de validación", "warn"], validada: ["Validado", "ok"], rechazada: ["Rechazado", "bad"], anulada: ["Anulado", ""] };
+  const TIPO_REG = { diferencia: "Regularización de diferencia", exceso_devolucion: "Exceso devuelto al vendedor", exceso_credito: "Exceso como crédito a favor del vendedor" };
+  const ESTADO_REG = { propuesta: ["Pendiente de aprobación", "warn"], aprobada: ["Aprobada", "ok"], rechazada: ["Rechazada", "bad"], anulada: ["Retirada", ""] };
+  // DEC-4 / §14: el sistema no verifica transferencias externas; «ejecutado» es siempre una declaración.
+  const EJECUCION = { pendiente_ejecucion: "pendiente de ejecutar por el vendedor", declarado_ejecutado_sin_evidencia: "declarado ejecutado, sin justificante (no verificado)",
+    declarado_ejecutado_con_evidencia: "declarado ejecutado con justificante (no verificado por el sistema)" };
+  const EVENTO = { orden_nueva: "Pedido nuevo", pedido_nuevo: "Pedido nuevo", pago_registrado: "Pago registrado", cancelacion: "Cancelación", expiracion: "Reserva vencida", prorroga: "Prórroga",
+    reembolso: "Reembolso", liquidacion_validada: "Liquidación validada", aporte_recibido: "Aporte recibido", liquidacion_cerrada: "Liquidación cerrada", ajuste: "Ajuste" };
   const TIPO_AJUSTE = { reduccion_exigible: "Reducción del exigible", credito_vendedor: "Crédito a favor del vendedor" };
   // Columnas: [clave, título, tipo]. Tipos: t texto, m importe, d fecha, f fecha y hora, n número, b sí/no, x tasa, y función de etiqueta.
   const lbl = (map) => (v) => (Array.isArray(map[v]) ? map[v][0] : map[v]) || v;
   const INFORMES = {
-    pedidos: { titulo: "Pedidos", cols: [["numero", "Pedido", "t"], ["fecha", "Fecha", "f"], ["comprador", "Comprador", "t"], ["telefono", "Teléfono", "t", true], ["estado", "Estado", lbl(ESTADO_ORD)], ["estado_pago", "Pago", lbl(ESTADO_PAGO)],
+    // RC7: sin teléfono del comprador (minimización: no se muestra en el informe y el servidor lo excluye de las exportaciones).
+    pedidos: { titulo: "Pedidos", cols: [["numero", "Pedido", "t"], ["fecha", "Fecha", "f"], ["comprador", "Comprador", "t"], ["estado", "Estado", lbl(ESTADO_ORD)], ["estado_pago", "Pago", lbl(ESTADO_PAGO)],
       ["operaciones", "Vendedores", "n"], ["subtotal", "Subtotal", "m"], ["descuento", "Desc.", "m"], ["itbis", "ITBIS", "m"], ["total", "Total", "m"], ["reembolsado", "Reembolsado", "m"], ["aporte", "Aporte", "m"], ["aporte_tipo", "Tipo", lbl(TIPO_APORTE)], ["estado_aporte", "Estado del aporte", lbl(ESTADO_APORTE)]] },
     operaciones: { titulo: "Operaciones por vendedor", cols: [["referencia", "Operación", "t"], ["pedido", "Pedido", "t"], ["fecha", "Fecha", "f"], ["vendedor", "Vendedor", "t"], ["estado", "Estado", lbl(ESTADO_ORD)], ["estado_pago", "Pago", lbl(ESTADO_PAGO)],
       ["entregada_at", "Entregada", "f"], ["total", "Total", "m"], ["reembolsado", "Reembolsado", "m"], ["aporte", "Aporte", "m"], ["aporte_vivo", "Aporte vigente", "m"], ["estado_aporte", "Estado del aporte", lbl(ESTADO_APORTE)], ["liquidacion", "Liquidación", "t"]] },
@@ -708,14 +738,19 @@
       ["cantidad_reembolsada", "Cant. reemb.", "n"], ["reembolsado", "Reembolsado", "m"], ["aporte_reembolsado", "Aporte reemb.", "m"], ["estado_aporte", "Estado del aporte", lbl(ESTADO_APORTE)]] },
     articulos: { titulo: "Por artículo", cols: [["sku", "SKU", "t"], ["articulo", "Artículo", "t"], ["vendedor", "Vendedor", "t"], ["unidades", "Unidades", "n"], ["unidades_reembolsadas", "Reembolsadas", "n"], ["venta_neta", "Venta neta", "m"], ["itbis", "ITBIS", "m"], ["total_pagado", "Total pagado", "m"], ["reembolsado", "Reembolsado", "m"], ["aporte", "Aporte", "m"]] },
     vendedores: { titulo: "Por vendedor (saldos)", cols: [["codigo", "Código", "t"], ["vendedor", "Vendedor", "t"], ["activo", "Activo", "b"], ["operaciones", "Operaciones", "n"], ["ventas_pagadas", "Ventas pagadas", "m"], ["reembolsos", "Reembolsos", "m"], ["aporte_exigible", "Aporte exigible", "m"],
-      ["pendiente_liquidacion", "Pendiente de liquidar", "m"], ["liquidado_neto", "Liquidado (neto)", "m"], ["recibido", "Recibido", "m"], ["saldo_pendiente", "Saldo pendiente", "m"], ["saldo_favor_vendedor", "Saldo a favor del vendedor", "m"]] },
+      ["pendiente_liquidacion", "Pendiente de liquidar", "m"], ["liquidaciones_abiertas", "Liquidaciones abiertas", "n"], ["liquidado_neto", "Liquidado (neto)", "m"], ["recibido", "Recibido y validado", "m"], ["en_validacion", "Cobros en validación", "m"],
+      ["saldo_pendiente", "Saldo pendiente", "m"], ["exceso_pendiente", "Exceso sin tratar", "m"], ["saldo_favor_vendedor", "Saldo a favor del vendedor", "m"]] },
     reembolsos: { titulo: "Reembolsos", cols: [["fecha", "Fecha", "d"], ["operacion", "Operación", "t"], ["vendedor", "Vendedor", "t"], ["tipo", "Tipo", "t"], ["motivo", "Motivo", "t"], ["referencia", "Referencia", "t"], ["total", "Total", "m"], ["itbis", "ITBIS", "m"], ["aporte", "Aporte", "m"],
-      ["aporte_ya_liquidado", "Aporte ya liquidado", "b"], ["ejecutado", "Ejecutado", "b"], ["excepcional", "Excepcional", "b"]] },
+      ["aporte_ya_liquidado", "Aporte ya liquidado", "b"], ["estado_ejecucion", "Ejecución (declarada)", lbl(EJECUCION)], ["excepcional", "Excepcional (RC6)", "b"]] },
     ajustes: { titulo: "Ajustes por vendedor", cols: [["fecha", "Fecha", "f"], ["vendedor", "Vendedor", "t"], ["operacion", "Operación", "t"], ["tipo", "Tipo", lbl(TIPO_AJUSTE)], ["importe", "Importe", "m"], ["aplicado", "Compensado", "m"], ["saldo", "Saldo", "m"], ["motivo", "Motivo", "t"]] },
     liquidaciones: { titulo: "Liquidaciones", cols: [["numero", "Número", "t"], ["vendedor", "Vendedor", "t"], ["estado", "Estado", lbl(ESTADO_LIQ)], ["periodo_desde", "Desde", "d"], ["periodo_hasta", "Hasta", "d"], ["preparada_at", "Preparada", "f"], ["fecha_confirmacion", "Confirmada", "d"],
-      ["operaciones", "Operaciones", "n"], ["aporte_bruto", "Bruto", "m"], ["ajustes_aplicados", "Ajustes", "m"], ["aporte_neto", "Neto", "m"], ["recibido_dop", "Recibido (DOP)", "m"], ["diferencia", "Diferencia", "m"], ["saldo_pendiente", "Saldo pendiente", "m"], ["excepcional", "Excepcional", "b"]] },
+      ["operaciones", "Operaciones", "n"], ["aporte_bruto", "Bruto", "m"], ["ajustes_aplicados", "Ajustes", "m"], ["aporte_neto", "Neto (esperado)", "m"], ["cobros_validados", "Cobros validados", "n"], ["recibido_dop", "Recibido y validado (DOP)", "m"],
+      ["regularizado", "Regularizado", "m"], ["saldo_pendiente", "Saldo pendiente", "m"], ["exceso", "Exceso", "m"], ["exceso_pendiente", "Exceso sin tratar", "m"], ["diferencia", "Diferencia", "m"],
+      ["preparada_por", "Preparó", "t"], ["validada_por", "Validó", "t"], ["confirmada_por", "Cerró", "t"], ["doble_validacion", "Doble validación", "b"], ["excepcional", "Excepcional (RC6)", "b"]] },
     conciliaciones: { titulo: "Conciliaciones", cols: [["fecha", "Fecha", "d"], ["liquidacion", "Liquidación", "t"], ["vendedor", "Vendedor", "t"], ["metodo", "Método", "t"], ["referencia_bancaria", "Referencia", "t"], ["moneda", "Moneda", "t"], ["importe_bruto", "Bruto", "n2"], ["comision", "Comisión", "n2"],
-      ["comision_moneda", "Moneda comisión", "t"], ["importe_neto", "Neto", "n2"], ["tipo_cambio", "Tipo de cambio", "x"], ["equivalente_dop", "Equivalente DOP", "m"], ["comision_dop", "Comisión DOP", "m"], ["diferencia_cambio_dop", "Dif. cambio DOP", "m"], ["estado", "Estado", "t"], ["justificantes", "Justificantes", "n"]] },
+      ["comision_moneda", "Moneda comisión", "t"], ["importe_neto", "Neto", "n2"], ["tipo_cambio", "Tipo de cambio", "x"], ["equivalente_dop", "Equivalente DOP", "m"], ["comision_dop", "Comisión DOP", "m"], ["diferencia_cambio_dop", "Dif. cambio DOP", "m"], ["estado", "Estado", lbl(ESTADO_COBRO)], ["registrado_por", "Registró", "t"], ["validado_por", "Validó", "t"], ["justificantes", "Justificantes", "n"]] },
+    regularizaciones: { titulo: "Regularizaciones", cols: [["fecha", "Fecha", "f"], ["liquidacion", "Liquidación", "t"], ["vendedor", "Vendedor", "t"], ["tipo", "Tipo", lbl(TIPO_REG)], ["importe", "Importe", "m"], ["motivo", "Motivo", "t"],
+      ["estado", "Estado", lbl(ESTADO_REG)], ["propuesta_por", "Propuso", "t"], ["resuelta_por", "Resolvió", "t"], ["resuelta_at", "Resuelta", "f"], ["justificantes", "Justificantes", "n"]] },
   };
   const fmtCol = (kind, v) => {
     if (v === null || v === undefined || v === "") return "";
@@ -796,7 +831,7 @@
               fields: [{ key: "desde", label: "Periodo desde (opcional)", type: "date" }, { key: "hasta", label: "Periodo hasta (opcional)", type: "date" }, { key: "notas", label: "Notas (opcional)", type: "textarea", max: 1000 }, ...excFields("prepare")] });
             if (!r) return;
             await must(client().rpc("tienda_liquidacion_preparar", { p_vendedor: vSel.value, p_operaciones: ids, p_desde: r.desde || null, p_hasta: r.hasta || null, p_notas: r.notas || null, p_excepcion: excArg(r) }));
-            await renderFinanzas(); toast("Liquidación preparada");
+            await renderFinanzas(); toast("Liquidación preparada: pendiente de validación por otra persona");
           }) })]));
       };
       box.appendChild(el("h3", { text: "Preparar liquidación por vendedor" }));
@@ -804,10 +839,11 @@
       if (vSel.value) await drawPrep();
     }
 
-    const liqs = await must(client().from("tienda_liquidaciones_vendedor").select("*, tienda_vendedores(codigo,nombre_comercial), tienda_conciliaciones(*)").order("preparada_at", { ascending: false }).limit(50)) || [];
-    const justs = await justificantesDe("conciliacion_id", liqs.flatMap((l) => (l.tienda_conciliaciones || []).map((c) => c.id)));
+    // RC7: una sola consulta con saldo, cobros, regularizaciones y responsables (calculados en el servidor).
+    const liqs = ((await must(client().rpc("tienda_liquidaciones_admin", { p_vendedor: null, p_incluir_cerradas: true }))) || []).slice(0, 50);
     box.appendChild(el("h3", { text: "Liquidaciones" }));
-    box.appendChild(liqs.length ? el("div", { class: "ta-list" }, liqs.map((l) => liqRow(l, justs))) : el("p", { class: "muted", text: "Todavía no hay liquidaciones por vendedor." }));
+    box.appendChild(el("p", { class: "muted", text: "Doble validación: quien prepara una liquidación no puede validarla ni cerrarla; quien registra un cobro o propone una regularización no puede validarlos. Solo se cierra sin saldo pendiente ni exceso sin tratar." }));
+    box.appendChild(liqs.length ? el("div", { class: "ta-list" }, liqs.map((l) => liqRow(l))) : el("p", { class: "muted", text: "Todavía no hay liquidaciones por vendedor." }));
 
     const ajs = await must(client().from("tienda_ajustes_vendedor").select("*, tienda_vendedores(nombre_comercial)").order("created_at", { ascending: false }).limit(50)) || [];
     if (ajs.length) {
@@ -824,52 +860,118 @@
     return box;
   }
 
-  function liqRow(l, justs) {
-    const concs = (l.tienda_conciliaciones || []).slice().sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
-    const recibido = concs.filter((c) => c.estado === "registrada").reduce((t, c) => t + Number(c.equivalente_dop), 0);
+  function liqRow(l) {
+    const s = l.saldo || {};
     const acts = el("div", { class: "acts" });
-    const btn = (label, fn, cls) => acts.appendChild(el("button", { class: `ta-btn small ${cls || "soft"}`, type: "button", text: label, onclick: () => run(fn) }));
-    const reload = async (msg) => { await renderFinanzas(); toast(msg); };
-    if (l.estado === "preparada") {
-      if (finCan("settle")) btn("Registrar conciliación", async () => { if (await openConciliacion(l)) await reload("Conciliación registrada"); });
-      if (finCan("settle")) btn("Confirmar", async () => {
-        const r = await ask({ title: `Confirmar ${l.numero}`, text: `Neto a recibir ${money(l.aporte_neto)} · conciliado ${money(recibido)} (DOP). Al confirmar, las operaciones quedan liquidadas y la liquidación ya no puede modificarse. Si el neto es mayor que 0, debe constar una conciliación con justificante.`, confirmLabel: "Confirmar liquidación",
-          fields: [{ key: "fecha", label: "Fecha de confirmación", type: "date", value: new Date().toISOString().slice(0, 10), required: true }, ...excFields("settle")] });
-        if (!r) return; await must(client().rpc("tienda_liquidacion_confirmar", { p_liquidacion: l.id, p_fecha: r.fecha, p_excepcion: excArg(r) })); await reload("Liquidación confirmada");
+    const btn = (box, label, fn, cls) => box.appendChild(el("button", { class: `ta-btn small ${cls || "soft"}`, type: "button", text: label, onclick: () => run(fn) }));
+    const reload = async (msg) => { await renderFinanzas(); toast(msg); procesarAvisos(); };
+    const viva = ["validada", "conciliada_parcial"].includes(l.estado);
+    const otra = soyOtraPersona(l.preparada_por, l.reenviada_por);
+    const rpc = (fn, args) => must(client().rpc(fn, args));
+    if (l.estado === "preparada" && finCan("settle") && otra) {
+      btn(acts, "Validar", async () => {
+        const r = await ask({ title: `Validar ${l.numero}`, text: `Compruebas las ${(l.operaciones || []).length} operaciones y el neto ${money(l.aporte_neto)} preparados por ${l.preparada_por_nombre || "otra persona"}. Después se registran los cobros.`, confirmLabel: "Validar" });
+        if (!r) return; await rpc("tienda_liquidacion_validar", { p_liquidacion: l.id, p_aprobar: true, p_motivo: null }); await reload("Liquidación validada");
       }, "");
-      if (finCan("prepare")) btn("Descartar", async () => {
-        const r = await ask({ title: `Descartar ${l.numero}`, text: "Las operaciones vuelven a estar pendientes de liquidar y los créditos compensados recuperan su saldo. Queda auditado.", confirmLabel: "Descartar", danger: true,
-          fields: [{ key: "motivo", label: "Motivo", type: "textarea", required: true }, ...excFields("prepare")] });
-        if (!r) return; await must(client().rpc("tienda_liquidacion_descartar", { p_liquidacion: l.id, p_motivo: r.motivo, p_excepcion: excArg(r) })); await reload("Liquidación descartada");
+    }
+    if ((l.estado === "preparada" || (l.estado === "validada" && !(l.cobros || []).some((c) => ["registrada", "validada"].includes(c.estado)))) && finCan("settle") && otra) {
+      btn(acts, "Devolver para corrección", async () => {
+        const r = await ask({ title: `Devolver ${l.numero}`, text: "Quien la preparó podrá reenviarla (si los importes siguen vigentes) o descartarla y preparar otra.", confirmLabel: "Devolver", danger: true,
+          fields: [{ key: "motivo", label: "Qué hay que corregir (mínimo 10 caracteres)", type: "textarea", required: true }] });
+        if (!r) return;
+        if (l.estado === "preparada") await rpc("tienda_liquidacion_validar", { p_liquidacion: l.id, p_aprobar: false, p_motivo: r.motivo });
+        else await rpc("tienda_liquidacion_devolver", { p_liquidacion: l.id, p_motivo: r.motivo });
+        await reload("Liquidación devuelta");
       }, "ghost");
     }
-    const concList = concs.map((c) => {
-      const js = justs.filter((j) => j.conciliacion_id === c.id);
-      const li = el("li", {}, [`${c.fecha} · ${c.metodo} · ${Number(c.importe_bruto).toLocaleString("es-DO", { minimumFractionDigits: 2 })} ${c.moneda}`,
+    if (l.estado === "devuelta" && finCan("prepare")) btn(acts, "Reenviar a validación", async () => {
+      const r = await ask({ title: `Reenviar ${l.numero}`, text: `Motivo de la devolución: ${l.devolucion_motivo || "—"}. Solo se reenvía si los aportes no cambiaron; si cambiaron, descártala y prepara una nueva.`, confirmLabel: "Reenviar",
+        fields: [{ key: "notas", label: "Notas de la corrección (opcional)", type: "textarea", max: 1000 }] });
+      if (!r) return; await rpc("tienda_liquidacion_reenviar", { p_liquidacion: l.id, p_notas: r.notas || null }); await reload("Liquidación reenviada a validación");
+    });
+    if (viva && (finCan("prepare") || finCan("settle"))) {
+      btn(acts, "Registrar cobro", async () => { if (await openConciliacion(l)) await reload("Cobro registrado: adjunta su justificante y pide su validación"); });
+      btn(acts, "Proponer regularización", async () => { if (await openRegularizacion(l)) await reload("Regularización propuesta: adjunta la evidencia"); }, "ghost");
+    }
+    if (viva && finCan("settle") && otra) btn(acts, "Cerrar liquidación", async () => {
+      const r = await ask({ title: `Cerrar ${l.numero}`, text: `Esperado ${money(s.esperado)} · validado ${money(s.validado)} · regularizado ${money(s.regularizado)} · pendiente ${money(s.pendiente)}${Number(s.exceso) > 0 ? ` · exceso ${money(s.exceso)} (tratado ${money(s.exceso_tratado)})` : ""}. Una vez cerrada no se modifica.`, confirmLabel: "Cerrar liquidación",
+        fields: [{ key: "fecha", label: "Fecha de cierre", type: "date", value: new Date().toISOString().slice(0, 10), required: true }] });
+      if (!r) return; await rpc("tienda_liquidacion_confirmar", { p_liquidacion: l.id, p_fecha: r.fecha, p_excepcion: null }); await reload("Liquidación cerrada");
+    }, "");
+    if (["preparada", "devuelta", "validada"].includes(l.estado) && finCan("prepare")) btn(acts, "Descartar", async () => {
+      const r = await ask({ title: `Descartar ${l.numero}`, text: "Las operaciones vuelven a estar pendientes de liquidar y los créditos compensados recuperan su saldo. Queda auditado.", confirmLabel: "Descartar", danger: true,
+        fields: [{ key: "motivo", label: "Motivo", type: "textarea", required: true }] });
+      if (!r) return; await rpc("tienda_liquidacion_descartar", { p_liquidacion: l.id, p_motivo: r.motivo, p_excepcion: null }); await reload("Liquidación descartada");
+    }, "ghost");
+    if (l.estado === "preparada" && !otra) acts.appendChild(el("span", { class: "muted", text: "La preparaste tú: debe validarla otra persona." }));
+
+    const verJ = (js) => js.map((j) => el("button", { class: "ta-btn small ghost", type: "button", text: `Ver ${j.nombre}`, onclick: () => run(() => verJustificante(j.id)) }));
+    const cobros = (l.cobros || []).map((c) => {
+      const li = el("li", {}, [`${c.fecha} · ${c.metodo}${c.referencia_bancaria ? ` · ${c.referencia_bancaria}` : ""} · ${Number(c.importe_bruto).toLocaleString("es-DO", { minimumFractionDigits: 2 })} ${c.moneda}`,
         Number(c.comision) > 0 ? ` (comisión ${Number(c.comision).toLocaleString("es-DO", { minimumFractionDigits: 2 })} ${c.comision_moneda})` : "",
-        c.moneda !== "DOP" ? ` · TC ${Number(c.tipo_cambio)} → ${money(c.equivalente_dop)}` : "", c.estado === "anulada" ? ` · ANULADA (${c.anulacion_motivo || ""})` : "",
-        js.length ? "" : (c.estado === "registrada" ? " · sin justificante" : ""),
-        ...js.map((j) => el("button", { class: "ta-btn small ghost", type: "button", text: `Ver ${j.nombre_archivo}`, onclick: () => run(() => verJustificante(j.id)) }))]);
-      if (c.estado === "registrada" && finCan("settle")) {
-        li.appendChild(el("button", { class: "ta-btn small soft", type: "button", text: "Adjuntar justificante", onclick: () => run(async () => { if (await subirJustificante("conciliacion", c.id, "settle")) { await renderFinanzas(); toast("Justificante adjuntado"); } }) }));
-        if (l.estado === "preparada") li.appendChild(el("button", { class: "ta-btn small ghost", type: "button", text: "Anular", onclick: () => run(async () => {
-          const r = await ask({ title: "Anular conciliación", text: "Solo antes de confirmar la liquidación. Queda auditado.", confirmLabel: "Anular", danger: true, fields: [{ key: "motivo", label: "Motivo", type: "textarea", required: true }, ...excFields("settle")] });
-          if (!r) return; await must(client().rpc("tienda_conciliacion_anular", { p_conciliacion: c.id, p_motivo: r.motivo, p_excepcion: excArg(r) })); await reload("Conciliación anulada");
-        }) }));
+        c.moneda !== "DOP" ? ` · TC ${Number(c.tipo_cambio)} → ${money(c.equivalente_dop)}` : "", " ", badge(ESTADO_COBRO, c.estado),
+        ` · registró ${c.registrado_por_nombre || "—"}${c.validada_por_nombre ? ` · validó ${c.validada_por_nombre}` : ""}`,
+        c.rechazo_motivo ? ` · rechazo: ${c.rechazo_motivo}` : "", c.anulacion_motivo ? ` · anulación: ${c.anulacion_motivo}` : "",
+        (c.justificantes || []).length ? "" : (c.estado === "registrada" ? " · sin justificante" : ""), ...verJ(c.justificantes || [])]);
+      if (c.estado === "registrada" && viva && (finCan("prepare") || finCan("settle"))) btn(li, "Adjuntar justificante", async () => { if (await subirJustificante("conciliacion", c.id, "settle")) await reload("Justificante adjuntado"); });
+      if (c.estado === "registrada" && viva && finCan("settle") && soyOtraPersona(c.created_by)) {
+        btn(li, "Validar cobro", async () => { await rpc("tienda_cobro_validar", { p_cobro: c.id, p_aprobar: true, p_motivo: null }); await reload("Cobro validado"); }, "");
+        btn(li, "Rechazar", async () => {
+          const r = await ask({ title: "Rechazar cobro", text: "Quien lo registró podrá registrarlo de nuevo con los datos correctos.", confirmLabel: "Rechazar", danger: true, fields: [{ key: "motivo", label: "Motivo (mínimo 10 caracteres)", type: "textarea", required: true }] });
+          if (!r) return; await rpc("tienda_cobro_validar", { p_cobro: c.id, p_aprobar: false, p_motivo: r.motivo }); await reload("Cobro rechazado");
+        }, "ghost");
       }
+      if (viva && ((c.estado === "registrada" && (finCan("settle") || (!soyOtraPersona(c.created_by) && finCan("prepare")))) || (c.estado === "validada" && finCan("settle")))) btn(li, "Anular", async () => {
+        const r = await ask({ title: "Anular cobro", text: "Solo antes del cierre. El cobro queda anulado con su motivo (no se borra) y el saldo se recalcula.", confirmLabel: "Anular", danger: true, fields: [{ key: "motivo", label: "Motivo", type: "textarea", required: true }] });
+        if (!r) return; await rpc("tienda_conciliacion_anular", { p_conciliacion: c.id, p_motivo: r.motivo, p_excepcion: null }); await reload("Cobro anulado");
+      }, "ghost");
       return li;
     });
-    const v = l.tienda_vendedores || {};
+    const regs = (l.regularizaciones || []).map((g) => {
+      const li = el("li", {}, [`${TIPO_REG[g.tipo] || g.tipo} · ${money(g.importe)} · ${g.motivo} `, badge(ESTADO_REG, g.estado), ` · propuso ${g.propuesta_por_nombre || "—"}${g.resuelta_por_nombre ? ` · resolvió ${g.resuelta_por_nombre}` : ""}`,
+        (g.justificantes || []).length ? "" : (g.estado === "propuesta" ? " · sin evidencia" : ""), ...verJ(g.justificantes || [])]);
+      if (g.estado === "propuesta" && viva && (finCan("prepare") || finCan("settle"))) btn(li, "Adjuntar evidencia", async () => { if (await subirJustificante("regularizacion", g.id, "settle")) await reload("Evidencia adjuntada"); });
+      if (g.estado === "propuesta" && viva && finCan("settle") && soyOtraPersona(g.propuesta_por)) {
+        btn(li, "Aprobar", async () => { await rpc("tienda_regularizacion_resolver", { p_regularizacion: g.id, p_aprobar: true, p_motivo: null }); await reload("Regularización aprobada"); }, "");
+        btn(li, "Rechazar", async () => {
+          const r = await ask({ title: "Rechazar regularización", text: "", confirmLabel: "Rechazar", danger: true, fields: [{ key: "motivo", label: "Motivo (mínimo 10 caracteres)", type: "textarea", required: true }] });
+          if (!r) return; await rpc("tienda_regularizacion_resolver", { p_regularizacion: g.id, p_aprobar: false, p_motivo: r.motivo }); await reload("Regularización rechazada");
+        }, "ghost");
+      }
+      if (g.estado === "propuesta" && !soyOtraPersona(g.propuesta_por)) btn(li, "Retirar", async () => {
+        await rpc("tienda_regularizacion_resolver", { p_regularizacion: g.id, p_aprobar: false, p_motivo: "Retirada por quien la propuso" }); await reload("Regularización retirada");
+      }, "ghost");
+      return li;
+    });
+    const quien = [`Preparó ${l.preparada_por_nombre || "—"} (${fmtDate(l.preparada_at)})`, l.validada_por_nombre ? `validó ${l.validada_por_nombre} (${fmtDate(l.validada_at)})` : "",
+      l.confirmada_por_nombre ? `cerró ${l.confirmada_por_nombre} (${l.fecha_confirmacion || ""})` : "", l.devuelta_at && l.estado === "devuelta" ? `devuelta: ${l.devolucion_motivo || ""}` : "",
+      l.descarte_motivo ? `descartada: ${l.descarte_motivo}` : "", l.doble_validacion ? "" : "registro histórico anterior a RC7 (sin doble validación)"].filter(Boolean).join(" · ");
     return el("div", { class: "ta-row", "aria-label": `Liquidación ${l.numero}` }, [el("div", {}),
-      el("div", {}, [el("h3", { text: `${l.numero} · ${v.nombre_comercial || ""}` }),
-        el("small", { text: `Bruto ${money(l.aporte_bruto)} · ajustes compensados ${money(l.ajustes_aplicados)} · neto ${money(l.aporte_neto)} · conciliado ${money(recibido)}${l.periodo_desde || l.periodo_hasta ? ` · periodo ${l.periodo_desde || "…"} a ${l.periodo_hasta || "…"}` : ""}` }),
-        el("small", { text: `Preparada ${fmtDate(l.preparada_at)}${l.fecha_confirmacion ? ` · confirmada ${l.fecha_confirmacion}` : ""}${l.descarte_motivo ? ` · descartada: ${l.descarte_motivo}` : ""}${l.excepcional_preparacion || l.excepcional_confirmacion ? " · intervención excepcional" : ""}` }),
-        badge(ESTADO_LIQ, l.estado), concList.length ? el("ul", { class: "muted" }, concList) : null]), acts]);
+      el("div", {}, [el("h3", { text: `${l.numero} · ${l.vendedor || ""}` }),
+        el("small", { text: `Bruto ${money(l.aporte_bruto)} · créditos compensados ${money(l.ajustes_aplicados)} · esperado ${money(l.aporte_neto)}` }),
+        ["validada", "conciliada_parcial", "confirmada"].includes(l.estado) ? el("small", { text: `Validado ${money(s.validado)} · en validación ${money(s.en_validacion)} · regularizado ${money(s.regularizado)} · pendiente ${money(s.pendiente)}${Number(s.exceso) > 0 ? ` · exceso ${money(s.exceso)} (sin tratar ${money(s.exceso_pendiente)})` : ""}${Number(s.comisiones_dop) > 0 ? ` · comisiones ${money(s.comisiones_dop)}` : ""}${s.elegible_cierre ? " · lista para cerrar" : ""}` }) : null,
+        el("small", { text: quien }), badge(ESTADO_LIQ, l.estado),
+        cobros.length ? el("div", {}, [el("strong", { text: "Cobros" }), el("ul", { class: "muted" }, cobros)]) : null,
+        regs.length ? el("div", {}, [el("strong", { text: "Regularizaciones" }), el("ul", { class: "muted" }, regs)]) : null]), acts]);
+  }
+
+  // Regularización (DEC-3): cubrir una diferencia pendiente o tratar un exceso recibido. La aprueba OTRA persona, con evidencia.
+  async function openRegularizacion(l) {
+    const s = l.saldo || {};
+    const r = await ask({ title: `Regularización · ${l.numero}`, text: `Pendiente ${money(s.pendiente)} · exceso sin tratar ${money(s.exceso_pendiente)}. Después adjunta la evidencia; la aprueba otra persona con permiso de validación.`, confirmLabel: "Proponer",
+      fields: [{ key: "tipo", label: "Tipo", type: "select", options: [["diferencia", TIPO_REG.diferencia], ["exceso_devolucion", TIPO_REG.exceso_devolucion], ["exceso_credito", TIPO_REG.exceso_credito]] },
+        { key: "importe", label: "Importe (DOP)", type: "number", step: "0.01", min: "0", required: true },
+        { key: "motivo", label: "Justificación (mínimo 15 caracteres)", type: "textarea", required: true, max: 1000 }],
+      validate: (v) => (!(Number(v.importe) > 0) ? "Indica el importe." : String(v.motivo).length < 15 ? "La justificación necesita al menos 15 caracteres." : "") });
+    if (!r) return false;
+    await must(client().rpc("tienda_regularizacion_proponer", { p_liquidacion: l.id, p_tipo: r.tipo, p_importe: Number(r.importe), p_motivo: r.motivo }));
+    return true;
   }
 
   // Conciliación manual DOP/EUR (DR-48): el aporte en DOP no cambia por el tipo de cambio; las comisiones se registran sin asumir quién las paga.
   async function openConciliacion(l) {
-    const r = await ask({ title: `Conciliación · ${l.numero}`, text: `Neto a recibir: ${money(l.aporte_neto)}. Tipo de cambio: pesos dominicanos (DOP) por 1 unidad de la moneda recibida; en DOP es 1.`, confirmLabel: "Registrar",
+    const s = l.saldo || {};
+    const r = await ask({ title: `Registrar cobro · ${l.numero}`, text: `Esperado ${money(l.aporte_neto)} · pendiente ${money(s.pendiente != null ? s.pendiente : l.aporte_neto)}. Se admiten varios cobros parciales; cada uno lo valida otra persona. Tipo de cambio: pesos dominicanos (DOP) por 1 unidad de la moneda recibida; en DOP es 1. La comisión se registra aparte y no se descuenta del aporte.`, confirmLabel: "Registrar cobro",
       fields: [{ key: "fecha", label: "Fecha de recepción", type: "date", required: true, value: new Date().toISOString().slice(0, 10) },
         { key: "metodo", label: "Método", type: "select", options: [["transferencia", "Transferencia"], ["deposito", "Depósito"], ["efectivo", "Efectivo"], ["otro", "Otro"]] },
         { key: "referencia_bancaria", label: "Referencia bancaria (opcional)", max: 200 },
@@ -887,6 +989,35 @@
     if (datos.moneda === "DOP") delete datos.tipo_cambio;
     await must(client().rpc("tienda_conciliacion_registrar", { p_liquidacion: l.id, p_datos: datos, p_excepcion: excArg(r) }));
     return true;
+  }
+
+  // ====================================================================================
+  // AVISOS (DEC-4): historial de notificaciones, reintento de fallidos y reenvío manual a vendedores.
+  // «Aceptada por Brevo» no significa «entregada» (DR-30): la entrega se revisa en los registros de Brevo.
+  // ====================================================================================
+  const ESTADO_AVISO = { pendiente: ["Pendiente", "warn"], enviando: ["Enviando", "info"], enviada: ["Aceptada por Brevo", "ok"], fallida: ["Fallida", "bad"], omitida: ["Omitida · contacto manual", ""] };
+  async function renderAvisos() {
+    const turno = ++state.turno;
+    const rows = await must(client().from("tienda_notificaciones").select("id,created_at,tipo,evento,destinatario,estado,intentos,ultimo_error,enviada_at,proveedor_id,financiero,reenvio_de,datos").order("created_at", { ascending: false }).limit(200)) || [];
+    const ref = (n) => (n.datos && (n.datos.operacion || n.datos.liquidacion)) || "";
+    const procesar = el("button", { class: "ta-btn small soft", type: "button", text: "Enviar avisos pendientes", onclick: () => run(async () => { await procesarAvisos(); await renderAvisos(); toast("Procesamiento solicitado"); }) });
+    const lista = rows.map((n) => {
+      const acts = el("div", { class: "acts" });
+      const puede = n.financiero ? (finCan("prepare") || finCan("settle")) : can("store_orders", "status");
+      if (puede && n.estado === "fallida" && n.tipo === "vendedor") acts.appendChild(el("button", { class: "ta-btn small soft", type: "button", text: "Reintentar", onclick: () => run(async () => {
+        await must(client().rpc("tienda_notificacion_reintentar", { p_id: n.id })); await procesarAvisos(); await renderAvisos(); toast("Reintento solicitado");
+      }) }));
+      if (puede && n.tipo === "vendedor" && ["enviada", "fallida", "omitida"].includes(n.estado)) acts.appendChild(el("button", { class: "ta-btn small ghost", type: "button", text: "Reenviar", onclick: () => run(async () => {
+        const r = await ask({ title: "Reenviar aviso al vendedor", text: "Se crea un aviso NUEVO con el correo vigente del vendedor. Queda registrado quién y por qué.", confirmLabel: "Reenviar", fields: [{ key: "motivo", label: "Motivo (mínimo 10 caracteres)", type: "textarea", required: true }] });
+        if (!r) return; await must(client().rpc("tienda_notificacion_reenviar", { p_id: n.id, p_motivo: r.motivo })); await procesarAvisos(); await renderAvisos(); toast("Reenvío solicitado");
+      }) }));
+      return el("div", { class: "ta-row" }, [el("div", {}), el("div", {}, [
+        el("h3", { text: `${EVENTO[n.evento] || n.evento} · ${n.tipo === "vendedor" ? "Vendedor" : n.tipo === "comprador" ? "Comprador" : "Administración"}${ref(n) ? ` · ${ref(n)}` : ""}${n.reenvio_de ? " · reenvío" : ""}` }),
+        el("small", { text: `${fmtDate(n.created_at)} · ${n.destinatario || "sin correo"} · intentos ${n.intentos}${n.enviada_at ? ` · aceptada ${fmtDate(n.enviada_at)}` : ""}${n.ultimo_error ? ` · ${n.ultimo_error}` : ""}` }),
+        badge(ESTADO_AVISO, n.estado)]), acts]);
+    });
+    pintar(turno, el("div", {}, [el("div", { class: "ta-bar" }, [el("p", { class: "muted grow", text: "Los vendedores reciben solo los avisos de sus propias operaciones. «Aceptada por Brevo» no confirma la entrega: revísala en los registros de Brevo. Sin correo del vendedor, el aviso queda «omitido» y se contacta manualmente (WhatsApp)." }), procesar]),
+      lista.length ? el("div", { class: "ta-list" }, lista) : el("p", { class: "muted", text: "No hay avisos registrados." })]));
   }
 
   // ====================================================================================

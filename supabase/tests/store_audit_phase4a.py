@@ -38,8 +38,9 @@ def _():
     out = _commit_shop([("clave-p4a-1", PH3(61), items((V1, 3))), ("clave-p4a-2", PH3(62), items((V1, 2)))])
     if "ERROR" in out:
         return [(False, "preparación: " + out[:200])]
-    # Se paga la primera orden como superadmin y se vencen ambas.
-    psql(f"select set_config('request.jwt.claims','{SA_CLAIMS()}',false); set role authenticated; select tienda_confirmar_pago((select id from tienda_ordenes order by numero limit 1),'x');")
+    # Se paga la primera orden (RC7, DEC-1: con la autorización de confirmar pagos, no como superadmin) y se vencen ambas.
+    pago = f'{{"sub":"{U["ORD_PAY"]}","role":"authenticated"}}'
+    psql(f"select set_config('request.jwt.claims','{pago}',false); set role authenticated; select tienda_confirmar_pago((select id from tienda_ordenes order by numero limit 1),'x');")
     psql(PAST + ";")
     cmd = psql("select command from cron.job where jobname = 'tienda-expirar-reservas'").strip()
     if not cmd:

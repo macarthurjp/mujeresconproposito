@@ -7,7 +7,7 @@ import { Group, Row, SwitchRow } from '@/components/form';
 import { tapFeedback } from '@/components/ui';
 import { C, sans } from '@/constants/theme';
 import {
-  ADMIN_MODULES, ADMIN_PERMISSION_CATALOG, assignAdminRole, listAdminRoleAssignments, listAdminRoles, listAdminUserOverrides,
+  APP_EDITABLE_MODULES, APP_EDITABLE_CATALOG, assignAdminRole, listAdminRoleAssignments, listAdminRoles, listAdminUserOverrides,
   listAllAdminRolePermissions, listUsers, removeAdminRoleAssignment, saveAdminRole, saveAdminRolePermissions, saveAdminUserOverrides,
   type AdminRole, type ManagedUser,
 } from '@/lib/admin';
@@ -31,10 +31,10 @@ const countLabel = (n: number, one: string, many: string) => `${n} ${n === 1 ? o
 
 /** Toggles for one role, grouped by module, with quick presets and a readable summary. */
 function PermissionEditor({ viewOnly, value, onChange }: { viewOnly: boolean; value: string[]; onChange: (next: string[]) => void }) {
-  const preset = (actions: string[] | null) => onChange(ADMIN_PERMISSION_CATALOG
+  const preset = (actions: string[] | null) => onChange(APP_EDITABLE_CATALOG
     .filter((p) => (actions === null || actions.includes(actionOf(p.key))) && (!viewOnly || actionOf(p.key) === 'view'))
     .map((p) => p.key));
-  const summary = ADMIN_MODULES.map((module) => ({
+  const summary = APP_EDITABLE_MODULES.map((module) => ({
     label: module.label,
     actions: module.permissions.filter((p) => value.includes(`${module.key}.${p.key}`)).map((p) => p.label.toLowerCase()),
   })).filter((line) => line.actions.length);
@@ -60,7 +60,7 @@ function PermissionEditor({ viewOnly, value, onChange }: { viewOnly: boolean; va
           </Pressable>
         ))}
       </View>
-      {ADMIN_MODULES.map((module) => (
+      {APP_EDITABLE_MODULES.map((module) => (
         <Group key={module.key} header={module.label}>
           {module.permissions.filter((p) => !viewOnly || p.key === 'view').map((p) => {
             const key = `${module.key}.${p.key}`;
@@ -129,9 +129,9 @@ export default function AdminRoles() {
   };
   const confirmSensitive = (role: AdminRole, next: string[], onOk: () => void) => {
     const before = rolePerms[role.id] ?? [];
-    const risky = ADMIN_PERMISSION_CATALOG.filter((p) => next.includes(p.key) && SENSITIVE.has(actionOf(p.key)) && !before.includes(p.key));
+    const risky = APP_EDITABLE_CATALOG.filter((p) => next.includes(p.key) && SENSITIVE.has(actionOf(p.key)) && !before.includes(p.key));
     if (!risky.length) return onOk();
-    const lines = risky.map((p) => `• ${ADMIN_MODULES.find((m) => m.key === p.module)?.label}: ${p.label.toLowerCase()}`).join('\n');
+    const lines = risky.map((p) => `• ${APP_EDITABLE_MODULES.find((m) => m.key === p.module)?.label}: ${p.label.toLowerCase()}`).join('\n');
     Alert.alert('Permisos importantes', `Las personas con el rol «${role.name}» podrán:\n${lines}\n\n¿Continuar?`, [
       { text: 'Revisar', style: 'cancel' }, { text: 'Continuar', onPress: onOk },
     ]);
@@ -189,7 +189,7 @@ export default function AdminRoles() {
     try {
       const current = await listAdminUserOverrides(u.userId);
       const next: Record<string, boolean | null> = {};
-      ADMIN_PERMISSION_CATALOG.forEach((p) => { next[p.key] = current[p.key] ?? null; });
+      APP_EDITABLE_CATALOG.forEach((p) => { next[p.key] = current[p.key] ?? null; });
       setOverrides(next); setOverrideUser(u);
     } catch (e) { Alert.alert('No se pudieron leer las excepciones', e instanceof Error ? e.message : ''); }
   };
@@ -367,7 +367,7 @@ export default function AdminRoles() {
           <Text style={s.personName}>{overrideUser?.nombre || 'Sin nombre'}</Text>
           <Text style={s.personEmail}>{overrideUser?.email} · {overrideRole?.name ?? 'Sin rol'}</Text>
           <Text style={[s.hint, { marginHorizontal: 0, marginTop: 10 }]}>Toca un permiso para cambiarlo solo para esta persona: Heredar (lo que diga su rol) → Permitir → Denegar.{overrideRole?.view_only ? ' Su rol es de solo lectura: solo puedes ajustar qué puede ver.' : ''}</Text>
-          {ADMIN_MODULES.map((module) => (
+          {APP_EDITABLE_MODULES.map((module) => (
             <Group key={module.key} header={module.label}>
               {module.permissions.filter((p) => !overrideRole?.view_only || p.key === 'view').map((p) => {
                 const key = `${module.key}.${p.key}`; const v = overrides[key] ?? null;

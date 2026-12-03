@@ -26,7 +26,7 @@ if os.environ.get("PGHOST", "127.0.0.1") not in ("127.0.0.1", "localhost", ""): 
 FIN_RC5 = "20261204110000"
 MIGS = sorted(m for m in os.listdir(os.path.join(SB, "migrations")) if m[:14] > CORTE)
 RC5 = [m for m in MIGS if m[:14] <= FIN_RC5]
-RC6 = [m for m in MIGS if m[:14] > FIN_RC5]
+RC6 = [m for m in MIGS if FIN_RC5 < m[:14] < "20261206000000"]   # solo RC6 (RC6→RC7: recuperacion_rc7_docker.sh)
 SA = "00000000-0000-0000-0000-00000000ab01"
 R = []
 

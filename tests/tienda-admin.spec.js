@@ -56,7 +56,7 @@ async function setup(page, opts = {}) {
       log.ordenesServidas = (log.ordenesServidas || 0) + 1;
       return;
     }
-    if (path === "/rest/v1/tienda_notificaciones") return json([]);
+    if (path === "/rest/v1/tienda_notificaciones") return json(opts.avisos || []);
     if (path === "/rest/v1/tienda_liquidaciones" || path === "/rest/v1/tienda_ajustes") return json([]);
     // RC6
     if (path === "/rest/v1/rpc/tienda_mis_permisos_financieros") return json({ superadministrador: superAdmin, explicitos: fin });
@@ -65,6 +65,9 @@ async function setup(page, opts = {}) {
     if (path === "/rest/v1/rpc/tienda_liquidables") { log.rpc.tienda_liquidables = body; return json(opts.liquidables || []); }
     if (path === "/rest/v1/tienda_vendedores" && req.method() === "GET") return json(opts.vendedoresTabla || []);
     if (path === "/rest/v1/tienda_liquidaciones_vendedor" && req.method() === "GET") return json(opts.liquidaciones || []);
+    // RC7: el panel lee las liquidaciones (saldo, cobros, regularizaciones, responsables) con una sola RPC.
+    if (path === "/rest/v1/rpc/tienda_liquidaciones_admin") return json(opts.liquidaciones || []);
+    if (path === "/functions/v1/send-store-notifications") { (log.avisos = log.avisos || []).push(body); return json({ ok: true, sent: 0, failed: 0 }); }
     if (path === "/rest/v1/tienda_ajustes_vendedor" && req.method() === "GET") return json([]);
     if (path === "/rest/v1/tienda_justificantes" && req.method() === "GET") return json(opts.justificantes || []);
     if (path === "/rest/v1/rpc/tienda_orden_admin") return json(opts.detail || ORD_DETAIL);
@@ -100,7 +103,8 @@ test("un rol sin permisos de tienda ve el aviso de acceso denegado", async ({ pa
 test("las pestañas dependen de los permisos del rol", async ({ page }) => {
   await setup(page, { perms: ["store_articles.view", "store_orders.view"] });
   await page.goto("/tienda-admin.html");
-  await expect.poll(() => tabNames(page)).toEqual(["Artículos", "Órdenes"]);
+  // RC7 (DEC-4): quien consulta pedidos ve también la pestaña «Avisos» (historial de notificaciones).
+  await expect.poll(() => tabNames(page)).toEqual(["Artículos", "Órdenes", "Avisos"]);
   // Solo lectura: sin botón de crear ni de publicar.
   await expect(page.getByRole("button", { name: "Nuevo artículo" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Publicar" })).toHaveCount(0);
@@ -391,16 +395,26 @@ test("RC6 (DR-49): sin store_finance.refund explícito (y sin ser superadministr
   await expect(page.getByRole("button", { name: "Reembolsar" })).toHaveCount(0);
 });
 
-test("RC6 (DR-49): superadministrador sin permiso explícito → el reembolso exige y envía el motivo excepcional", async ({ page }) => {
-  const log = await abrirMulti(page, { superAdmin: true, fin: [] });
+// RC7 (DEC-1) sustituye DR-49: el superadministrador ya no actúa con motivo excepcional. Sin autorización financiera no hay
+// «Reembolsar» (ni campo de motivo); con ella, el reembolso se envía sin p_excepcion.
+test("RC7 (DEC-1): superadministrador sin autorización financiera → sin «Reembolsar» ni intervención excepcional", async ({ page }) => {
+  await abrirMulti(page, { superAdmin: true, fin: [], perms: ALL.filter((k) => !["store_orders.confirm_payment", "store_finance.refund", "store_finance.prepare", "store_finance.settle", "store_finance.receipts", "store_finance.export"].includes(k)) });
+  await expect(opCard(page, OPA.referencia).getByRole("button", { name: "Reembolsar" })).toHaveCount(0);
+  await expect(opCard(page, OPB.referencia).getByRole("button", { name: "Confirmar pago" })).toHaveCount(0);
+  await expect(page.getByText(/intervención excepcional/)).toHaveCount(0);
+});
+
+test("RC7 (DEC-1): superadministrador CON autorización financiera reembolsa sin motivo excepcional", async ({ page }) => {
+  const log = await abrirMulti(page, { superAdmin: true, fin: ["refund"] });
   await opCard(page, OPA.referencia).getByRole("button", { name: "Reembolsar" }).click();
   const dlg = page.getByRole("dialog", { name: `Reembolso · ${OPA.referencia}` });
   await dlg.getByLabel("Tipo de reembolso").selectOption("total");
   await dlg.getByLabel("Motivo (mínimo 5 caracteres)").fill("Error de cobro duplicado");
-  await dlg.getByLabel(/intervención excepcional/).fill("Tesorera ausente; autorizado por la junta el 3/12");
+  await expect(dlg.getByLabel(/intervención excepcional/)).toHaveCount(0);
   await dlg.getByRole("button", { name: "Registrar reembolso" }).click();
   await expect(page.locator("#toast")).toContainText("Orden actualizada");
-  expect(log.rpc.tienda_reembolsar_total.p_excepcion).toBe("Tesorera ausente; autorizado por la junta el 3/12");
+  expect(log.rpc.tienda_reembolsar_total.p_excepcion ?? null).toBeNull();
+  await expect.poll(() => (log.avisos || []).length).toBeGreaterThan(0);   // DEC-4: se pide enviar los avisos registrados
 });
 
 test("RC6: cancelar una operación pendiente no toca la otra", async ({ page }) => {
@@ -470,8 +484,12 @@ test("RC6: solo con store_vendors.view la ficha es de lectura y no hay alta ni d
   await expect(page.getByRole("dialog").getByLabel("Nombre comercial (público)")).toBeDisabled();
 });
 
-const LIQ = { id: "lq1", numero: "LIQ-V0001-000001", vendedor_id: "vd1", estado: "preparada", aporte_bruto: 100, ajustes_aplicados: 20, aporte_neto: 80, preparada_at: "2026-12-04T10:00:00Z",
-  tienda_vendedores: { codigo: "V0001", nombre_comercial: "Taller Ana" }, tienda_conciliaciones: [] };
+// RC7: liquidaciones tal como las devuelve tienda_liquidaciones_admin (saldo, cobros y responsables calculados en el servidor).
+const OTRA = "11111111-1111-1111-1111-111111111111";
+const SALDO0 = { esperado: 80, validado: 0, en_validacion: 0, regularizado: 0, pendiente: 80, exceso: 0, exceso_tratado: 0, exceso_pendiente: 0, comisiones_dop: 0, elegible_cierre: false };
+const LIQ = { id: "lq1", numero: "LIQ-V0001-000001", vendedor_id: "vd1", vendedor: "Taller Ana", codigo: "V0001", estado: "validada", aporte_bruto: 100, ajustes_aplicados: 20, aporte_neto: 80,
+  preparada_at: "2026-12-04T10:00:00Z", preparada_por: OTRA, preparada_por_nombre: "Tesorería A", validada_por: UID, validada_por_nombre: "Tesorería B", validada_at: "2026-12-04T11:00:00Z",
+  doble_validacion: true, saldo: SALDO0, operaciones: [{ referencia: "MCP-2026-000001-V0001", aporte_exigible: 100, vigente: true }], cobros: [], regularizaciones: [] };
 
 test("RC6: preparar liquidación por vendedor con las operaciones elegidas (nunca tienda_liquidar)", async ({ page }) => {
   const log = await setup(page, { liquidables: [{ id: "opA", referencia: OPA.referencia, pedido: ORD.numero, entregada_at: "2026-12-03T10:00:00Z", total: 1180, aporte: 100, exigible: 100 }] });
@@ -483,40 +501,104 @@ test("RC6: preparar liquidación por vendedor con las operaciones elegidas (nunc
   await page.getByRole("checkbox", { name: `Incluir ${OPA.referencia}` }).check();
   await page.getByRole("button", { name: "Preparar liquidación" }).click();
   await page.getByRole("dialog", { name: "Preparar liquidación" }).getByRole("button", { name: "Preparar" }).click();
-  await expect(page.locator("#toast")).toContainText("Liquidación preparada");
+  await expect(page.locator("#toast")).toContainText("pendiente de validación por otra persona");
   expect(log.rpc.tienda_liquidacion_preparar).toEqual({ p_vendedor: "vd1", p_operaciones: ["opA"], p_desde: null, p_hasta: null, p_notas: null, p_excepcion: null });
   expect(log.calls).not.toContain("tienda_liquidar");
 });
 
-test("RC6: conciliación en EUR exige tipo de cambio y confirmar llama a la función con la fecha", async ({ page }) => {
+// RC6 registraba la conciliación sobre una liquidación preparada y la confirmaba con cualquier diferencia. RC7 (DEC-2/DEC-3):
+// cobro parcial sobre una liquidación VALIDADA y cierre solo cuando el servidor la marca como lista (pendiente 0).
+test("RC7: cobro en EUR exige tipo de cambio; «Cerrar» solo con saldo cubierto y por otra persona que quien preparó", async ({ page }) => {
   const log = await setup(page, { liquidaciones: [LIQ] });
   await page.goto("/tienda-admin.html");
   await page.getByRole("tab", { name: "Aportes y reportes" }).click();
   const row = page.getByLabel(`Liquidación ${LIQ.numero}`);
-  await expect(row).toContainText("neto RD$ 80.00");
-  await row.getByRole("button", { name: "Registrar conciliación" }).click();
-  const d = page.getByRole("dialog", { name: `Conciliación · ${LIQ.numero}` });
+  await expect(row).toContainText("esperado RD$ 80.00");
+  await expect(row).toContainText("Preparó Tesorería A");
+  await row.getByRole("button", { name: "Registrar cobro" }).click();
+  const d = page.getByRole("dialog", { name: `Registrar cobro · ${LIQ.numero}` });
   await d.getByLabel("Moneda recibida").selectOption("EUR");
   await d.getByLabel("Importe bruto recibido").fill("1.30");
-  await d.getByRole("button", { name: "Registrar" }).click();
+  await d.getByRole("button", { name: "Registrar cobro" }).click();
   await expect(d.locator(".t-error")).toContainText("tipo de cambio");
   await d.getByLabel("Tipo de cambio efectivo (DOP por 1 unidad)").fill("62.5");
-  await d.getByRole("button", { name: "Registrar" }).click();
-  await expect(page.locator("#toast")).toContainText("Conciliación registrada");
+  await d.getByRole("button", { name: "Registrar cobro" }).click();
+  await expect(page.locator("#toast")).toContainText("Cobro registrado");
   expect(log.rpc.tienda_conciliacion_registrar.p_datos).toMatchObject({ moneda: "EUR", importe_bruto: "1.30", tipo_cambio: "62.5", metodo: "transferencia" });
-  await page.getByLabel(`Liquidación ${LIQ.numero}`).getByRole("button", { name: "Confirmar" }).click();
-  await page.getByRole("dialog", { name: `Confirmar ${LIQ.numero}` }).getByRole("button", { name: "Confirmar liquidación" }).click();
-  await expect(page.locator("#toast")).toContainText("Liquidación confirmada");
+  // El servidor decide si se puede cerrar; la interfaz solo pide la fecha y llama sin motivo excepcional.
+  await page.getByLabel(`Liquidación ${LIQ.numero}`).getByRole("button", { name: "Cerrar liquidación" }).click();
+  await page.getByRole("dialog", { name: `Cerrar ${LIQ.numero}` }).getByRole("button", { name: "Cerrar liquidación" }).click();
+  await expect(page.locator("#toast")).toContainText("Liquidación cerrada");
   expect(log.rpc.tienda_liquidacion_confirmar).toMatchObject({ p_liquidacion: "lq1", p_excepcion: null });
 });
 
-test("RC6: sin prepare/settle explícitos no hay acciones de liquidación (solo consulta)", async ({ page }) => {
-  await setup(page, { fin: ["view", "contributions"], liquidaciones: [LIQ] });
+test("RC7 (DEC-2): quien preparó no ve «Validar» ni «Cerrar»; otra persona valida y valida cobros ajenos", async ({ page }) => {
+  const mia = { ...LIQ, id: "lq2", numero: "LIQ-V0001-000002", estado: "preparada", preparada_por: UID, validada_por: null, validada_por_nombre: null };
+  const ajena = { ...LIQ, id: "lq3", numero: "LIQ-V0001-000003", estado: "preparada", validada_por: null, validada_por_nombre: null };
+  const cobro = { id: "c1", fecha: "2026-12-04", metodo: "transferencia", referencia_bancaria: "TRF-1", moneda: "DOP", importe_bruto: 80, comision: 0, comision_moneda: "DOP",
+    tipo_cambio: 1, equivalente_dop: 80, estado: "registrada", created_by: OTRA, registrado_por_nombre: "Tesorería A", justificantes: [{ id: "j1", nombre: "extracto.pdf", mime: "application/pdf" }] };
+  const conCobro = { ...LIQ, id: "lq4", numero: "LIQ-V0001-000004", cobros: [cobro, { ...cobro, id: "c2", referencia_bancaria: "TRF-2", created_by: UID, registrado_por_nombre: "yo" }] };
+  const log = await setup(page, { liquidaciones: [mia, ajena, conCobro] });
+  await page.goto("/tienda-admin.html");
+  await page.getByRole("tab", { name: "Aportes y reportes" }).click();
+  const rMia = page.getByLabel(`Liquidación ${mia.numero}`);
+  await expect(rMia.getByRole("button", { name: "Validar" })).toHaveCount(0);
+  await expect(rMia).toContainText("debe validarla otra persona");
+  await page.getByLabel(`Liquidación ${ajena.numero}`).getByRole("button", { name: "Validar", exact: true }).click();
+  await page.getByRole("dialog", { name: `Validar ${ajena.numero}` }).getByRole("button", { name: "Validar" }).click();
+  await expect(page.locator("#toast")).toContainText("Liquidación validada");
+  expect(log.rpc.tienda_liquidacion_validar).toEqual({ p_liquidacion: "lq3", p_aprobar: true, p_motivo: null });
+  const rCobro = page.getByLabel(`Liquidación ${conCobro.numero}`);
+  await expect(rCobro.getByRole("button", { name: "Validar cobro" })).toHaveCount(1);          // solo el registrado por otra persona
+  await rCobro.getByRole("button", { name: "Validar cobro" }).click();
+  await expect(page.locator("#toast")).toContainText("Cobro validado");
+  expect(log.rpc.tienda_cobro_validar).toEqual({ p_cobro: "c1", p_aprobar: true, p_motivo: null });
+});
+
+test("RC6/RC7: sin prepare/settle explícitos no hay acciones de liquidación (solo consulta)", async ({ page }) => {
+  await setup(page, { fin: ["view", "contributions"], liquidaciones: [LIQ, { ...LIQ, id: "lq9", numero: "LIQ-V0001-000009", estado: "preparada" }] });
   await page.goto("/tienda-admin.html");
   await page.getByRole("tab", { name: "Aportes y reportes" }).click();
   await expect(page.getByLabel(`Liquidación ${LIQ.numero}`)).toBeVisible();
-  for (const n of ["Registrar conciliación", "Confirmar", "Descartar", "Preparar liquidación"]) await expect(page.getByRole("button", { name: n, exact: true })).toHaveCount(0);
+  for (const n of ["Registrar cobro", "Cerrar liquidación", "Validar", "Devolver para corrección", "Proponer regularización", "Descartar", "Preparar liquidación", "Registrar conciliación", "Confirmar"]) await expect(page.getByRole("button", { name: n, exact: true })).toHaveCount(0);
   await expect(page.getByLabel("Vendedor a liquidar")).toHaveCount(0);
+});
+
+test("RC7 (DEC-4): «Avisos» muestra el historial; reenvío con motivo, reintento de fallidos y «aceptada» ≠ «entregada»", async ({ page }) => {
+  const base = { tipo: "vendedor", intentos: 1, financiero: false, reenvio_de: null, proveedor_id: null, ultimo_error: null, enviada_at: null };
+  const avisos = [
+    { ...base, id: "n1", created_at: "2026-12-05T10:00:00Z", evento: "pedido_nuevo", destinatario: "taller@example.org", estado: "enviada", enviada_at: "2026-12-05T10:00:05Z", datos: { operacion: "MCP-2026-000001-V0001" } },
+    { ...base, id: "n2", created_at: "2026-12-05T11:00:00Z", evento: "pago_registrado", destinatario: "taller@example.org", estado: "fallida", ultimo_error: "Brevo 401", datos: { operacion: "MCP-2026-000001-V0001" } },
+    { ...base, id: "n3", created_at: "2026-12-05T12:00:00Z", evento: "pedido_nuevo", destinatario: "", estado: "omitida", intentos: 0, ultimo_error: "El vendedor no tiene correo", datos: { operacion: "MCP-2026-000001-V0002" } },
+  ];
+  const log = await setup(page, { avisos });
+  await page.goto("/tienda-admin.html");
+  await page.getByRole("tab", { name: "Avisos" }).click();
+  await expect(page.getByText("Aceptada por Brevo", { exact: true })).toBeVisible();
+  await expect(page.getByText("Omitida · contacto manual")).toBeVisible();
+  await expect(page.getByText(/no confirma la entrega/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Reintentar" })).toHaveCount(1);          // solo el fallido
+  await page.getByRole("button", { name: "Reintentar" }).click();
+  await expect(page.locator("#toast")).toContainText("Reintento solicitado");
+  expect(log.rpc.tienda_notificacion_reintentar).toEqual({ p_id: "n2" });
+  await page.getByRole("button", { name: "Reenviar" }).first().click();
+  const d = page.getByRole("dialog", { name: "Reenviar aviso al vendedor" });
+  await d.getByRole("button", { name: "Reenviar" }).click();
+  await expect(d.locator(".t-error")).toContainText("obligatorio");
+  await d.getByLabel("Motivo (mínimo 10 caracteres)").fill("El vendedor no encuentra el correo");
+  await d.getByRole("button", { name: "Reenviar" }).click();
+  await expect(page.locator("#toast")).toContainText("Reenvío solicitado");
+  expect(log.rpc.tienda_notificacion_reenviar).toEqual({ p_id: "n1", p_motivo: "El vendedor no encuentra el correo" });
+  expect((log.avisos || []).every((b) => b.pendientes === true)).toBe(true);
+});
+
+test("RC7 (DEC-4): sin permiso de estados no hay reintento ni reenvío de avisos de pedido", async ({ page }) => {
+  await setup(page, { perms: ["store_orders.view"], fin: [], avisos: [{ id: "n2", tipo: "vendedor", evento: "pago_registrado", destinatario: "t@example.org", estado: "fallida", intentos: 1, financiero: false, created_at: "2026-12-05T11:00:00Z", datos: {} }] });
+  await page.goto("/tienda-admin.html");
+  await page.getByRole("tab", { name: "Avisos" }).click();
+  await expect(page.getByText("Fallida", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Reintentar" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Reenviar" })).toHaveCount(0);
 });
 
 // Lector mínimo de .xlsx (zip): devuelve el texto de todas las entradas XML.

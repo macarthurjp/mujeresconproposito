@@ -4,16 +4,20 @@
 //  - Cada envío queda registrado; si uno falla, la orden sigue intacta y se puede reintentar.
 //  - El comprador nunca recibe aportes ni datos internos; el PDF se descarga con un enlace seguro.
 //  - RC6: el correo agrupa los artículos por vendedor (plantillas.ts).
+//  - RC7 (DEC-4): además envía los avisos a VENDEDORES de la bandeja de salida (tienda_notificaciones, tipo «vendedor»), creados por
+//    la base en la misma transacción que cada evento. Con {"pendientes": true} solo procesa esa cola (lo pide la web de
+//    administración tras una acción; nunca crea avisos nuevos). «Enviada» = aceptada por Brevo, no entregada.
 import { corsHeaders, jsonResponse, requiredEnv } from "../_shared/http.ts";
 import { sendEmail } from "../_shared/email.ts";
 import { serviceRest } from "../_shared/turnstile.ts";
 import { sitioPublico } from "../_shared/site.ts";
 import { adminEmail, buyerEmail, type Orden } from "./plantillas.ts";
+import { enviarAvisosVendedores } from "./cola-vendedores.ts";
 
 // Producción: siempre https://mcp930.org. Staging Docker: web local (SITE_URL), ver _shared/site.ts.
 const SITE = sitioPublico();
 
-async function isAuthorized(req: Request) {
+async function isAuthorized(req: Request, soloCola = false) {
   const bearer = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
   if (!bearer) return false;
   if (bearer === requiredEnv("SUPABASE_SERVICE_ROLE_KEY")) return true;   // llamada interna
@@ -23,9 +27,12 @@ async function isAuthorized(req: Request) {
   if (!userResponse.ok) return false;
   const user = await userResponse.json();
   if (!user?.id) return false;
-  const check = await serviceRest("rpc/admin_user_has_permission", {
-    method: "POST", body: JSON.stringify({ p_user_id: user.id, p_module: "store_orders", p_action: "status" }),
-  });
+  // Procesar la cola (solo lo ya registrado) basta con poder consultar pedidos o finanzas; reintentar un pedido exige «status».
+  const check = soloCola
+    ? await serviceRest("rpc/tienda_puede_procesar_notificaciones", { method: "POST", body: JSON.stringify({ p_user: user.id }) })
+    : await serviceRest("rpc/admin_user_has_permission", {
+      method: "POST", body: JSON.stringify({ p_user_id: user.id, p_module: "store_orders", p_action: "status" }),
+    });
   return check.ok && (await check.json()) === true;
 }
 
@@ -34,8 +41,14 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return jsonResponse({ ok: false, error: "Method not allowed" }, 405);
 
   try {
+    const body = await req.json().catch(() => ({}));
+    if (body?.pendientes === true) {
+      if (!(await isAuthorized(req, true))) return jsonResponse({ ok: false, error: "No autorizado." }, 401);
+      const r = await enviarAvisosVendedores();
+      return jsonResponse({ ok: r.failed === 0, ...r });
+    }
     if (!(await isAuthorized(req))) return jsonResponse({ ok: false, error: "No autorizado." }, 401);
-    const { orden_id: ordenId } = await req.json();
+    const ordenId = body?.orden_id;
     if (!/^[0-9a-f-]{36}$/i.test(String(ordenId))) return jsonResponse({ ok: false, error: "Orden inválida." }, 400);
 
     // RC6: con sus operaciones por vendedor (instantánea de nombre, teléfono público e instrucciones de pago).
@@ -87,7 +100,10 @@ Deno.serve(async (req) => {
       await serviceRest("rpc/tienda_notificacion_resultado", { method: "POST", body: JSON.stringify({ p_id: item.id, p_ok: ok, p_error: ok ? null : error }) });
       ok ? sent++ : failed++;
     }
-    return jsonResponse({ ok: failed === 0, sent, failed });
+    // RC7: avisos a los vendedores de este pedido (y de cualquier otro evento pendiente). Un fallo aquí no afecta al pedido.
+    let vendedores = { sent: 0, failed: 0 };
+    try { vendedores = await enviarAvisosVendedores(); } catch (e) { console.error("Cola de avisos a vendedores", e); }
+    return jsonResponse({ ok: failed === 0 && vendedores.failed === 0, sent, failed, vendedores });
   } catch (error) {
     console.error(error);
     return jsonResponse({ ok: false, error: "No se pudieron enviar las notificaciones." }, 500);
