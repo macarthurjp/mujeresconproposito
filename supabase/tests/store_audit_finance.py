@@ -61,58 +61,110 @@ def _():
     ])
 
 
+# --- RC6 (DR-45/DR-47/DR-48/DR-49): la liquidación de RC5 por pedido (tienda_liquidar) queda sustituida por la liquidación por
+# vendedor en dos pasos (preparar y confirmar) con conciliación y justificante. Las pruebas 21/22 y 14 conservan su INTENCIÓN
+# (permisos, no duplicar, historial intocable, ajuste al reembolsar algo ya liquidado) adaptadas al flujo nuevo. Cambio deliberado:
+# una venta pagada pero NO entregada ya no es liquidable (antes sí: hallazgo I-02 / P10).
+def OP(total):
+    return f"(select s.id from tienda_orden_vendedores s join tienda_ordenes o on o.id = s.orden_id where o.total = {total})"
+
+
+OP1, OP2, OP3 = OP(2124), OP(2360), OP(590)
+O4 = "(select id from tienda_ordenes where total = 1062)"   # CAM-001 x1: aporte 180
+LIQ = "(select id from tienda_liquidaciones_vendedor where estado = 'preparada' and numero like 'LIQ-V%' order by preparada_at desc limit 1)"
+ARCHIVO = "aaaaaaaa-0000-4000-8000-000000000001.pdf"
+
+
+def preparar(ops, extra=""):
+    return f"select tienda_liquidacion_preparar('{VENDEDOR}', array[{', '.join(ops)}]::uuid[]{extra})"
+
+
+def conciliar_y_justificar(importe):
+    return [
+        ("SETTLE", f"select set_config('t.conc', tienda_conciliacion_registrar({LIQ}, ('{{\"fecha\":\"' || current_date || '\",\"moneda\":\"DOP\",\"importe_bruto\":{importe},\"referencia_bancaria\":\"TRF-1\"}}')::jsonb)::text, false)", "ok"),
+        ("SETTLE", f"insert into storage.objects (bucket_id, name, owner, metadata) values ('tienda-justificantes', 'conciliaciones/' || current_setting('t.conc') || '/{ARCHIVO}', auth.uid(), '{{\"mimetype\":\"application/pdf\",\"size\":2048}}')", "ok"),
+        ("SETTLE", f"select tienda_justificante_registrar('conciliacion', current_setting('t.conc')::uuid, 'conciliaciones/' || current_setting('t.conc') || '/{ARCHIVO}', 'extracto.pdf') is not null", ("val", "t")),
+    ]
+
+
+ENTREGAR = [("ORD_DELIVER", f"select tienda_entregar_orden({O1})", "ok"), ("ORD_DELIVER", f"select tienda_entregar_orden({O2})", "ok")]
+LIQUIDAR_O1_O2 = ENTREGAR + [("SETTLE", preparar([OP1, OP2]), "ok")] + conciliar_y_justificar(1360) + [("SETTLE", f"select tienda_liquidacion_confirmar({LIQ})", "ok")]
+
+
 @test("21/22  Liquidación de aportes y prevención de liquidaciones duplicadas")
 def _():
     return run_scenario(FIN_SETUP + [
+        check("SETTLE", "select count(*) from tienda_aportes_pendientes()", "0"),                                   # pagadas, sin entregar: no exigibles (DR-45)
+        ("SETTLE", preparar([OP1]), ("err", "no está entregada")),
+    ] + ENTREGAR + [
         check("SETTLE", "select count(*) from tienda_aportes_pendientes()", "2"),
         check("FIN", "select sum(aporte) from tienda_aportes_pendientes()", "1360.00"),
         ("ORD_VIEW", "select count(*) from tienda_aportes_pendientes()", ("err", "permiso")),
-        ("FIN", f"select tienda_liquidar(array[{O1}], current_date, 'x')", ("err", "permiso")),
-        ("ORD_PAY", f"select tienda_liquidar(array[{O1}], current_date, 'x')", ("err", "permiso")),
-        ("SETTLE", f"select tienda_liquidar(array[{O3}], current_date, 'x')", ("err", "no es liquidable")),                       # sin pagar
-        ("SETTLE", f"select tienda_liquidar(array[{O1}, {O3}], current_date, 'x')", ("err", "no es liquidable")),                 # mezcla
-        ("SETTLE", f"select tienda_liquidar(array[{O1}], current_date + 1, 'x')", ("err", "fecha")),
-        ("SETTLE", "select tienda_liquidar('{}', current_date, 'x')", ("err", "entre 1 y 500")),
-        ("SETTLE", f"select tienda_liquidar(array[{O1}, {O2}, {O1}], current_date, 'Transferencia a la comunidad')", "ok"),     # duplicados en el arreglo se ignoran
-        check("SA", "select importe_total || '|' || referencia from tienda_liquidaciones", "1360.00|Transferencia a la comunidad"),
-        check("SA", "select count(*) from tienda_liquidacion_ordenes", "2"),
-        ("SETTLE", f"select tienda_liquidar(array[{O1}], current_date, 'otra vez')", ("err", "no es liquidable")),                # segunda liquidación de la misma venta
-        ("SETTLE", f"select tienda_liquidar(array[{O2}], current_date, 'otra vez')", ("err", "no es liquidable")),
+        ("FIN", preparar([OP1]), ("err", "permiso")),
+        ("ORD_PAY", preparar([OP1]), ("err", "permiso")),
+        ("SETTLE", preparar([OP3]), ("err", "no es liquidable")),                                                   # sin pagar
+        ("SETTLE", preparar([OP1, OP3]), ("err", "no es liquidable")),                                              # mezcla
+        ("SETTLE", f"select tienda_liquidacion_preparar('{VENDEDOR}', '{{}}'::uuid[])", ("err", "entre 1 y 500")),
+        ("SETTLE", preparar([OP1], ", current_date, current_date - 1"), ("err", "periodo")),
+        ("SETTLE", f"select tienda_liquidar(array[{O1}], current_date, 'x')", ("err", "sustituida")),             # RPC de RC5 inutilizada
+        ("SETTLE", preparar([OP1, OP2, OP1]), "ok"),                                                                # duplicados en el arreglo se ignoran
+        check("SA", "select aporte_bruto || '|' || ajustes_aplicados || '|' || aporte_neto || '|' || estado from tienda_liquidaciones_vendedor", "1360.00|0.00|1360.00|preparada"),
+        check("SA", "select count(*) from tienda_liquidacion_items where activo", "2"),
+        ("SETTLE", preparar([OP1]), ("err", "ya está incluida")),                                                   # segunda liquidación de la misma venta
+        ("SETTLE", preparar([OP2]), ("err", "ya está incluida")),
         # También bloqueado en la tabla, aunque alguien saltara la función.
-        ("service", f"insert into tienda_liquidaciones (id, fecha_entrega, importe_total) values ('99999999-9999-9999-9999-999999999999', current_date, 1)", "ok"),
-        ("service", f"insert into tienda_liquidacion_ordenes values ('99999999-9999-9999-9999-999999999999', {O1}, 360)", ("err", "duplicate key")),
+        ("service", f"insert into tienda_liquidaciones_vendedor (id, numero, vendedor_id, aporte_bruto, aporte_neto) values ('99999999-9999-9999-9999-999999999999', 'SEÑUELO', '{VENDEDOR}', 1, 1)", "ok"),
+        ("service", f"insert into tienda_liquidacion_items (liquidacion_id, orden_vendedor_id, aporte_exigible) values ('99999999-9999-9999-9999-999999999999', {OP1}, 360)", ("err", "no liquidable")),
+        ("SETTLE", f"select tienda_liquidacion_confirmar({LIQ})", ("err", "conciliación")),                         # sin conciliación (P17)
+    ] + conciliar_y_justificar(1360) + [
+        ("FIN", f"select tienda_liquidacion_confirmar({LIQ})", ("err", "permiso")),
+        ("SA", f"select tienda_liquidacion_confirmar({LIQ})", ("err", "permiso explícito")),                         # super admin: no es un atajo silencioso (DR-49)
+        ("SETTLE", f"select tienda_liquidacion_confirmar({LIQ}, current_date + 1)", ("err", "futura")),
+        ("SETTLE", f"select tienda_liquidacion_confirmar({LIQ})", "ok"),
         check("SETTLE", "select count(*) from tienda_aportes_pendientes()", "0"),
         check("FIN", "select tienda_dashboard() #>> '{aportes,entregado}'", "1360.00"),
         check("FIN", "select tienda_dashboard() #>> '{aportes,pendiente_entrega}'", "0"),
         check("FIN", "select tienda_dashboard() #>> '{aportes,confirmado}'", "1360.00"),
-        check("FIN", "select count(*) from tienda_liquidaciones where importe_total > 1", "1"),   # (la otra fila es el señuelo de arriba)
-        check("FIN", "select count(*) from tienda_auditoria where accion = 'aportes.liquidados'", "1"),
+        check("FIN", "select count(*) from tienda_liquidaciones_vendedor where estado = 'confirmada'", "1"),
+        check("FIN", "select count(*) from tienda_auditoria where accion = 'liquidacion.confirmada'", "1"),
         # Historial intocable desde los clientes.
-        ("SETTLE", "update tienda_liquidaciones set importe_total = 1", ("err", "permission denied")),
-        ("SA", "delete from tienda_liquidacion_ordenes", ("err", "permission denied")),
-        ("SA", "insert into tienda_liquidaciones (fecha_entrega, importe_total) values (current_date, 5)", ("err", "permission denied")),
-        ("ORD_VIEW", "select count(*) from tienda_liquidaciones", ("val", "0")),
+        ("SETTLE", "update tienda_liquidaciones_vendedor set aporte_neto = 1", ("err", "permission denied")),
+        ("SA", "delete from tienda_liquidacion_items", ("err", "permission denied")),
+        ("SA", f"insert into tienda_liquidaciones_vendedor (numero, vendedor_id, aporte_bruto, aporte_neto) values ('X', '{VENDEDOR}', 5, 5)", ("err", "permission denied")),
+        ("service", "delete from tienda_liquidaciones_vendedor", ("err", "no se elimina")),                         # ni siquiera service_role
+        ("ORD_VIEW", "select count(*) from tienda_liquidaciones_vendedor", ("val", "0")),
     ])
 
 
 @test("14  Reembolso de una venta con aporte ya entregado: ajuste, sin reescribir el historial")
 def _():
-    return run_scenario(FIN_SETUP + [
-        ("SETTLE", f"select tienda_liquidar(array[{O1}, {O2}], current_date, 'Entrega 1')", "ok"),
+    return run_scenario(FIN_SETUP + LIQUIDAR_O1_O2 + [
         ("ORD_REFUND", f"select tienda_reembolsar_orden({O1}, 'Devolución de la clienta', true)", "ok"),
-        check("FIN", "select count(*) from tienda_ajustes", "1"),
-        check("FIN", "select importe || '|' || (liquidacion_id is not null) from tienda_ajustes", "-360.00|true"),
-        check("FIN", "select importe_total from tienda_liquidaciones", "1360.00"),                       # la liquidación original no cambia
-        check("FIN", "select count(*) from tienda_liquidacion_ordenes", "2"),
-        check("FIN", "select tienda_dashboard() #>> '{aportes,confirmado}'", "1000.00"),                 # la reembolsada deja de ser aporte confirmado
+        check("FIN", "select count(*) from tienda_ajustes_vendedor", "1"),
+        check("FIN", "select importe || '|' || tipo || '|' || (liquidacion_origen_id is not null) from tienda_ajustes_vendedor", "360.00|credito_vendedor|true"),
+        check("FIN", "select aporte_neto from tienda_liquidaciones_vendedor where estado = 'confirmada'", "1360.00"),   # la liquidación original no cambia
+        check("FIN", "select count(*) from tienda_liquidacion_items where activo", "2"),
+        check("FIN", "select tienda_dashboard() #>> '{aportes,confirmado}'", "1000.00"),                 # la reembolsada deja de ser aporte vigente
         check("FIN", "select tienda_dashboard() #>> '{aportes,ajustes_por_reembolso}'", "-360.00"),
+        check("FIN", "select tienda_dashboard() #>> '{aportes,saldo_favor_vendedores}'", "360.00"),
         check("FIN", "select string_agg(r ->> 'aporte_tipo', ',' order by r ->> 'numero') filter (where r ->> 'estado_pago' = 'reembolsado') from jsonb_array_elements(tienda_reporte()) r", "sin aporte"),
-        ("SETTLE", f"select tienda_liquidar(array[{O1}], current_date, 'x')", ("err", "no es liquidable")),
-        ("EXPORT", "select count(*) from tienda_ajustes", ("val", "1")),
+        ("SETTLE", preparar([OP1]), ("err", "no es liquidable")),
+        ("EXPORT", "select count(*) from tienda_ajustes_vendedor", ("val", "1")),
+        # RC6 (DR-46): el crédito se compensa en la siguiente liquidación del MISMO vendedor, parcialmente si no alcanza.
+        crear("clave-fin-0004", BUYER, items((V1, 1))),                                                      # 900 neto, aporte 180
+        ("ORD_PAY", f"select tienda_confirmar_pago({O4})", "ok"),
+        ("ORD_DELIVER", f"select tienda_entregar_orden({O4})", "ok"),
+        ("SETTLE", preparar([OP(1062)]), "ok"),
+        check("FIN", f"select aporte_bruto || '|' || ajustes_aplicados || '|' || aporte_neto from tienda_liquidaciones_vendedor where id = {LIQ}", "180.00|180.00|0.00"),
+        check("FIN", "select a.importe - (select sum(x.importe) from tienda_ajuste_aplicaciones x where x.ajuste_id = a.id and x.activo) from tienda_ajustes_vendedor a", "180.00"),
+        ("SETTLE", f"select tienda_liquidacion_confirmar({LIQ})", "ok"),                                         # neto 0: sin importe que conciliar
+        check("FIN", "select tienda_dashboard() #>> '{aportes,saldo_favor_vendedores}'", "180.00"),
     ]) + run_scenario(FIN_SETUP + [
-        # Reembolso ANTES de entregar el aporte: no hay ajuste y la venta deja de ser liquidable.
+        # Reembolso ANTES de liquidar: reduce lo exigible (sin crédito) y la venta deja de ser liquidable.
         ("ORD_REFUND", f"select tienda_reembolsar_orden({O1}, 'Devolución', false)", "ok"),
-        check("FIN", "select count(*) from tienda_ajustes", "0"),
+        check("FIN", "select count(*) from tienda_ajustes_vendedor where tipo = 'credito_vendedor'", "0"),
+        check("FIN", "select importe from tienda_ajustes_vendedor where tipo = 'reduccion_exigible'", "360.00"),
+        ("ORD_DELIVER", f"select tienda_entregar_orden({O2})", "ok"),
         check("SETTLE", "select count(*) from tienda_aportes_pendientes()", "1"),
-        ("SETTLE", f"select tienda_liquidar(array[{O1}], current_date, 'x')", ("err", "no es liquidable")),
+        ("SETTLE", preparar([OP1]), ("err", "no es liquidable")),
     ])

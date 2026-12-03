@@ -137,7 +137,7 @@ def _():
     t = "(select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r' and c.relname like 'tienda\\_%' and not c.relrowsecurity)"
     sd = ("(select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname like 'tienda\\_%' and p.prosecdef "
           "and not exists (select 1 from unnest(coalesce(p.proconfig, '{}')) c where c like 'search_path=%'))")
-    anon_exec = ("(select string_agg(p.proname, ',') from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname like 'tienda\\_%' "
+    anon_exec = ("(select string_agg(p.proname, ',' order by p.proname) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname like 'tienda\\_%' "
                  "and has_function_privilege('anon', p.oid, 'execute'))")
     auth_service_only = ("(select string_agg(p.proname, ',') from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname in ('tienda_crear_orden', 'tienda_notificaciones_por_enviar', 'tienda_notificacion_resultado') "
                          "and (has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('authenticated', p.oid, 'execute')))")

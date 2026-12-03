@@ -119,7 +119,10 @@ revoke all on public.notification_recipients from anon;
 
 -- storage.objects mínimo, con las políticas actuales del bucket de imágenes.
 create table storage.objects (
-  id uuid primary key default gen_random_uuid(), bucket_id text not null, name text not null);
+  id uuid primary key default gen_random_uuid(), bucket_id text not null, name text not null, owner uuid, created_at timestamptz default now(), metadata jsonb);
+-- RC6: buckets privados (justificantes).
+create table storage.buckets (id text primary key, name text not null, public boolean default false, file_size_limit bigint, allowed_mime_types text[]);
+grant select on storage.buckets to anon, authenticated, service_role;
 create function storage.foldername(name text) returns text[] language sql immutable as
 $$ select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1] $$;
 alter table storage.objects enable row level security;

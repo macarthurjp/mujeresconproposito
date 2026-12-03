@@ -88,7 +88,8 @@ for t in TABLAS:
         previas = "select x::text from public.admin_permission_catalog x where permission_key in (%s)" % ",".join(f"'{k}'" for k in claves_previas)
         igual = q(B, f"select count(*)||':'||md5(string_agg(t, '|' order by t)) from ({previas}) s(t)") == huella_previas
         nuevos = int(q(B, "select count(*) from public.admin_permission_catalog") or 0) - len(claves_previas)
-        check(f"{t}: las {len(claves_previas)} filas previas se conservan y la tienda añade {nuevos} permisos", igual and nuevos == 16, f"igual={igual} nuevos={nuevos}")
+        # RC5: 16 permisos de la tienda; RC6: +6 (store_vendors.view/manage, store_finance.refund/prepare/adjust/receipts).
+        check(f"{t}: las {len(claves_previas)} filas previas se conservan y la tienda añade {nuevos} permisos", igual and nuevos == 16 + 6, f"igual={igual} nuevos={nuevos}")
     else:
         check(f"{t}: filas conservadas sin cambios", antes[t] == despues[t], f"{antes[t]} → {despues[t]}")
 check("todas las restricciones del proyecto quedan validadas (ninguna NOT VALID en public)", q(B, "select count(*) from pg_constraint where not convalidated and connamespace = 'public'::regnamespace") == "0")

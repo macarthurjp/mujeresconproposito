@@ -1,4 +1,5 @@
--- ROLLBACK COMPLETO de la Tienda Solidaria (las 7 migraciones 20261202100000 … 20261204110000).
+-- ROLLBACK COMPLETO de la Tienda Solidaria (las 10 migraciones 20261202100000 … 20261205120000, RC5 + RC6).
+-- Para volver solo de RC6 a RC5 conservando los datos de RC5: tienda_rc6.down.sql.
 -- Deja la base como estaba en el corte 20261130100000. Probado sobre datos sintéticos (ver docs/TIENDA-PLAN-ROLLBACK.md).
 --
 -- ⚠ DESTRUYE los datos de la tienda (artículos, órdenes, liquidaciones, auditoría). Antes: respaldo (TIENDA-PLAN-RESPALDO-PRODUCCION.md).
@@ -27,6 +28,16 @@ end $$;
 -- Objetos fuera del espacio tienda_* que añadieron las migraciones.
 drop policy if exists "store articles upload images" on storage.objects;
 drop policy if exists "store articles delete images" on storage.objects;
+-- RC6: justificantes privados. El bucket solo se elimina si está vacío (los archivos nunca se borran desde aquí).
+drop policy if exists "store receipts upload" on storage.objects;
+drop policy if exists "store receipts read" on storage.objects;
+do $$
+begin
+  if to_regclass('storage.buckets') is not null then
+    delete from storage.buckets b where b.id = 'tienda-justificantes'
+      and not exists (select 1 from storage.objects o where o.bucket_id = 'tienda-justificantes');
+  end if;
+end $$;
 drop policy if exists "Store settings manage store recipients" on public.notification_recipients;
 
 delete from public.notification_recipients where form = 'store';
@@ -56,5 +67,7 @@ begin
   end loop;
 end $$;
 drop sequence if exists public.tienda_orden_seq;
+drop sequence if exists public.tienda_vendedor_seq;
+drop sequence if exists public.tienda_liquidacion_seq;
 
 commit;

@@ -18,6 +18,7 @@ import sys
 
 PSQL = shlex.split(os.environ.get("PSQL", "psql -d mcp_store"))
 
+VENDEDOR = "b0b0b0b0-0000-0000-0000-000000000001"
 U = {
     "SA": "00000000-0000-0000-0000-0000000000a1",      # Super Admin
     "VWR": "00000000-0000-0000-0000-0000000000d1",     # rol Viewer (solo lectura), con permisos .view
@@ -54,8 +55,10 @@ ROLES = {
     "OrdPay": ({"store_orders.view", "store_orders.confirm_payment"}, False),
     "OrdCancel": ({"store_orders.view", "store_orders.cancel"}, False),
     "OrdDeliver": ({"store_orders.view", "store_orders.deliver"}, False),
-    "OrdRefund": ({"store_orders.view", "store_orders.cancel", "store_orders.confirm_payment"}, False),
-    "Settle": ({"store_finance.view", "store_finance.contributions", "store_finance.settle", "store_orders.view"}, False),
+    # RC6 (DR-49): el reembolso exige store_finance.refund explícito (antes: cancel + confirm_payment).
+    "OrdRefund": ({"store_orders.view", "store_orders.cancel", "store_orders.confirm_payment", "store_finance.refund"}, False),
+    # RC6: preparar (prepare) y confirmar (settle) son permisos distintos; este rol de prueba tiene ambos.
+    "Settle": ({"store_finance.view", "store_finance.contributions", "store_finance.prepare", "store_finance.settle", "store_orders.view"}, False),
     "Export": ({"store_finance.view", "store_finance.export"}, False),
 }
 ASSIGN = {"VWR": "Viewer", "ART_VIEW": "ArtView", "EDT": "ArtEdit", "PUB": "ArtPub", "DEL": "ArtDel", "RCP": "Rcp",
@@ -73,9 +76,11 @@ def psql(script):
     return p.stdout + p.stderr
 
 
-RESET_TABLES = ("truncate tienda_notificaciones, tienda_ajustes, tienda_liquidacion_ordenes, tienda_liquidaciones, tienda_orden_lineas, "
+RESET_TABLES = ("truncate tienda_vendedores, tienda_notificaciones, tienda_ajustes, tienda_liquidacion_ordenes, tienda_liquidaciones, tienda_orden_lineas, "
                 "tienda_ordenes, tienda_variantes, tienda_imagenes, tienda_articulos, tienda_categorias restart identity cascade;"
-                "update tienda_config set activa = false, reserva_horas = 72; truncate tienda_auditoria; delete from notification_recipients;")
+                "update tienda_config set activa = false, reserva_horas = 72; truncate tienda_auditoria; delete from notification_recipients;"
+                # RC6 (DR-44): todo artículo publicable necesita un vendedor activo. Vendedor sintético de prueba.
+                f"insert into public.tienda_vendedores (id, codigo, nombre_comercial, telefono_publico) values ('{VENDEDOR}', 'V0001', 'Vendedor de prueba', '+1 809 000 0000');")
 
 
 def setup():
@@ -149,8 +154,9 @@ def test(name):
 
 # --- Datos de ayuda ---------------------------------------------------------------------------
 CAT = "insert into tienda_categorias (id, nombre) values ('11111111-1111-1111-1111-111111111111', 'Ropa')"
-ART = ("insert into tienda_articulos (id, sku, nombre, descripcion, categoria_id, precio, descuento_pct, itbis_pct, aporte_pct) values "
-       "('22222222-2222-2222-2222-222222222222', 'CAM-001', 'Camiseta', 'Camiseta de algodón', '11111111-1111-1111-1111-111111111111', 1000, 10, 18, 20)")
+ART = ("insert into tienda_articulos (id, sku, nombre, descripcion, categoria_id, precio, descuento_pct, itbis_pct, aporte_pct, vendedor_id) values "
+       "('22222222-2222-2222-2222-222222222222', 'CAM-001', 'Camiseta', 'Camiseta de algodón', '11111111-1111-1111-1111-111111111111', 1000, 10, 18, 20, "
+       "'b0b0b0b0-0000-0000-0000-000000000001')")
 
 
 def img(n, art="22222222-2222-2222-2222-222222222222"):
@@ -166,7 +172,7 @@ BASE = [("SA", CAT, "ok"), ("SA", ART, "ok")]
 
 def load_extra_tests():
     ns = dict(globals())   # un único espacio de nombres: las pruebas de finanzas reutilizan los datos de órdenes
-    for name in ("store_audit_orders", "store_audit_finance", "store_audit_phase2", "store_audit_phase3", "store_audit_phase4a"):
+    for name in ("store_audit_orders", "store_audit_finance", "store_audit_phase2", "store_audit_phase3", "store_audit_phase4a", "store_audit_rc6"):
         path = os.path.join(os.path.dirname(__file__), name + ".py")
         if os.path.exists(path):
             exec(compile(open(path).read(), path, "exec"), ns)
@@ -213,8 +219,8 @@ def _():
     dup = ART.replace("'22222222-2222-2222-2222-222222222222'", "gen_random_uuid()").replace("CAM-001", "cam-001")
     return run_scenario(BASE + [
         ("SA", dup, ("err", "tienda_articulos_sku_idx")),
-        ("SA", ART.replace("22222222-2222-2222-2222-222222222222", "33333333-3333-3333-3333-333333333333").replace("CAM-001", "X1").replace("20)", "0)"), ("err", "aporte_pct")),
-        ("SA", ART.replace("22222222-2222-2222-2222-222222222222", "33333333-3333-3333-3333-333333333333").replace("CAM-001", "X2").replace("20)", "101)"), ("err", "aporte_pct")),
+        ("SA", ART.replace("22222222-2222-2222-2222-222222222222", "33333333-3333-3333-3333-333333333333").replace("CAM-001", "X1").replace(", 18, 20, ", ", 18, 0, "), ("err", "aporte_pct")),
+        ("SA", ART.replace("22222222-2222-2222-2222-222222222222", "33333333-3333-3333-3333-333333333333").replace("CAM-001", "X2").replace(", 18, 20, ", ", 18, 101, "), ("err", "aporte_pct")),
         ("SA", ART.replace("22222222-2222-2222-2222-222222222222", "33333333-3333-3333-3333-333333333333").replace("CAM-001", "X3").replace(", 10, 18", ", 101, 18"), ("err", "descuento_pct")),
         ("SA", ART.replace("22222222-2222-2222-2222-222222222222", "33333333-3333-3333-3333-333333333333").replace("CAM-001", "X4").replace(", 10, 18", ", 10, 101"), ("err", "itbis_pct")),
         ("SA", ART.replace("22222222-2222-2222-2222-222222222222", "33333333-3333-3333-3333-333333333333").replace("CAM-001", "X5").replace(", 1000, 10", ", -5, 10"), ("err", "precio")),
@@ -356,14 +362,18 @@ def main():
     load_extra_tests()
     setup()
     failures = 0
+    solo = os.environ.get("STORE_AUDIT_SOLO", "")   # depuración: solo las pruebas cuyo nombre empieza así
     for name, fn in TESTS:
+        if solo and not name.startswith(solo):
+            continue
         results = fn()
         bad = [d for ok, d in results if not ok]
         print(("PASS" if not bad else "FAIL"), name, f"({len(results)} comprobaciones)")
         for d in bad:
             print("      ✗", d)
         failures += bool(bad)
-    print(f"\n{len(TESTS) - failures}/{len(TESTS)} pruebas OK")
+    total = sum(1 for n, _ in TESTS if not solo or n.startswith(solo))
+    print(f"\n{total - failures}/{total} pruebas OK")
     sys.exit(1 if failures else 0)
 
 

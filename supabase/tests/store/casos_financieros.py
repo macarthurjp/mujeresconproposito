@@ -22,6 +22,9 @@ if not re.match(r"^postgres(ql)?://[^@]+@(127\.0\.0\.1|localhost):\d+/", DB) or 
 
 NS = uuid.UUID("6b7a0d1e-0000-4000-8000-00000000f1a0")
 SA = "00000000-0000-0000-0000-00000000fa01"
+# RC6 (DR-49): las acciones financieras exigen permiso EXPLÍCITO; el super admin solo crea el catálogo.
+FIN = "00000000-0000-0000-0000-00000000fa02"
+VEND = str(uuid.uuid5(uuid.UUID("6b7a0d1e-0000-4000-8000-00000000f1a0"), "vendedor"))
 CAT = str(uuid.uuid5(NS, "categoria"))
 q2 = lambda x: D(x).quantize(D("0.01"), rounding=ROUND_HALF_UP)
 
@@ -54,10 +57,10 @@ CASOS = [
     ("C12", "Orden mixta: 3 artículos con porcentajes distintos (ITBIS 18 % y 16 %)", [("A1", 1), ("A4", 1), ("A12", 2)], []),
     ("C13", "Misma variante enviada dos veces en el carrito: se suma en una línea", [("A3", 1), ("A3", 2)], []),
     ("C14", "Pago confirmado: aporte confirmado y pendiente de entregar", [("A1", 2)], ["pagar"]),
-    ("C15", "Pago confirmado y aporte liquidado (entregado)", [("A2", 3)], ["pagar", "liquidar"]),
+    ("C15", "Pago confirmado, entregado y aporte liquidado (RC6: solo se liquida lo entregado, DR-45)", [("A2", 3)], ["pagar", "entregar", "liquidar"]),
     ("C16", "Orden cancelada con pago pendiente: sin aporte", [("A1", 1)], ["cancelar"]),
     ("C17", "Reembolso ANTES de liquidar: aporte anulado, sin ajuste", [("A6", 2)], ["pagar", "reembolsar"]),
-    ("C18", "Reembolso DESPUÉS de liquidar: ajuste negativo visible", [("A12", 1)], ["pagar", "liquidar", "reembolsar"]),
+    ("C18", "Reembolso DESPUÉS de liquidar: crédito a favor del vendedor (ajuste) visible", [("A12", 1)], ["pagar", "entregar", "liquidar", "reembolsar"]),
     ("C19", "Reserva vencida (expirada): no suma ventas ni aporte estimado", [("A5", 2)], ["expirar"]),
     ("C20", "Pagada y entregada al comprador (estado entregada) sin liquidar", [("A11", 2)], ["pagar", "entregar"]),
 ]
@@ -88,7 +91,7 @@ def psql(script):
 
 
 def como(rol, sql):
-    claims = {"role": "service_role"} if rol == "service" else {"sub": SA, "role": "authenticated"}
+    claims = {"role": "service_role"} if rol == "service" else {"sub": FIN if rol == "fin" else SA, "role": "authenticated"}
     r = "service_role" if rol == "service" else "authenticated"
     return (f"reset role; select set_config('request.jwt.claims', {lit(json.dumps(claims))}, true) \\g /dev/null\n"
             f"set local role {r};\n{sql}{'' if '\\g' in sql else ';'}\nreset role;\n")
@@ -99,16 +102,23 @@ def main():
     s = ["begin;",
          # Aislamiento: dentro de la transacción (se revierte) se parte de tablas de tienda vacías.
          "truncate public.tienda_notificaciones, public.tienda_ajustes, public.tienda_liquidacion_ordenes, public.tienda_liquidaciones, "
-         "public.tienda_reserva_prorrogas, public.tienda_orden_lineas, public.tienda_ordenes cascade;",
+         "public.tienda_reserva_prorrogas, public.tienda_orden_lineas, public.tienda_ordenes, public.tienda_liquidaciones_vendedor cascade;",
          f"insert into auth.users (id, email) values ({lit(SA)}, 'casos-financieros@example.org');",
          f"insert into public.user_roles (user_id, email, is_super_admin, is_revoked) values ({lit(SA)}, 'casos-financieros@example.org', true, false);",
          "update public.tienda_config set activa = true;",
+         f"insert into auth.users (id, email) values ({lit(FIN)}, 'casos-financieros-fin@example.org');",
+         f"insert into public.user_roles (user_id, email, is_super_admin, is_revoked) values ({lit(FIN)}, 'casos-financieros-fin@example.org', false, false);",
+         "insert into public.admin_roles (name, view_only) values ('Casos financieros RC6 (sintético)', false);",
+         "insert into public.admin_role_permissions select r.id, c.permission_key from public.admin_roles r, public.admin_permission_catalog c "
+         "where r.name = 'Casos financieros RC6 (sintético)' and c.module_key in ('store_orders', 'store_finance');",
+         f"insert into public.admin_role_assignments select {lit(FIN)}, id from public.admin_roles where name = 'Casos financieros RC6 (sintético)';",
+         f"insert into public.tienda_vendedores (id, codigo, nombre_comercial) values ({lit(VEND)}, 'V9001', 'Vendedor de casos financieros (sintético)');",
          f"insert into public.tienda_categorias (id, nombre) values ({lit(CAT)}, 'Casos financieros (sintético)');"]
     var_id = {}
     for art, (p, d, i, a) in ART.items():
         aid = str(uuid.uuid5(NS, "art-" + art))
-        s.append(como("sa", f"insert into public.tienda_articulos (id, sku, nombre, descripcion, categoria_id, precio, descuento_pct, itbis_pct, aporte_pct) "
-                            f"values ({lit(aid)}, {lit('CF-' + art)}, {lit('Artículo ' + art)}, 'Sintético', {lit(CAT)}, {p}, {d}, {i}, {a})"))
+        s.append(como("sa", f"insert into public.tienda_articulos (id, sku, nombre, descripcion, categoria_id, precio, descuento_pct, itbis_pct, aporte_pct, vendedor_id) "
+                            f"values ({lit(aid)}, {lit('CF-' + art)}, {lit('Artículo ' + art)}, 'Sintético', {lit(CAT)}, {p}, {d}, {i}, {a}, {lit(VEND)})"))
         s.append(como("sa", f"insert into public.tienda_imagenes (articulo_id, url, orden, principal) values ({lit(aid)}, 'https://example.org/{art}.jpg', 0, true)"))
         for v in [k for k, b in VARIANTES.items() if b == art] or [art]:
             vid = str(uuid.uuid5(NS, "var-" + v)); var_id[v] = vid
@@ -122,12 +132,23 @@ def main():
         comprador = json.dumps({"nombre": "Caso", "apellido": cid, "telefono": f"+1 809 555 {1000 + n:04d}", "privacidad": True})
         s.append(como("service", f"select public.tienda_crear_orden({lit('casos-fin-' + cid)}, {lit(comprador)}::jsonb, {lit(items)}::jsonb) \\g /dev/null"))
         s.append(f"reset role;\nselect id as o_{cid.lower()} from public.tienda_ordenes where idempotency_key = {lit('casos-fin-' + cid)} \\gset")
+        c = cid.lower()
         for acc in acciones:
-            if acc == "pagar": s.append(como("sa", f"select public.tienda_confirmar_pago({oid_sql}, 'REF-{cid}')"))
-            elif acc == "cancelar": s.append(como("sa", f"select public.tienda_cancelar_orden({oid_sql}, 'Caso sintético')"))
-            elif acc == "reembolsar": s.append(como("sa", f"select public.tienda_reembolsar_orden({oid_sql}, 'Reembolso sintético {cid}', false)"))
-            elif acc == "liquidar": s.append(como("sa", f"select public.tienda_liquidar(array[{oid_sql}], current_date, 'LIQ-{cid}')"))
-            elif acc == "entregar": s.append(como("sa", f"select public.tienda_entregar_orden({oid_sql})"))
+            if acc == "pagar": s.append(como("fin", f"select public.tienda_confirmar_pago({oid_sql}, 'REF-{cid}')"))
+            elif acc == "cancelar": s.append(como("fin", f"select public.tienda_cancelar_orden({oid_sql}, 'Caso sintético')"))
+            elif acc == "reembolsar": s.append(como("fin", f"select public.tienda_reembolsar_orden({oid_sql}, 'Reembolso sintético {cid}', false)"))
+            elif acc == "liquidar":
+                # RC6: preparar por vendedor → conciliación (DOP) → justificante privado → confirmar (P17).
+                archivo = str(uuid.uuid5(NS, "justificante-" + cid)) + ".pdf"
+                s.append(f"reset role;\nselect id as op_{c} from public.tienda_orden_vendedores where orden_id = {oid_sql} \\gset")
+                s.append(como("fin", f"select public.tienda_liquidacion_preparar({lit(VEND)}, array[:'op_{c}'::uuid]) as l_{c} \\gset"))
+                s.append(como("fin", f"select public.tienda_conciliacion_registrar(:'l_{c}'::uuid, jsonb_build_object('fecha', current_date, 'moneda', 'DOP', "
+                                     f"'importe_bruto', (select aporte_neto from public.tienda_liquidaciones_vendedor where id = :'l_{c}'::uuid), 'referencia_bancaria', 'TRF-{cid}')) as c_{c} \\gset"))
+                s.append(como("fin", f"insert into storage.objects (bucket_id, name, owner, metadata) values ('tienda-justificantes', 'conciliaciones/' || :'c_{c}' || '/{archivo}', "
+                                     f"auth.uid(), '{{\"mimetype\": \"application/pdf\", \"size\": 1024}}')"))
+                s.append(como("fin", f"select public.tienda_justificante_registrar('conciliacion', :'c_{c}'::uuid, 'conciliaciones/' || :'c_{c}' || '/{archivo}', 'extracto-{cid}.pdf') \\g /dev/null"))
+                s.append(como("fin", f"select public.tienda_liquidacion_confirmar(:'l_{c}'::uuid)"))
+            elif acc == "entregar": s.append(como("fin", f"select public.tienda_entregar_orden({oid_sql})"))
             elif acc == "expirar": s.append(como("service", "select public.tienda_expirar_reservas(now() + interval '10000 hours')"))
     s.append("\\echo @@ORDENES")
     s.append("select json_agg(json_build_object('k', replace(idempotency_key, 'casos-fin-', ''), 'estado', estado, 'pago', estado_pago, "
@@ -138,12 +159,14 @@ def main():
              "'des', l.descuento, 'net', l.venta_neta, 'itb', l.itbis, 'tot', l.total, 'apo', l.aporte)) "
              "from public.tienda_orden_lineas l join public.tienda_ordenes o on o.id = l.orden_id;")
     s.append("\\echo @@AJUSTES")
-    s.append("select coalesce(json_agg(json_build_object('k', replace(o.idempotency_key, 'casos-fin-', ''), 'importe', a.importe)), '[]') "
-             "from public.tienda_ajustes a join public.tienda_ordenes o on o.id = a.orden_id;")
+    # RC6: el ajuste por reembolso de algo ya liquidado es un CRÉDITO del vendedor (importe positivo); se compara como −importe.
+    s.append("select coalesce(json_agg(json_build_object('k', replace(o.idempotency_key, 'casos-fin-', ''), 'importe', -a.importe)), '[]') "
+             "from public.tienda_ajustes_vendedor a join public.tienda_orden_vendedores sv on sv.id = a.orden_vendedor_id "
+             "join public.tienda_ordenes o on o.id = sv.orden_id where a.tipo = 'credito_vendedor';")
     s.append("\\echo @@DASH")
-    s.append(como("sa", "select public.tienda_dashboard()"))
+    s.append(como("fin", "select public.tienda_dashboard()"))
     s.append("\\echo @@REPORTE")
-    s.append(como("sa", "select public.tienda_reporte()"))
+    s.append(como("fin", "select public.tienda_reporte()"))
     s.append("\\echo @@FIN")
     s.append("rollback;")
     out = psql("\n".join(s) + "\n")
@@ -172,12 +195,13 @@ def main():
             tot["pagadas"] += e["total"]; tot["confirmado"] += e["aporte"]
             if not liquidada: tot["pend_entrega"] += e["aporte"]
         if liquidada: tot["entregado"] += e["aporte"]
-        if not excluida: tot["desc"] += e["descuento"]; tot["itbis"] += e["itbis"]
+        # RC6: un reembolso total resta su descuento e ITBIS (en RC5 la orden reembolsada quedaba cancelada: mismo resultado).
+        if not excluida and pago != "reembolsado": tot["desc"] += e["descuento"]; tot["itbis"] += e["itbis"]
         aj = ajustes.get(cid, D(0)); tot["ajustes"] += aj
         exp_aj = -e["aporte"] if ("liquidar" in acciones and "reembolsar" in acciones) else D(0)
         if aj != exp_aj: fallos.append(f"{cid} ajuste: sistema {aj} ≠ esperado {exp_aj}")
         r = reporte[cid]
-        exp_tipo = ("sin aporte" if excluida else "estimado" if pago == "pendiente" else "entregado" if liquidada else "confirmado")
+        exp_tipo = ("sin aporte" if (excluida or pago == "reembolsado") else "estimado" if pago == "pendiente" else "entregado" if liquidada else "confirmado")
         exp_rep_aporte = D(0) if (excluida or pago == "reembolsado") else e["aporte"]
         if r["aporte_tipo"] != exp_tipo or D(str(r["aporte"])) != exp_rep_aporte:
             fallos.append(f"{cid} reporte: {r['aporte_tipo']}/{r['aporte']} ≠ {exp_tipo}/{exp_rep_aporte}")
