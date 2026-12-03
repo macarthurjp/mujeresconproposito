@@ -295,8 +295,12 @@ def main():
       select set_config('request.jwt.claims', '{sa_claims}', true);
       select public.admin_save_user_overrides('{U['EDT']}', '{{"devotionals.publish":true}}'::jsonb);
       select set_config('request.jwt.claims', '{{"role":"service_role"}}', true);
-      select string_agg(email, ',' order by email) from public.admin_users_with_permission('devotionals','publish');""",
-          None, "service_role", must_contain="edt@test.local,sa@test.local")
+      select string_agg(f.email, ',' order by f.email) filter (where f.email like '%@test.local') || '|' ||
+             coalesce(bool_and(coalesce(ur.is_super_admin, false)) filter (where f.email not like '%@test.local'), true)
+        from public.admin_users_with_permission('devotionals','publish') f left join public.user_roles ur on ur.email = f.email;""",
+          # Usuarios ajenos a la prueba (p. ej. superadministradores sintéticos de un E2E previo en la misma instancia) son
+          # destinatarios legítimos si son Super Admin: se exige exactamente edt+sa entre los de la prueba y Super Admin en el resto.
+          None, "service_role", must_contain="edt@test.local,sa@test.local|t")
 
     # --- Hardening ------------------------------------------------------------------------
     check("hardening", "No se asigna rol a cuenta no autorizada (sin invitación)", False,

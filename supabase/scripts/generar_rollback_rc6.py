@@ -70,6 +70,9 @@ end $$;
 -- Storage: políticas del bucket privado; el bucket solo se elimina si está vacío.
 drop policy if exists "store receipts upload" on storage.objects;
 drop policy if exists "store receipts read" on storage.objects;
+-- Supabase Storage bloquea los DELETE directos (storage.protect_delete) salvo con esta opción; solo para ESTA transacción y solo
+-- sobre el bucket vacío (si tiene archivos, se conserva). Hallado al probar el rollback en Supabase Docker real (§35).
+set local storage.allow_delete_query = 'true';
 delete from storage.buckets b where b.id = 'tienda-justificantes'
   and not exists (select 1 from storage.objects o where o.bucket_id = 'tienda-justificantes');
 
