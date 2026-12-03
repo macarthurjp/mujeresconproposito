@@ -9,6 +9,11 @@
 > 000360 incluidas, evidencia registrada antes); corregido con una guarda. Veredicto 10 → ver tabla. Repetida con el procedimiento reproducible: orden **MCP-2026-000740**, `verificar` PASS, datos respaldados.
 > Detalle: `TIENDA-TURNSTILE-PRUEBA-HUMANA.md`.
 
+> **Actualización 2026-12-03 · RC3 `42bea4948a464cb881f34327bf0cdd4700ec6caa` · Brevo real.** En Staging con clave de prueba, remitente verificado y `EMAIL_ALLOWLIST`:
+> 7/7 correos entregados (5 administración, 2 comprador), contenido de la orden 000742 confirmado por la propietaria, reintentos sin
+> duplicados, fallo de Brevo con la orden conservada y recuperación, orden sin correo y destinatario no autorizado bloqueado.
+> Corregidos F-BRV-1 (alta: el correo de administración nunca se creaba), F-BRV-2 y F-BRV-3. Detalle: `TIENDA-BREVO-VALIDACION.md`.
+
 ## 1. Resumen en 50 puntos
 1. Rama `feature/tienda-solidaria`, punto de partida `5c4bb34` = remoto privado, árbol limpio.
 2. Entre la candidata anterior (`67580b9`) y ese punto solo había documentación y pruebas: sin cambios funcionales.
@@ -91,14 +96,14 @@
 | 8 | App Android | **BLOCKED** |
 | 9 | Paridad web/móvil | **GO CON SALVEDADES** |
 | 10 | Turnstile | **GO CON SALVEDADES** (web: widget real con humano OK; falta app nativa con humano) |
-| 11 | Brevo | **BLOCKED** |
+| 11 | Brevo | **GO CON SALVEDADES** (envío real en Staging; O-BRV-1 rechazos asíncronos) |
 | 12 | Cálculo financiero (técnico) | **GO** |
 | 13 | Validación contable (DR-10) | **BLOCKED** |
 | 14 | Concurrencia, inventario e idempotencia | **GO** |
 | 15 | Rollback | **GO CON SALVEDADES** |
 | 16 | Respaldo de producción | **NOT TESTED** |
 | 17 | Documentación y trazabilidad | **GO** |
-| 18 | Release Candidate RC2 (sustituye a RC1) | **GO CON SALVEDADES** |
+| 18 | Release Candidate RC3 (sustituye a RC2) | **GO CON SALVEDADES** |
 | 19 | Producción | **NO-GO** |
 
 Salvedades: (6) simulador y Debug; (9) Android sin probar; (10) widget real pendiente; (15) probado solo con datos sintéticos fuera de

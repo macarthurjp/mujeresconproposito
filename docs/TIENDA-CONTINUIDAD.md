@@ -1,5 +1,9 @@
 # Tienda Solidaria · Continuidad entre sesiones
 
+> **Estado 2026-12-03, RC3 `42bea49` (leer primero).** Brevo real validado en Staging (GO con salvedades; `TIENDA-BREVO-VALIDACION.md`).
+> Edge con Brevo real: `--env-file ~/mcp930-tienda-staging-local/.env.funciones.brevo-real`. Tras cambiar funciones, sincronizar la copia
+> de Staging (`rsync -a supabase/functions/ ~/mcp930-tienda-staging-local/supabase/functions/`) tras respaldarla.
+
 > **Estado 2026-12-03, RC2 `0383fe4` (leer primero).** Turnstile real «MCP930 Staging» probado con humano en web (GO).
 > Reanudar la prueba humana: `bash supabase/scripts/staging_turnstile_humano.sh iniciar|verificar|detener` (`TIENDA-TURNSTILE-PRUEBA-HUMANA.md`).
 > **No ejecutar `validar_todo --modo real-local/todo` contra Staging** (vacía datos; ahora bloqueado salvo autorización tras respaldo).

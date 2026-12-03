@@ -1,6 +1,15 @@
 # Tienda Solidaria · Release Candidates
 
-## RC2 (vigente) · 2026-12-03
+## RC3 (vigente) · 2026-12-03
+| Campo | Valor |
+|---|---|
+| Commit (SHA completo) | **`42bea4948a464cb881f34327bf0cdd4700ec6caa`** |
+| Diferencia con RC2 | `git diff --stat 0383fe4 42bea49 -- . ':!docs'`: 4 archivos, sin migraciones |
+| Cambios funcionales (Edge, se despliegan) | `send-store-notifications/index.ts` (`0de599095b5699fb`): F-BRV-1 correo de administración, F-BRV-2 estado de bloqueados; `_shared/site.ts` (`47f17ebb3968d95e`): F-BRV-3 enlaces |
+| Evidencia | Brevo real en Staging: 7/7 entregados y contenido confirmado por la propietaria — `TIENDA-BREVO-VALIDACION.md` |
+| Estado | Candidata técnica. **Producción NO-GO** |
+
+## RC2 (histórico) · 2026-12-03
 | Campo | Valor |
 |---|---|
 | Commit (SHA completo) | **`0383fe4bf3a9a2f8d21d710b45fbcaedc9f22144`** |

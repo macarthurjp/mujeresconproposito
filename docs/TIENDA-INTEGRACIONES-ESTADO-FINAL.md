@@ -8,7 +8,7 @@
 | **Guardas Turnstile** | hostnames de prueba solo con `SUPABASE_URL` local; acción `store-order`; lista de hostnames | Deno `turnstile.test.ts` | GO | — |
 | **Brevo (contrato)** | Petición exacta a `https://api.brevo.com/v3/smtp/email` con `fetch` simulado: método, cabeceras `api-key`/JSON, remitente, destinatarios filtrados por `EMAIL_ALLOWLIST`, HTML/texto, `replyTo`, cabeceras de baja; sin destinatarios → no hay llamada; error 401 → se propaga | Deno `email.test.ts` 8/8 (3 nuevas) | GO | — |
 | **Brevo (red real)** | La Edge de Staging llamó a la API real de Brevo con una clave **ficticia** al crear la orden iOS | Brevo respondió «Key not found»; la notificación quedó `fallida` con el error y 1 intento; **no se envió ningún correo** | GO CON SALVEDADES | Clave de API de **prueba** y **lista de destinatarios de prueba autorizados** (se configurarán en `EMAIL_ALLOWLIST`) |
-| **Brevo (envío real)** | — | No probado | BLOCKED | Idem |
+| **Brevo (envío real)** | Staging con clave de prueba, remitente `no-reply@mcp930.org`, `EMAIL_ALLOWLIST` (2026-12-03) | 7/7 entregados; contenido confirmado | **GO CON SALVEDADES** | Webhook de rechazos (O-BRV-1); ver `TIENDA-BREVO-VALIDACION.md` |
 | **Reintento de notificaciones** | `tienda_reintentar_notificaciones` y registro de resultado | store_audit | GO | — |
 | **Supabase Storage** | Subida real de imágenes desde la web (E2E) a Storage local | OK | GO | — |
 | **WhatsApp** | Solo enlaces `wa.me` generados por la app/web (no hay API ni envío automático) | Pruebas unitarias | GO | — |
