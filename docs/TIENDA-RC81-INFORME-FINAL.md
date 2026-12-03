@@ -232,3 +232,10 @@ fechas posteriores a la fecha real de trabajo (2026-12-03).
   en producción, `supabase db push` rechazaría después las migraciones de la tienda por ser «anteriores».
 - *Mitigación en la ventana de despliegue:* aplicar las 16 migraciones de la tienda en su orden antes de cualquier migración nueva,
   o fechar las nuevas después de `20261208100000`.
+
+**Ejecución de O-16 (verificada):**
+- Commit funcional RC8.1 `b0040195df678d596239405c12c2677fde3f593c` (`b004019`) con los 33 archivos revisados.
+- Push **sin forzar** a `feature/tienda-solidaria` de `macarthurjp/mcp930-development` (privado): `ff47209..b004019`.
+- SHA local = SHA remoto; árbol de trabajo limpio.
+- `10a0186` y `ff47209` son ancestros (historial de RC8 conservado).
+- Este registro va en un commit posterior, solo de documentación.

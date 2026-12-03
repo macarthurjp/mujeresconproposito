@@ -151,3 +151,4 @@ Documentos RC7: ARQUITECTURA-Y-MODELO, CRITERIOS-Y-TRAZABILIDAD, GUIA-OPERATIVA,
 - **Limitaciones:** cuentas secundarias (control organizativo O-15); sin prueba en dispositivo; sin envíos reales; DR-10 abierto.
 - **Siguiente trabajo (exclusivamente):** preparación administrativa, validación contable (enviar el dossier ES/FR), UAT y requisitos
   de lanzamiento. Sin RC9. Producción NO-GO.
+- **SHA definitivo de RC8.1:** `b0040195df678d596239405c12c2677fde3f593c` (O-16 ejecutada y verificada); la documentación de la ejecución está en el commit siguiente.
