@@ -407,7 +407,9 @@
     });
     act("Descargar PDF", async () => { await T.downloadOrderPdf(o, state.config, { interno: true }); return false; }, "ghost");
 
-    const nBox = el("div", {}, [el("h3", { text: "Notificaciones" }), notifs.length ? el("ul", { class: "muted" }, notifs.map((n) => el("li", { text: `${n.tipo === "comprador" ? "Comprador" : "Administración"} · ${n.destinatario} · ${{ pendiente: "pendiente", enviando: "enviando", enviada: "enviada", fallida: "fallida" }[n.estado]}${n.ultimo_error ? ` (${n.ultimo_error})` : ""}` }))) : el("p", { class: "muted", text: "Sin notificaciones registradas." })]);
+    const nBox = el("div", {}, [el("h3", { text: "Notificaciones" }), notifs.length ? el("ul", { class: "muted" }, notifs.map((n) => el("li", { text: `${n.tipo === "comprador" ? "Comprador" : "Administración"} · ${n.destinatario} · ${{ pendiente: "pendiente", enviando: "enviando", enviada: "aceptada por Brevo", fallida: "fallida" }[n.estado]}${n.ultimo_error ? ` (${n.ultimo_error})` : ""}` }))) : el("p", { class: "muted", text: "Sin notificaciones registradas." }),
+      // DR-30: «aceptada» no es «entregada». La entrega se confirma en los registros de Brevo (procedimiento operativo).
+      notifs.some((n) => n.estado === "enviada") ? el("p", { class: "muted", text: "«Aceptada por Brevo» no confirma la entrega: compruébala en los registros de Brevo (Transactional → Logs)." }) : null]);
     if (can("store_orders", "status") && notifs.some((n) => n.estado !== "enviada")) {
       nBox.appendChild(el("button", { class: "ta-btn small soft", type: "button", text: "Reintentar envío", onclick: () => run(async () => {
         await must(client().rpc("tienda_reintentar_notificaciones", { p_orden: id }));

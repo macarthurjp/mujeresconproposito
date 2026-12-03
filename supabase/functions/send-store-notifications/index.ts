@@ -125,7 +125,12 @@ Deno.serve(async (req) => {
           method: "POST", headers: { Prefer: "return=minimal" },
           body: JSON.stringify({ orden_id: ordenId, tipo: "administracion", destinatario: email }),
         });
-        if (!alta.ok && alta.status !== 409) console.error("No se pudo registrar la notificación de administración", alta.status, await alta.text());
+        if (!alta.ok) {
+          const detalle = await alta.text();
+          // Solo la violación de unicidad (23505) significa «ya existe»; otro 409 (p. ej. 23503, clave foránea) es un error real.
+          const duplicado = alta.status === 409 && /"code"\s*:\s*"23505"/.test(detalle);
+          if (!duplicado) console.error("No se pudo registrar la notificación de administración", alta.status, detalle);
+        }
       }
     }
 
