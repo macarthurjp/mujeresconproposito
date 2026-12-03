@@ -675,6 +675,11 @@
         state.vendedores.length ? field("Vendedor", sel("vendedor", [["", "Todos"], ...state.vendedores.map((v) => [v.id, v.nombre])])) : null, apply]));
       const args = { p_desde: finState.desde || null, p_hasta: finState.hasta || null, p_estado: finState.estado || null, p_pago: finState.pago || null, p_articulo: null, p_categoria: finState.categoria || null, p_vendedor: finState.vendedor || null };
       const d = await must(client().rpc("tienda_dashboard", args)); const ap = d.aportes || {}; const op = d.operaciones || {};
+      // RC8-01: los importes históricos conservan su moneda; si hubo un cambio de moneda, se avisa para no sumar monedas distintas.
+      try {
+        const mon = await must(client().rpc("tienda_monedas_resumen"));
+        if ((mon.historicas || []).length > 1) wrap.appendChild(el("p", { class: "t-error", role: "note", text: `Hay pedidos en varias monedas (${mon.historicas.map((h) => `${h.moneda}: ${h.pedidos}`).join(", ")}). La tienda opera ahora en ${mon.activa}; filtra por fechas para no sumar importes de monedas distintas.` }));
+      } catch (_) { /* sin permiso de consulta de moneda: sin aviso */ }
       const n = (v) => money(v || 0);
       wrap.appendChild(el("div", { class: "ta-cards" }, [
         stat("Órdenes", String(d.ordenes.total)), stat("Recibidas", String(d.ordenes.recibidas)), stat("En proceso", String(d.ordenes.en_proceso)), stat("Completadas", String(d.ordenes.completadas)), stat("Entregadas", String(d.ordenes.entregadas)), stat("Canceladas", String(d.ordenes.canceladas)),
@@ -717,7 +722,7 @@
   const ESTADO_LIQ = { preparada: ["Pendiente de validación", "warn"], devuelta: ["Devuelta para corrección", "bad"], validada: ["Validada · sin cobros", "info"],
     conciliada_parcial: ["Parcialmente conciliada", "warn"], confirmada: ["Conciliada y cerrada", "ok"], descartada: ["Descartada", ""] };
   const ESTADO_COBRO = { registrada: ["Pendiente de validación", "warn"], validada: ["Validado", "ok"], rechazada: ["Rechazado", "bad"], anulada: ["Anulado", ""] };
-  const TIPO_REG = { diferencia: "Regularización de diferencia", exceso_devolucion: "Exceso devuelto al vendedor", exceso_credito: "Exceso como crédito a favor del vendedor" };
+  const TIPO_REG = { diferencia: "Regularización de diferencia", credito_aplicado: "Aplicar crédito a favor del vendedor", exceso_devolucion: "Exceso devuelto al vendedor", exceso_credito: "Exceso como crédito a favor del vendedor" };
   const ESTADO_REG = { propuesta: ["Pendiente de aprobación", "warn"], aprobada: ["Aprobada", "ok"], rechazada: ["Rechazada", "bad"], anulada: ["Retirada", ""] };
   // DEC-4 / §14: el sistema no verifica transferencias externas; «ejecutado» es siempre una declaración.
   const EJECUCION = { pendiente_ejecucion: "pendiente de ejecutar por el vendedor", declarado_ejecutado_sin_evidencia: "declarado ejecutado, sin justificante (no verificado)",
@@ -827,7 +832,7 @@
           el("button", { class: "ta-btn small", type: "button", text: "Preparar liquidación", onclick: () => run(async () => {
             const ids = checks.filter((c) => c.input.checked).map((c) => c.r.id);
             if (!ids.length) throw new Error("Selecciona al menos una operación.");
-            const r = await ask({ title: "Preparar liquidación", text: `Se prepara la liquidación de ${ids.length} ${ids.length === 1 ? "operación" : "operaciones"}. Los créditos a favor de este vendedor se compensan automáticamente (del más antiguo al más reciente). Nada se cobra ni se confirma todavía.`, confirmLabel: "Preparar",
+            const r = await ask({ title: "Preparar liquidación", text: `Se prepara la liquidación de ${ids.length} ${ids.length === 1 ? "operación" : "operaciones"}. Sin compensaciones automáticas: si el vendedor tiene crédito a favor, se aplica después con un ajuste autorizado. Nada se cobra ni se confirma todavía.`, confirmLabel: "Preparar",
               fields: [{ key: "desde", label: "Periodo desde (opcional)", type: "date" }, { key: "hasta", label: "Periodo hasta (opcional)", type: "date" }, { key: "notas", label: "Notas (opcional)", type: "textarea", max: 1000 }, ...excFields("prepare")] });
             if (!r) return;
             await must(client().rpc("tienda_liquidacion_preparar", { p_vendedor: vSel.value, p_operaciones: ids, p_desde: r.desde || null, p_hasta: r.hasta || null, p_notas: r.notas || null, p_excepcion: excArg(r) }));
@@ -948,8 +953,8 @@
       l.descarte_motivo ? `descartada: ${l.descarte_motivo}` : "", l.doble_validacion ? "" : "registro histórico anterior a RC7 (sin doble validación)"].filter(Boolean).join(" · ");
     return el("div", { class: "ta-row", "aria-label": `Liquidación ${l.numero}` }, [el("div", {}),
       el("div", {}, [el("h3", { text: `${l.numero} · ${l.vendedor || ""}` }),
-        el("small", { text: `Bruto ${money(l.aporte_bruto)} · créditos compensados ${money(l.ajustes_aplicados)} · esperado ${money(l.aporte_neto)}` }),
-        ["validada", "conciliada_parcial", "confirmada"].includes(l.estado) ? el("small", { text: `Validado ${money(s.validado)} · en validación ${money(s.en_validacion)} · regularizado ${money(s.regularizado)} · pendiente ${money(s.pendiente)}${Number(s.exceso) > 0 ? ` · exceso ${money(s.exceso)} (sin tratar ${money(s.exceso_pendiente)})` : ""}${Number(s.comisiones_dop) > 0 ? ` · comisiones ${money(s.comisiones_dop)}` : ""}${s.elegible_cierre ? " · lista para cerrar" : ""}` }) : null,
+        el("small", { text: `Esperado ${money(l.aporte_neto)}${Number(l.ajustes_aplicados) > 0 ? ` (bruto ${money(l.aporte_bruto)} − créditos compensados antes de RC8 ${money(l.ajustes_aplicados)})` : ""}${l.moneda ? ` · ${l.moneda}` : ""}` }),
+        ["validada", "conciliada_parcial", "confirmada"].includes(l.estado) ? el("small", { text: `Recibido ${money(s.recibido != null ? s.recibido : s.validado)} · en validación ${money(s.en_validacion)} · ajustes autorizados ${money(s.ajustes != null ? s.ajustes : s.regularizado)} · pendiente ${money(s.pendiente)}${Number(s.credito_disponible) > 0 ? ` · crédito a favor disponible ${money(s.credito_disponible)}` : ""}${Number(s.exceso) > 0 ? ` · exceso ${money(s.exceso)} (sin tratar ${money(s.exceso_pendiente)})` : ""}${Number(s.comisiones_dop) > 0 ? ` · comisiones ${money(s.comisiones_dop)}` : ""}${s.elegible_cierre ? " · lista para cerrar" : ""}` }) : null,
         el("small", { text: quien }), badge(ESTADO_LIQ, l.estado),
         cobros.length ? el("div", {}, [el("strong", { text: "Cobros" }), el("ul", { class: "muted" }, cobros)]) : null,
         regs.length ? el("div", {}, [el("strong", { text: "Regularizaciones" }), el("ul", { class: "muted" }, regs)]) : null]), acts]);
@@ -958,8 +963,8 @@
   // Regularización (DEC-3): cubrir una diferencia pendiente o tratar un exceso recibido. La aprueba OTRA persona, con evidencia.
   async function openRegularizacion(l) {
     const s = l.saldo || {};
-    const r = await ask({ title: `Regularización · ${l.numero}`, text: `Pendiente ${money(s.pendiente)} · exceso sin tratar ${money(s.exceso_pendiente)}. Después adjunta la evidencia; la aprueba otra persona con permiso de validación.`, confirmLabel: "Proponer",
-      fields: [{ key: "tipo", label: "Tipo", type: "select", options: [["diferencia", TIPO_REG.diferencia], ["exceso_devolucion", TIPO_REG.exceso_devolucion], ["exceso_credito", TIPO_REG.exceso_credito]] },
+    const r = await ask({ title: `Regularización · ${l.numero}`, text: `Pendiente ${money(s.pendiente)} · crédito a favor del vendedor disponible ${money(s.credito_disponible || 0)} · exceso sin tratar ${money(s.exceso_pendiente)}. La aprueba otra persona con permiso de validación; salvo al aplicar un crédito ya registrado, adjunta la evidencia.`, confirmLabel: "Proponer",
+      fields: [{ key: "tipo", label: "Tipo", type: "select", options: [["diferencia", TIPO_REG.diferencia], ["credito_aplicado", TIPO_REG.credito_aplicado], ["exceso_devolucion", TIPO_REG.exceso_devolucion], ["exceso_credito", TIPO_REG.exceso_credito]] },
         { key: "importe", label: "Importe (DOP)", type: "number", step: "0.01", min: "0", required: true },
         { key: "motivo", label: "Justificación (mínimo 15 caracteres)", type: "textarea", required: true, max: 1000 }],
       validate: (v) => (!(Number(v.importe) > 0) ? "Indica el importe." : String(v.motivo).length < 15 ? "La justificación necesita al menos 15 caracteres." : "") });
@@ -971,22 +976,16 @@
   // Conciliación manual DOP/EUR (DR-48): el aporte en DOP no cambia por el tipo de cambio; las comisiones se registran sin asumir quién las paga.
   async function openConciliacion(l) {
     const s = l.saldo || {};
-    const r = await ask({ title: `Registrar cobro · ${l.numero}`, text: `Esperado ${money(l.aporte_neto)} · pendiente ${money(s.pendiente != null ? s.pendiente : l.aporte_neto)}. Se admiten varios cobros parciales; cada uno lo valida otra persona. Tipo de cambio: pesos dominicanos (DOP) por 1 unidad de la moneda recibida; en DOP es 1. La comisión se registra aparte y no se descuenta del aporte.`, confirmLabel: "Registrar cobro",
+    const r = await ask({ title: `Registrar cobro · ${l.numero}`, text: `Esperado ${money(l.aporte_neto)} · pendiente ${money(s.pendiente != null ? s.pendiente : l.aporte_neto)}. Se admiten varios cobros parciales; cada uno lo valida otra persona. Todo en ${l.moneda || (state.config && state.config.moneda) || "la moneda de la tienda"}: sin tipos de cambio. La comisión se registra aparte y no se descuenta del aporte.`, confirmLabel: "Registrar cobro",
       fields: [{ key: "fecha", label: "Fecha de recepción", type: "date", required: true, value: new Date().toISOString().slice(0, 10) },
         { key: "metodo", label: "Método", type: "select", options: [["transferencia", "Transferencia"], ["deposito", "Depósito"], ["efectivo", "Efectivo"], ["otro", "Otro"]] },
         { key: "referencia_bancaria", label: "Referencia bancaria (opcional)", max: 200 },
-        { key: "moneda", label: "Moneda recibida", type: "select", options: [["DOP", "DOP · peso dominicano"], ["EUR", "EUR · euro"], ["USD", "USD · dólar"]] },
-        { key: "importe_bruto", label: "Importe bruto recibido", type: "number", step: "0.01", min: "0", required: true },
-        { key: "comision", label: "Comisión (opcional)", type: "number", step: "0.01", min: "0" },
-        { key: "comision_moneda", label: "Moneda de la comisión", type: "select", options: [["", "La misma que el importe"], ["DOP", "DOP"], ["EUR", "EUR"], ["USD", "USD"]] },
-        { key: "importe_neto", label: "Importe neto recibido (si la comisión va en otra moneda)", type: "number", step: "0.01", min: "0" },
-        { key: "tipo_cambio", label: "Tipo de cambio efectivo (DOP por 1 unidad)", type: "number", step: "0.000001", min: "0", hint: "Obligatorio si la moneda no es DOP." },
-        { key: "tipo_cambio_referencia", label: "Tipo de cambio de referencia (opcional)", type: "number", step: "0.000001", min: "0" },
-        { key: "observaciones", label: "Observaciones (opcional)", type: "textarea", max: 1000 }, ...excFields("settle")],
-      validate: (v) => (v.moneda !== "DOP" && !(Number(v.tipo_cambio) > 0) ? "Indica el tipo de cambio efectivo." : !(Number(v.importe_bruto) > 0) ? "Indica el importe bruto recibido." : "") });
+        { key: "importe_bruto", label: "Importe recibido", type: "number", step: "0.01", min: "0", required: true },
+        { key: "comision", label: "Comisión bancaria (opcional)", type: "number", step: "0.01", min: "0" },
+        { key: "observaciones", label: "Observaciones (opcional)", type: "textarea", max: 1000 }],
+      validate: (v) => (!(Number(v.importe_bruto) > 0) ? "Indica el importe recibido." : "") });
     if (!r) return false;
-    const datos = {}; ["fecha", "metodo", "referencia_bancaria", "moneda", "importe_bruto", "comision", "comision_moneda", "importe_neto", "tipo_cambio", "tipo_cambio_referencia", "observaciones"].forEach((k) => { if (r[k] !== "" && r[k] != null) datos[k] = r[k]; });
-    if (datos.moneda === "DOP") delete datos.tipo_cambio;
+    const datos = {}; ["fecha", "metodo", "referencia_bancaria", "importe_bruto", "comision", "observaciones"].forEach((k) => { if (r[k] !== "" && r[k] != null) datos[k] = r[k]; });
     await must(client().rpc("tienda_conciliacion_registrar", { p_liquidacion: l.id, p_datos: datos, p_excepcion: excArg(r) }));
     return true;
   }
@@ -1101,15 +1100,22 @@
     const wrap = el("div", {});
     if (can("store_settings", "params")) {
       const cfg = state.config;
-      const f = { activa: el("input", { type: "checkbox" }), simbolo: el("input", { type: "text", maxlength: "6", value: cfg.simbolo || "RD$" }), moneda: el("input", { type: "text", maxlength: "3", value: cfg.moneda || "DOP" }),
+      const f = { activa: el("input", { type: "checkbox" }), moneda: el("select", { "aria-label": "Moneda de la tienda" }, [el("option", { value: "DOP", text: "DOP · peso dominicano (RD$)" }), el("option", { value: "EUR", text: "EUR · euro (€)" })]),
         itbis: el("input", { type: "number", min: "0", max: "100", step: "0.01", value: cfg.itbis_pct_default ?? 18 }), email: el("input", { type: "email", value: cfg.contacto_email || "" }), tel: el("input", { type: "text", maxlength: "40", value: cfg.contacto_telefono || "" }), reserva: el("input", { type: "number", min: "1", max: "720", step: "1", value: cfg.reserva_horas ?? 72 }), msg: el("textarea", { rows: "6", maxlength: "2000" }) };
-      f.activa.checked = !!cfg.activa; f.msg.value = cfg.mensaje_confirmacion || "";
+      f.activa.checked = !!cfg.activa; f.msg.value = cfg.mensaje_confirmacion || ""; f.moneda.value = cfg.moneda || "DOP";
+      // RC8-01: una sola moneda operativa. El servidor impide cambiarla con operaciones financieras pendientes.
+      let mon = null; try { mon = await must(client().rpc("tienda_monedas_resumen")); } catch (_) { mon = null; }
+      const PEND = { pedidos_sin_pagar: "pedidos sin pagar", aportes_sin_liquidar: "aportes sin liquidar", liquidaciones_abiertas: "liquidaciones abiertas",
+        reembolsos_sin_ejecutar: "reembolsos sin ejecutar", regularizaciones_pendientes: "ajustes pendientes", creditos_con_saldo: "créditos a favor con saldo" };
+      const monHint = mon && !mon.cambio_permitido
+        ? `Para cambiarla no puede haber operaciones pendientes: ${Object.entries(mon.pendientes || {}).filter(([, n]) => Number(n) > 0).map(([k, n]) => `${n} ${PEND[k] || k}`).join(", ")}.`
+        : "Todos los precios, pedidos, cobros y liquidaciones nuevos usan esta moneda. Los registros anteriores conservan la suya.";
       wrap.appendChild(el("h3", { text: "Parámetros de la tienda" }));
       wrap.appendChild(el("div", { class: "t-form" }, [el("label", { class: "ta-check" }, [f.activa, "Tienda activa (visible al público)"]),
-        el("div", { class: "ta-grid2" }, [field("Moneda (código)", f.moneda), field("Símbolo", f.simbolo), field("ITBIS por defecto (%)", f.itbis, "Los precios se registran sin ITBIS; el impuesto se suma encima."), field("Correo de contacto", f.email), field("Teléfono de contacto", f.tel), field("Duración de la reserva (horas)", f.reserva, "Por defecto 72. Solo se aplica a órdenes nuevas; las existentes conservan su fecha.")]),
+        el("div", { class: "ta-grid2" }, [field("Moneda de la tienda", f.moneda, monHint), field("ITBIS por defecto (%)", f.itbis, "Los precios se registran sin ITBIS; el impuesto se suma encima."), field("Correo de contacto", f.email), field("Teléfono de contacto", f.tel), field("Duración de la reserva (horas)", f.reserva, "Por defecto 72. Solo se aplica a órdenes nuevas; las existentes conservan su fecha.")]),
         field("Mensaje de confirmación de la orden", f.msg),
         el("button", { class: "ta-btn", type: "button", text: "Guardar parámetros", onclick: () => run(async () => {
-          await must(client().from("tienda_config").update({ activa: f.activa.checked, moneda: f.moneda.value.trim().toUpperCase(), simbolo: f.simbolo.value.trim(), itbis_pct_default: Number(f.itbis.value), contacto_email: f.email.value.trim() || null, contacto_telefono: f.tel.value.trim() || null, mensaje_confirmacion: f.msg.value.trim(), reserva_horas: Number(f.reserva.value) }).eq("id", true));
+          await must(client().from("tienda_config").update({ activa: f.activa.checked, moneda: f.moneda.value, itbis_pct_default: Number(f.itbis.value), contacto_email: f.email.value.trim() || null, contacto_telefono: f.tel.value.trim() || null, mensaje_confirmacion: f.msg.value.trim(), reserva_horas: Number(f.reserva.value) }).eq("id", true));
           await loadShared(); toast("Parámetros guardados"); }) })]));
       wrap.appendChild(el("h3", { text: "Categorías" }));
       const catList = el("div", { class: "ta-list" });

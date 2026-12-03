@@ -507,29 +507,59 @@ test("RC6: preparar liquidación por vendedor con las operaciones elegidas (nunc
 });
 
 // RC6 registraba la conciliación sobre una liquidación preparada y la confirmaba con cualquier diferencia. RC7 (DEC-2/DEC-3):
-// cobro parcial sobre una liquidación VALIDADA y cierre solo cuando el servidor la marca como lista (pendiente 0).
-test("RC7: cobro en EUR exige tipo de cambio; «Cerrar» solo con saldo cubierto y por otra persona que quien preparó", async ({ page }) => {
-  const log = await setup(page, { liquidaciones: [LIQ] });
+// cobro sobre una liquidación VALIDADA y cierre solo cuando el servidor la marca como lista. RC8-01: sin moneda ni tipo de cambio.
+test("RC8: cobro en la moneda única (sin tipo de cambio); «Cerrar» por otra persona que quien preparó", async ({ page }) => {
+  const log = await setup(page, { liquidaciones: [{ ...LIQ, moneda: "DOP" }] });
   await page.goto("/tienda-admin.html");
   await page.getByRole("tab", { name: "Aportes y reportes" }).click();
   const row = page.getByLabel(`Liquidación ${LIQ.numero}`);
-  await expect(row).toContainText("esperado RD$ 80.00");
+  await expect(row).toContainText("Esperado RD$ 80.00");
   await expect(row).toContainText("Preparó Tesorería A");
   await row.getByRole("button", { name: "Registrar cobro" }).click();
   const d = page.getByRole("dialog", { name: `Registrar cobro · ${LIQ.numero}` });
-  await d.getByLabel("Moneda recibida").selectOption("EUR");
-  await d.getByLabel("Importe bruto recibido").fill("1.30");
+  await expect(d.getByLabel("Moneda recibida")).toHaveCount(0);                                   // RC8-01: sin otra moneda
+  await expect(d.getByLabel(/Tipo de cambio/)).toHaveCount(0);
   await d.getByRole("button", { name: "Registrar cobro" }).click();
-  await expect(d.locator(".t-error")).toContainText("tipo de cambio");
-  await d.getByLabel("Tipo de cambio efectivo (DOP por 1 unidad)").fill("62.5");
+  await expect(d.locator(".t-error")).toContainText("obligatorio");
+  await d.getByLabel("Importe recibido").fill("80");
+  await d.getByLabel("Comisión bancaria (opcional)").fill("1.50");
   await d.getByRole("button", { name: "Registrar cobro" }).click();
   await expect(page.locator("#toast")).toContainText("Cobro registrado");
-  expect(log.rpc.tienda_conciliacion_registrar.p_datos).toMatchObject({ moneda: "EUR", importe_bruto: "1.30", tipo_cambio: "62.5", metodo: "transferencia" });
-  // El servidor decide si se puede cerrar; la interfaz solo pide la fecha y llama sin motivo excepcional.
+  expect(log.rpc.tienda_conciliacion_registrar.p_datos).toMatchObject({ importe_bruto: "80", comision: "1.50", metodo: "transferencia" });
+  expect(log.rpc.tienda_conciliacion_registrar.p_datos.moneda).toBeUndefined();
+  expect(log.rpc.tienda_conciliacion_registrar.p_datos.tipo_cambio).toBeUndefined();
   await page.getByLabel(`Liquidación ${LIQ.numero}`).getByRole("button", { name: "Cerrar liquidación" }).click();
   await page.getByRole("dialog", { name: `Cerrar ${LIQ.numero}` }).getByRole("button", { name: "Cerrar liquidación" }).click();
   await expect(page.locator("#toast")).toContainText("Liquidación cerrada");
   expect(log.rpc.tienda_liquidacion_confirmar).toMatchObject({ p_liquidacion: "lq1", p_excepcion: null });
+});
+
+test("RC8-06: ajuste «Aplicar crédito a favor del vendedor» con el crédito disponible a la vista", async ({ page }) => {
+  const log = await setup(page, { liquidaciones: [{ ...LIQ, saldo: { ...SALDO0, credito_disponible: 30 } }] });
+  await page.goto("/tienda-admin.html");
+  await page.getByRole("tab", { name: "Aportes y reportes" }).click();
+  await expect(page.getByLabel(`Liquidación ${LIQ.numero}`)).toContainText("crédito a favor disponible RD$ 30.00");
+  await page.getByLabel(`Liquidación ${LIQ.numero}`).getByRole("button", { name: "Proponer regularización" }).click();
+  const d = page.getByRole("dialog", { name: `Regularización · ${LIQ.numero}` });
+  await d.getByLabel("Tipo").selectOption("credito_aplicado");
+  await d.getByLabel("Importe").fill("30");
+  await d.getByLabel(/Justificación/).fill("Crédito por el reembolso del pedido anterior");
+  await d.getByRole("button", { name: "Proponer" }).click();
+  await expect(page.locator("#toast")).toContainText("Regularización propuesta");
+  expect(log.rpc.tienda_regularizacion_proponer).toMatchObject({ p_liquidacion: "lq1", p_tipo: "credito_aplicado", p_importe: 30 });
+});
+
+test("RC8-01: configuración con moneda DOP/EUR; el cambio se explica si hay pendientes", async ({ page }) => {
+  const log = await setup(page, { rpcResult: { tienda_monedas_resumen: { activa: "DOP", historicas: [{ moneda: "DOP", pedidos: 3 }], cambio_permitido: false, pendientes: { pedidos_sin_pagar: 2, liquidaciones_abiertas: 1 } } } });
+  await page.goto("/tienda-admin.html");
+  await page.getByRole("tab", { name: "Configuración" }).click();
+  const sel = page.getByLabel("Moneda de la tienda");
+  await expect(sel).toHaveValue("DOP");
+  await expect(page.getByText(/2 pedidos sin pagar, 1 liquidaciones abiertas/)).toBeVisible();
+  await expect(page.getByRole("option", { name: /EUR/ })).toHaveCount(1);
+  await sel.selectOption("EUR");
+  await page.getByRole("button", { name: "Guardar parámetros" }).click();
+  await expect.poll(() => (log.writes || []).some((w) => JSON.stringify(w).includes('"moneda":"EUR"'))).toBe(true);
 });
 
 test("RC7 (DEC-2): quien preparó no ve «Validar» ni «Cerrar»; otra persona valida y valida cobros ajenos", async ({ page }) => {

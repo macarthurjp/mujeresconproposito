@@ -56,9 +56,9 @@ function reembolsoUnidades(l, cantidad, unidades) {
 const P1A = [linea("A1", 2), linea("A2", 1)], P1B = [linea("B1", 2)], P2A = [linea("A2", 2), linea("A1", 1)];
 const OPA = suma(P1A), OPB = suma(P1B), OPA2 = suma(P2A), PED1 = suma([...P1A, ...P1B]);
 const REEMB = reembolsoUnidades(P1A[0], 2, 1);                                  // 1 unidad de A1 del pedido 1
-// Conciliación EUR de la 2.ª liquidación de A: 1,60 EUR brutos, 0,05 EUR de comisión, tipo de cambio 62,5 DOP/EUR.
-const EUR = { bruto: 160, comision: 5, tc: [125, 2] };
-const EQUIV = rnd(EUR.bruto * EUR.tc[0], EUR.tc[1]), EQUIV_NETO = rnd((EUR.bruto - EUR.comision) * EUR.tc[0], EUR.tc[1]), COM_DOP = rnd(EUR.comision * EUR.tc[0], EUR.tc[1]);
+// RC8-01: la 2.ª liquidación de A se cobra en la moneda única (DOP), sin tipo de cambio: 100,00 recibidos y 0,50 de comisión aparte.
+// (RC7 la cobraba en EUR con tipo de cambio 62,5.) RC8-06: el crédito del reembolso (REEMB.apo) se aplica con un ajuste autorizado.
+const COMISION2 = 50;
 const c = (v) => Math.round(Number(v) * 100);                                   // importe de la base (texto/número) → céntimos
 
 // ---------- interfaz ----------
@@ -116,10 +116,8 @@ async function conciliar(page, l, datos) {
   await conAviso(page, async () => {
     await filaLiq(page, l.numero).getByRole("button", { name: "Registrar cobro" }).click();
     const d = page.getByRole("dialog", { name: `Registrar cobro · ${l.numero}` });
-    await d.getByLabel("Moneda recibida").selectOption(datos.moneda);
-    await d.getByLabel("Importe bruto recibido").fill(datos.bruto);
-    if (datos.comision) await d.getByLabel("Comisión (opcional)").fill(datos.comision);
-    if (datos.tc) await d.getByLabel("Tipo de cambio efectivo (DOP por 1 unidad)").fill(datos.tc);
+    await d.getByLabel("Importe recibido").fill(datos.bruto);
+    if (datos.comision) await d.getByLabel("Comisión bancaria (opcional)").fill(datos.comision);
     await d.getByLabel("Referencia bancaria (opcional)").fill(datos.ref);
     await d.getByRole("button", { name: "Registrar cobro" }).click();
   }, "Cobro registrado");
@@ -388,8 +386,9 @@ test("pasos 12-13: nueva operación de A y compensación FIFO del crédito en su
   await entregar(page, ctx.numero2, ctx.refA2);
   await expect.poll(async () => (await op(ctx.refA2)).estado, { timeout: 15000 }).toBe("entregada");
   const l = await prepararLiquidacion(page, "A", [ctx.refA2]);
-  expect([c(l.aporte_bruto), c(l.ajustes_aplicados), c(l.aporte_neto)]).toEqual([OPA2.apo, REEMB.apo, OPA2.apo - REEMB.apo]);
-  await expect(filaLiq(page, l.numero)).toContainText(`esperado`);
+  // RC8-06: sin compensación automática al preparar (RC6/RC7: ajustes = REEMB.apo).
+  expect([c(l.aporte_bruto), c(l.ajustes_aplicados), c(l.aporte_neto)]).toEqual([OPA2.apo, 0, OPA2.apo]);
+  await expect(filaLiq(page, l.numero)).toContainText(`Esperado`);
   ctx.liq2 = l;
 });
 
@@ -403,18 +402,32 @@ test("paso 14: confirmar pago y entrega de B", async ({ page }) => {
   expect(await variante("B1")).toMatchObject({ cantidad: 8, reservada: 0 });
 });
 
-test("pasos 15-16: conciliación EUR (comisión y tipo de cambio) y DOP, justificantes privados y confirmación", async ({ page, context, browser }) => {
+test("pasos 15-16: crédito aplicado (ajuste autorizado), cobros en moneda única con comisión, justificantes privados y cierre", async ({ page, context, browser }) => {
   await prepararPagina(page);
   await login(page, FIN);
   const pv = await paginaVal(browser);
   const l2 = ctx.liq2;
   await validarLiq(pv, l2);
   await pestana(page, "Aportes y reportes");
-  await conciliar(page, l2, { moneda: "EUR", bruto: dop(EUR.bruto), comision: dop(EUR.comision), tc: "62.5", ref: `SEPA-${RUN}` });
+  // RC8-06: FIN propone aplicar el crédito del reembolso; VAL (otra persona) lo aprueba.
+  await expect(filaLiq(page, l2.numero)).toContainText(`crédito a favor disponible RD$ ${dop(REEMB.apo)}`);
+  await conAviso(page, async () => {
+    await filaLiq(page, l2.numero).getByRole("button", { name: "Proponer regularización" }).click();
+    const d = page.getByRole("dialog", { name: `Regularización · ${l2.numero}` });
+    await d.getByLabel("Tipo").selectOption("credito_aplicado");
+    await d.getByLabel("Importe (DOP)").fill(dop(REEMB.apo));
+    await d.getByLabel("Justificación (mínimo 15 caracteres)").fill("Crédito por el reembolso parcial del pedido 1");
+    await d.getByRole("button", { name: "Proponer" }).click();
+  }, "Regularización propuesta");
+  await expect(filaLiq(page, l2.numero).getByRole("button", { name: "Aprobar" })).toHaveCount(0);
+  await recargarFin(pv);
+  await conAviso(pv, () => filaLiq(pv, l2.numero).getByRole("button", { name: "Aprobar" }).click(), "Regularización aprobada");
+  await recargarFin(page);
+  await conciliar(page, l2, { bruto: dop(OPA2.apo - REEMB.apo), comision: dop(COMISION2), ref: `TRF-A2-${RUN}` });
   const [cz] = await svc("GET", `/rest/v1/tienda_conciliaciones?liquidacion_id=eq.${l2.id}&select=*`);
-  expect([c(cz.importe_neto), c(cz.equivalente_dop), c(cz.equivalente_neto_dop), c(cz.comision_dop)]).toEqual([EUR.bruto - EUR.comision, EQUIV, EQUIV_NETO, COM_DOP]);
+  expect([cz.moneda, c(cz.tipo_cambio), c(cz.importe_bruto), c(cz.importe_neto), c(cz.comision)]).toEqual(["DOP", 100, OPA2.apo - REEMB.apo, OPA2.apo - REEMB.apo - COMISION2, COMISION2]);
   ctx.conc = cz.id;
-  await adjuntar(page, filaLiq(page, l2.numero), PDF("extracto-eur.pdf"));
+  await adjuntar(page, filaLiq(page, l2.numero), PDF("extracto-a2.pdf"));
   await validarCobros(pv, l2);
   await confirmarLiq(pv, l2);
   // B: liquidación propia, conciliación DOP y justificante.
@@ -436,7 +449,7 @@ test("pasos 15-16: conciliación EUR (comisión y tipo de cambio) y DOP, justifi
   await dlgR.getByRole("button", { name: "Cerrar" }).first().click();
   // Lectura: URL firmada de corta duración del bucket PRIVADO.
   await pestana(page, "Aportes y reportes");
-  const [popup] = await Promise.all([context.waitForEvent("page"), filaLiq(page, l2.numero).getByRole("button", { name: "Ver extracto-eur.pdf" }).click()]);
+  const [popup] = await Promise.all([context.waitForEvent("page"), filaLiq(page, l2.numero).getByRole("button", { name: "Ver extracto-a2.pdf" }).click()]);
   expect(popup.url()).toContain("/storage/v1/object/sign/tienda-justificantes/");
   await popup.close();
   const js = await svc("GET", `/rest/v1/tienda_justificantes?select=id,storage_path&or=(conciliacion_id.eq.${ctx.conc},reembolso_id.eq.${ctx.reembolso})`);
@@ -453,7 +466,7 @@ test("paso 17: exportar informes (Excel por tipo y PDF) con datos y sin fórmula
   await pestana(page, "Aportes y reportes");
   ctx.exportaciones = [];
   const esperado = { operaciones: [ctx.refA, ctx.refB, ctx.refA2], vendedores: [VA, VB], liquidaciones: [ctx.liq1.numero, ctx.liq2.numero, ctx.liq3.numero],
-    conciliaciones: [`SEPA-${RUN}`, `BANCO-B-${RUN}`], reembolsos: [ctx.refA], ajustes: [VA], lineas: [ART.A1.sku, ART.B1.sku] };
+    conciliaciones: [`TRF-A2-${RUN}`, `BANCO-B-${RUN}`], reembolsos: [ctx.refA], ajustes: [VA], lineas: [ART.A1.sku, ART.B1.sku] };
   for (const [tipo, textos] of Object.entries(esperado)) {
     await page.getByLabel("Tipo de informe").selectOption(tipo);
     await expect(page.getByLabel("Tipo de informe")).toHaveValue(tipo);
@@ -563,18 +576,18 @@ test("paso 19: todos los importes frente al cálculo independiente", async () =>
   const liqs = await svc("GET", `/rest/v1/tienda_liquidaciones_vendedor?id=in.(${ctx.liq1.id},${ctx.liq2.id},${ctx.liq3.id})&select=id,estado,aporte_bruto,ajustes_aplicados,aporte_neto`);
   const L = (id) => liqs.find((x) => x.id === id);
   expect([L(ctx.liq1.id), L(ctx.liq2.id), L(ctx.liq3.id)].map((x) => [x.estado, c(x.aporte_bruto), c(x.ajustes_aplicados), c(x.aporte_neto)])).toEqual([
-    ["confirmada", OPA.apo, 0, OPA.apo], ["confirmada", OPA2.apo, REEMB.apo, OPA2.apo - REEMB.apo], ["confirmada", OPB.apo, 0, OPB.apo]]);
+    ["confirmada", OPA.apo, 0, OPA.apo], ["confirmada", OPA2.apo, 0, OPA2.apo], ["confirmada", OPB.apo, 0, OPB.apo]]);   // RC8-06: el crédito va en un ajuste
   // Informe por vendedor (saldos) con el token de finanzas, tal como lo consulta la web.
   const rep = await rpcComo(ctx.tok.FIN, "tienda_reporte", { p_desde: null, p_hasta: null, p_estado: null, p_pago: null, p_articulo: null, p_categoria: null, p_para_exportar: false, p_vendedor: null, p_tipo: "vendedores" });
   expect(rep.ok).toBe(true);
   const V = (id) => rep.data.find((r) => r.codigo === ctx.codigo[id]);
-  const recibidoA = OPA.apo + EQUIV;                                                                // 320,00 DOP + 1,60 EUR × 62,5
+  const recibidoA = OPA.apo + (OPA2.apo - REEMB.apo);                                              // 320,00 + 100,00 (el resto lo cubre el crédito)
   expect([c(V("A").ventas_pagadas), c(V("A").reembolsos), c(V("A").liquidado_neto), c(V("A").recibido), c(V("A").saldo_pendiente), c(V("A").saldo_favor_vendedor)])
-    .toEqual([OPA.tot - REEMB.tot + OPA2.tot, REEMB.tot, OPA.apo + OPA2.apo - REEMB.apo, recibidoA, 0, 0]);
+    .toEqual([OPA.tot - REEMB.tot + OPA2.tot, REEMB.tot, OPA.apo + OPA2.apo, recibidoA, 0, 0]);                 // liquidado = esperado de cada cierre
   expect([c(V("B").ventas_pagadas), c(V("B").reembolsos), c(V("B").liquidado_neto), c(V("B").recibido), c(V("B").saldo_pendiente), c(V("B").saldo_favor_vendedor)])
     .toEqual([OPB.tot, 0, OPB.apo, OPB.apo, 0, 0]);
   ctx.importes = { pedido1: dop(PED1.tot), opA: dop(OPA.tot), opB: dop(OPB.tot), opA2: dop(OPA2.tot), aporteA: dop(OPA.apo), aporteB: dop(OPB.apo), aporteA2: dop(OPA2.apo),
-    reembolso: dop(REEMB.tot), credito: dop(REEMB.apo), netoLiq2: dop(OPA2.apo - REEMB.apo), eurEquivDop: dop(EQUIV), eurNetoDop: dop(EQUIV_NETO), comisionDop: dop(COM_DOP) };
+    reembolso: dop(REEMB.tot), credito: dop(REEMB.apo), cobroLiq2: dop(OPA2.apo - REEMB.apo), comisionLiq2: dop(COMISION2) };
 });
 
 test.afterAll(async () => {

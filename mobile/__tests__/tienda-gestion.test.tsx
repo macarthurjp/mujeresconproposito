@@ -1,0 +1,100 @@
+/// <reference types="jest" />
+// RC8-03 · Administración móvil: los botones financieros siguen los permisos efectivos y la doble validación,
+// y los cobros se registran en moneda única (sin campos de moneda ni tipo de cambio).
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { Alert } from 'react-native';
+
+const mockRpc: { fn: string; args: unknown }[] = [];
+let mockLiqs: unknown[] = [];
+let mockYo = 'u-yo';
+
+jest.mock('expo-image-picker', () => ({ requestMediaLibraryPermissionsAsync: jest.fn(async () => ({ granted: true })), launchImageLibraryAsync: jest.fn(async () => ({ canceled: true, assets: [] })) }));
+jest.mock('@/lib/tienda', () => ({ money: (n: number, c: { simbolo?: string } | null) => `${c?.simbolo ?? ''}${Number(n).toFixed(2)}` }));
+jest.mock('@/components/ui', () => {
+  const { Pressable, Text } = require('react-native');
+  return { Button: ({ label, onPress }: { label: string; onPress: () => void }) => <Pressable accessibilityRole="button" onPress={onPress}><Text>{label}</Text></Pressable> };
+});
+jest.mock('@/lib/supabase', () => {
+  const tabla = (rows: unknown[]) => { const c: Record<string, unknown> = {}; for (const k of ['select', 'order', 'eq', 'limit']) c[k] = () => c; c.then = (ok: (v: unknown) => unknown) => Promise.resolve({ data: rows, error: null }).then(ok); return c; };
+  return {
+    supabase: {
+      auth: { getUser: async () => ({ data: { user: { id: mockYo } } }) },
+      functions: { invoke: jest.fn(async () => ({ data: null, error: null })) },
+      rpc: async (fn: string, args: unknown) => {
+        mockRpc.push({ fn, args });
+        if (fn === 'tienda_liquidaciones_admin') return { data: mockLiqs, error: null };
+        if (fn === 'tienda_vendedores_opciones') return { data: [{ id: 'vd1', nombre: 'Taller Ana', codigo: 'V0001' }], error: null };
+        if (fn === 'tienda_reporte') return { data: [], error: null };
+        return { data: null, error: null };
+      },
+      from: (t: string) => tabla(t === 'tienda_vendedores' ? [{ id: 'vd1', codigo: 'V0001', nombre_comercial: 'Taller Ana', telefono_publico: null, instrucciones_pago: null, contacto_email: null, contacto_telefono: null, activo: true }] : []),
+    },
+  };
+});
+
+import { Finanzas, Vendedores } from '../src/components/tienda-gestion';
+
+const s = new Proxy({}, { get: () => ({}) }) as Record<string, object>;
+const cfg = { moneda: 'DOP', simbolo: 'RD$' } as never;
+const must = async <T,>(p: PromiseLike<{ data: T; error: { message: string } | null }>) => { const r = await p; if (r.error) throw new Error(r.error.message); return r.data; };
+const guard = async (fn: () => Promise<void>) => { await fn(); };
+let respuesta: Record<string, string | boolean> | null = null;
+const ask = jest.fn(async () => respuesta);
+const permisos = (...p: string[]) => (m: string, a: string) => p.includes(`${m}.${a}`);
+
+const liq = (o: Record<string, unknown>) => ({ id: 'l1', numero: 'LIQ-0001', vendedor: 'Taller Ana', estado: 'preparada', moneda: 'DOP', aporte_neto: 500, preparada_por: 'u-otra',
+  saldo: { esperado: 500, recibido: 0, ajustes: 0, pendiente: 500, credito_disponible: 0, elegible_cierre: false }, cobros: [], regularizaciones: [], ...o });
+
+beforeEach(() => { mockRpc.length = 0; mockYo = 'u-yo'; respuesta = null; ask.mockClear(); jest.spyOn(Alert, 'alert').mockImplementation(() => {}); });
+
+test('valida quien tiene settle y no la preparó; quien la preparó ve el aviso y no puede validar', async () => {
+  mockLiqs = [liq({})];
+  const { unmount } = render(<Finanzas cfg={cfg} can={permisos('store_finance.view', 'store_finance.settle')} ask={ask} guard={guard} must={must} s={s} />);
+  expect(await screen.findByText('Validar')).toBeTruthy();
+  unmount();
+  mockLiqs = [liq({ preparada_por: 'u-yo' })];
+  render(<Finanzas cfg={cfg} can={permisos('store_finance.view', 'store_finance.settle', 'store_finance.prepare')} ask={ask} guard={guard} must={must} s={s} />);
+  expect(await screen.findByText('La preparaste tú: debe validarla otra persona.')).toBeTruthy();
+  expect(screen.queryByText('Validar')).toBeNull();
+});
+
+test('solo consulta: sin botones financieros ni preparación', async () => {
+  mockLiqs = [liq({ estado: 'validada' })];
+  render(<Finanzas cfg={cfg} can={permisos('store_finance.view')} ask={ask} guard={guard} must={must} s={s} />);
+  expect(await screen.findByText('LIQ-0001 · Taller Ana')).toBeTruthy();
+  for (const b of ['Validar', 'Registrar cobro', 'Proponer ajuste', 'Cerrar liquidación', 'Descartar']) expect(screen.queryByText(b)).toBeNull();
+  expect(screen.queryByText('Preparar liquidación por vendedor')).toBeNull();
+});
+
+test('registrar cobro: moneda única, sin moneda ni tipo de cambio en los datos', async () => {
+  mockLiqs = [liq({ estado: 'validada' })];
+  render(<Finanzas cfg={cfg} can={permisos('store_finance.view', 'store_finance.prepare')} ask={ask} guard={guard} must={must} s={s} />);
+  respuesta = { importe: '250.50', comision: '5', ref: 'TRF-1', fecha: '2026-12-03' };
+  const boton = await screen.findByText('Registrar cobro');
+  await act(async () => { fireEvent.press(boton); });
+  const call = mockRpc.find((c) => c.fn === 'tienda_conciliacion_registrar');
+  expect(call?.args).toEqual({ p_liquidacion: 'l1', p_datos: { fecha: '2026-12-03', importe_bruto: 250.5, comision: 5, referencia_bancaria: 'TRF-1' }, p_excepcion: null });
+});
+
+test('ajuste de crédito a favor: lo aprueba otra persona sin evidencia; quien lo propuso solo puede retirarlo', async () => {
+  const g = { id: 'g1', tipo: 'credito_aplicado', estado: 'propuesta', importe: 100, motivo: 'Crédito previo del vendedor', propuesta_por: 'u-otra', justificantes: [] };
+  mockLiqs = [liq({ estado: 'validada', regularizaciones: [g] })];
+  const { unmount } = render(<Finanzas cfg={cfg} can={permisos('store_finance.settle')} ask={ask} guard={guard} must={must} s={s} />);
+  expect(await screen.findByText('Aprobar ajuste')).toBeTruthy();
+  expect(screen.queryByText('Retirar')).toBeNull();
+  unmount();
+  mockLiqs = [liq({ estado: 'validada', regularizaciones: [{ ...g, propuesta_por: 'u-yo' }] })];
+  render(<Finanzas cfg={cfg} can={permisos('store_finance.settle')} ask={ask} guard={guard} must={must} s={s} />);
+  expect(await screen.findByText('Retirar')).toBeTruthy();
+  expect(screen.queryByText('Aprobar ajuste')).toBeNull();
+});
+
+test('vendedores: sin store_vendors.manage no se crea ni edita', async () => {
+  const { unmount } = render(<Vendedores cfg={cfg} can={permisos('store_vendors.view')} ask={ask} guard={guard} must={must} s={s} />);
+  expect(await screen.findByText('Taller Ana (V0001)')).toBeTruthy();
+  expect(screen.queryByText('Nuevo vendedor')).toBeNull();
+  expect(screen.queryByText('Editar')).toBeNull();
+  unmount();
+  render(<Vendedores cfg={cfg} can={permisos('store_vendors.view', 'store_vendors.manage')} ask={ask} guard={guard} must={must} s={s} />);
+  expect(await screen.findByText('Nuevo vendedor')).toBeTruthy();
+});

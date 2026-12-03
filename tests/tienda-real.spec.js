@@ -9,7 +9,7 @@ const path = require("path");
 const fs = require("fs");
 const { test, expect } = require("@playwright/test");
 // RC7 (DEC-1/DEC-2): autorizaciones financieras por el procedimiento real y segunda persona que valida y cierra.
-const { concederFinancieros, crearUsuario, token, rpcComo } = require("./real-comun");
+const { crearUsuario, token, rpcComo } = require("./real-comun");
 
 const REAL = process.env.MCP_E2E_REAL === "1";
 const API = process.env.SB_URL || "";
@@ -74,13 +74,13 @@ async function login(page) {
 test("preparación: administradora sintética real (Auth), tienda activa y categoría", async () => {
   const u = await svc("POST", "/auth/v1/admin/users", { email: ADMIN.email, password: ADMIN.password, email_confirm: true });
   ctx.uid = u.id;
-  await svc("POST", "/rest/v1/user_roles", { user_id: u.id, email: ADMIN.email, nombre: "Admin E2E", is_super_admin: true, permissions: ["read_only"], is_revoked: false });
-  // RC6 (DR-49) exigía permiso explícito. RC7 (DEC-1): las claves financieras no van en el rol ni las da ser superadministradora;
-  // se conceden con una autorización aprobada por otra persona (aquí, el mismo modelo de datos con un aprobador sintético).
-  const [rol] = await svc("POST", "/rest/v1/admin_roles", { name: `E2E finanzas ${RUN}`, description: "Rol sintético de prueba E2E", view_only: false });
-  await svc("POST", "/rest/v1/admin_role_permissions", ["view", "contributions", "adjust"].map((a) => ({ role_id: rol.id, permission_key: `store_finance.${a}` })));
+  // RC8-02: quien opera dinero no es superadministradora; la administradora de tienda es una cuenta normal con un rol central.
+  await svc("POST", "/rest/v1/user_roles", { user_id: u.id, email: ADMIN.email, nombre: "Admin E2E", is_super_admin: false, permissions: ["read_only"], is_revoked: false });
+  // RC6 (DR-49) exigía permiso explícito; RC7 (DEC-1) autorización aparte; RC8-02: todo en el rol central (financieros incluidos).
+  const [rol] = await svc("POST", "/rest/v1/admin_roles", { name: `E2E tienda ${RUN}`, description: "Rol sintético de prueba E2E", view_only: false });
+  const claves = (await svc("GET", "/rest/v1/admin_permission_catalog?module_key=like.store_*&select=permission_key")).map((r) => r.permission_key);
+  await svc("POST", "/rest/v1/admin_role_permissions", claves.map((permission_key) => ({ role_id: rol.id, permission_key })));
   await svc("POST", "/rest/v1/admin_role_assignments", { user_id: u.id, role_id: rol.id });
-  await concederFinancieros(u.id, ["store_orders.confirm_payment", "store_finance.export", "store_finance.refund", "store_finance.prepare", "store_finance.settle", "store_finance.receipts"]);
   const VALIDA = { email: `valida-e2e-${RUN}@example.org`, password: ADMIN.password };
   await crearUsuario({ ...VALIDA, nombre: "Validación E2E", permisos: ["store_finance.view", "store_finance.settle"], rol: `E2E validación ${RUN}` });
   ctx.tokVal = await token(VALIDA.email, VALIDA.password);
@@ -219,7 +219,7 @@ test("administración: confirmar pago, completar, entregar, finanzas, exportacio
   const fila = page.locator(`[aria-label="Liquidación ${lv.numero}"]`);
   await fila.getByRole("button", { name: "Registrar cobro" }).click();
   const dc = page.getByRole("dialog", { name: `Registrar cobro · ${lv.numero}` });
-  await dc.getByLabel("Importe bruto recibido").fill(String(lv.aporte_neto));
+  await dc.getByLabel("Importe recibido").fill(String(lv.aporte_neto));
   await dc.getByRole("button", { name: "Registrar cobro" }).click();
   await expect(page.locator("#toast")).toContainText("Cobro registrado", { timeout: 15000 });
   await fila.getByRole("button", { name: "Adjuntar justificante" }).click();

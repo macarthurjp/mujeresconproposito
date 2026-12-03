@@ -33,15 +33,13 @@ async function token(email, password) {
 function rpcComo(tok, fn, args) {
   return http("POST", `/rest/v1/rpc/${fn}`, args, { apikey: ANON, Authorization: `Bearer ${tok}` });
 }
-// RC7 (DEC-1): estas seis claves no se asignan por rol; se conceden por autorización financiera (solicitud aprobada por otra persona).
+// Las seis claves financieras (RC7 DEC-1 / RC8-02): nunca por ser superadministradora.
 const FINANCIERAS = new Set(["store_orders.confirm_payment", "store_finance.refund", "store_finance.prepare", "store_finance.settle", "store_finance.receipts", "store_finance.export"]);
-const SOLICITANTE_SINTETICO = "00000000-0000-0000-0000-00000000a5a1", APROBADOR_SINTETICO = "00000000-0000-0000-0000-00000000a5a2";
-/** Concede claves financieras como el procedimiento real (solicitud APROBADA por otra persona + autorización). Solo pruebas locales. */
+/** RC8-02: concede claves financieras con el sistema granular CENTRAL (excepción individual permitida). Solo pruebas locales;
+ *  la base rechaza concederlas a superadministradoras o a uno mismo. */
 async function concederFinancieros(userId, claves) {
   for (const permission_key of claves.filter((k) => FINANCIERAS.has(k))) {
-    const [s] = await svc("POST", "/rest/v1/admin_permiso_solicitudes", { beneficiario: userId, permission_key, motivo: "Autorización sintética de prueba E2E (DEC-1)",
-      solicitante: SOLICITANTE_SINTETICO, estado: "aprobada", resuelta_por: APROBADOR_SINTETICO, resuelta_at: new Date().toISOString() });
-    await svc("POST", "/rest/v1/admin_permisos_financieros", { user_id: userId, permission_key, solicitud_id: s.id });
+    await svc("POST", "/rest/v1/admin_user_permission_overrides?on_conflict=user_id,permission_key", { user_id: userId, permission_key, allowed: true }, { Prefer: "resolution=merge-duplicates,return=minimal" });
   }
 }
 /** Usuario sintético real (Auth) con fila en user_roles y, opcionalmente, un rol (claves no financieras) + autorizaciones financieras. */
@@ -50,10 +48,9 @@ async function crearUsuario({ email, password, nombre, superadmin = false, permi
   await svc("POST", "/rest/v1/user_roles", { user_id: u.id, email, nombre, is_super_admin: superadmin, permissions: ["read_only"], is_revoked: false });
   if (permisos) {
     const [r] = await svc("POST", "/rest/v1/admin_roles", { name: rol, description: "Rol sintético de prueba E2E", view_only: false });
-    const normales = permisos.filter((k) => !FINANCIERAS.has(k));
-    if (normales.length) await svc("POST", "/rest/v1/admin_role_permissions", normales.map((permission_key) => ({ role_id: r.id, permission_key })));
+    // RC8-02: claves de la tienda (financieras incluidas) en el rol central, como cualquier permiso.
+    await svc("POST", "/rest/v1/admin_role_permissions", permisos.map((permission_key) => ({ role_id: r.id, permission_key })));
     await svc("POST", "/rest/v1/admin_role_assignments", { user_id: u.id, role_id: r.id });
-    await concederFinancieros(u.id, permisos);
   }
   return u.id;
 }

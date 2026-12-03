@@ -20,7 +20,7 @@ export type Orden = {
 };
 
 export function money(value: number, moneda: string) {
-  const symbol = moneda === "DOP" ? "RD$" : moneda;
+  const symbol = moneda === "DOP" ? "RD$" : moneda === "EUR" ? "€" : moneda;   // RC8-01: DOP o EUR
   return `${symbol} ${Number(value).toLocaleString("es-DO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 function variante(l: Linea) {
@@ -179,21 +179,23 @@ export function vendorEmail(d: DatosVendedor) {
     ]);
   } else {
     const s = d.saldo;
+    const ml = d.moneda ?? "DOP";                                    // RC8-01: moneda de la liquidación
     intro = ({
       liquidacion_validada: `Tu liquidación ${d.liquidacion} está lista. Entrega el aporte solidario según lo acordado con Mujeres con Propósito.`,
       aporte_recibido: `Recibimos tu entrega de ${d.cobro ? money(d.cobro.importe, d.cobro.moneda) : ""}. ¡Gracias!`,
       liquidacion_cerrada: `Tu liquidación ${d.liquidacion} quedó cerrada. ¡Gracias por tu aporte!`,
-      ajuste: `Se aprobó un ajuste de ${money(d.ajuste?.importe ?? 0, "DOP")} en tu liquidación ${d.liquidacion}.`,
+      ajuste: `Se aprobó un ajuste de ${money(d.ajuste?.importe ?? 0, ml)} en tu liquidación ${d.liquidacion}.`,
     } as Record<string, string>)[d.evento] ?? "";
     cuerpo = infoTable([
       { label: "Liquidación", value: d.liquidacion ?? "" },
-      { label: "Aporte bruto", value: money(d.aporte_bruto ?? 0, "DOP") },
-      { label: "Créditos a tu favor aplicados", value: (d.ajustes_aplicados ?? 0) > 0 ? `- ${money(d.ajustes_aplicados ?? 0, "DOP")}` : "" },
-      { label: "Aporte a entregar", value: money(d.aporte_neto ?? 0, "DOP"), accent: true },
-      { label: "Recibido y validado", value: s ? money(s.validado, "DOP") : "" },
-      { label: "Pendiente", value: s ? money(s.pendiente, "DOP") : "" },
-      { label: "Exceso recibido (se te devolverá o quedará a tu favor)", value: s && s.exceso > 0 ? money(s.exceso, "DOP") : "" },
-    ]) + ((d.operaciones ?? []).length ? paragraph("Operaciones incluidas: " + (d.operaciones ?? []).map((o) => `${o.referencia} (${money(o.aporte, "DOP")})`).join(", ") + ".") : "");
+      { label: "Aporte bruto", value: money(d.aporte_bruto ?? 0, ml) },
+      { label: "Créditos a tu favor aplicados", value: (d.ajustes_aplicados ?? 0) > 0 ? `- ${money(d.ajustes_aplicados ?? 0, ml)}` : "" },
+      { label: "Aporte a entregar", value: money(d.aporte_neto ?? 0, ml), accent: true },
+      { label: "Recibido (validado)", value: s ? money(s.validado, ml) : "" },
+      { label: "Ajustes autorizados", value: s && Number(s.regularizado) > 0 ? money(s.regularizado, ml) : "" },
+      { label: "Pendiente", value: s ? money(s.pendiente, ml) : "" },
+      { label: "Exceso recibido (se te devolverá o quedará a tu favor)", value: s && s.exceso > 0 ? money(s.exceso, ml) : "" },
+    ]) + ((d.operaciones ?? []).length ? paragraph("Operaciones incluidas: " + (d.operaciones ?? []).map((o) => `${o.referencia} (${money(o.aporte, ml)})`).join(", ") + ".") : "");
   }
   const html = renderEmail({
     preheader: `${titulo} · ${ref}`,

@@ -8,6 +8,8 @@ import { supabase } from '@/lib/supabase';
 import { accionesOperacion, accionesOrden, money, restante, shareOrderPdf, whatsappUrl } from '@/lib/tienda';
 import { disponible, esAgotado, filtrarArticulos } from '@/lib/tienda-articulos';
 import { useAdmin } from '@/lib/use-admin';
+import { abrirWhatsapp, Avisos, Categorias, Finanzas, Vendedores, useReembolsoMovil } from '@/components/tienda-gestion';
+import { whatsappVendedor } from '@/lib/tienda-gestion';
 import { useFocusEffect, useRouter } from 'expo-router';
 import type { TiendaConfigPublica, TiendaOrdenPublica } from '@/lib/api';
 
@@ -15,7 +17,8 @@ type Cfg = Pick<TiendaConfigPublica, 'simbolo' | 'contacto_email' | 'contacto_te
 type Orden = { id: string; numero: string; nombre: string; apellido: string; telefono: string; whatsapp: boolean; email: string | null; estado: string; estado_pago: string; total: number; aporte_total: number; created_at: string; reserva_vence_at: string | null; expirada_at: string | null; tienda_orden_lineas: { nombre: string; cantidad: number }[]; tienda_orden_vendedores?: { vendedor_nombre: string | null }[] };
 // RC6: cada vendedor del pedido es una operación con pago, entrega y cancelación propios.
 type Operacion = { id: string; referencia: string; vendedor_id: string | null; vendedor_nombre: string | null; legado: boolean; estado: string; estado_pago: string; total: number; aporte: number; exigible?: number; pago_referencia?: string | null;
-  liquidacion?: { numero: string; estado: string } | null; liquidada_rc5?: boolean; reembolsos?: { id: string; fecha: string; total: number }[] };
+  liquidacion?: { numero: string; estado: string } | null; liquidada_rc5?: boolean; reembolsos?: { id: string; fecha: string; total: number; ejecutado_at?: string | null; estado_ejecucion?: string }[];
+  vendedor_contacto?: { telefono: string | null; tiene_email: boolean } | null };
 type OrdenDetalle = Omit<TiendaOrdenPublica, 'lineas' | 'operaciones'> & { id: string; aporte_total: number; expirada_at?: string | null; prorrogas?: { anterior: string; nueva: string; motivo: string; fecha: string }[];
   lineas: (TiendaOrdenPublica['lineas'][number] & { aporte?: number; orden_vendedor_id?: string; reemb_total?: number })[]; operaciones?: Operacion[] };
 type Articulo = { id: string; sku: string; nombre: string; precio: number; aporte_pct: number; estado: string; categoria_id: string | null; tienda_variantes: { cantidad: number; reservada: number }[]; tienda_imagenes: { id: string }[] };
@@ -63,11 +66,15 @@ function useAsk() {
 
 export default function TiendaAdmin() {
   const { access, ready } = useAdmin();
-  const can = useCallback((m: 'store_articles' | 'store_orders' | 'store_finance', a: string) => canAdmin(access, m, a), [access]);
+  // RC8-03: administración móvil completa (los permisos los decide el servidor; las claves financieras nunca por ser Super Admin).
+  const can = useCallback((m: string, a: string) => canAdmin(access, m as Parameters<typeof canAdmin>[1], a), [access]);
   const tabs = useMemo(() => [
-    can('store_orders', 'view') && 'ordenes', (can('store_finance', 'view') || can('store_finance', 'contributions')) && 'aportes', can('store_articles', 'view') && 'articulos',
-  ].filter(Boolean) as ('ordenes' | 'aportes' | 'articulos')[], [can]);
-  const [tab, setTab] = useState<'ordenes' | 'aportes' | 'articulos'>('ordenes');
+    can('store_orders', 'view') && 'ordenes',
+    (can('store_finance', 'view') || can('store_finance', 'contributions') || can('store_finance', 'prepare') || can('store_finance', 'settle')) && 'aportes',
+    can('store_articles', 'view') && 'articulos', (can('store_vendors', 'view') || can('store_vendors', 'manage')) && 'vendedores',
+    can('store_settings', 'params') && 'categorias', (can('store_orders', 'view') || can('store_finance', 'view')) && 'avisos',
+  ].filter(Boolean) as Tab[], [can]);
+  const [tab, setTab] = useState<Tab>('ordenes');
   const [cfg, setCfg] = useState<Cfg | null>(null);
   const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -85,20 +92,25 @@ export default function TiendaAdmin() {
 
   return (
     <View style={{ flex: 1 }}>
-      <View style={s.tabs}>
-        {tabs.map((t) => <Pressable key={t} accessibilityRole="tab" accessibilityState={{ selected: active === t }} onPress={() => setTab(t)} style={[s.tab, active === t && s.tabOn]}><Text style={[s.tabText, active === t && { color: '#fff' }]}>{{ ordenes: 'Órdenes', aportes: 'Aportes', articulos: 'Artículos' }[t]}</Text></Pressable>)}
-      </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={s.tabs}>
+        {tabs.map((t) => <Pressable key={t} accessibilityRole="tab" accessibilityState={{ selected: active === t }} onPress={() => setTab(t)} style={[s.tab, active === t && s.tabOn]}><Text style={[s.tabText, active === t && { color: '#fff' }]}>{TAB_LABEL[t]}</Text></Pressable>)}
+      </ScrollView>
       <ScrollView contentContainerStyle={s.page} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={C.wine} />} keyboardShouldPersistTaps="handled">
         {active === 'ordenes' ? <Ordenes key={`o${version}`} cfg={cfg} can={can} ask={ask} guard={guard} must={must} /> : null}
-        {active === 'aportes' ? <Aportes key={`a${version}`} cfg={cfg} can={can} ask={ask} guard={guard} must={must} /> : null}
+        {active === 'aportes' ? <View style={{ gap: 14 }}><Aportes key={`a${version}`} cfg={cfg} can={can} ask={ask} guard={guard} must={must} /><Finanzas key={`f${version}`} cfg={cfg} can={can} ask={ask} guard={guard} must={must} s={s} /></View> : null}
         {active === 'articulos' ? <Articulos key={`r${version}`} can={can} ask={ask} guard={guard} must={must} /> : null}
+        {active === 'vendedores' ? <Vendedores key={`v${version}`} cfg={cfg} can={can} ask={ask} guard={guard} must={must} s={s} /> : null}
+        {active === 'categorias' ? <Categorias key={`c${version}`} cfg={cfg} can={can} ask={ask} guard={guard} must={must} s={s} /> : null}
+        {active === 'avisos' ? <Avisos key={`n${version}`} cfg={cfg} can={can} ask={ask} guard={guard} must={must} s={s} /> : null}
       </ScrollView>
       {node}
     </View>
   );
 }
 
-type Ctx = { can: (m: 'store_articles' | 'store_orders' | 'store_finance', a: string) => boolean; ask: ReturnType<typeof useAsk>['ask']; guard: (fn: () => Promise<void>) => Promise<void>; must: <T>(p: PromiseLike<{ data: T; error: { message: string } | null }>) => Promise<T> };
+type Tab = 'ordenes' | 'aportes' | 'articulos' | 'vendedores' | 'categorias' | 'avisos';
+const TAB_LABEL: Record<Tab, string> = { ordenes: 'Órdenes', aportes: 'Finanzas', articulos: 'Artículos', vendedores: 'Vendedores', categorias: 'Categorías', avisos: 'Avisos' };
+type Ctx = { can: (m: string, a: string) => boolean; ask: ReturnType<typeof useAsk>['ask']; guard: (fn: () => Promise<void>) => Promise<void>; must: <T>(p: PromiseLike<{ data: T; error: { message: string } | null }>) => Promise<T> };
 
 // ---------------- Órdenes ----------------
 function Ordenes({ cfg, can, ask, guard, must }: Ctx & { cfg: Cfg | null }) {
@@ -128,6 +140,7 @@ function Ordenes({ cfg, can, ask, guard, must }: Ctx & { cfg: Cfg | null }) {
   const acc = detail ? accionesOrden(detail, (a) => can('store_orders', a)) : null;
   const ops = detail?.operaciones ?? [];
   const call = (fn: string, args: Record<string, unknown>, done = 'Orden actualizada') => guard(async () => { await must(supabase.rpc(fn, args)); setDetail(null); await load(); Alert.alert(done); });
+  const { reembolsar, declarar } = useReembolsoMovil({ ask, guard, must }, async () => { setDetail(null); await load(); });
 
   return (
     <View style={{ gap: 10 }}>
@@ -174,7 +187,12 @@ function Ordenes({ cfg, can, ask, guard, must }: Ctx & { cfg: Cfg | null }) {
                   <View style={s.pills}><Text style={s.pill}>{ESTADO[op.estado]}</Text><Text style={[s.pill, op.estado_pago === 'pagado' && s.pillOk]}>{PAGO[op.estado_pago] ?? op.estado_pago}</Text></View>
                   {detail.lineas.filter((l) => l.orden_vendedor_id === op.id).map((l, i) => <Text key={i} style={s.muted}>{l.cantidad}× {l.nombre}{[l.talla, l.color].filter(Boolean).length ? ` (${[l.talla, l.color].filter(Boolean).join(' · ')})` : ''} · {money(l.total, cfg)}{Number(l.reemb_total) > 0 ? ` · reembolsado ${money(Number(l.reemb_total), cfg)}` : ''}</Text>)}
                   <Text style={s.muted}>Total {money(op.total, cfg)} · Aporte {money(op.aporte, cfg)}{op.liquidacion ? ` · ${op.liquidacion.numero} (${op.liquidacion.estado})` : op.liquidada_rc5 ? ' · aporte entregado (anterior)' : ''}</Text>
-                  {(op.reembolsos ?? []).length ? <Text style={s.muted}>{op.reembolsos!.length} {op.reembolsos!.length === 1 ? 'reembolso' : 'reembolsos'} registrados</Text> : null}
+                  {(op.reembolsos ?? []).map((re) => <View key={re.id} style={{ gap: 4 }}>
+                    <Text style={s.muted}>Reembolso {re.fecha} · {money(re.total, cfg)} · {re.ejecutado_at ? 'declarado ejecutado (no verificado)' : 'pendiente de ejecutar por el vendedor'}</Text>
+                    {can('store_finance', 'refund') && !re.ejecutado_at ? <Button label="Declarar ejecutado" variant="ghost" onPress={() => void declarar(re)} /> : null}
+                  </View>)}
+                  {can('store_finance', 'refund') && ['pagado', 'reembolsado_parcial'].includes(op.estado_pago) ? <Button label="Reembolso total" variant="ghost" onPress={() => void reembolsar(op)} /> : null}
+                  {whatsappVendedor(op.vendedor_contacto?.telefono, op.referencia) ? <Button label="WhatsApp al vendedor" icon="logo-whatsapp" variant="ghost" onPress={() => abrirWhatsapp(whatsappVendedor(op.vendedor_contacto?.telefono, op.referencia))} /> : null}
                   {a.enProceso ? <Button label="Marcar en proceso" variant="ghost" onPress={() => void call('tienda_op_cambiar_estado', { p_operacion: op.id, p_estado: 'en_proceso' })} /> : null}
                   {a.confirmarPago ? <Button label={`Confirmar pago de ${money(op.total, cfg)}`} onPress={() => void (async () => {
                     const r = await ask({ title: 'Confirmar pago', text: `Confirmas que ${nombre} recibió ${money(op.total, cfg)} (${op.referencia}). El inventario reservado de esta parte queda descontado.`, confirm: 'Confirmar pago', fields: [{ key: 'ref', label: 'Referencia del pago (opcional)' }] });
@@ -189,7 +207,7 @@ function Ordenes({ cfg, can, ask, guard, must }: Ctx & { cfg: Cfg | null }) {
                 </View>);
             }) : detail.lineas.map((l, i) => <View key={i} style={s.card}><Text style={s.h3}>{l.nombre}</Text><Text style={s.muted}>{[l.talla, l.color].filter(Boolean).join(' · ') || 'Sin variante'} · x{l.cantidad}</Text><Text style={s.muted}>Total {money(l.total, cfg)} · Aporte {money(l.aporte ?? 0, cfg)}</Text></View>)}
             <Text style={s.h3}>Total {money(detail.total, cfg)} · Aporte {money(detail.aporte_total, cfg)}</Text>
-            {ops.some((o) => o.estado_pago === 'pagado' || o.estado_pago === 'reembolsado_parcial') ? <Text style={s.muted} onPress={() => void Linking.openURL(`${SITE_URL}/tienda-admin.html`)}>Los reembolsos se registran desde la administración web (tienda-admin).</Text> : null}
+            {ops.some((o) => o.estado_pago === 'pagado' || o.estado_pago === 'reembolsado_parcial') ? <Text style={s.muted} onPress={() => void Linking.openURL(`${SITE_URL}/tienda-admin.html`)}>Los reembolsos parciales por línea se registran desde la administración web.</Text> : null}
             <View style={{ gap: 8, marginTop: 6 }}>
               {acc?.prorrogar ? <Button label="Prorrogar reserva" variant="ghost" onPress={() => void (async () => {
                 const r = await ask({ title: 'Prorrogar reserva', text: `Orden ${detail.numero} · vence ${new Date(detail.reserva_vence_at as string).toLocaleString('es-DO')} (restan ${restante(detail.reserva_vence_at as string)}). Las horas se suman al vencimiento actual.`, confirm: 'Prorrogar', fields: [{ key: 'horas', label: 'Horas a añadir (1 a 720)', value: '24', required: true }, { key: 'motivo', label: 'Motivo de la prórroga', multiline: true, required: true }] });
@@ -218,8 +236,7 @@ function Ordenes({ cfg, can, ask, guard, must }: Ctx & { cfg: Cfg | null }) {
 }
 
 // ---------------- Aportes (solo consulta) ----------------
-// RC6 (DR-45..DR-49): las liquidaciones se preparan, concilian y confirman por vendedor desde la web, con permisos financieros
-// explícitos y justificantes. La app muestra el estado y lo exigible; no registra entregas.
+// RC8-03: resumen del panel y aportes exigibles; la gestión de liquidaciones está debajo (componente Finanzas).
 type Exigible = { orden_id: string; numero: string; comprador: string; total: number; aporte: number };
 function Aportes({ cfg, can, must }: Ctx & { cfg: Cfg | null }) {
   const [dash, setDash] = useState<Dash | null>(null);
@@ -251,8 +268,7 @@ function Aportes({ cfg, can, must }: Ctx & { cfg: Cfg | null }) {
           {stat('Saldo a favor de vendedores', ap.saldo_favor_vendedores)}
         </View>) : null}
       <Text style={s.h2}>Aportes exigibles por liquidar</Text>
-      <Text style={s.muted}>Solo cuentan las partes pagadas y entregadas. Las liquidaciones por vendedor, la conciliación y los justificantes se gestionan desde la administración web.</Text>
-      <Button label="Abrir la administración web" icon="open-outline" variant="ghost" onPress={() => void Linking.openURL(`${SITE_URL}/tienda-admin.html`)} />
+      <Text style={s.muted}>Solo cuentan las partes pagadas y entregadas. Las exportaciones y la administración de permisos se hacen desde la web.</Text>
       {!pend && !fail ? <ActivityIndicator color={C.wine} /> : null}
       {pend?.length === 0 ? <Text style={s.muted}>No hay aportes exigibles pendientes de liquidar.</Text> : null}
       {pend?.map((p) => (

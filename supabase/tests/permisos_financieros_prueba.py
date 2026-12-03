@@ -1,4 +1,4 @@
-"""RC7 (DEC-1) · Utilidad de PRUEBAS: concede claves financieras como lo exige el sistema real.
+"""RC7/RC8 · Utilidad de PRUEBAS: concede claves financieras como lo exige el sistema real (RC8: permisos granulares centrales).
 
 Desde RC7 las 6 claves financieras no se obtienen por rol, plantilla, excepción ni por ser superadministrador: solo con una
 autorización financiera vigente, nacida de una solicitud APROBADA por otra persona. Las suites que antes las ponían en un rol
@@ -22,11 +22,7 @@ def separar(perms):
 
 
 def sql_conceder(uid, claves):
-    """SQL que concede `claves` financieras a `uid` (como superusuario de la base de pruebas)."""
-    out = []
-    for k in sorted(set(claves) & FINANCIERAS):
-        out.append(
-            "with s as (insert into public.admin_permiso_solicitudes (beneficiario, permission_key, motivo, solicitante, estado, resuelta_por, resuelta_at) "
-            f"values ({lit(uid)}, {lit(k)}, 'Autorización sintética de prueba (DEC-1)', {lit(SOLICITANTE)}, 'aprobada', {lit(APROBADOR)}, now()) returning id) "
-            f"insert into public.admin_permisos_financieros (user_id, permission_key, solicitud_id) select {lit(uid)}, {lit(k)}, id from s;")
-    return out
+    """SQL que concede `claves` financieras a `uid` con el sistema granular CENTRAL (RC8-02): excepción individual permitida.
+    Se ejecuta como superusuario de la base de pruebas (las guardas impiden la autoconcesión y la concesión a superadministradoras)."""
+    return [f"insert into public.admin_user_permission_overrides (user_id, permission_key, allowed) values ({lit(uid)}, {lit(k)}, true) "
+            f"on conflict (user_id, permission_key) do update set allowed = true;" for k in sorted(set(claves) & FINANCIERAS)]

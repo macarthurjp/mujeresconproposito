@@ -105,12 +105,7 @@ def setup():
     for user, role in ASSIGN.items():
         sql.append(f"insert into public.admin_role_assignments select {lit(U[user])}, id from public.admin_roles where name = {lit(role)};")
         sql.extend(sql_conceder(U[user], separar(ROLES[role][0])[1]))
-    # RC7 (DEC-5): el truncado de auth.users arrastra admin_roles (FK created_by); se vuelven a sembrar las plantillas tal como
-    # las crea la migración (mismo bloque SQL), para que las pruebas trabajen con las seis plantillas reales.
-    mig = os.path.join(os.path.dirname(__file__), "..", "migrations", "20261206100000_tienda_rc7_permisos.sql")
-    if os.path.exists(mig):
-        texto = open(mig, encoding="utf-8").read()
-        sql.append(texto[texto.index("do $$\ndeclare\n  p record; rid uuid;"):])
+    # RC8-02: las plantillas de la tienda están retiradas; ya no se vuelven a sembrar.
     out = psql("\\set ON_ERROR_STOP 1\nbegin;\n" + "\n".join(sql) + "\ncommit;\n")
     if "ERROR" in out:
         sys.exit("SETUP FALLÓ:\n" + out)

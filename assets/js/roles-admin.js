@@ -20,7 +20,8 @@
     { key: "store_settings", label: "Tienda Solidaria · Configuración", perms: [["recipients", "Destinatarios de notificaciones"], ["params", "Parámetros de la tienda"]] },
     { key: "roles_audit", label: "Auditoría de permisos", perms: [["view", "Consultar historial de permisos"]] },
   ];
-  // RC7 (DEC-1): claves financieras. No se asignan por rol, plantilla ni excepción: solo por autorización de dos personas.
+  // RC8-02: claves financieras dentro del sistema granular central. Solo tienen efecto en cuentas que no son Super Admin y nadie
+  // se las asigna a sí mismo (lo impide la base de datos por cualquier vía).
   const FIN = new Set(["store_orders.confirm_payment", "store_finance.refund", "store_finance.prepare", "store_finance.settle", "store_finance.receipts", "store_finance.export"]);
   const PERMISSION_DESCRIPTIONS = {
     "events.view": "Consulta las reuniones publicadas y su información.",
@@ -60,13 +61,13 @@
     "store_finance.contributions": "Consulta los aportes pendientes de entregar.",
     "store_vendors.view": "Consulta los vendedores y sus datos de contacto y acuerdo.",
     "store_vendors.manage": "Da de alta, modifica, activa y desactiva vendedores (nunca se borran) y asigna vendedor a pedidos anteriores.",
-    "store_finance.refund": "Registra reembolsos totales o parciales y adjunta sus justificantes. Autorización financiera (dos personas).",
-    "store_finance.prepare": "Prepara liquidaciones, registra cobros y propone regularizaciones. Autorización financiera (dos personas).",
-    "store_finance.settle": "Valida y cierra lo que preparó OTRA persona: liquidaciones, cobros y regularizaciones. Autorización financiera (dos personas).",
+    "store_finance.refund": "Registra reembolsos totales o parciales y adjunta sus justificantes.",
+    "store_finance.prepare": "Prepara liquidaciones, registra cobros y propone ajustes.",
+    "store_finance.settle": "Valida y cierra lo que preparó OTRA persona: liquidaciones, cobros y ajustes.",
     "roles_audit.view": "Consulta el historial de asignaciones, revocaciones y autorizaciones de permisos.",
     "store_finance.adjust": "Consulta los ajustes por reembolso y el saldo a favor de cada vendedor.",
     "store_finance.receipts": "Abre los justificantes privados (cada consulta queda auditada).",
-    "store_finance.export": "Exporta los reportes de la tienda a PDF y Excel (sin teléfonos de compradores). Autorización financiera.",
+    "store_finance.export": "Exporta los reportes de la tienda a PDF y Excel (sin teléfonos de compradores).",
     "store_settings.recipients": "Gestiona quién recibe los correos de nuevas órdenes.",
     "store_settings.params": "Gestiona categorías, moneda, ITBIS y mensajes de la tienda.",
   };
@@ -93,7 +94,7 @@
     const c = client();
     const [{ data: users, error: ue }, roles, rp, asg, overrides] = await Promise.all([
       c.functions.invoke("manage-users", { body: { action: "list" } }),
-      c.from("admin_roles").select("id,name,description,view_only,es_plantilla,plantilla_clave,plantilla_origen,permisos_financieros_sugeridos").order("es_plantilla", { ascending: false }).order("name"),
+      c.from("admin_roles").select("id,name,description,view_only").order("name"),
       c.from("admin_role_permissions").select("role_id,permission_key"),
       c.from("admin_role_assignments").select("user_id,role_id"),
       readAllOverrides(c),
@@ -121,58 +122,21 @@
     "superadmin.retirado": "Super Admin retirado", "grupo.cambiado": "Grupo cambiado", "acceso.revocado": "Acceso revocado", "acceso.restaurado": "Acceso restaurado" };
   async function renderFin() {
     const box = $("rpFinBody"); if (!box) return;
-    const [estado, hist, me] = await Promise.all([rpc("admin_fin_estado"),
-      client().from("admin_permisos_historial").select("created_at,evento,resultado,actor,autorizador,afectado,permisos_antes,permisos_despues,motivo,origen").order("id", { ascending: false }).limit(60),
+    const [quien, hist, me] = await Promise.all([rpc("admin_permisos_financieros_resumen"),
+      client().from("admin_permisos_historial").select("created_at,evento,resultado,actor,autorizador,afectado,motivo,origen").order("id", { ascending: false }).limit(60),
       client().auth.getUser()]);
     const yo = me?.data?.user?.id;
     const nombre = (id) => { const u = state.users.find((x) => x.userId === id); return u ? (u.nombre || u.email) : (id === yo ? "tú" : (id ? "otra persona" : "sistema")); };
-    const pend = (estado.solicitudes || []).filter((s) => s.estado === "pendiente");
-    const aviso = estado.superadministradores_activos < 2 ? `<div class="rp-note"><i class="fa-solid fa-triangle-exclamation"></i> Hay ${estado.superadministradores_activos} Super Admin activa: para aprobar hacen falta al menos dos personas distintas (decisión de gobernanza del propietario).</div>` : "";
-    box.innerHTML = `${aviso}
-      <p class="rp-mini">Autorizaciones vigentes</p>
-      ${(estado.vigentes || []).length ? (estado.vigentes || []).map((v) => `<div class="rp-assigned"><span class="rp-person-text"><strong>${esc(v.nombre || v.email)}</strong><span>${esc(v.email)} · ${esc(FIN_LABEL(v.permiso))} · aprobó ${esc(v.aprobador_email || "—")}</span></span>
-        <span class="rp-actions"><button type="button" class="danger" data-fin-revoke="${esc(v.user_id)}|${esc(v.permiso)}"><i class="fa-regular fa-circle-xmark"></i> Revocar</button></span></div>`).join("") : '<div class="admin-empty">Nadie tiene autorizaciones financieras.</div>'}
-      <p class="rp-mini" style="margin-top:14px">Solicitudes pendientes</p>
-      ${pend.length ? pend.map((s) => {
-        const propia = s.solicitante === yo || s.beneficiario === yo;
-        return `<div class="rp-assigned"><span class="rp-person-text"><strong>${esc(s.email)} · ${esc(FIN_LABEL(s.permiso))}</strong><span>Pidió ${esc(s.solicitante_email || "—")} · ${esc(s.motivo)}</span>${propia ? '<em>Debe aprobarla otra persona (no quien la pidió ni quien la recibe).</em>' : ""}</span>
-        <span class="rp-actions">${propia ? "" : `<button type="button" data-fin-approve="${esc(s.id)}"><i class="fa-solid fa-check"></i> Aprobar</button><button type="button" class="danger" data-fin-reject="${esc(s.id)}"><i class="fa-solid fa-xmark"></i> Rechazar</button>`}
-          <button type="button" data-fin-cancel="${esc(s.id)}">Cancelar</button></span></div>`;
-      }).join("") : '<div class="admin-empty">No hay solicitudes pendientes.</div>'}
-      <p class="rp-mini" style="margin-top:14px">Solicitar autorización</p>
-      <input class="rp-input" id="rpFinEmail" type="email" placeholder="Correo de la persona (ya invitada al panel)">
-      <div class="rp-card">${(estado.permisos || []).map((k) => `<label class="rp-radio"><input type="checkbox" data-fin-key="${esc(k.permiso)}"><span class="rp-person-text"><strong>${esc(FIN_LABEL(k.permiso))}</strong><span>${esc(PERMISSION_DESCRIPTIONS[k.permiso] || "")}</span></span></label>`).join("")}</div>
-      <textarea class="rp-input" id="rpFinMotivo" rows="2" maxlength="500" placeholder="Motivo (mínimo 10 caracteres): responsabilidad designada por la directiva…"></textarea>
-      <button type="button" class="btn" id="rpFinRequest"><i class="fa-solid fa-paper-plane"></i> Solicitar (la aprueba otra persona)</button>
+    const porPersona = {};
+    (quien || []).forEach((q) => { (porPersona[q.email] ||= { nombre: q.nombre || q.email, permisos: [] }).permisos.push(FIN_LABEL(q.permiso)); });
+    box.innerHTML = `<p class="rp-mini">Quién tiene permisos financieros (efectivos)</p>
+      ${Object.keys(porPersona).length ? Object.entries(porPersona).map(([email, p]) => `<div class="rp-assigned"><span class="rp-person-text"><strong>${esc(p.nombre)}</strong><span>${esc(email)} · ${esc(p.permisos.join(", "))}</span></span></div>`).join("")
+        : '<div class="admin-empty">Nadie tiene permisos financieros.</div>'}
+      <p class="rp-hint">Se asignan con un rol o una excepción individual, como cualquier permiso. Para separar funciones, quien prepara liquidaciones y quien las valida deben ser personas distintas (el sistema impide validar lo propio).</p>
       <p class="rp-mini" style="margin-top:14px">Historial reciente de permisos</p>
-      <div class="rp-hist">${(hist.data || []).map((h) => `<div class="rp-hint">${esc(new Date(h.created_at).toLocaleString("es-DO"))} · ${esc(EVENTO_HIST[h.evento] || h.evento)}${h.resultado === "rechazado" ? " (rechazado)" : ""} · afecta a ${esc(nombre(h.afectado))} · por ${esc(nombre(h.actor))}${h.autorizador ? ` · autorizó ${esc(nombre(h.autorizador))}` : ""}${h.motivo ? ` · «${esc(h.motivo)}»` : ""} · ${esc(h.origen)}</div>`).join("") || '<div class="admin-empty">Sin movimientos.</div>'}</div>`;
+      <div class="rp-hist">${(hist.data || []).map((h) => `<div class="rp-hint">${esc(new Date(h.created_at).toLocaleString("es-DO"))} · ${esc(EVENTO_HIST[h.evento] || h.evento)}${h.resultado === "rechazado" ? " (rechazado)" : ""} · afecta a ${esc(nombre(h.afectado))} · por ${esc(nombre(h.actor))}${h.motivo ? ` · «${esc(h.motivo)}»` : ""} · ${esc(h.origen)}</div>`).join("") || '<div class="admin-empty">Sin movimientos.</div>'}</div>`;
   }
-  async function finAction(e) {
-    const t2 = e.target.closest("[data-fin-approve],[data-fin-reject],[data-fin-cancel],[data-fin-revoke],#rpFinRequest");
-    if (!t2) return;
-    try {
-      if (t2.id === "rpFinRequest") {
-        const keys = Array.from(document.querySelectorAll("[data-fin-key]")).filter((i) => i.checked).map((i) => i.dataset.finKey);
-        const r = await rpc("admin_fin_solicitar", { p_email: $("rpFinEmail").value.trim(), p_permisos: keys, p_motivo: $("rpFinMotivo").value.trim() });
-        toast("success", "Solicitud registrada", `${(r.creadas || []).length} pendiente(s) de aprobación por otra persona${(r.omitidas || []).length ? ` · ${r.omitidas.length} omitida(s)` : ""}.`);
-      } else if (t2.dataset.finApprove || t2.dataset.finReject) {
-        const aprobar = Boolean(t2.dataset.finApprove);
-        const motivo = aprobar ? (window.prompt("Comentario de la aprobación (opcional):") || "") : window.prompt("Motivo del rechazo:");
-        if (!aprobar && !motivo) return;
-        const r = await rpc("admin_fin_resolver", { p_solicitud: t2.dataset.finApprove || t2.dataset.finReject, p_aprobar: aprobar, p_motivo: motivo });
-        if (!r.ok) return toast("error", "No se pudo resolver", r.error);
-        toast("success", aprobar ? "Autorización aprobada" : "Solicitud rechazada", r.alertas && (r.alertas.reciproca || r.alertas.aprobador_reciente) ? "Queda señalada para revisión del propietario." : "");
-      } else if (t2.dataset.finCancel) {
-        await rpc("admin_fin_cancelar", { p_solicitud: t2.dataset.finCancel, p_motivo: "Cancelada desde la web" }); toast("success", "Solicitud cancelada", "");
-      } else if (t2.dataset.finRevoke) {
-        const [uid, key] = t2.dataset.finRevoke.split("|");
-        const motivo = window.prompt(`Motivo de la revocación de «${FIN_LABEL(key)}» (efecto inmediato):`);
-        if (!motivo) return;
-        await rpc("admin_fin_revocar", { p_user: uid, p_permiso: key, p_motivo: motivo }); toast("success", "Autorización revocada", "Efecto inmediato, también en sesiones abiertas.");
-      }
-      await renderFin();
-    } catch (err) { toast("error", "No se pudo completar", err.message); }
-  }
+
   async function readAllOverrides(c) {
     const rows = [];
     const pageSize = 1000;
@@ -234,7 +198,7 @@
       const exceptions = assigned.reduce((sum, assignment) => sum + (state.overrideCounts[assignment.user_id] || 0), 0);
       return `<button type="button" class="rp-role-row" data-rp-role="${esc(r.id)}">
         <span class="rp-role-icon"><i class="fa-solid ${r.view_only ? "fa-eye" : "fa-shield-halved"}"></i></span>
-        <span class="rp-person-text"><strong>${esc(r.name)}</strong><span>${r.es_plantilla ? "Plantilla · " : r.plantilla_origen ? "Basado en plantilla · " : ""}${plural(n, "persona", "personas")} · ${p ? plural(p, "permiso", "permisos") : "sin configurar"}${r.view_only ? " · solo lectura" : ""}${(r.permisos_financieros_sugeridos || []).length ? ` · sugiere ${plural(r.permisos_financieros_sugeridos.length, "autorización financiera", "autorizaciones financieras")}` : ""}</span></span>
+        <span class="rp-person-text"><strong>${esc(r.name)}</strong><span>${plural(n, "persona", "personas")} · ${p ? plural(p, "permiso", "permisos") : "sin configurar"}${r.view_only ? " · solo lectura" : ""}</span></span>
         ${exceptions ? `<span class="rp-exception-badge">Excepciones (${exceptions})</span>` : ""}
         <i class="fa-solid fa-chevron-right rp-chev"></i></button>`;
     }).join("");
@@ -251,7 +215,7 @@
       <div class="rp-presets">${PRESETS.filter(([, acts]) => !viewOnly || (acts && acts.every((a) => a === "view"))).map(([label], i) => `<button type="button" data-rp-preset="${i}">${label}</button>`).join("")}</div>
       ${MODULES.map((m) => `<div class="rp-module"><h4>${esc(m.label)}</h4>${m.perms.filter(([a]) => !viewOnly || a === "view").map(([a, label]) => {
         const key = `${m.key}.${a}`;
-        if (FIN.has(key)) return `<div class="rp-toggle is-fin"><span class="rp-toggle-copy"><strong>${esc(label)} <em>Autorización financiera</em></strong><small>${esc(PERMISSION_DESCRIPTIONS[key] || "")} No se asigna en el rol: se solicita en «Autorizaciones financieras».</small></span><i class="fa-solid fa-lock" aria-hidden="true"></i></div>`;
+        if (FIN.has(key)) return `<label class="rp-toggle is-fin"><span class="rp-toggle-copy"><strong>${esc(label)} <em>Financiero</em></strong><small>${esc(PERMISSION_DESCRIPTIONS[key] || "")} Solo para cuentas que no son Super Admin; nadie puede asignárselo a sí mismo.</small></span><input type="checkbox" data-rp-perm="${key}" aria-label="${esc(label)}" ${value.includes(key) ? "checked" : ""}></label>`;
         return `<label class="rp-toggle"><span class="rp-toggle-copy"><strong>${esc(label)}${SENSITIVE.has(a) ? ' <em>Importante</em>' : ""}</strong><small>${esc(PERMISSION_DESCRIPTIONS[key] || "Controla esta acción dentro del módulo.")}</small></span><input type="checkbox" data-rp-perm="${key}" aria-label="${esc(label)}" ${value.includes(key) ? "checked" : ""}></label>`;
       }).join("")}</div>`).join("")}`;
   }
@@ -303,7 +267,6 @@
       if (!next.length && !window.confirm(`«${role.name}» no tiene ningún permiso: estas personas no verán ningún módulo. ¿Asignarlo igualmente?`)) return;
       if (!confirmSensitive(role, next)) return;
       const before = state.perms[role.id] || [];
-      if (role.es_plantilla && (next.length !== before.length || next.some((k) => !before.includes(k)))) return toast("error", "Las plantillas no se modifican", "Asigna la plantilla tal cual o crea un rol a partir de ella.");
       if (next.length !== before.length || next.some((k) => !before.includes(k))) await rpc("admin_guardar_permisos_rol", { p_role_id: role.id, p_permisos: next, p_motivo: "Asignación de rol desde la web" });
       for (const u of people) await rpc("admin_assign_role", { p_email: u.email, p_role_id: role.id });
       closeSheet(); state.picked = []; if ($("rpSearch")) $("rpSearch").value = "";
@@ -321,33 +284,9 @@
     syncSheetSave();
   }
 
-  async function openTemplate(role) {
-    const perms = state.perms[role.id] || [];
-    const sug = role.permisos_financieros_sugeridos || [];
-    openSheet(`<p class="rp-hint">${esc(role.description || "")}</p>
-      <div class="rp-note"><i class="fa-solid fa-lock"></i> Plantilla del sistema: no se modifica. Asígnala tal cual o crea un rol personalizable a partir de ella.</div>
-      <div id="rpEditor">${editorHtml(Boolean(role.view_only), perms)}</div>
-      ${sug.length ? `<p class="rp-mini" style="margin-top:12px">Autorizaciones financieras sugeridas</p><p class="rp-hint">${sug.map((k) => esc(CATALOG.find((c) => c.key === k)?.label || k)).join(", ")}. Se solicitan aparte y las aprueba otra persona.</p>` : ""}
-      <p class="rp-mini" style="margin-top:16px">Nombre del nuevo rol</p><input class="rp-input" id="rpFromTplName" maxlength="80" placeholder="Ej. Tesorería · preparación (Ana)">`, async () => {
-      const name = $("rpFromTplName").value.trim();
-      if (!name) return toast("error", "Falta el nombre", "Escribe un nombre para el nuevo rol.");
-      await rpc("admin_rol_desde_plantilla", { p_plantilla: role.id, p_nombre: name, p_descripcion: null });
-      closeSheet(); await refresh(); toast("success", "Rol creado a partir de la plantilla", name);
-    }, "Crear rol a partir de la plantilla");
-    $("rpSheetTitle").textContent = role.name;
-    $("rpSheetBody").querySelectorAll("[data-rp-perm]").forEach((i) => { i.disabled = true; });
-    sheet.isDirty = () => Boolean($("rpFromTplName")?.value.trim());
-    syncSheetSave();
-  }
-
   function openRole(roleId) {
     const role = roleId ? state.roles.find((r) => r.id === roleId) : null;
-    if (role?.es_plantilla) return openTemplate(role);
-    if (role?.plantilla_origen) rpc("admin_rol_diferencias", { p_rol: role.id }).then((d) => {
-      const box = $("rpDiff"); if (!box || !d || !d.plantilla) return;
-      const n = (k) => esc(CATALOG.find((c) => c.key === k)?.label || k);
-      box.innerHTML = `<div class="rp-note"><i class="fa-solid fa-code-compare"></i> Basado en «${esc(d.plantilla)}». Añadidos: ${(d.anadidos || []).map(n).join(", ") || "ninguno"} · Retirados: ${(d.retirados || []).map(n).join(", ") || "ninguno"}.</div>`;
-    }).catch(() => {});
+
     const initial = JSON.stringify({ name: role?.name || "", description: role?.description || "", permissions: [...(role ? state.perms[role.id] || [] : [])].sort() });
     openSheet(`<p class="rp-mini">Nombre</p><input class="rp-input" id="rpRoleName" maxlength="80" value="${esc(role?.name || "")}" placeholder="Ej. Coordinadora Europa">
       <p class="rp-mini" style="margin-top:12px">Descripción</p><textarea class="rp-input" id="rpRoleDesc" maxlength="300" rows="3" placeholder="Para qué sirve este rol">${esc(role?.description || "")}</textarea>
@@ -375,14 +314,14 @@
     if (!u || !role) return;
     const { data, error } = await client().from("admin_user_permission_overrides").select("permission_key,allowed").eq("user_id", userId);
     if (error) return toast("error", "No se pudieron leer las excepciones", error.message);
-    const state2 = Object.fromEntries(CATALOG.filter((p) => !FIN.has(p.key)).map((p) => [p.key, null]));
-    (data || []).forEach((row) => { if (!FIN.has(row.permission_key)) state2[row.permission_key] = row.allowed; });
+    const state2 = Object.fromEntries(CATALOG.map((p) => [p.key, null]));
+    (data || []).forEach((row) => { state2[row.permission_key] = row.allowed; });
     const inherited = state.perms[role.id] || [];
     const initialOverrides = JSON.stringify(state2);
     const draw = () => {
       $("rpSheetBody").innerHTML = `<div class="rp-person-text"><strong>${esc(u.nombre || "Sin nombre")}</strong><span>${esc(u.email)} · ${esc(role.name)}</span></div>
         <p class="rp-hint" style="margin-top:10px">Toca un permiso para cambiarlo solo para esta persona: Heredar (lo que diga su rol) → Permitir → Denegar.${role.view_only ? " Su rol es de solo lectura: solo puedes ajustar qué puede ver." : ""}</p>
-        ${MODULES.map((m) => `<div class="rp-module"><h4>${esc(m.label)}</h4>${m.perms.filter(([a]) => (!role.view_only || a === "view") && !FIN.has(`${m.key}.${a}`)).map(([a, label]) => {
+        ${MODULES.map((m) => `<div class="rp-module"><h4>${esc(m.label)}</h4>${m.perms.filter(([a]) => !role.view_only || a === "view").map(([a, label]) => {
           const key = `${m.key}.${a}`; const v = state2[key]; const eff = v === null ? inherited.includes(key) : v;
           return `<button type="button" class="rp-override" data-rp-cycle="${key}"><span><span class="rp-ov-label">${esc(label)}</span><small>${eff ? "Puede hacerlo" : "Sin acceso"}</small></span>
             <span class="rp-state ${v === true ? "is-allow" : v === false ? "is-deny" : ""}">${v === null ? "Heredar" : v ? "Permitir" : "Denegar"}</span></button>`;
@@ -409,7 +348,6 @@
 
   function wire() {
     $("rpSearch").addEventListener("input", render);
-    $("rpFin")?.addEventListener("click", finAction);
     $("rpAssignBtn").addEventListener("click", () => openAssign());
     $("rpNewRole").addEventListener("click", () => openRole(null));
     $("rpSheetCancel").addEventListener("click", closeSheet);

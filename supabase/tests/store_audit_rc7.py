@@ -35,10 +35,11 @@ def r7_liq_lista(clave):
             ("VALX", f"select tienda_liquidacion_validar(current_setting('t.l_{clave}')::uuid, true)", ("val", "validada"))]
 
 
-def r7_cobro(clave, n, importe, moneda="DOP", tc=None, ref=None, quien="FINX", validar=True, extra=""):
-    """Cobro n de la liquidación de <clave>: registrado y justificado por `quien`; validado por VALX si validar."""
+def r7_cobro(clave, n, importe, moneda=None, tc=None, ref=None, quien="FINX", validar=True, extra=""):
+    """Cobro n de la liquidación de <clave>: registrado y justificado por `quien`; validado por VALX si validar.
+    RC8-01: sin moneda explícita, el cobro va en la moneda de la liquidación."""
     liq = f"current_setting('t.l_{clave}')::uuid"
-    datos = f'{{"fecha":"2026-12-01","moneda":"{moneda}","importe_bruto":{importe}' + (f',"tipo_cambio":{tc}' if tc else "") + \
+    datos = '{"fecha":"2026-12-01"' + (f',"moneda":"{moneda}"' if moneda else "") + f',"importe_bruto":{importe}' + (f',"tipo_cambio":{tc}' if tc else "") + \
             f',"referencia_bancaria":"{ref or f"R7-{clave}-{n}"}"' + extra + "}"
     arch = f"aaaaaaaa-0000-4000-8000-{abs(hash((clave, n))) % 10**12:012d}.pdf"
     pasos = [(quien, f"select set_config('t.c_{clave}_{n}', tienda_conciliacion_registrar({liq}, '{datos}'::jsonb)::text, false) is not null", ("val", "t")),
@@ -124,101 +125,93 @@ def _():
     ])
 
 
-@test("RC7-P02  DEC-1: con autorización aprobada por OTRA persona, el superadministrador puede operar; la revocación es inmediata")
+# RC8-02 sustituye el circuito de solicitudes/aprobaciones de RC7 (DEC-1 se mantiene con el sistema granular central).
+@test("RC7-P02  RC8-02: permisos financieros con el sistema granular central (los concede una superadministradora a OTRA cuenta); revocación inmediata")
 def _():
+    if r7_sin_roles_centrales(): return r7_sin_roles_centrales()
     op = R6_OPV("p02", "V0001")
     return r6_run(R7_BASE + [
         r7_pedido_x9("p02"),
-        r7_solicitar("SA2", "SA", ["store_orders.confirm_payment"]),
-        r7_resolver("SA", "SA", "store_orders.confirm_payment", esperado=("val", "false")),         # beneficiario: no aprueba
-        r7_resolver("SA2", "SA", "store_orders.confirm_payment", esperado=("val", "false")),        # solicitante: no aprueba
+        ("SA", "insert into admin_roles (name) values ('Pedidos RC8 (sintético)')", "ok"),
+        ("SA", "select admin_guardar_permisos_rol((select id from admin_roles where name = 'Pedidos RC8 (sintético)'), array['store_orders.view', 'store_orders.confirm_payment'], 'Responsable de pagos')", "ok"),
+        ("SA", "select admin_assign_role('nueva@test.local', (select id from admin_roles where name = 'Pedidos RC8 (sintético)'))", "ok"),
+        check("NUEVA", "select has_admin_module_permission('store_orders', 'confirm_payment')", "t"),
+        ("NUEVA", f"select tienda_op_confirmar_pago({op})", "ok"),
+        # La superadministradora administra pero no opera dinero: ni por ser Super Admin ni concediéndoselo.
         check("SA", "select has_admin_module_permission('store_orders', 'confirm_payment')", "f"),
-        r7_resolver("SA3", "SA", "store_orders.confirm_payment"),
-        check("SA", "select has_admin_module_permission('store_orders', 'confirm_payment')", "t"),
-        ("SA", f"select tienda_op_confirmar_pago({op})", "ok"),
-        # Revocación: surte efecto en la SIGUIENTE operación de la misma sesión (sin volver a iniciar sesión).
-        ("SA2", f"select admin_fin_revocar('{U['SA']}', 'store_orders.confirm_payment', 'Fin de la sustitución temporal')", ("val", "1")),
-        check("SA", "select has_admin_module_permission('store_orders', 'confirm_payment')", "f"),
+        ("SA", f"insert into admin_user_permission_overrides (user_id, permission_key, allowed) values ('{U['SA']}', 'store_orders.confirm_payment', true)", ("err", "no puedes concederte")),
+        ("SA2", f"insert into admin_user_permission_overrides (user_id, permission_key, allowed) values ('{U['SA']}', 'store_orders.confirm_payment', true)", ("err", "no son superadministradoras")),
+        ("SA", "select admin_assign_role('sa2@test.local', (select id from admin_roles where name = 'Pedidos RC8 (sintético)'))", ("err", "Super Admin")),
+        # Revocación inmediata en la siguiente operación (misma sesión): por excepción individual y por quitar el rol.
+        ("SA", f"select admin_guardar_excepciones('{U['NUEVA']}', '{{\"store_orders.confirm_payment\": false}}'::jsonb, 'Suspensión temporal')", "ok"),
         r7_pedido_x9("p02b"),
-        ("SA", f"select tienda_op_confirmar_pago({R6_OPV('p02b', 'V0001')})", ("err", "permiso")),
-        check("SA", "select string_agg(evento, ',' order by id) from admin_permisos_historial where created_at >= now() and afectado = '" + U["SA"] + "' and evento like 'financiero.%'",
-              "financiero.solicitado,financiero.aprobado,financiero.concedido,financiero.revocado"),
-        check("SA", "select count(*) from admin_permisos_historial where created_at >= now() and evento = 'intento.autoaprobacion' and resultado = 'rechazado'", "2"),
-        check("SA", "select (autorizador = '" + U["SA3"] + "')::text from admin_permisos_historial where created_at >= now() and evento = 'financiero.aprobado' and afectado = '" + U["SA"] + "'", "true"),
-        check("SA", "select count(*) from admin_permisos_historial where created_at >= now() and evento = 'financiero.revocado' and actor = '" + U["SA2"] + "' and motivo like 'Fin de la sustitución%'", "1"),
+        ("NUEVA", f"select tienda_op_confirmar_pago({R6_OPV('p02b', 'V0001')})", ("err", "permiso")),
+        ("SA", f"select admin_guardar_excepciones('{U['NUEVA']}', '{{}}'::jsonb, 'Fin de la suspensión')", "ok"),
+        check("NUEVA", "select has_admin_module_permission('store_orders', 'confirm_payment')", "t"),
+        ("SA", f"select admin_remove_role_assignment('{U['NUEVA']}')", "ok"),
+        check("NUEVA", "select has_admin_module_permission('store_orders', 'confirm_payment')", "f"),
+        # Ascender a superadministradora deja sin efecto sus permisos financieros (separación administrar / operar dinero).
+        ("SA", "select admin_assign_role('nueva@test.local', (select id from admin_roles where name = 'Pedidos RC8 (sintético)'))", "ok"),
+        ("service", f"update user_roles set is_super_admin = true where user_id = '{U['NUEVA']}'", "ok"),
+        check("NUEVA", "select has_admin_module_permission('store_orders', 'confirm_payment')", "f"),
+        # Auditoría de asignaciones, cambios y revocaciones (con actor).
+        check("SA", f"select count(*) >= 5 from admin_permisos_historial where created_at >= now() and afectado = '{U['NUEVA']}' "
+                    "and evento in ('rol.asignado', 'rol.quitado', 'excepcion.insert', 'excepcion.delete', 'superadmin.concedido')", "t"),
+        check("SA", f"select count(*) >= 1 from admin_permisos_historial where created_at >= now() and evento = 'rol.permiso_anadido' and actor = '{U['SA']}' "
+                    "and permisos_despues ? 'store_orders.confirm_payment'", "t"),
+        check("SA", "select jsonb_array_length(admin_permisos_financieros_resumen()) >= 1", "t"),
     ])
 
 
-@test("RC7-P03  DEC-1: autoasignación imposible por API directa, rol, excepción, plantilla, grupo o RPC heredada (app antigua)")
+@test("RC7-P03  RC8-02: autoasignación imposible (rol propio, excepción propia, asignación propia, API directa, RPC heredada); sin reciprocidad")
 def _():
     if r7_sin_roles_centrales(): return r7_sin_roles_centrales()
     me = U["SA"]
-    plantilla = "(select id from admin_roles where plantilla_clave = 'tesoreria_validacion')"
     return r6_run(R7_BASE + [
-        # API directa sobre las tablas de autorización (sin privilegios de escritura).
-        ("SA", f"insert into admin_permisos_financieros (user_id, permission_key, solicitud_id) values ('{me}', 'store_finance.settle', gen_random_uuid())", ("err", "permission denied")),
-        ("SA", f"insert into admin_permiso_solicitudes (beneficiario, permission_key, motivo, solicitante, estado, resuelta_por, resuelta_at) values ('{me}', 'store_finance.settle', 'Autoasignación directa', '{me}', 'aprobada', '{U['SA2']}', now())", ("err", "permission denied")),
-        ("SA", f"update admin_permiso_solicitudes set estado = 'aprobada'", ("err", "permission denied")),
-        # Rol, excepción individual y plantilla: las claves financieras no se pueden poner (también por la API de tablas).
-        ("SA", "insert into admin_roles (name) values ('Rol propio RC7')", "ok"),
-        ("SA", "insert into admin_role_permissions select id, 'store_finance.settle' from admin_roles where name = 'Rol propio RC7'", ("err", "es financiero")),
-        ("SA", "select admin_guardar_permisos_rol((select id from admin_roles where name = 'Rol propio RC7'), array['store_finance.view', 'store_finance.settle'], 'Intento')", ("err", "es financiero")),
-        ("SA", "select admin_save_role_permissions((select id from admin_roles where name = 'Rol propio RC7'), array['events.view', 'store_finance.settle'])", "ok"),
-        check("SA", "select string_agg(permission_key, ',') from admin_role_permissions where role_id = (select id from admin_roles where name = 'Rol propio RC7')", "events.view"),
-        ("SA", f"insert into admin_user_permission_overrides (user_id, permission_key, allowed) values ('{U['FVIEW']}', 'store_finance.export', true)", ("err", "es financiero")),
-        ("SA", f"select admin_guardar_excepciones('{U['FVIEW']}', '{{\"store_finance.export\": true}}'::jsonb)", ("err", "es financiero")),
-        ("SA", f"insert into admin_role_permissions select {plantilla}, 'store_finance.view'", ("err", "plantillas")),
-        ("SA", f"delete from admin_role_permissions where role_id = {plantilla}", ("err", "plantillas")),
-        ("SA", f"update admin_roles set permisos_financieros_sugeridos = '{{}}' where id = {plantilla}", ("err", "plantillas")),
-        ("SA", f"select admin_save_role({lit('Mi plantilla')}, '', {plantilla})", ("err", "plantillas")),
-        ("SA", "insert into admin_roles (name, es_plantilla, plantilla_clave) values ('Plantilla falsa', true, 'falsa')", ("err", "plantillas")),
-        # Grupos heredados y superadministración: no conceden claves financieras.
-        ("SA", f"update user_roles set permissions = array['editor', 'reviewer', 'read_export'] where user_id = '{me}'", "ok"),
-        ("SA", f"update user_roles set is_super_admin = true where user_id = '{U['NUEVA']}'", "ok"),
+        # Una cuenta normal no administra permisos (RLS): ni para sí ni para otros.
+        ("NUEVA", f"insert into admin_user_permission_overrides (user_id, permission_key, allowed) values ('{U['NUEVA']}', 'store_finance.settle', true)", ("err", "concederte")),
+        ("NUEVA", f"insert into admin_user_permission_overrides (user_id, permission_key, allowed) values ('{U['FVIEW']}', 'store_finance.settle', true)", ("err", "row-level security")),
+        ("NUEVA", "select admin_guardar_excepciones(auth.uid(), '{\"store_finance.settle\": true}'::jsonb)", ("err", "Super Admin")),
+        ("FINX", f"select admin_assign_role('nueva@test.local', (select role_id from admin_role_assignments where user_id = '{U['FINX']}'))", ("err", "Super Admin")),
+        # La superadministradora no se concede nada a sí misma, por ninguna vía.
+        ("SA", f"insert into admin_user_permission_overrides (user_id, permission_key, allowed) values ('{me}', 'store_finance.settle', true)", ("err", "no puedes concederte")),
+        ("SA", "insert into admin_roles (name) values ('Rol propio RC8')", "ok"),
+        ("SA", "insert into admin_role_permissions select id, 'store_finance.settle' from admin_roles where name = 'Rol propio RC8'", "ok"),
+        ("SA", f"insert into admin_role_assignments (user_id, role_id) select '{me}', id from admin_roles where name = 'Rol propio RC8'", ("err", "debe hacerlo otra persona")),
+        ("SA", f"select admin_guardar_excepciones('{me}', '{{\"store_finance.settle\": true}}'::jsonb)", ("err", "tus propios permisos")),
+        # Sin reciprocidad: dos superadministradoras no pueden concederse claves financieras entre sí.
+        ("SA2", f"insert into admin_role_assignments (user_id, role_id) select '{me}', id from admin_roles where name = 'Rol propio RC8'", ("err", "no son superadministradoras")),
+        ("SA", f"insert into admin_user_permission_overrides (user_id, permission_key, allowed) values ('{U['SA2']}', 'store_finance.settle', true)", ("err", "no son superadministradoras")),
+        # Añadir una clave financiera a un rol asignado a una superadministradora (vía indirecta): rechazado.
+        ("service", "insert into admin_roles (name) values ('Rol de SA2 RC8')", "ok"),
+        ("service", f"insert into admin_role_assignments (user_id, role_id) select '{U['SA2']}', id from admin_roles where name = 'Rol de SA2 RC8'", "ok"),
+        ("SA", "insert into admin_role_permissions select id, 'store_finance.prepare' from admin_roles where name = 'Rol de SA2 RC8'", ("err", "superadministradora")),
+        # App antigua: la RPC heredada no toca claves de la tienda (ni financieras).
+        ("SA", "select admin_save_role_permissions((select id from admin_roles where name = 'Rol propio RC8'), array['events.view', 'store_finance.export'])", "ok"),
+        check("SA", "select string_agg(permission_key, ',' order by permission_key) from admin_role_permissions where role_id = (select id from admin_roles where name = 'Rol propio RC8')", "events.view,store_finance.settle"),
+        # Grupos heredados: no conceden claves financieras.
+        ("SA", f"update user_roles set permissions = array['editor', 'reviewer', 'read_export'] where user_id = '{U['NUEVA']}'", "ok"),
         check("NUEVA", "select count(*) filter (where allowed) from admin_current_module_permissions() where admin_es_permiso_financiero(permission_key)", "0"),
-        check("SA", "select count(*) filter (where allowed) from admin_current_module_permissions() where admin_es_permiso_financiero(permission_key)", "0"),
-        # Funciones internas: no invocables.
-        ("SA", "select admin_permiso_financiero_vigente(auth.uid(), 'store_finance.settle')", ("err", "permission denied")),
-        ("SA", "select admin_historial('x', 'aplicado', null, null, null, null)", ("err", "permission denied")),
-        ("FINX", "select tienda_exigir_financiero('settle', 'Motivo suficientemente largo')", ("err", "permission denied")),
-        # Solo un superadministrador solicita y resuelve.
-        ("FINX", "select admin_fin_solicitar('finx@test.local', array['store_finance.settle'], 'Autosolicitud sin ser superadministrador')", ("err", "superadministrador")),
-        r7_solicitar("SA", "FVIEW", ["store_finance.receipts"]),
-        ("FINX", f"select admin_fin_resolver((select id from admin_permiso_solicitudes where beneficiario = '{U['FVIEW']}'), true, 'x')", ("err", "superadministrador")),
-        ("SA", "select admin_fin_solicitar('fview@test.local', array['store_finance.view'], 'Clave que no es financiera')", ("err", "no es un permiso financiero")),
-        # Historial: los cambios anteriores (rol, excepciones fallidas no, grupos y superadministración sí) quedaron registrados.
-        # (el historial es acumulativo e inmutable: se cuentan solo los eventos de esta transacción)
-        check("SA", f"select count(*) from admin_permisos_historial where created_at >= now() and evento in ('grupo.cambiado', 'superadmin.concedido', 'rol.creado', 'rol.permiso_anadido')", "4"),
+        # El circuito paralelo de RC7 ya no existe.
+        check("SA", "select count(*) from pg_proc where proname in ('admin_fin_solicitar', 'admin_fin_resolver', 'admin_rol_desde_plantilla') and pronamespace = 'public'::regnamespace", "0"),
     ])
 
 
-@test("RC7-P04  DEC-1: aprobación recíproca y superadministración reciente quedan señaladas; el historial es inmutable")
+@test("RC7-P04  RC8-02: el historial de permisos es inmutable y legible solo por superadministración o auditoría")
 def _():
+    if r7_sin_roles_centrales(): return r7_sin_roles_centrales()
     return r6_run(R7_BASE + [
-        r7_solicitar("SA", "SA", ["store_finance.prepare"]), r7_resolver("SA2", "SA", "store_finance.prepare"),
-        r7_solicitar("SA2", "SA2", ["store_finance.settle"]),
-        ("SA", f"select admin_fin_resolver((select id from admin_permiso_solicitudes where beneficiario = '{U['SA2']}'), true, 'Recíproca') -> 'alertas' ->> 'reciproca'", ("val", "true")),
-        check("SA", "select count(*) from admin_permisos_historial where created_at >= now() and evento = 'alerta.aprobacion' and (detalle ->> 'aprobacion_reciproca')::boolean", "1"),
+        ("SA", f"select admin_guardar_excepciones('{U['FVIEW']}', '{{\"store_finance.export\": true}}'::jsonb, 'Exportación para auditoría')", "ok"),
         ("SA", "update admin_permisos_historial set motivo = 'borrado'", ("err", "permission denied")),
         ("SA", "delete from admin_permisos_historial", ("err", "permission denied")),
         ("service", "update admin_permisos_historial set motivo = 'borrado'", ("err", "no se modifica")),
         ("service", "delete from admin_permisos_historial", ("err", "no se modifica")),
         ("service", "truncate admin_permisos_historial", ("err", "no se modifica")),
-        ("service", "update admin_permisos_financieros set concedido_at = concedido_at - interval '1 day'", ("err", "no se modifica")),
-        ("service", "delete from admin_permiso_solicitudes", ("err", "no se modifica")),
-        # Lectura del historial: superadministración o roles_audit.view; nadie más.
         check("FVIEW", "select count(*) from admin_permisos_historial", "0"),
-        check("SA", "select count(*) > 0 from admin_permisos_historial", "t"),
-        check("SA", "select (admin_fin_estado() ->> 'superadministradores_activos')::int >= 3", "t"),
-        # Revocar el acceso de la cuenta revoca sus autorizaciones; restaurarlo NO las devuelve.
-        ("service", f"update user_roles set is_revoked = true where user_id = '{U['SA']}'", "ok"),
-        ("service", f"update user_roles set is_revoked = false where user_id = '{U['SA']}'", "ok"),
-        check("SA", "select has_admin_module_permission('store_finance', 'prepare')", "f"),
-        check("SA2", f"select count(*) from admin_permisos_financieros where user_id = '{U['SA']}' and revocado_at is null", "0"),
+        check("SA", "select count(*) > 0 from admin_permisos_historial where created_at >= now() and evento like 'excepcion.%'", "t"),
+        check("SA", "select motivo from admin_permisos_historial where created_at >= now() and evento = 'excepcion.insert' order by id desc limit 1", "Exportación para auditoría"),
     ])
 
-
-# --- DEC-2: doble validación (§31) ---------------------------------------------------------------------------------------
 @test("RC7-L01  DEC-2: quien prepara no valida ni cierra (aunque tenga ambos permisos, sea superadmin o cambie de rol); otra persona sí")
 def _():
     op = R6_OPV("l01", "V0001"); liq = R6_LIQ("V0001")
@@ -231,7 +224,10 @@ def _():
         ("FVIEW", f"select tienda_liquidacion_validar({liq}, true)", ("err", "permiso")),
         ("anon", f"select tienda_liquidacion_validar({liq}, true)", ("err", "permission denied")),
         # Cambio de rol / nuevos permisos: sigue siendo quien preparó.
+        # RC8-02: ascendida a superadministradora pierde las claves financieras (separación administrar / operar dinero).
         ("service", f"update user_roles set is_super_admin = true where user_id = '{U['FINX']}'", "ok"),
+        ("FINX", f"select tienda_liquidacion_validar({liq}, true)", ("err", "permiso explícito")),
+        ("service", f"update user_roles set is_super_admin = false where user_id = '{U['FINX']}'", "ok"),
         ("FINX", f"select tienda_liquidacion_validar({liq}, true)", ("err", "Doble validación")),
         ("service", f"update tienda_liquidaciones_vendedor set validada_por = preparada_por, validada_at = now(), estado = 'validada' where id = {liq}", ("err", "tienda_liq_dos_personas")),
         ("VALX", f"select tienda_liquidacion_validar({liq}, true)", ("val", "validada")),
@@ -343,29 +339,48 @@ def _():
     ])
 
 
-@test("RC7-C04  DEC-3: cobros parciales DOP+EUR, comisiones separadas, referencias duplicadas, reversión y validación independiente")
+# RC8-01 sustituye la conciliación multimoneda (DOP + EUR con tipo de cambio) de RC7-C04: una sola moneda operativa.
+@test("RC7-C04  RC8-01: moneda única (EUR): historia DOP intacta, cambio bloqueado con pendientes, sin tipos de cambio ni mezcla; cobros parciales y reversión")
 def _():
-    eur, tc, com = R6_D("80.00"), R6_D("62.500000"), R6_D("1.50")
-    eq = r6_q2(eur * tc)                                 # 5000.00 DOP (bruto × tipo efectivo; la comisión no se descuenta: Q6)
-    return r6_run(R7_BASE + r7_liq_lista("m") + [
-        ("FINX", "select tienda_conciliacion_registrar(current_setting('t.l_m')::uuid, '{\"fecha\":\"2026-12-01\",\"moneda\":\"EUR\",\"importe_bruto\":80}'::jsonb)", ("err", "tipo de cambio")),
-    ] + r7_cobro("m", 1, eur, "EUR", tc, extra=f',"comision":{com},"tipo_cambio_referencia":62.9') + [
-        check("FINX", "select equivalente_dop || '|' || comision_dop || '|' || diferencia_cambio_dop from tienda_conciliaciones where id = current_setting('t.c_m_1')::uuid",
-              f"{r6_s2(eq)}|{r6_s2(com * tc)}|{r6_s2(eur * (tc - R6_D('62.9')))}"),
-        r7_saldo("m", "pendiente", r6_s2(R6_D(10000) - eq)), r7_saldo("m", "comisiones_dop", r6_s2(com * tc)),
-        ("FINX", "select tienda_conciliacion_registrar(current_setting('t.l_m')::uuid, '{\"fecha\":\"2026-12-01\",\"importe_bruto\":5000,\"referencia_bancaria\":\"r7-m-1\"}'::jsonb)", ("err", "ya está registrada")),
-    ] + r7_cobro("m", 2, 5000, validar=False) + [
+    com = R6_D("1.50")
+    return r6_run(R7_BASE + [
+        # Historia en DOP (pedido cancelado: sin pendientes) y paso a EUR.
+        r7_pedido_x9("hist"), ("ORD_CANCEL", f"select tienda_op_cancelar({R6_OPV('hist', 'V0001')}, 'Cancelado antes del cambio de moneda')", "ok"),
+        ("SA", "update tienda_config set moneda = 'USD'", ("err", "tienda_config_moneda_unica")),
+        ("SA", "update tienda_config set moneda = 'EUR'", "ok"),
+        check("SA", "select moneda || '|' || simbolo from tienda_config", "EUR|€"),
+        check("SA", f"select moneda || '|' || total from tienda_ordenes where id = {R6_ORD('hist')}", "DOP|59000.00"),   # no se convierte nada
+    ] + r7_liq_lista("m") + [
+        check("SA", f"select moneda || '|' || total from tienda_ordenes where id = {R6_ORD('m')}", "EUR|59000.00"),
+        check("FINX", "select moneda from tienda_liquidaciones_vendedor where id = current_setting('t.l_m')::uuid", "EUR"),
+        # Con operaciones pendientes la moneda no cambia.
+        ("SA", "update tienda_config set moneda = 'DOP'", ("err", "operaciones financieras pendientes")),
+        check("SA", "select (tienda_monedas_resumen() ->> 'cambio_permitido') || '|' || (tienda_monedas_resumen() ->> 'activa')", "false|EUR"),
+        # Sin otra moneda ni tipos de cambio.
+        ("FINX", "select tienda_conciliacion_registrar(current_setting('t.l_m')::uuid, '{\"fecha\":\"2026-12-01\",\"moneda\":\"DOP\",\"importe_bruto\":100}'::jsonb)", ("err", "otra moneda")),
+        ("FINX", "select tienda_conciliacion_registrar(current_setting('t.l_m')::uuid, '{\"fecha\":\"2026-12-01\",\"importe_bruto\":100,\"tipo_cambio\":62.5}'::jsonb)", ("err", "una sola moneda")),
+        ("FINX", "select tienda_conciliacion_registrar(current_setting('t.l_m')::uuid, '{\"fecha\":\"2026-12-01\",\"importe_bruto\":100,\"tipo_cambio_referencia\":62.9}'::jsonb)", ("err", "una sola moneda")),
+        ("FINX", "select tienda_conciliacion_registrar(current_setting('t.l_m')::uuid, '{\"fecha\":\"2026-12-01\",\"importe_bruto\":100,\"comision\":1,\"comision_moneda\":\"USD\"}'::jsonb)", ("err", "una sola moneda")),
+    ] + r7_cobro("m", 1, 6000, "EUR", extra=f',"comision":{com}') + [
+        check("FINX", "select moneda || '|' || tipo_cambio || '|' || equivalente_dop || '|' || importe_neto || '|' || comision from tienda_conciliaciones where id = current_setting('t.c_m_1')::uuid",
+              f"EUR|1.000000|6000.00|{r6_s2(R6_D(6000) - com)}|{r6_s2(com)}"),
+        r7_saldo("m", "pendiente", "4000.00"), r7_saldo("m", "moneda", "EUR"),
+        ("FINX", "select tienda_conciliacion_registrar(current_setting('t.l_m')::uuid, '{\"fecha\":\"2026-12-01\",\"importe_bruto\":10,\"referencia_bancaria\":\"r7-m-1\"}'::jsonb)", ("err", "ya está registrada")),
+    ] + r7_cobro("m", 2, 4000, validar=False) + [
         ("FINX", "select tienda_cobro_validar(current_setting('t.c_m_2')::uuid, true)", ("err", "quien registró")),
-        r7_saldo("m", "en_validacion", "5000.00"), r7_cerrar("m", esperado=("err", "pendientes de validar")),
-        # Reversión de un cobro validado por error (antes del cierre): queda anulado con motivo y el pendiente se restablece.
-        ("VALX", "select tienda_conciliacion_anular(current_setting('t.c_m_1')::uuid, 'Tipo de cambio mal tecleado')", "ok"),
-        r7_saldo("m", "validado", "0.00"),
-        ("VALX", "select tienda_cobro_validar(current_setting('t.c_m_2')::uuid, true) ->> 'pendiente'", ("val", "5000.00")),
-    ] + r7_cobro("m", 3, eur, "EUR", tc) + [
+        r7_saldo("m", "en_validacion", "4000.00"), r7_cerrar("m", esperado=("err", "pendientes de validar")),
+        # Reversión de un cobro validado por error (antes del cierre): anulado con motivo; el pendiente se restablece.
+        ("VALX", "select tienda_conciliacion_anular(current_setting('t.c_m_1')::uuid, 'Importe mal tecleado')", "ok"),
+        r7_saldo("m", "recibido", "0.00"),
+        ("VALX", "select tienda_cobro_validar(current_setting('t.c_m_2')::uuid, true) ->> 'pendiente'", ("val", "6000.00")),
+    ] + r7_cobro("m", 3, 6000) + [
         r7_saldo("m", "pendiente", "0.00"), r7_cerrar("m"),
         ("VALX", "select tienda_conciliacion_anular(current_setting('t.c_m_3')::uuid, 'Tarde')", ("err", "ya está cerrada")),
-        check("FVIEW", "select string_agg(r ->> 'estado', ',' order by r ->> 'referencia_bancaria') from jsonb_array_elements(tienda_reporte(p_tipo => 'conciliaciones')) r", "anulada,validada,validada"),
         check("FINX", "select aporte_neto from tienda_liquidaciones_vendedor where id = current_setting('t.l_m')::uuid", "10000.00"),
+        # Mezcla de monedas en una liquidación: rechazada también por escritura directa.
+        r7_pedido_x9("mez"), ("FINX", f"select tienda_op_confirmar_pago({R6_OPV('mez', 'V0001')})", "ok"), ("FINX", f"select tienda_op_entregar({R6_OPV('mez', 'V0001')})", "ok"),
+        ("service", f"update tienda_ordenes set moneda = 'DOP' where id = {R6_ORD('mez')}", "ok"),
+        ("FINX", f"select tienda_liquidacion_preparar('{R6_VA}', array[{R6_OPV('mez', 'V0001')}])", ("err", "no se mezclan")),
     ])
 
 
@@ -398,6 +413,53 @@ def _():
     res.append((sum(ok for ok, _ in outs) == 1 and a == "1" and nn == "1", f"cierres simultáneos: {sum(ok for ok, _ in outs)} éxito(s); auditoría {a}; avisos {nn}"))
     psql(RESET_TABLES)
     return res
+
+
+@test("RC8-M01  RC8-01: el cambio de moneda se bloquea con cada tipo de pendiente y se permite sin ellos (sin convertir la historia)")
+def _():
+    return r6_run(R7_BASE + [
+        check("SA", "select tienda_monedas_resumen() ->> 'cambio_permitido'", "true"),
+        r7_pedido_x9("b1"),
+        ("SA", "update tienda_config set moneda = 'EUR'", ("err", "pedidos_sin_pagar")),
+        ("FINX", f"select tienda_op_confirmar_pago({R6_OPV('b1', 'V0001')})", "ok"),
+        ("SA", "update tienda_config set moneda = 'EUR'", ("err", "aportes_sin_liquidar")),
+        ("FINX", f"select tienda_reembolsar_total({R6_OPV('b1', 'V0001')}, 'Devolución completa', 'devolucion_reponer')", "ok"),
+        ("SA", "update tienda_config set moneda = 'EUR'", ("err", "reembolsos_sin_ejecutar")),
+        ("FINX", "select tienda_reembolso_ejecutado((select id from tienda_reembolsos limit 1), 'DEV-1')", "ok"),
+        check("SA", "select tienda_monedas_resumen() ->> 'cambio_permitido'", "true"),
+        ("NUEVA", "select tienda_monedas_resumen()", ("err", "permiso")),
+        ("SA", "update tienda_config set moneda = 'EUR'", "ok"),
+        check("SA", f"select moneda || '|' || total from tienda_ordenes where id = {R6_ORD('b1')}", "DOP|59000.00"),
+        check("SA", "select (tienda_monedas_resumen() -> 'historicas')::text", '[{"moneda": "DOP", "pedidos": 1}]'),
+        ("SA", "update tienda_config set moneda = 'DOP'", "ok"),
+    ])
+
+
+@test("RC8-M02  RC8-06: crédito aplicado y pago completo a la vez → exceso detectado y tratado; el crédito nunca se pierde ni es aporte")
+def _():
+    credito = f"(select coalesce(sum(tienda_ajuste_saldo(id)), 0) from tienda_ajustes_vendedor where vendedor_id = '{R6_VA}' and tipo = 'credito_vendedor')"
+    return r6_run(R7_BASE + r7_liq_lista("e1") + r7_cobro("e1", 1, 10000) + [
+        r7_cerrar("e1"),
+        # Reembolso tras liquidar → crédito a favor del vendedor por el aporte reembolsado.
+        ("FINX", f"select tienda_reembolsar_total({R6_OPV('e1', 'V0001')}, 'Devolución tras liquidar', 'sin_devolucion')", "ok"),
+        check("service", f"select {credito}", "10000.00"),
+    ] + r7_liq_lista("e2") + [
+        r7_saldo("e2", "esperado", "10000.00"), r7_saldo("e2", "credito_disponible", "10000.00"),   # sin compensación automática
+        ("FINX", "select set_config('t.rc2', tienda_regularizacion_proponer(current_setting('t.l_e2')::uuid, 'credito_aplicado', 6000, 'Aplicación parcial del crédito a favor (RC8-06)')::text, false) is not null", ("val", "t")),
+        ("FINX", "select tienda_regularizacion_resolver(current_setting('t.rc2')::uuid, true)", ("err", "quien propone")),
+        ("VALX", "select tienda_regularizacion_resolver(current_setting('t.rc2')::uuid, true) ->> 'pendiente'", ("val", "4000.00")),
+        check("service", f"select {credito}", "4000.00"),
+    ] + r7_cobro("e2", 1, 10000) + [
+        # El vendedor pagó el aporte completo además del crédito aplicado: 6 000 de exceso que no cuentan como aporte.
+        r7_saldo("e2", "pendiente", "0.00"), r7_saldo("e2", "exceso_pendiente", "6000.00"), r7_saldo("e2", "elegible_cierre", "false"),
+        r7_cerrar("e2", esperado=("err", "exceso de 6000.00 DOP")),
+    ] + r7_reg("e2", "exceso_credito", 6000) + [
+        ("VALX", "select tienda_regularizacion_resolver(current_setting('t.r_e2')::uuid, true) ->> 'exceso_pendiente'", ("val", "0.00")),
+        r7_cerrar("e2"),
+        # Conservación: 10 000 de crédito inicial − 6 000 aplicados + 6 000 de exceso devuelto como crédito = 10 000.
+        check("service", f"select {credito}", "10000.00"),
+        check("FINX", "select aporte_neto from tienda_liquidaciones_vendedor where id = current_setting('t.l_e2')::uuid", "10000.00"),
+    ])
 
 
 # --- DEC-4: notificaciones a vendedores (§15-§18, §33) ---------------------------------------------------------------------
@@ -500,31 +562,21 @@ def _():
 
 
 # --- DEC-5: plantillas de perfil (§20-§21, §34) -----------------------------------------------------------------------------
-@test("RC7-T01  DEC-5: seis plantillas inmutables, sin claves financieras; rol personalizable con diferencias e historial")
+# RC8-02 retira las plantillas de la tienda (DEC-5 de RC7): se usan los roles normales del sistema central.
+@test("RC7-T01  RC8-02: plantillas de la tienda retiradas; roles centrales con permisos de tienda (incluidos financieros) y su historial")
 def _():
     if r7_sin_roles_centrales(): return r7_sin_roles_centrales()
-    plantilla = lambda k: f"(select id from admin_roles where plantilla_clave = '{k}')"
     return r6_run([
-        check("SA", "select string_agg(plantilla_clave, ',' order by name) from admin_roles where es_plantilla",
-              "superadministrador,responsable_tienda,responsable_pedidos,tesoreria_preparacion,tesoreria_validacion,auditor"),
-        check("SA", "select count(*) from admin_role_permissions p join admin_roles r on r.id = p.role_id where r.es_plantilla and admin_es_permiso_financiero(p.permission_key)", "0"),
-        check("SA", "select string_agg(array_to_string(permisos_financieros_sugeridos, '+'), ',' order by name) from admin_roles where es_plantilla",
-              ",,store_orders.confirm_payment,store_finance.prepare+store_finance.refund+store_finance.receipts,store_finance.settle+store_finance.receipts+store_finance.export,store_finance.receipts+store_finance.export"),
-        check("SA", f"select count(*) from admin_role_permissions where role_id = {plantilla('auditor')} and permission_key not like '%.view' and permission_key not in ('store_finance.contributions', 'store_finance.adjust')", "0"),
-        ("SA", f"select admin_rol_desde_plantilla({plantilla('tesoreria_preparacion')}, 'Tesorería Ana (sintético)')", "ok"),
+        check("SA", "select count(*) from admin_roles where es_plantilla", "0"),
+        ("SA", "insert into admin_roles (name, es_plantilla) values ('X', true)", "ok"),           # la columna se conserva (historia), sin efecto
+        ("SA", "select admin_save_role('Tesorería Ana (sintético)', 'Prepara liquidaciones')", "ok"),
         ("SA", "select admin_guardar_permisos_rol((select id from admin_roles where name = 'Tesorería Ana (sintético)'), "
-               "array['store_finance.view', 'store_finance.contributions', 'store_orders.view', 'store_vendors.view', 'store_articles.view'], 'Personalización autorizada')", "ok"),
-        check("SA", "select (d -> 'anadidos')::text || '|' || (d -> 'retirados')::text from (select admin_rol_diferencias((select id from admin_roles where name = 'Tesorería Ana (sintético)')) d) x",
-              '["store_articles.view"]|["store_finance.adjust"]'),
-        ("SA", f"select admin_assign_role('nueva@test.local', (select id from admin_roles where name = 'Tesorería Ana (sintético)'))", "ok"),
-        check("NUEVA", "select has_admin_module_permission('store_finance', 'view')::text || '|' || has_admin_module_permission('store_finance', 'prepare')::text", "true|false"),
-        check("SA", "select count(*) from admin_permisos_historial where created_at >= now() and evento in ('rol.permiso_anadido', 'rol.permiso_retirado', 'rol.asignado') and rol_id = (select id from admin_roles where name = 'Tesorería Ana (sintético)')", "8"),
-        ("SA", f"select admin_assign_role('nueva@test.local', {plantilla('auditor')})", "ok"),               # una plantilla también se asigna tal cual
-        check("NUEVA", "select has_admin_module_permission('roles_audit', 'view')", "t"),
-        check("NUEVA", "select count(*) > 0 from admin_permisos_historial", "t"),
-        ("NUEVA", "select admin_fin_solicitar('nueva@test.local', array['store_finance.export'], 'El auditor se lo pide a sí mismo')", ("err", "superadministrador")),
+               "array['store_finance.view', 'store_finance.contributions', 'store_finance.prepare', 'store_orders.view'], 'Tesorería: preparación')", "ok"),
+        ("SA", "select admin_assign_role('nueva@test.local', (select id from admin_roles where name = 'Tesorería Ana (sintético)'))", "ok"),
+        check("NUEVA", "select has_admin_module_permission('store_finance', 'prepare')::text || '|' || has_admin_module_permission('store_finance', 'settle')::text", "true|false"),
+        check("SA", "select count(*) from admin_permisos_historial where created_at >= now() and evento in ('rol.permiso_anadido', 'rol.asignado') "
+                    "and rol_id = (select id from admin_roles where name = 'Tesorería Ana (sintético)')", "5"),
     ])
-
 
 # --- DEC-6: tienda inactiva (§26, §34) --------------------------------------------------------------------------------------
 @test("RC7-A01  DEC-6: con la tienda inactiva no hay pedidos (ni por la API directa) y la migración no la activa")
@@ -545,18 +597,19 @@ def _():
 @test("RC7-S01  Seguridad: SECURITY DEFINER con search_path fijo, sin acceso anónimo, internas no invocables, RLS en tablas nuevas")
 def _():
     nuevas = ("'admin_permiso_solicitudes','admin_permisos_financieros','admin_permisos_historial','tienda_regularizaciones'")
-    internas = ("'admin_historial','admin_permiso_financiero_vigente','admin_origen','admin_permisos_de_rol','tienda_liquidacion_saldo','tienda_liquidacion_actualizar_estado',"
+    internas = ("'admin_historial','admin_permiso_financiero_vigente','admin_origen','admin_permisos_de_rol','tienda_liquidacion_saldo','tienda_liquidacion_actualizar_estado','tienda_moneda_pendientes',"
                 "'tienda_liq_exigir_otra_persona','tienda_notif_encolar','tienda_notif_operacion','tienda_notif_liquidacion','tienda_notificacion_exigir','admin_nombre',"
                 "'tienda_exigir_financiero','tienda_notificaciones_vendedor_por_enviar','tienda_puede_procesar_notificaciones'")
-    publicas = ("'admin_fin_solicitar','admin_fin_resolver','admin_fin_cancelar','admin_fin_revocar','admin_fin_estado','admin_guardar_permisos_rol','admin_guardar_excepciones',"
-                "'admin_rol_desde_plantilla','admin_rol_diferencias','tienda_liquidacion_validar','tienda_liquidacion_devolver','tienda_liquidacion_reenviar','tienda_cobro_validar',"
+    # RC8: sin el circuito admin_fin_* ni las plantillas; nuevas tienda_monedas_resumen y admin_permisos_financieros_resumen.
+    publicas = ("'admin_permisos_financieros_resumen','tienda_monedas_resumen','admin_guardar_permisos_rol','admin_guardar_excepciones',"
+                "'tienda_liquidacion_validar','tienda_liquidacion_devolver','tienda_liquidacion_reenviar','tienda_cobro_validar',"
                 "'tienda_regularizacion_proponer','tienda_regularizacion_resolver','tienda_liquidaciones_admin','tienda_notificacion_reintentar','tienda_notificacion_reenviar','tienda_reembolso_estado'")
     return r6_run([
         check("service", "select count(*) from pg_proc where pronamespace = 'public'::regnamespace and prosecdef and (proconfig is null or not exists "
                          "(select 1 from unnest(proconfig) c where c like 'search_path=%'))", "0"),
         check("service", f"select count(*) from pg_proc where pronamespace = 'public'::regnamespace and proname in ({publicas}, {internas}) and has_function_privilege('anon', oid, 'execute')", "0"),
         check("service", f"select count(*) from pg_proc where pronamespace = 'public'::regnamespace and proname in ({internas}) and has_function_privilege('authenticated', oid, 'execute')", "0"),
-        check("service", f"select count(*) from pg_proc where pronamespace = 'public'::regnamespace and proname in ({publicas}) and has_function_privilege('authenticated', oid, 'execute')", "19"),
+        check("service", f"select count(*) from pg_proc where pronamespace = 'public'::regnamespace and proname in ({publicas}) and has_function_privilege('authenticated', oid, 'execute')", "14"),
         check("service", f"select count(*) from pg_class where relnamespace = 'public'::regnamespace and relname in ({nuevas}) and relrowsecurity", "4"),
         check("service", f"select count(*) from information_schema.role_table_grants where table_schema = 'public' and table_name in ({nuevas}) "
                          "and grantee in ('anon', 'authenticated') and privilege_type in ('INSERT', 'UPDATE', 'DELETE', 'TRUNCATE')", "0"),

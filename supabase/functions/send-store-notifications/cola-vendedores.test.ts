@@ -86,3 +86,9 @@ Deno.test("cola: con EMAIL_ALLOWLIST (Staging) un destinatario fuera de la lista
     assertEquals(s.llamadas.filter((l) => l.url.startsWith("https://api.brevo.com/")).length, 0);
   } finally { s.restaurar(); Deno.env.delete("EMAIL_ALLOWLIST"); }
 });
+
+Deno.test("RC8-01: aviso de liquidación en la moneda única de la tienda (EUR), con ajustes autorizados y sin «DOP»", () => {
+  const { html } = vendorEmail({ evento: "liquidacion_validada", liquidacion: "LIQ-V0001-000020", moneda: "EUR", aporte_bruto: 120, ajustes_aplicados: 0, aporte_neto: 120,
+    saldo: { esperado: 120, validado: 100, pendiente: 0, exceso: 0, regularizado: 20 }, operaciones: [{ referencia: "MCP-2026-000900-V0001", aporte: 120 }] });
+  assertStringIncludes(html, "€ 120.00"); assertStringIncludes(html, "Ajustes autorizados"); assert(!html.includes("RD$") && !html.includes("DOP"));
+});

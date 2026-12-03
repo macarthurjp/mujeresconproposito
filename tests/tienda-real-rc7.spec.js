@@ -14,8 +14,15 @@ const PASS = `Prueba-${RUN}-x9!`;
 const DIG = String(Date.now()).slice(-7);
 const U = Object.fromEntries(["SA1", "SA2", "TIE", "PED", "TP", "TV", "AUD"].map((k) => [k, { email: `${k.toLowerCase()}-rc7-${RUN}@test.local`, password: PASS }]));
 const NOMBRE = { SA1: "Superadmin 1 RC7", SA2: "Superadmin 2 RC7", TIE: "Tienda RC7", PED: "Pedidos RC7", TP: "Tesorería preparación RC7", TV: "Tesorería validación RC7", AUD: "Auditoría RC7" };
-const PLANTILLA = { TIE: "responsable_tienda", PED: "responsable_pedidos", TP: "tesoreria_preparacion", TV: "tesoreria_validacion", AUD: "auditor" };
-const FIN = { PED: ["store_orders.confirm_payment"], TP: ["store_finance.prepare", "store_finance.receipts"], TV: ["store_finance.settle", "store_finance.receipts"], AUD: ["store_finance.export"] };
+// RC8-02: roles del sistema granular central (las claves financieras van en el rol, como cualquier permiso).
+const VER = ["store_orders.view", "store_vendors.view"];
+const ROLES = {
+  TIE: ["store_articles.view", "store_articles.create", "store_articles.edit", "store_articles.delete", "store_articles.publish", "store_vendors.view", "store_vendors.manage", "store_orders.view"],
+  PED: [...VER, "store_articles.view", "store_orders.status", "store_orders.deliver", "store_orders.cancel", "store_orders.confirm_payment"],
+  TP: [...VER, "store_finance.view", "store_finance.contributions", "store_finance.adjust", "store_finance.prepare", "store_finance.receipts"],
+  TV: [...VER, "store_finance.view", "store_finance.contributions", "store_finance.adjust", "store_finance.settle", "store_finance.receipts"],
+  AUD: [...VER, "store_articles.view", "store_finance.view", "store_finance.contributions", "store_finance.adjust", "store_finance.export", "roles_audit.view"],
+};
 // Cálculo independiente (céntimos; redondeo mitad lejos de cero). A: 2 × 25 000, ITBIS 18 %, aporte 20 %. B: 1 × 850, ITBIS 0, aporte 30 %.
 const c = (v) => Math.round(Number(v) * 100);
 const A = { precio: 2500000, q: 2, itbis: 18, aporte: 20 }, B = { precio: 85000, q: 1, itbis: 0, aporte: 30 };
@@ -62,41 +69,41 @@ async function adjuntar(page, boton, contenedor, archivo, aviso) {
 const liqDe = async (vend) => (await svc("GET", `/rest/v1/tienda_liquidaciones_vendedor?vendedor_id=eq.${vend}&order=preparada_at.desc&limit=1&select=*`))[0];
 
 // =====================================================================================================================
-test("pasos 1-3: perfiles desde plantillas, autorizaciones financieras de DOS personas (autoaprobación rechazada), vendedores y artículos", async () => {
+test("pasos 1-3: roles centrales con permisos financieros (sin autoconcesión ni concesión a superadministradoras), vendedores y artículos", async () => {
   ctx.uid.SA1 = await crearUsuario({ ...U.SA1, nombre: NOMBRE.SA1, superadmin: true });
   ctx.uid.SA2 = await crearUsuario({ ...U.SA2, nombre: NOMBRE.SA2, superadmin: true });
   for (const k of ["TIE", "PED", "TP", "TV", "AUD"]) ctx.uid[k] = await crearUsuario({ ...U[k], nombre: NOMBRE[k] });
   for (const k of Object.keys(U)) ctx.tok[k] = await token(U[k].email, PASS);
-  // DEC-5: un rol por persona a partir de su plantilla (la plantilla no se toca), asignado con las RPC reales de la web.
-  const plantillas = (await http("GET", "/rest/v1/admin_roles?es_plantilla=eq.true&select=id,plantilla_clave", undefined, { apikey: ANON, Authorization: `Bearer ${ctx.tok.SA1}` })).data;
-  expect(plantillas.map((p) => p.plantilla_clave).sort()).toEqual(["auditor", "responsable_pedidos", "responsable_tienda", "superadministrador", "tesoreria_preparacion", "tesoreria_validacion"]);
-  for (const [k, clave] of Object.entries(PLANTILLA)) {
-    const rol = await rpcComo(ctx.tok.SA1, "admin_rol_desde_plantilla", { p_plantilla: plantillas.find((p) => p.plantilla_clave === clave).id, p_nombre: `${NOMBRE[k]} ${RUN}`, p_descripcion: null });
+  // RC8-02: SA1 crea un rol central por función y lo asigna (sin plantillas, solicitudes ni segunda superadministradora).
+  for (const [k, claves] of Object.entries(ROLES)) {
+    const rol = await rpcComo(ctx.tok.SA1, "admin_save_role", { p_name: `${NOMBRE[k]} ${RUN}`, p_description: "Rol sintético RC8", p_role_id: null });
     expect(rol.ok, rol.txt).toBe(true);
+    const g = await rpcComo(ctx.tok.SA1, "admin_guardar_permisos_rol", { p_role_id: rol.data, p_permisos: claves, p_motivo: `Responsable designada (UAT RC8 ${RUN})` });
+    expect(g.ok, g.txt).toBe(true);
     expect((await rpcComo(ctx.tok.SA1, "admin_assign_role", { p_email: U[k].email, p_role_id: rol.data })).ok).toBe(true);
+    ctx[`rol${k}`] = rol.data;
   }
-  // Modificar una plantilla: rechazado.
-  const tpl = plantillas.find((p) => p.plantilla_clave === "tesoreria_validacion").id;
-  expect((await rpcComo(ctx.tok.SA1, "admin_guardar_permisos_rol", { p_role_id: tpl, p_permisos: ["store_finance.view"], p_motivo: "intento" })).ok).toBe(false);
-  // DEC-1: SA1 solicita; SA1 no puede aprobar (ni para sí ni lo que pidió); SA2 aprueba.
-  for (const [k, claves] of Object.entries(FIN)) {
-    const s = await rpcComo(ctx.tok.SA1, "admin_fin_solicitar", { p_email: U[k].email, p_permisos: claves, p_motivo: `Responsable designada (UAT RC7 ${RUN})` });
-    expect(s.ok, s.txt).toBe(true);
-  }
-  const auto = await rpcComo(ctx.tok.SA1, "admin_fin_solicitar", { p_email: U.SA1.email, p_permisos: ["store_finance.settle"], p_motivo: "Me lo pido a mí misma (negativo)" });
-  expect(auto.ok).toBe(true);
-  const sols = await svc("GET", `/rest/v1/admin_permiso_solicitudes?estado=eq.pendiente&created_at=gte.${encodeURIComponent(INICIO)}&select=id,beneficiario,permission_key`);
-  const propia = sols.find((s) => s.beneficiario === ctx.uid.SA1);
-  expect((await rpcComo(ctx.tok.SA1, "admin_fin_resolver", { p_solicitud: propia.id, p_aprobar: true, p_motivo: "" })).data.ok).toBe(false);
-  expect((await rpcComo(ctx.tok.SA1, "admin_fin_resolver", { p_solicitud: sols.find((s) => s.beneficiario === ctx.uid.TP).id, p_aprobar: true, p_motivo: "" })).data.ok).toBe(false);
-  expect((await rpcComo(ctx.tok.SA2, "admin_fin_resolver", { p_solicitud: propia.id, p_aprobar: false, p_motivo: "Rechazada: no corresponde" })).data.ok).toBe(true);
-  for (const s of sols.filter((x) => x.beneficiario !== ctx.uid.SA1)) expect((await rpcComo(ctx.tok.SA2, "admin_fin_resolver", { p_solicitud: s.id, p_aprobar: true, p_motivo: "Aprobado" })).data.ok).toBe(true);
-  const hist = await svc("GET", `/rest/v1/admin_permisos_historial?created_at=gte.${encodeURIComponent(INICIO)}&select=evento,resultado,actor,autorizador,afectado`);
-  expect(hist.filter((h) => h.evento === "intento.autoaprobacion").length).toBe(2);
-  expect(hist.filter((h) => h.evento === "financiero.concedido").length).toBe(Object.values(FIN).flat().length);
-  // Superadministrador sin autorización: no tiene ninguna clave financiera.
+  // Negativos: nadie se concede claves financieras ni las concede a una superadministradora (tampoco entre superadministradoras).
+  const propio = await rpcComo(ctx.tok.SA1, "admin_guardar_excepciones", { p_user_id: ctx.uid.SA1, p_overrides: { "store_finance.settle": true }, p_motivo: "negativo" });
+  expect(propio.ok).toBe(false);
+  const directo = await http("POST", "/rest/v1/admin_user_permission_overrides", { user_id: ctx.uid.SA1, permission_key: "store_finance.settle", allowed: true },
+    { apikey: ANON, Authorization: `Bearer ${ctx.tok.SA1}`, Prefer: "return=minimal" });
+  expect(directo.ok).toBe(false);
+  const cruzado = await http("POST", "/rest/v1/admin_user_permission_overrides", { user_id: ctx.uid.SA1, permission_key: "store_finance.settle", allowed: true },
+    { apikey: ANON, Authorization: `Bearer ${ctx.tok.SA2}`, Prefer: "return=minimal" });
+  expect(cruzado.ok).toBe(false);
+  expect((await rpcComo(ctx.tok.SA1, "admin_assign_role", { p_email: U.SA2.email, p_role_id: ctx.rolTV })).ok).toBe(false);
+  const otra = await rpcComo(ctx.tok.PED, "admin_guardar_excepciones", { p_user_id: ctx.uid.TV, p_overrides: { "store_finance.prepare": true }, p_motivo: "negativo" });
+  expect(otra.ok).toBe(false);                                                                    // quien no administra permisos, no concede
+  const hist = await svc("GET", `/rest/v1/admin_permisos_historial?created_at=gte.${encodeURIComponent(INICIO)}&select=evento,actor,afectado,permisos_despues`);
+  expect(hist.filter((h) => h.evento === "rol.asignado" && h.actor === ctx.uid.SA1).length).toBe(Object.keys(ROLES).length);
+  expect(hist.some((h) => h.evento === "rol.permiso_anadido" && JSON.stringify(h.permisos_despues).includes("store_finance.settle"))).toBe(true);
+  // Superadministradora: ninguna clave financiera efectiva.
   const mis = (await rpcComo(ctx.tok.SA1, "admin_current_module_permissions", {})).data.filter((r) => r.allowed).map((r) => r.permission_key);
   expect(mis.filter((k) => /confirm_payment|refund|prepare|settle|receipts|export/.test(k))).toEqual([]);
+  const resumen = (await rpcComo(ctx.tok.SA1, "admin_permisos_financieros_resumen", {})).data;
+  expect(resumen.filter((r) => r.email.endsWith(`${RUN}@test.local`)).map((r) => r.permiso).sort()).toEqual(
+    ["store_finance.export", "store_finance.prepare", "store_finance.receipts", "store_finance.receipts", "store_finance.settle", "store_orders.confirm_payment"]);
   // Vendedores (Responsable de tienda) y artículos.
   await svc("PATCH", "/rest/v1/tienda_config?id=not.is.null", { activa: true });
   const vend = async (nombre, extra) => (await rpcComo(ctx.tok.TIE, "tienda_vendedor_guardar", { p_id: null, p_datos: { nombre_comercial: nombre, telefono_publico: "+1 809 555 0101", instrucciones_pago: "Transferencia a la cuenta ficticia", ...extra } })).data;
@@ -193,7 +200,7 @@ test("pasos 10-14: TV valida; TP registra cobro parcial con justificante; TV lo 
   await conAviso(ptp, async () => {
     await filaLiq(ptp, ctx.liq.numero).getByRole("button", { name: "Registrar cobro" }).click();
     const d = ptp.getByRole("dialog", { name: `Registrar cobro · ${ctx.liq.numero}` });
-    await d.getByLabel("Importe bruto recibido").fill(dop(PARCIAL));
+    await d.getByLabel("Importe recibido").fill(dop(PARCIAL));
     await d.getByLabel("Referencia bancaria (opcional)").fill(`TRF-RC7-${RUN}-1`);
     await d.getByRole("button", { name: "Registrar cobro" }).click();
   }, "Cobro registrado");
@@ -268,7 +275,7 @@ test("pasos 18-20: auditoría completa, exportación del auditor (sin teléfonos
 
 test("negativos: revocación inmediata con sesión abierta, tienda inactiva rechaza pedidos (también por la API) y sin envío real", async () => {
   // Revocación: TV pierde «settle» en la siguiente operación aunque conserve su sesión.
-  expect((await rpcComo(ctx.tok.SA2, "admin_fin_revocar", { p_user: ctx.uid.TV, p_permiso: "store_finance.settle", p_motivo: "Fin de la prueba de revocación" })).data).toBe(1);
+  expect((await rpcComo(ctx.tok.SA2, "admin_guardar_excepciones", { p_user_id: ctx.uid.TV, p_overrides: { "store_finance.settle": false }, p_motivo: "Fin de la prueba de revocación" })).ok).toBe(true);
   const tras = await rpcComo(ctx.tok.TV, "tienda_liquidacion_validar", { p_liquidacion: ctx.liq.id, p_aprobar: true, p_motivo: null });
   expect(tras.ok).toBe(false); expect(tras.txt).toContain("permiso explícito");
   // DEC-6: tienda inactiva.
