@@ -182,7 +182,7 @@ BASE = [("SA", CAT, "ok"), ("SA", ART, "ok")]
 
 def load_extra_tests():
     ns = dict(globals())   # un único espacio de nombres: las pruebas de finanzas reutilizan los datos de órdenes
-    for name in ("store_audit_orders", "store_audit_finance", "store_audit_phase2", "store_audit_phase3", "store_audit_phase4a", "store_audit_rc6", "store_audit_rc7"):
+    for name in ("store_audit_orders", "store_audit_finance", "store_audit_phase2", "store_audit_phase3", "store_audit_phase4a", "store_audit_rc6", "store_audit_rc7", "store_audit_rc81"):
         path = os.path.join(os.path.dirname(__file__), name + ".py")
         if os.path.exists(path):
             exec(compile(open(path).read(), path, "exec"), ns)

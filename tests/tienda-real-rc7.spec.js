@@ -69,7 +69,7 @@ async function adjuntar(page, boton, contenedor, archivo, aviso) {
 const liqDe = async (vend) => (await svc("GET", `/rest/v1/tienda_liquidaciones_vendedor?vendedor_id=eq.${vend}&order=preparada_at.desc&limit=1&select=*`))[0];
 
 // =====================================================================================================================
-test("pasos 1-3: roles centrales con permisos financieros (sin autoconcesión ni concesión a superadministradoras), vendedores y artículos", async () => {
+test("pasos 1-3: roles centrales con permisos financieros (sin autoconcesión; a superadministradoras solo explícitos y por otra), vendedores y artículos", async () => {
   ctx.uid.SA1 = await crearUsuario({ ...U.SA1, nombre: NOMBRE.SA1, superadmin: true });
   ctx.uid.SA2 = await crearUsuario({ ...U.SA2, nombre: NOMBRE.SA2, superadmin: true });
   for (const k of ["TIE", "PED", "TP", "TV", "AUD"]) ctx.uid[k] = await crearUsuario({ ...U[k], nombre: NOMBRE[k] });
@@ -83,22 +83,27 @@ test("pasos 1-3: roles centrales con permisos financieros (sin autoconcesión ni
     expect((await rpcComo(ctx.tok.SA1, "admin_assign_role", { p_email: U[k].email, p_role_id: rol.data })).ok).toBe(true);
     ctx[`rol${k}`] = rol.data;
   }
-  // Negativos: nadie se concede claves financieras ni las concede a una superadministradora (tampoco entre superadministradoras).
+  // Negativos: nadie se concede claves financieras a sí misma, por ninguna vía.
   const propio = await rpcComo(ctx.tok.SA1, "admin_guardar_excepciones", { p_user_id: ctx.uid.SA1, p_overrides: { "store_finance.settle": true }, p_motivo: "negativo" });
   expect(propio.ok).toBe(false);
   const directo = await http("POST", "/rest/v1/admin_user_permission_overrides", { user_id: ctx.uid.SA1, permission_key: "store_finance.settle", allowed: true },
     { apikey: ANON, Authorization: `Bearer ${ctx.tok.SA1}`, Prefer: "return=minimal" });
   expect(directo.ok).toBe(false);
-  const cruzado = await http("POST", "/rest/v1/admin_user_permission_overrides", { user_id: ctx.uid.SA1, permission_key: "store_finance.settle", allowed: true },
-    { apikey: ANON, Authorization: `Bearer ${ctx.tok.SA2}`, Prefer: "return=minimal" });
-  expect(cruzado.ok).toBe(false);
+  // RC8.1: OTRA superadministradora sí concede un permiso explícito (por la RPC de la web, con motivo); exactamente ese y nada más.
+  const cruzado = await rpcComo(ctx.tok.SA2, "admin_guardar_excepciones", { p_user_id: ctx.uid.SA1, p_overrides: { "store_finance.settle": true }, p_motivo: `Prueba RC8.1 ${RUN}` });
+  expect(cruzado.ok, cruzado.txt).toBe(true);
+  const conSettle = (await rpcComo(ctx.tok.SA1, "admin_current_module_permissions", {})).data.filter((r) => r.allowed && /confirm_payment|refund|prepare|settle|receipts|export/.test(r.permission_key)).map((r) => r.permission_key);
+  expect(conSettle).toEqual(["store_finance.settle"]);
+  const noProtegidos = await rpcComo(ctx.tok.SA2, "admin_guardar_excepciones", { p_user_id: ctx.uid.SA1, p_overrides: { "events.delete": false }, p_motivo: "negativo" });
+  expect(noProtegidos.ok).toBe(false);                                                            // sus demás permisos siguen protegidos
+  expect((await rpcComo(ctx.tok.SA2, "admin_guardar_excepciones", { p_user_id: ctx.uid.SA1, p_overrides: {}, p_motivo: `Fin de la prueba RC8.1 ${RUN}` })).ok).toBe(true);
   expect((await rpcComo(ctx.tok.SA1, "admin_assign_role", { p_email: U.SA2.email, p_role_id: ctx.rolTV })).ok).toBe(false);
   const otra = await rpcComo(ctx.tok.PED, "admin_guardar_excepciones", { p_user_id: ctx.uid.TV, p_overrides: { "store_finance.prepare": true }, p_motivo: "negativo" });
   expect(otra.ok).toBe(false);                                                                    // quien no administra permisos, no concede
   const hist = await svc("GET", `/rest/v1/admin_permisos_historial?created_at=gte.${encodeURIComponent(INICIO)}&select=evento,actor,afectado,permisos_despues`);
   expect(hist.filter((h) => h.evento === "rol.asignado" && h.actor === ctx.uid.SA1).length).toBe(Object.keys(ROLES).length);
   expect(hist.some((h) => h.evento === "rol.permiso_anadido" && JSON.stringify(h.permisos_despues).includes("store_finance.settle"))).toBe(true);
-  // Superadministradora: ninguna clave financiera efectiva.
+  // Superadministradora: ninguna clave financiera efectiva por serlo (la concedida arriba ya se retiró).
   const mis = (await rpcComo(ctx.tok.SA1, "admin_current_module_permissions", {})).data.filter((r) => r.allowed).map((r) => r.permission_key);
   expect(mis.filter((k) => /confirm_payment|refund|prepare|settle|receipts|export/.test(k))).toEqual([]);
   const resumen = (await rpcComo(ctx.tok.SA1, "admin_permisos_financieros_resumen", {})).data;

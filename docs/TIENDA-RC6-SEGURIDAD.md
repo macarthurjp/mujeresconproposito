@@ -45,3 +45,12 @@ un motivo auditado (DR-49).
 - Las URL firmadas (60 s) pueden reenviarse dentro de ese plazo: riesgo bajo y aceptado (mismo modelo que Supabase Storage).
 - Los justificantes no se pueden borrar ni desde la interfaz (por diseño); su retirada exigiría un procedimiento manual con service role.
 - DR-10 (clasificación fiscal) pendiente: los informes no son documentos fiscales.
+
+## RC8.1 (2026-12-03) · Autorización financiera de superadministradoras
+Ser superadministradora no concede permisos financieros. Una superadministradora solo opera dinero con un permiso explícito
+concedido por otra persona. Guardas de autoasignación en todas las vías y cierre de una carrera (TOCTOU) entre «añadir clave al
+rol» y «asignarse el rol». La doble validación no cambia. Matriz, rutas evaluadas y límites (cuentas secundarias):
+`TIENDA-RC81-MATRIZ-PERMISOS-Y-SEGURIDAD.md`.
+**O-15 (aprobada 2026-12-03):** cuentas personales e intransferibles, sin cuentas compartidas ni secundarias, identidad verificada antes
+de conceder permisos financieros, revisión mensual y revocación ante incumplimientos. Control organizativo (procedimiento P-PER);
+ejecución administrativa pendiente.

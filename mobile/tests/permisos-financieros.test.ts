@@ -25,3 +25,13 @@ test('seis claves financieras exactas; la tienda no se edita desde la app', () =
   assert.equal(isAppEditableModule('roles_audit'), false);
   assert.equal(isAppEditableModule('events'), true);
 });
+
+test('RC8.1: superadministradora con permisos explícitos: exactamente los devueltos por el servidor, ninguno implícito', () => {
+  const conPreparar = { ...sa, modulePermissions: ['store_finance.prepare', 'store_finance.receipts'] };
+  assert.equal(canAdminPure(conPreparar, 'store_finance', 'prepare'), true);
+  assert.equal(canAdminPure(conPreparar, 'store_finance', 'receipts'), true);
+  for (const k of ['store_finance.settle', 'store_finance.refund', 'store_finance.export', 'store_orders.confirm_payment']) {
+    const [m, a] = k.split('.'); assert.equal(canAdminPure(conPreparar, m, a), false, k);
+  }
+  assert.equal(canAdminPure(conPreparar, 'events', 'delete'), true);
+});

@@ -6,7 +6,7 @@
 #   WORK=~/mcp930-rc8 bash supabase/scripts/campana_estabilidad_rc8.sh [recorridos=20] [frio_cada=4]
 set -u
 WORK=${WORK:?WORK obligatorio}; N=${1:-20}; CADA=${2:-4}
-RAIZ=$(cd "$(dirname "$0")/../.." && pwd); OUT="$WORK/informe/rc8/estabilidad"; mkdir -p "$OUT"
+RAIZ=$(cd "$(dirname "$0")/../.." && pwd); OUT="${OUT_EST:-$WORK/informe/rc8/estabilidad}"; mkdir -p "$OUT"
 RES="$OUT/resultados.jsonl"; : > "$RES"; SERVE_PID=""
 case "$WORK" in *matmax*|*MatMax*) echo "ABORTADO: proyecto ajeno" >&2; exit 2 ;; esac
 parar_edge() { [ -n "$SERVE_PID" ] && kill "$SERVE_PID" 2>/dev/null; wait "$SERVE_PID" 2>/dev/null; SERVE_PID=""; }

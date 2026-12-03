@@ -38,7 +38,7 @@ Pedido 1: 2 × A + 1 × B. Esperado: operación A total **59 000,00** (aporte **
 | 3 | uat-tienda | Tienda → Vendedores: alta de A (con correo) y B (sin correo); artículos A y B publicados | Códigos V000n; artículos publicados |
 | 4 | (anónimo) | Tienda pública: pedido 1 | Pedido con dos operaciones; importes del §1; el comprador no ve aportes |
 | 5 | uat-pedidos | Tienda → Avisos | Aviso de A «Pedido nuevo» **fallida** por la lista de Staging (no se envió); aviso de B **omitida · contacto manual** |
-| 6 | uat-sa1 | Tienda → Órdenes → detalle | **Sin** «Confirmar pago» ni «Reembolsar» (superadministración ≠ dinero) |
+| 6 | uat-sa1 | Tienda → Órdenes → detalle | **Sin** «Confirmar pago» ni «Reembolsar»: ser Super Admin no concede permisos financieros (RC8.1) |
 | 7 | uat-pedidos | Confirmar pago y entrega de la operación A | Pagada y entregada; aviso «Pago registrado» para A |
 | 8 | uat-tp | Finanzas → preparar la liquidación de A | «Pendiente de validación» · esperado **10 000,00** (sin compensación automática); uat-tp ve «La preparaste tú» y no tiene «Validar» ni «Cerrar» |
 | 9 | uat-tv | Validar la liquidación | «Validada»; aviso «Liquidación validada» para A |
@@ -71,9 +71,9 @@ Pedido 1: 2 × A + 1 × B. Esperado: operación A total **59 000,00** (aporte **
 | # | Quién | Intento | Esperado |
 |---|---|---|---|
 | R1 | uat-sa1 | Cualquier acción financiera (pago, reembolso, liquidación, justificante, exportación) | Sin botón; por API: «No tienes el permiso explícito» |
-| R2 | uat-sa1 | Asignarse un rol con claves financieras, o darse una excepción financiera | Rechazado («concederte»); por API también |
+| R2 | uat-sa1 | Asignarse un rol con claves financieras, darse una excepción financiera, o añadir una clave a un rol que tiene asignado | Rechazado («concederte» / «asignarte» / «tienes asignado»); por API también |
 | R3 | uat-tp | Por API: añadirse una excepción financiera, editar un rol o asignarse un rol | Rechazado: solo la superadministración gestiona permisos, y la superadministración no opera dinero (no hay concesiones recíprocas) |
-| R4 | uat-sa1 | Asignar una clave financiera a otra superadministradora | Rechazado |
+| R4 | uat-sa2 | Cambiar un permiso **no** financiero de uat-sa1 (p. ej. «Eventos · eliminar») | Rechazado: los permisos no financieros de una superadministradora siguen protegidos (RC8.1) |
 | R5 | uat-tp | Validar o cerrar su propia liquidación (aunque se le conceda también «Validar») | «Doble validación» |
 | R6 | uat-tv | Validar un cobro que registró él mismo | «quien registró el cobro no puede validarlo» |
 | R7 | uat-tp | Ajuste mayor que el pendiente; crédito aplicado mayor que el crédito disponible; sin justificación | Rechazados |
@@ -93,3 +93,19 @@ Aceptar el UAT **no** autoriza la producción ni la apertura de la tienda.
 | Resultado | Fecha | Responsable | Firma |
 |---|---|---|---|
 | | | | |
+
+## RC8.1 · Pasos adicionales: superadministradoras con permisos financieros explícitos
+Preparación: dos superadministradoras, `uat-sa1` y `uat-sa2` (con una sola no se puede probar: nadie se concede permisos a sí misma).
+
+| # | Quién | Acción | Resultado esperado |
+|---|---|---|---|
+| S1 | uat-sa1 | Roles → «Permisos financieros» | Aparece la sección de **otras** superadministradoras (uat-sa2), con las seis claves sin marcar; uat-sa1 **no** se ve a sí misma |
+| S2 | uat-sa1 | Marcar para uat-sa2 «Validar/confirmar» y «Justificantes», escribir el motivo y guardar | Guardado; el resumen muestra a uat-sa2 con vía «excepción», concedido por uat-sa1; el historial lo registra |
+| S3 | uat-sa2 | Validar una liquidación preparada por uat-tp | Permitido |
+| S4 | uat-sa2 | Preparar una liquidación | **Rechazado**: no tiene «Preparar» |
+| S5 | uat-sa2 | Darse a sí misma «Preparar» (por la web no aparece; por API) | Rechazado («concederte») |
+| S6 | uat-sa1 | Conceder a uat-sa2 también «Preparar»; uat-sa2 prepara una liquidación e intenta validarla ella misma | Preparación permitida; **validación propia rechazada** («Doble validación»); la valida otra persona (uat-tv) |
+| S7 | uat-sa1 | Retirar todos los permisos financieros de uat-sa2 (todas las casillas desmarcadas, con motivo) | Siguiente operación de uat-sa2 rechazada; historial con la retirada y su motivo |
+| S8 | uat-sa1 | Sin guardar motivo | La web no guarda y pide el motivo |
+| S9 | uat-sa1 | Antes de S2: comprobar la identidad de uat-sa2 y anotar en el motivo cómo se verificó (O-15) | El motivo del historial lo refleja, sin datos del documento |
+| S10 | propietario | Revisión mensual (O-15): exportar el resumen de permisos financieros y el historial | Cada cuenta con permisos es de una persona distinta y verificada; se ve quién concedió cada permiso |

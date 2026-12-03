@@ -32,7 +32,8 @@
 4. Por acuerdo previo con MCP930, el vendedor entrega después a MCP930 un **aporte solidario contractual**: un porcentaje
    (obligatorio, mayor que 0, fijado por artículo) de la **venta neta** (después del descuento y antes del ITBIS). El aporte
    **financia las actividades** de MCP930. Su **clasificación** (donación, comisión, cuota u otra) es la cuestión Q1.
-5. El aporte es **exigible** cuando la operación del vendedor está **pagada y entregada**. MCP930 lo reclama mediante una
+5. El vendedor entrega el aporte en la **cuenta bancaria de MCP930 en República Dominicana, en DOP** (decisión del propietario).
+6. El aporte es **exigible** cuando la operación del vendedor está **pagada y entregada**. MCP930 lo reclama mediante una
    **liquidación por vendedor** y lo concilia con los cobros recibidos.
 
 ### 1.3 Flujo operativo resumido
@@ -165,8 +166,8 @@ el profesional. **Bloquea:** sí (cada pedido).
 de cambio.»
 **Situación actual:** desde RC8 el sistema opera en una sola moneda y no registra tipos de cambio. **Decisión del propietario:**
 DEC-Q5 (DOP). **Se pide:** cómo registrar en la contabilidad de MCP930 (entidad luxemburguesa) los aportes recibidos en DOP, y el
-tratamiento de cualquier conversión que haga el banco fuera del sistema. Cuenta en la que se reciben los aportes (a completar por
-el propietario): ________ **Bloquea:** no.
+tratamiento de cualquier conversión que haga el banco fuera del sistema. **Cuenta receptora (decisión del propietario, RC8.1):** cuenta bancaria **en República Dominicana**, en **DOP**
+(moneda operativa). Datos bancarios concretos: se facilitarán al profesional por canal privado (no figuran en este documento). **Bloquea:** no.
 
 | Respuesta | Jurisdicción | Observaciones | Recomendación |
 |---|---|---|---|

@@ -97,3 +97,9 @@ y la línea «Ajustes autorizados». Sin envíos reales: en local, `EMAIL_ALLOWL
 - **Sin cambios**: eventos, devocionales, avisos push, galería, comunidad, autenticación y RLS de otros módulos (regresión RBAC
   completa en el informe final).
 - **Edge Functions**: solo `send-store-notifications/plantillas.ts` (moneda y ajustes en el correo de liquidación).
+
+## RC8.1 (2026-12-03) · Cambio en §2
+La fila «Superadministración ≠ dinero» queda sustituida: `admin_permiso_financiero_vigente` ya no excluye a las superadministradoras.
+**Ninguna clave se concede por serlo**: solo cuentan las concedidas explícitamente por otra persona (a una superadministradora, por
+excepción individual desde la web). Las guardas impiden la autoasignación y ya no impiden conceder a otra superadministradora.
+Detalle: `TIENDA-RC81-MATRIZ-PERMISOS-Y-SEGURIDAD.md`.

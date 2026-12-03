@@ -23,6 +23,6 @@ def separar(perms):
 
 def sql_conceder(uid, claves):
     """SQL que concede `claves` financieras a `uid` con el sistema granular CENTRAL (RC8-02): excepción individual permitida.
-    Se ejecuta como superusuario de la base de pruebas (las guardas impiden la autoconcesión y la concesión a superadministradoras)."""
+    Se ejecuta como superusuario de la base de pruebas (las guardas impiden la autoconcesión; RC8.1: a superadministradoras solo explícitas y por otra persona)."""
     return [f"insert into public.admin_user_permission_overrides (user_id, permission_key, allowed) values ({lit(uid)}, {lit(k)}, true) "
             f"on conflict (user_id, permission_key) do update set allowed = true;" for k in sorted(set(claves) & FINANCIERAS)]

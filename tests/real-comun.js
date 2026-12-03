@@ -33,10 +33,10 @@ async function token(email, password) {
 function rpcComo(tok, fn, args) {
   return http("POST", `/rest/v1/rpc/${fn}`, args, { apikey: ANON, Authorization: `Bearer ${tok}` });
 }
-// Las seis claves financieras (RC7 DEC-1 / RC8-02): nunca por ser superadministradora.
+// Las seis claves financieras (RC7 DEC-1 / RC8-02 / RC8.1): nunca por ser superadministradora; solo explícitas y concedidas por otra persona.
 const FINANCIERAS = new Set(["store_orders.confirm_payment", "store_finance.refund", "store_finance.prepare", "store_finance.settle", "store_finance.receipts", "store_finance.export"]);
 /** RC8-02: concede claves financieras con el sistema granular CENTRAL (excepción individual permitida). Solo pruebas locales;
- *  la base rechaza concederlas a superadministradoras o a uno mismo. */
+ *  la base rechaza que alguien se las conceda a sí mismo. */
 async function concederFinancieros(userId, claves) {
   for (const permission_key of claves.filter((k) => FINANCIERAS.has(k))) {
     await svc("POST", "/rest/v1/admin_user_permission_overrides?on_conflict=user_id,permission_key", { user_id: userId, permission_key, allowed: true }, { Prefer: "resolution=merge-duplicates,return=minimal" });

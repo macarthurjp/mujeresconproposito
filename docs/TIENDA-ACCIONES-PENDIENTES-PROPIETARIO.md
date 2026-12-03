@@ -76,3 +76,12 @@ ejecutada si no consta evidencia.
 
 Bloqueos de apertura vigentes: dictamen de **Q1, Q2, H-1, H-2** (cada pedido / cobro de aportes), política Q7 antes del primer
 justificante real, O-2/O-3, O-5, O-9 y O-10. Producción: **NO-GO**.
+
+### Actualización RC8.1 (2026-12-03)
+| ID | Decisión (política) | Ejecución |
+|---|---|---|
+| O-2 | **Aprobada** (DEC-O2/O3): responsabilidades financieras flexibles por permisos granulares, sin autoaprobación | **Pendiente**: ninguna persona designada; ningún permiso asignado |
+| O-3 | **Aprobada** (DEC-O2/O3): dos personas distintas para preparar y validar, sean o no superadministradoras | **Pendiente**: sin designar |
+| O-10 | Moneda DOP y **cuenta receptora en República Dominicana** (DEC-CTA) aprobadas | Despliegue no autorizado; datos de la cuenta no comunicados al profesional |
+| O-15 | **Aprobada** (2026-12-03): cuentas personales e intransferibles; sin cuentas compartidas ni secundarias; identidad verificada antes de conceder permisos financieros; revisión mensual (incluido quién concedió); revocación ante incumplimientos | **Pendiente**: ninguna identidad verificada ni revisión mensual realizada (procedimiento P-PER) |
+| O-16 | **Aprobada** (2026-12-03): aceptación técnica local de RC8.1, commit y push sin forzar al repositorio privado | Ejecución: se registra al verificar el commit y el push |

@@ -154,3 +154,24 @@ Plazos por tipo de documento: **pendientes del dictamen** (dossier §5, Q7); has
 caducidad, aplicados con acuerdo (DEC-Q4); reembolsos parciales solo excepcionales (DEC-Q3); ajustes solo con acuerdo escrito
 (DEC-RC8-2); responsabilidad fiscal del vendedor y emisión de sus comprobantes (P06, P15). La redacción jurídica corresponde al
 asesor del propietario.
+
+**P-PER · Asignación de permisos financieros (DEC-O2/O3, DEC-SA; RC8.1).**
+1. Solo una superadministradora asigna permisos, desde la web (Roles y permisos), siempre a **otra** persona y con motivo.
+2. Cuentas normales: rol con las claves que correspondan o excepción individual. Superadministradoras: solo por excepción individual
+   en la sección «Superadministradoras · permisos financieros explícitos» (nunca para una misma).
+3. Asignar solo las claves necesarias para la función; nunca preparar y validar a la vez sin otra persona disponible para validar.
+4. **Cuentas (O-15, decisión aprobada por el propietario):**
+   - una única cuenta personal e intransferible por persona;
+   - prohibidas las cuentas compartidas y las secundarias para operaciones financieras;
+   - prohibido usar cuentas alternativas para eludir la doble validación;
+   - antes de conceder un permiso financiero, quien lo concede **verifica la identidad** de la persona (documento o verificación
+     presencial o por videollamada) y anota en el motivo cómo se verificó (sin copiar datos del documento);
+   - **revisión mensual** por el propietario: exportar el resumen de permisos financieros (persona, permiso, vía, quién lo concedió,
+     alta de la cuenta) y el historial del mes; comprobar que cada cuenta es de una persona distinta y verificada y que nadie aparece
+     con dos cuentas; archivar la revisión;
+   - ante un incumplimiento **confirmado**: otra superadministradora retira los permisos financieros (con motivo) y, si procede,
+     revoca el acceso de la cuenta; queda en el historial.
+5. Al terminar una responsabilidad, retirar los permisos (con motivo) **antes** de cualquier cambio de rol o de revocar o restaurar
+   el acceso.
+6. Los aportes se reciben en la cuenta bancaria de MCP930 en **República Dominicana, en DOP** (DEC-CTA). Los datos de la cuenta
+   no se registran en el sistema.

@@ -149,3 +149,32 @@ fiscales de cada decisión quedan sujetos al dictamen (`TIENDA-DOSSIER-CONTABLE-
 
 Siguen **sin decisión** y solo para el profesional: Q1 (clasificación del aporte y documento), Q2 (redondeo), RC8-1, RC8-3 y las
 cuestiones históricas H-1 (base del ITBIS), H-2 (base del aporte) y H-3 (momento de reconocimiento).
+
+## RC8.1 (2026-12-03) — decisiones adicionales APROBADAS por el propietario (políticas; no implican acciones ejecutadas)
+| ID | Decisión | Estado |
+|---|---|---|
+| DEC-CTA | **Recepción de aportes:** cuenta bancaria en **República Dominicana**, moneda operativa **DOP** | Política aprobada. Cuenta concreta: no registrada en el sistema ni en la documentación (se comunica por canal privado) |
+| DEC-O2/O3 | **Responsabilidades financieras flexibles** mediante permisos granulares, sin posibilidad de aprobar operaciones propias | Política aprobada. **No** implica que los responsables estén designados ni que tengan permisos asignados (O-2 y O-3 siguen pendientes de ejecución) |
+| DEC-SA | **Superadministradoras:** pueden operar dinero solo con autorización granular **explícita** concedida por otra persona; sin autoasignación, autoaprobación ni excepciones a la doble validación | Política aprobada e **implementada en RC8.1** (local; no desplegada). Sustituye a la parte de GOB-1/RC8-02 que impedía todo permiso financiero a superadministradoras; el resto de GOB-1 se mantiene |
+
+Detalle técnico: `TIENDA-RC81-MATRIZ-PERMISOS-Y-SEGURIDAD.md`; informe: `TIENDA-RC81-INFORME-FINAL.md`. Pendiente de decisión: límite
+de las cuentas secundarias (§4.1 de la matriz).
+
+### O-15 (2026-12-03) — cuentas personales: decisión APROBADA por el propietario
+Reglas obligatorias (controles **organizativos**; sin sistemas adicionales de identificación ni ampliación funcional de RC8.1):
+1. Una única cuenta **personal e intransferible** por persona.
+2. Prohibidas las cuentas **compartidas**.
+3. Prohibidas las cuentas **secundarias** para operaciones financieras.
+4. Prohibido usar cuentas alternativas para eludir la **doble validación**.
+5. **Verificación de identidad** de la persona antes de concederle permisos financieros.
+6. **Revisión mensual** de las cuentas con permisos financieros, incluido quién concedió cada permiso.
+7. **Revocación** de los permisos ante incumplimientos confirmados.
+
+**Ejecución administrativa: PENDIENTE.** Aún no hay personas designadas ni verificadas, ni se ha hecho ninguna revisión mensual. El
+sistema aporta los medios de revisión (resumen de permisos financieros con vía, autor de la concesión y alta de la cuenta; historial
+inmutable) y de revocación, pero no verifica identidades.
+
+### O-16 (2026-12-03) — APROBADA por el propietario
+Aceptación técnica local de RC8.1, commit y push sin forzar al repositorio privado, previa revisión de seguridad. RC8.1 es la
+candidata técnica definitiva (alcance congelado: sin RC9, sin nuevas funcionalidades, sin cambios de fórmulas ni de migraciones
+históricas, sin fusión con `main`, sin PR, sin despliegues). DR-10 abierto; producción NO-GO.

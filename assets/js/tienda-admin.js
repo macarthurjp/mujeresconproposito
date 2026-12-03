@@ -9,8 +9,8 @@
   const client = () => S.getSupabaseBrowserClient();
 
   const state = { uid: null, superAdmin: false, perms: new Set(), tab: "", config: null, categorias: [], articulos: [], vendedores: [], fin: { superadministrador: false, explicitos: [] }, busy: false, turno: 0 };
-  // RC7 (DEC-1): las seis claves financieras nunca se heredan por ser superadministrador ni por rol: solo con una autorización
-  // financiera vigente (aprobada por otra persona). Sin intervención excepcional. La base de datos lo exige; aquí solo se presenta.
+  // RC8.1: las seis claves financieras nunca se heredan por ser superadministrador: solo las que el servidor devuelve como
+  // concedidas explícitamente por OTRA persona (rol o excepción). Sin intervención excepcional. La base de datos lo exige; aquí solo se presenta.
   const FIN_KEYS = new Set(["store_orders.confirm_payment", "store_finance.refund", "store_finance.prepare", "store_finance.settle", "store_finance.receipts", "store_finance.export"]);
   const can = (module, action) => { const k = `${module}.${action}`; return state.perms.has(k) || (state.superAdmin && !FIN_KEYS.has(k)); };
   const finCan = (accion) => state.fin.explicitos.includes(accion);

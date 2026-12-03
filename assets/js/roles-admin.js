@@ -20,8 +20,9 @@
     { key: "store_settings", label: "Tienda Solidaria · Configuración", perms: [["recipients", "Destinatarios de notificaciones"], ["params", "Parámetros de la tienda"]] },
     { key: "roles_audit", label: "Auditoría de permisos", perms: [["view", "Consultar historial de permisos"]] },
   ];
-  // RC8-02: claves financieras dentro del sistema granular central. Solo tienen efecto en cuentas que no son Super Admin y nadie
-  // se las asigna a sí mismo (lo impide la base de datos por cualquier vía).
+  // RC8-02 / RC8.1: claves financieras dentro del sistema granular central. Ser Super Admin no concede ninguna; se conceden de forma
+  // explícita (rol o excepción individual; a una superadministradora, solo por excepción) y siempre por OTRA persona: la base de
+  // datos impide la autoasignación por cualquier vía y mantiene la doble validación.
   const FIN = new Set(["store_orders.confirm_payment", "store_finance.refund", "store_finance.prepare", "store_finance.settle", "store_finance.receipts", "store_finance.export"]);
   const PERMISSION_DESCRIPTIONS = {
     "events.view": "Consulta las reuniones publicadas y su información.",
@@ -82,7 +83,7 @@
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
   const actionOf = (key) => key.split(".")[1];
 
-  const state = { users: [], roles: [], perms: {}, assignments: [], overrideCounts: {}, picked: [], ready: false };
+  const state = { users: [], superadmins: [], roles: [], perms: {}, assignments: [], overrideCounts: {}, picked: [], ready: false };
   let sheet = null; // { kind: 'assign' | 'role' | 'overrides', ... }
 
   async function rpc(name, args) {
@@ -102,6 +103,7 @@
     if (ue) throw new Error(ue.message);
     [roles, rp, asg].forEach((r) => { if (r.error) throw new Error(r.error.message); });
     state.users = (users?.users || []).filter((u) => !u.isSuperAdmin && !u.isRevoked);
+    state.superadmins = (users?.users || []).filter((u) => u.isSuperAdmin && !u.isRevoked);
     state.roles = roles.data || [];
     state.perms = {};
     (rp.data || []).forEach((row) => { (state.perms[row.role_id] ||= []).push(row.permission_key); });
@@ -133,8 +135,23 @@
       ${Object.keys(porPersona).length ? Object.entries(porPersona).map(([email, p]) => `<div class="rp-assigned"><span class="rp-person-text"><strong>${esc(p.nombre)}</strong><span>${esc(email)} · ${esc(p.permisos.join(", "))}</span></span></div>`).join("")
         : '<div class="admin-empty">Nadie tiene permisos financieros.</div>'}
       <p class="rp-hint">Se asignan con un rol o una excepción individual, como cualquier permiso. Para separar funciones, quien prepara liquidaciones y quien las valida deben ser personas distintas (el sistema impide validar lo propio).</p>
+      ${superadminsFinHtml(quien || [], yo)}
       <p class="rp-mini" style="margin-top:14px">Historial reciente de permisos</p>
       <div class="rp-hist">${(hist.data || []).map((h) => `<div class="rp-hint">${esc(new Date(h.created_at).toLocaleString("es-DO"))} · ${esc(EVENTO_HIST[h.evento] || h.evento)}${h.resultado === "rechazado" ? " (rechazado)" : ""} · afecta a ${esc(nombre(h.afectado))} · por ${esc(nombre(h.actor))}${h.motivo ? ` · «${esc(h.motivo)}»` : ""} · ${esc(h.origen)}</div>`).join("") || '<div class="admin-empty">Sin movimientos.</div>'}</div>`;
+  }
+
+  // RC8.1: permisos financieros explícitos de OTRAS superadministradoras (nunca de una misma). Ser Super Admin no concede ninguno.
+  function superadminsFinHtml(quien, yo) {
+    const otras = state.superadmins.filter((u) => u.userId !== yo);
+    if (!otras.length) return '<p class="rp-hint">Superadministradoras: ser Super Admin no concede permisos financieros. Si una superadministradora debe operar dinero, se lo concede otra superadministradora; con una sola, no es posible.</p>';
+    return `<p class="rp-mini" style="margin-top:14px">Superadministradoras · permisos financieros explícitos</p>
+      <p class="rp-hint">Ser Super Admin no concede ningún permiso financiero. Aquí otra superadministradora los concede o retira, uno a uno; nadie se los concede a sí misma y la doble validación se mantiene (quien prepara nunca valida).</p>
+      ${otras.map((u) => { const tiene = new Set(quien.filter((q) => q.user_id === u.userId).map((q) => q.permiso)); return `<div class="rp-module" data-rp-safin="${esc(u.userId)}">
+        <h4>${esc(u.nombre || u.email)} <small>${esc(u.email)}</small></h4>
+        ${[...FIN].map((k) => `<label class="rp-toggle is-fin"><input type="checkbox" value="${esc(k)}" ${tiene.has(k) ? "checked" : ""}><span class="rp-toggle-copy"><strong>${esc(FIN_LABEL(k))}</strong><small>${esc(PERMISSION_DESCRIPTIONS[k] || "")}</small></span></label>`).join("")}
+        <label class="rp-hint">Motivo (queda en el historial)<input type="text" class="rp-input" data-rp-safin-motivo maxlength="300" placeholder="Designación del propietario"></label>
+        <button type="button" class="btn" style="margin-top:8px" data-rp-safin-save="${esc(u.userId)}">Guardar permisos financieros</button>
+      </div>`; }).join("")}`;
   }
 
   async function readAllOverrides(c) {
@@ -361,6 +378,18 @@
     });
     $("rpSheetBody").addEventListener("input", syncSheetSave);
     $("rpRoot").addEventListener("click", async (e) => {
+      const safin = e.target.closest("[data-rp-safin-save]");
+      if (safin) {
+        const box = safin.closest("[data-rp-safin]"); const u = state.superadmins.find((x) => x.userId === safin.dataset.rpSafinSave);
+        const claves = Object.fromEntries([...box.querySelectorAll("input[type=checkbox]:checked")].map((i) => [i.value, true]));
+        const motivo = (box.querySelector("[data-rp-safin-motivo]")?.value || "").trim();
+        if (motivo.length < 5) return toast("error", "Indica el motivo", "El motivo queda en el historial de permisos (mínimo 5 caracteres).");
+        safin.disabled = true;
+        try { await rpc("admin_guardar_excepciones", { p_user_id: safin.dataset.rpSafinSave, p_overrides: claves, p_motivo: motivo }); await refresh(); toast("success", "Permisos financieros guardados", u?.nombre || u?.email || ""); }
+        catch (err) { toast("error", "No se pudieron guardar", err.message); }
+        finally { safin.disabled = false; }
+        return;
+      }
       const pick = e.target.closest("[data-rp-pick]");
       if (pick) { const id = pick.dataset.rpPick; state.picked = state.picked.includes(id) ? state.picked.filter((x) => x !== id) : [...state.picked, id]; return render(); }
       const change = e.target.closest("[data-rp-change]"); if (change) return openAssign([change.dataset.rpChange]);

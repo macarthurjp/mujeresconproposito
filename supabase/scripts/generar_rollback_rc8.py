@@ -14,7 +14,7 @@ MIG = os.path.join(SB, "migrations")
 SALIDA = os.path.join(SB, "rollbacks", "tienda_rc8.down.sql")
 CORTE = "20261207000000"
 PREVIAS = sorted(f for f in os.listdir(MIG) if f.endswith(".sql") and f[:14] < CORTE)
-RC8 = sorted(f for f in os.listdir(MIG) if f[:14] >= CORTE and "rc8" in f)
+RC8 = sorted(f for f in os.listdir(MIG) if f[:14] >= CORTE and "_rc8_" in f)   # «_rc8_»: no confundir con «_rc81_»
 RC7_PERMISOS = "20261206100000_tienda_rc7_permisos.sql"
 
 # Funciones que RC8 eliminó (circuito paralelo de autorizaciones, plantillas y guardas de RC7).

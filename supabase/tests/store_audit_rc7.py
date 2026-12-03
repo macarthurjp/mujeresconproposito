@@ -126,7 +126,7 @@ def _():
 
 
 # RC8-02 sustituye el circuito de solicitudes/aprobaciones de RC7 (DEC-1 se mantiene con el sistema granular central).
-@test("RC7-P02  RC8-02: permisos financieros con el sistema granular central (los concede una superadministradora a OTRA cuenta); revocación inmediata")
+@test("RC7-P02  RC8-02/RC8.1: permisos financieros con el sistema granular central (los concede OTRA persona, también a superadministradoras); revocación inmediata")
 def _():
     if r7_sin_roles_centrales(): return r7_sin_roles_centrales()
     op = R6_OPV("p02", "V0001")
@@ -137,10 +137,12 @@ def _():
         ("SA", "select admin_assign_role('nueva@test.local', (select id from admin_roles where name = 'Pedidos RC8 (sintético)'))", "ok"),
         check("NUEVA", "select has_admin_module_permission('store_orders', 'confirm_payment')", "t"),
         ("NUEVA", f"select tienda_op_confirmar_pago({op})", "ok"),
-        # La superadministradora administra pero no opera dinero: ni por ser Super Admin ni concediéndoselo.
+        # RC8.1: ser superadministradora no da permisos financieros; nadie se los concede a sí misma; OTRA persona sí puede.
         check("SA", "select has_admin_module_permission('store_orders', 'confirm_payment')", "f"),
         ("SA", f"insert into admin_user_permission_overrides (user_id, permission_key, allowed) values ('{U['SA']}', 'store_orders.confirm_payment', true)", ("err", "no puedes concederte")),
-        ("SA2", f"insert into admin_user_permission_overrides (user_id, permission_key, allowed) values ('{U['SA']}', 'store_orders.confirm_payment', true)", ("err", "no son superadministradoras")),
+        ("SA2", f"insert into admin_user_permission_overrides (user_id, permission_key, allowed) values ('{U['SA']}', 'store_orders.confirm_payment', true)", "ok"),
+        check("SA", "select has_admin_module_permission('store_orders', 'confirm_payment')", "t"),
+        ("SA2", f"delete from admin_user_permission_overrides where user_id = '{U['SA']}'", "ok"),
         ("SA", "select admin_assign_role('sa2@test.local', (select id from admin_roles where name = 'Pedidos RC8 (sintético)'))", ("err", "Super Admin")),
         # Revocación inmediata en la siguiente operación (misma sesión): por excepción individual y por quitar el rol.
         ("SA", f"select admin_guardar_excepciones('{U['NUEVA']}', '{{\"store_orders.confirm_payment\": false}}'::jsonb, 'Suspensión temporal')", "ok"),
@@ -150,10 +152,11 @@ def _():
         check("NUEVA", "select has_admin_module_permission('store_orders', 'confirm_payment')", "t"),
         ("SA", f"select admin_remove_role_assignment('{U['NUEVA']}')", "ok"),
         check("NUEVA", "select has_admin_module_permission('store_orders', 'confirm_payment')", "f"),
-        # Ascender a superadministradora deja sin efecto sus permisos financieros (separación administrar / operar dinero).
+        # RC8.1: ascender a superadministradora no quita ni añade permisos financieros: conserva solo lo concedido por otra persona.
         ("SA", "select admin_assign_role('nueva@test.local', (select id from admin_roles where name = 'Pedidos RC8 (sintético)'))", "ok"),
         ("service", f"update user_roles set is_super_admin = true where user_id = '{U['NUEVA']}'", "ok"),
-        check("NUEVA", "select has_admin_module_permission('store_orders', 'confirm_payment')", "f"),
+        check("NUEVA", "select has_admin_module_permission('store_orders', 'confirm_payment')", "t"),
+        check("NUEVA", "select has_admin_module_permission('store_finance', 'settle')", "f"),
         # Auditoría de asignaciones, cambios y revocaciones (con actor).
         check("SA", f"select count(*) >= 5 from admin_permisos_historial where created_at >= now() and afectado = '{U['NUEVA']}' "
                     "and evento in ('rol.asignado', 'rol.quitado', 'excepcion.insert', 'excepcion.delete', 'superadmin.concedido')", "t"),
@@ -163,7 +166,7 @@ def _():
     ])
 
 
-@test("RC7-P03  RC8-02: autoasignación imposible (rol propio, excepción propia, asignación propia, API directa, RPC heredada); sin reciprocidad")
+@test("RC7-P03  RC8-02/RC8.1: autoasignación imposible (rol propio, excepción propia, asignación propia, API directa, RPC heredada)")
 def _():
     if r7_sin_roles_centrales(): return r7_sin_roles_centrales()
     me = U["SA"]
@@ -179,13 +182,15 @@ def _():
         ("SA", "insert into admin_role_permissions select id, 'store_finance.settle' from admin_roles where name = 'Rol propio RC8'", "ok"),
         ("SA", f"insert into admin_role_assignments (user_id, role_id) select '{me}', id from admin_roles where name = 'Rol propio RC8'", ("err", "debe hacerlo otra persona")),
         ("SA", f"select admin_guardar_excepciones('{me}', '{{\"store_finance.settle\": true}}'::jsonb)", ("err", "tus propios permisos")),
-        # Sin reciprocidad: dos superadministradoras no pueden concederse claves financieras entre sí.
-        ("SA2", f"insert into admin_role_assignments (user_id, role_id) select '{me}', id from admin_roles where name = 'Rol propio RC8'", ("err", "no son superadministradoras")),
-        ("SA", f"insert into admin_user_permission_overrides (user_id, permission_key, allowed) values ('{U['SA2']}', 'store_finance.settle', true)", ("err", "no son superadministradoras")),
-        # Añadir una clave financiera a un rol asignado a una superadministradora (vía indirecta): rechazado.
+        # RC8.1: OTRA superadministradora sí puede concederlos (explícitos, auditados); la propia sigue sin poder.
+        ("SA2", f"insert into admin_role_assignments (user_id, role_id) select '{me}', id from admin_roles where name = 'Rol propio RC8'", "ok"),
+        ("SA", f"insert into admin_user_permission_overrides (user_id, permission_key, allowed) values ('{U['SA2']}', 'store_finance.settle', true)", "ok"),
+        # Añadir una clave financiera al rol que una tiene asignado (vía indirecta): rechazado; al de otra persona: permitido.
+        ("SA", "insert into admin_role_permissions select id, 'store_finance.prepare' from admin_roles where name = 'Rol propio RC8'", ("err", "tienes asignado")),
         ("service", "insert into admin_roles (name) values ('Rol de SA2 RC8')", "ok"),
         ("service", f"insert into admin_role_assignments (user_id, role_id) select '{U['SA2']}', id from admin_roles where name = 'Rol de SA2 RC8'", "ok"),
-        ("SA", "insert into admin_role_permissions select id, 'store_finance.prepare' from admin_roles where name = 'Rol de SA2 RC8'", ("err", "superadministradora")),
+        ("SA", "insert into admin_role_permissions select id, 'store_finance.prepare' from admin_roles where name = 'Rol de SA2 RC8'", "ok"),
+        ("SA2", "insert into admin_role_permissions select id, 'store_finance.refund' from admin_roles where name = 'Rol de SA2 RC8'", ("err", "tienes asignado")),
         # App antigua: la RPC heredada no toca claves de la tienda (ni financieras).
         ("SA", "select admin_save_role_permissions((select id from admin_roles where name = 'Rol propio RC8'), array['events.view', 'store_finance.export'])", "ok"),
         check("SA", "select string_agg(permission_key, ',' order by permission_key) from admin_role_permissions where role_id = (select id from admin_roles where name = 'Rol propio RC8')", "events.view,store_finance.settle"),
@@ -224,9 +229,9 @@ def _():
         ("FVIEW", f"select tienda_liquidacion_validar({liq}, true)", ("err", "permiso")),
         ("anon", f"select tienda_liquidacion_validar({liq}, true)", ("err", "permission denied")),
         # Cambio de rol / nuevos permisos: sigue siendo quien preparó.
-        # RC8-02: ascendida a superadministradora pierde las claves financieras (separación administrar / operar dinero).
+        # RC8.1: ascendida a superadministradora conserva sus permisos explícitos, pero sigue sin poder validar lo propio.
         ("service", f"update user_roles set is_super_admin = true where user_id = '{U['FINX']}'", "ok"),
-        ("FINX", f"select tienda_liquidacion_validar({liq}, true)", ("err", "permiso explícito")),
+        ("FINX", f"select tienda_liquidacion_validar({liq}, true)", ("err", "Doble validación")),
         ("service", f"update user_roles set is_super_admin = false where user_id = '{U['FINX']}'", "ok"),
         ("FINX", f"select tienda_liquidacion_validar({liq}, true)", ("err", "Doble validación")),
         ("service", f"update tienda_liquidaciones_vendedor set validada_por = preparada_por, validada_at = now(), estado = 'validada' where id = {liq}", ("err", "tienda_liq_dos_personas")),

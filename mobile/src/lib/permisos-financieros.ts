@@ -1,6 +1,6 @@
-// RC7 (DEC-1) · Lógica pura (sin dependencias de Expo) para que la app presente los permisos igual que el servidor:
-// las seis claves financieras NUNCA se conceden por ser superadministrador; solo si el servidor las devuelve (autorización
-// financiera vigente aprobada por otra persona). Ocultar botones no es el control: el control lo hace la base de datos.
+// RC7 (DEC-1) / RC8.1 · Lógica pura (sin dependencias de Expo) para que la app presente los permisos igual que el servidor:
+// las seis claves financieras NUNCA se conceden por ser superadministrador; solo si el servidor las devuelve (permiso explícito
+// concedido por otra persona, también a una superadministradora). Ocultar botones no es el control: el control lo hace la base de datos.
 export const FINANCIAL_PERMISSION_KEYS: ReadonlySet<string> = new Set([
   'store_orders.confirm_payment', 'store_finance.refund', 'store_finance.prepare',
   'store_finance.settle', 'store_finance.receipts', 'store_finance.export',

@@ -58,7 +58,7 @@ export const ADMIN_MODULES: { key: AdminModule; label: string; permissions: { ke
   { key: 'store_settings', label: 'Tienda · Configuración', permissions: [{key:'recipients',label:'Destinatarios'},{key:'params',label:'Parámetros'}] },
 ];
 export const ADMIN_PERMISSION_CATALOG = ADMIN_MODULES.flatMap((module) => module.permissions.map((permission) => ({...permission,module:module.key,key:`${module.key}.${permission.key}`})));
-// RC7 (DEC-1): el superadministrador no hereda las claves financieras (solo con autorización vigente devuelta por el servidor).
+// RC7 (DEC-1) / RC8.1: el superadministrador no hereda las claves financieras (solo las explícitas que devuelve el servidor).
 export const canAdmin = (access: Access | null, module: AdminModule, action: string) => canAdminPure(access, module, action);
 // DR-40: la app no edita permisos de la Tienda Solidaria; solo la web.
 export const APP_EDITABLE_MODULES = ADMIN_MODULES.filter((module) => isAppEditableModule(module.key));

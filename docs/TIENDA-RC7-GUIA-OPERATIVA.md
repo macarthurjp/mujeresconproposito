@@ -1,5 +1,7 @@
 # Tienda Solidaria · RC7 · Guía operativa y de tesorería
 
+> **Histórico para permisos financieros.** El modelo vigente es RC8-02 + RC8.1: permisos granulares centrales; ser superadministradora no concede ninguno; a una superadministradora solo se le conceden explícitamente y por otra persona; sin plantillas ni solicitudes. Ver `TIENDA-RC81-MATRIZ-PERMISOS-Y-SEGURIDAD.md`.
+
 Para el propietario, los responsables de la tienda y tesorería. Sustituye a `TIENDA-RC6-GUIA-OPERATIVA-PROPIETARIO.md` (se conserva
 como histórico). Todo se hace en la web: `admin.html` (Roles y autorizaciones) y `tienda-admin.html` (tienda).
 

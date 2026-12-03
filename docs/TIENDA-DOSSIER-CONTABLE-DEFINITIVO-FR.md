@@ -34,7 +34,8 @@ foi pour le libellé littéral des questions).
 4. En vertu d'un accord préalable avec MCP930, le vendeur verse ensuite à MCP930 une **contribution solidaire contractuelle** : un
    pourcentage (obligatoire, supérieur à 0, fixé par article) de la **vente nette** (après remise et avant ITBIS). La contribution
    **finance les activités** de MCP930. Sa **qualification** (don, commission, cotisation ou autre) fait l'objet de la question Q1.
-5. La contribution est **exigible** lorsque l'opération du vendeur est **payée et livrée**. MCP930 la réclame au moyen d'un
+5. Le vendeur verse la contribution sur le **compte bancaire de MCP930 en République dominicaine, en DOP** (décision du propriétaire).
+6. La contribution est **exigible** lorsque l'opération du vendeur est **payée et livrée**. MCP930 la réclame au moyen d'un
    **décompte (« liquidación ») par vendeur** et la rapproche des encaissements reçus.
 
 ### 1.3 Flux opérationnel résumé
@@ -179,8 +180,8 @@ diferencia de cambio.»
 l'écart de change.
 **Situation actuelle :** depuis RC8, le système fonctionne en une seule monnaie et n'enregistre aucun taux de change. **Décision du
 propriétaire :** DEC-Q5 (DOP). **Demande :** comment enregistrer dans la comptabilité de MCP930 (entité luxembourgeoise) les
-contributions reçues en DOP, et le traitement de toute conversion opérée par la banque hors du système. Compte sur lequel les
-contributions sont reçues (à compléter par le propriétaire) : ________ **Bloquant :** non.
+contributions reçues en DOP, et le traitement de toute conversion opérée par la banque hors du système. **Compte de réception (décision du propriétaire, RC8.1) :** compte bancaire **en République dominicaine**, en **DOP**
+(monnaie opérationnelle). Les coordonnées bancaires seront communiquées au professionnel par un canal privé (elles ne figurent pas dans ce document). **Bloquant :** non.
 
 | Réponse | Juridiction | Observations | Recommandation |
 |---|---|---|---|

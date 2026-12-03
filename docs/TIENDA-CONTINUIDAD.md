@@ -128,3 +128,26 @@ Documentos RC7: ARQUITECTURA-Y-MODELO, CRITERIOS-Y-TRAZABILIDAD, GUIA-OPERATIVA,
 - Dossier para el profesional: `TIENDA-DOSSIER-CONTABLE-DEFINITIVO-ES.md` y `-FR.md`. Compatibilidad con RC8 e incompatibilidades:
   `TIENDA-CIERRE-DOCUMENTAL-DR10.md`. Acciones: O-1…O-14.
 - Siguiente paso: enviar el dossier (propietario). DR-10 abierto; no hay RC9; producción NO-GO.
+
+## RC8.1 (2026-12-03) · Autorización financiera de superadministradoras — local, SIN commit
+- Migración `20261208100000_tienda_rc81_superadmin_financiero.sql`; pruebas `supabase/tests/store_audit_rc81.py` (RC81-01…16) y
+  `tests/roles-financieros.spec.js`; rollback `supabase/rollbacks/tienda_rc81.down.sql` (generado por `generar_rollback_rc81.py`);
+  recuperación `supabase/scripts/recuperacion_rc81_docker.sh` (PREVIO = respaldo RC8 con datos).
+- Informe: `TIENDA-RC81-INFORME-FINAL.md`. Matriz y seguridad: `TIENDA-RC81-MATRIZ-PERMISOS-Y-SEGURIDAD.md`.
+- Estado: congelada en local; commit y push **pendientes de autorización** (O-16). DR-10 abierto; producción NO-GO.
+- O-15 aprobada (cuentas personales, identidad verificada, revisión mensual, revocación): control organizativo en P-PER; ejecución pendiente.
+
+## Estado definitivo tras RC8.1 (2026-12-03) — candidata técnica definitiva
+- **Código:** rama privada `feature/tienda-solidaria` de `macarthurjp/mcp930-development`. RC8.1 aceptada técnicamente en local (O-16).
+  SHA en `TIENDA-RC81-INFORME-FINAL.md` §15 y en el commit de documentación posterior.
+- **Arquitectura y modelo:** `TIENDA-RC8-ARQUITECTURA-Y-MODELO.md` (moneda única DOP, compensación simplificada, móvil completo) y
+  `TIENDA-RC81-MATRIZ-PERMISOS-Y-SEGURIDAD.md` (permisos granulares; superadministradoras solo con concesión explícita de otra
+  persona).
+- **Migraciones:** 16 de la tienda, de `20261202100000` a `20261208100000` (ver la nota de fechas futuras en el informe RC8.1 §15).
+- **Pruebas:** `validar_todo --modo todo` 23/23 (942); estabilidad 20/20 (540); recuperación RC8.1 20/20.
+- **Respaldos:** `~/MCP930-respaldos-tienda/20261203-195745-rc8/` (RC8) y `20261203-215846-rc81/` (RC8.1), verificados. No borrar.
+- **Decisiones vigentes:** GOB-1 (ajustada por DEC-SA), REE-1, JUS-1, DR-ANT, DEC-Q3…Q7, DEC-RC8-2, DEC-CTA, DEC-O2/O3, DEC-SA,
+  O-15, O-16.
+- **Limitaciones:** cuentas secundarias (control organizativo O-15); sin prueba en dispositivo; sin envíos reales; DR-10 abierto.
+- **Siguiente trabajo (exclusivamente):** preparación administrativa, validación contable (enviar el dossier ES/FR), UAT y requisitos
+  de lanzamiento. Sin RC9. Producción NO-GO.
