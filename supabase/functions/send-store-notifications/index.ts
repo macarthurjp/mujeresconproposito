@@ -7,8 +7,10 @@ import { corsHeaders, jsonResponse, requiredEnv } from "../_shared/http.ts";
 import { sendEmail } from "../_shared/email.ts";
 import { esc, formatDateEs, infoTable, messageBlock, paragraph, renderEmail } from "../_shared/email-layout.ts";
 import { serviceRest } from "../_shared/turnstile.ts";
+import { sitioPublico } from "../_shared/site.ts";
 
-const SITE = "https://mcp930.org";
+// Producción: siempre https://mcp930.org. Staging Docker: web local (SITE_URL), ver _shared/site.ts.
+const SITE = sitioPublico();
 
 type Linea = {
   nombre: string; sku: string; talla: string; color: string; cantidad: number;
@@ -114,11 +116,16 @@ Deno.serve(async (req) => {
     // Si nadie está configurado para recibir las órdenes, se usa el correo principal para no perder ninguna.
     const existing = await serviceRest(`tienda_notificaciones?orden_id=eq.${ordenId}&tipo=eq.administracion&select=id`, { method: "GET" });
     if (existing.ok && ((await existing.json()) as unknown[]).length === 0) {
-      for (const email of requiredEnv("CONTACT_EMAIL").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean)) {
-        await serviceRest("tienda_notificaciones?on_conflict=orden_id,tipo,destinatario", {
-          method: "POST", headers: { Prefer: "resolution=ignore-duplicates,return=minimal" },
+      // El índice único es (orden_id, tipo, lower(destinatario)): al ser una expresión, PostgREST no puede usarlo en
+      // on_conflict (error 42P10, la fila no se creaba). Se insertan una a una sin on_conflict; un 409 (otra invocación la
+      // creó a la vez) equivale a «ya existe»; cualquier otro error se registra.
+      const correos = [...new Set(requiredEnv("CONTACT_EMAIL").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean))];
+      for (const email of correos) {
+        const alta = await serviceRest("tienda_notificaciones", {
+          method: "POST", headers: { Prefer: "return=minimal" },
           body: JSON.stringify({ orden_id: ordenId, tipo: "administracion", destinatario: email }),
         });
+        if (!alta.ok && alta.status !== 409) console.error("No se pudo registrar la notificación de administración", alta.status, await alta.text());
       }
     }
 
@@ -133,8 +140,10 @@ Deno.serve(async (req) => {
       let ok = false;
       let error = "";
       try {
-        await sendEmail({ to: item.destinatario, subject: message.subject, html: message.html, replyTo: item.tipo === "administracion" ? orden.email ?? undefined : undefined });
-        ok = true;
+        const res = await sendEmail({ to: item.destinatario, subject: message.subject, html: message.html, replyTo: item.tipo === "administracion" ? orden.email ?? undefined : undefined });
+        // Bloqueado por EMAIL_ALLOWLIST (solo Staging): no se envió, así que no se registra como «enviada».
+        if ((res as { skipped?: boolean })?.skipped) error = "No enviado: destinatario fuera de EMAIL_ALLOWLIST (protección de Staging)";
+        else ok = true;
       } catch (e) {
         error = e instanceof Error ? e.message : "Error de envío";
         console.error("Fallo al enviar notificación de tienda", item.tipo, error);
