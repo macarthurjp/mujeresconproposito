@@ -138,7 +138,7 @@ importes en otra moneda; si el vendedor paga desde otra moneda, se registra el i
 **P-REE · Reembolsos (DEC-Q3).**
 1. Por defecto, **reembolso total** de la operación.
 2. Un reembolso **parcial** es excepcional: antes de registrarlo, se documenta la justificación (motivo, unidades o importe,
-   acuerdo con el comprador y el vendedor) y se obtiene la **revisión contable previa** por escrito; el motivo registrado en el
+   acuerdo con el comprador y el vendedor) y se obtiene la **revisión previa por escrito de un profesional contable externo** (O-14: sin él, no se autorizan); el motivo registrado en el
    sistema remite a ese documento.
 
 **P-AJU · Ajustes financieros (DEC-RC8-2).** Todo ajuste «diferencia» exige un **acuerdo escrito con el vendedor** (firmado o

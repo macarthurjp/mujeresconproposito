@@ -51,3 +51,11 @@ en papel o en documentos privados.
 - respaldo en `~/MCP930-respaldos-tienda/20261203-221857-fase-a/`.
 
 El código funcional sigue siendo RC8.1 (`b0040195`). Las acciones del §2 siguen **pendientes**.
+
+## 5. Actualización de la Fase C (2026-12-03)
+- **Decisiones definitivas aprobadas:** O-2/O-3 (dos superadministradoras, cada una concede a la otra), O-6, O-12, O-14 (reembolsos
+  parciales no autorizados sin un contable externo) y O-15 (se mantiene). Detalle en `TIENDA-DECISIONES-APROBADAS.md`. **Ninguna
+  está ejecutada.**
+- **O-7 (clave Brevo Staging):** **ejecutada y verificada**. La eliminaste en el panel, la verificación responde 401 y se retiraron
+  las referencias locales (`TIENDA-BREVO-PROCEDIMIENTO-OPERATIVO.md` §O-7).
+- **UAT local ejecutado:** `TIENDA-UAT-LOCAL-RC81-INFORME.md`; acta pendiente de tu revisión y firma.

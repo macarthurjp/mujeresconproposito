@@ -122,7 +122,7 @@ clôture.
 | DEC-Q5 | Monnaie unique **DOP** ; ni conversion ni multidevise | Enregistrement, dans la comptabilité de MCP930 (Luxembourg), des contributions reçues en DOP |
 | DEC-Q6 | Les frais bancaires sont **entièrement à la charge du vendeur** ; MCP930 doit recevoir la contribution **intégrale** ; clause dans l'accord avec les vendeurs | Enregistrement de tout frais débité à MCP930 ; pertinence de la clause |
 | DEC-Q4 | Revue **mensuelle** des avoirs ; notification **manuelle** à **90 jours** ; **pas d'expiration** ; application manuelle avec double validation | Traitement des avoirs et de leur imputation |
-| DEC-Q3 | Privilégier les remboursements **totaux** ; partiels seulement à titre exceptionnel, avec justification documentée et **revue comptable préalable** | Méthode de ventilation de E4 |
+| DEC-Q3 | Privilégier les remboursements **totaux** ; partiels seulement à titre exceptionnel, avec justification documentée et **revue préalable par un professionnel comptable externe** ; tant qu'il n'y en a pas, **aucun n'est autorisé** (O-14) | Méthode de ventilation de E4 |
 | DEC-Q7 | Obligations légales ; durées **différenciées** par type de document ; conservation privée, accès restreint et audit | **Durées** précises par type de document |
 | DEC-RC8-2 | Tout ajustement **de différence** exige un **accord écrit avec le vendeur + une preuve documentaire** ; double validation et traçabilité (les avoirs issus de remboursements ou d'excédents ne sont pas des ajustements de différence) | Suffisance du justificatif |
 

@@ -59,9 +59,32 @@ select 'RC8 ajustes aprobados por quien los propuso: ' || count(*) from public.t
 -- (la instancia de la campaña se instaló directamente en RC8: no hay cobros históricos multimoneda que excluir)
 select 'RC8 cobros en moneda distinta de su liquidación o con tipo de cambio ≠ 1: ' || count(*) from public.tienda_conciliaciones c
   join public.tienda_liquidaciones_vendedor l on l.id = c.liquidacion_id where c.moneda <> l.moneda or coalesce(c.tipo_cambio, 1) <> 1;
-select 'RC8 superadministradoras con claves financieras efectivas: ' || count(*) from public.user_roles u
+-- RC8.1 (P3 UAT-I2): una autorización financiera EXPLÍCITA concedida por otra persona es legítima (también a una
+-- superadministradora). Ilegítimo: permiso efectivo sin concesión explícita (automático), autoasignado (directa o
+-- indirectamente) o, en superadministradoras, no concedido por otra persona. Controles: supabase/tests/store/integridad_rc81_controles.py
+select 'RC8.1 permisos financieros efectivos sin concesión explícita (automáticos): ' || count(*) from public.user_roles u
   cross join unnest(array['store_orders.confirm_payment','store_finance.refund','store_finance.prepare','store_finance.settle','store_finance.receipts','store_finance.export']) k
-  where u.is_super_admin and public.admin_permiso_financiero_vigente(u.user_id, k);
+  where public.admin_permiso_financiero_vigente(u.user_id, k)
+    and not coalesce((select o.allowed from public.admin_user_permission_overrides o where o.user_id = u.user_id and o.permission_key = k),
+                     exists (select 1 from public.admin_role_assignments a join public.admin_role_permissions p on p.role_id = a.role_id
+                              where a.user_id = u.user_id and p.permission_key = k));
+select 'RC8.1 permisos financieros autoasignados (excepción o asignación de rol por la propia persona): ' ||
+  ((select count(*) from public.admin_user_permission_overrides o where o.allowed and public.admin_es_permiso_financiero(o.permission_key) and o.updated_by = o.user_id)
+ + (select count(*) from public.admin_role_assignments a where a.assigned_by = a.user_id
+      and exists (select 1 from public.admin_role_permissions p where p.role_id = a.role_id and public.admin_es_permiso_financiero(p.permission_key))));
+select 'RC8.1 claves financieras añadidas por alguien a un rol que tiene asignado (historial): ' || count(*) from public.admin_permisos_historial h
+  where h.evento = 'rol.permiso_anadido' and h.resultado = 'aplicado' and h.actor is not null
+    and jsonb_typeof(h.permisos_despues) = 'array'
+    and exists (select 1 from jsonb_array_elements_text(h.permisos_despues) e(k) where public.admin_es_permiso_financiero(e.k))
+    and exists (select 1 from public.admin_role_assignments a where a.role_id = h.rol_id and a.user_id = h.actor);
+select 'RC8.1 superadministradoras con permisos financieros no concedidos por otra persona: ' || count(*) from public.user_roles u
+  cross join unnest(array['store_orders.confirm_payment','store_finance.refund','store_finance.prepare','store_finance.settle','store_finance.receipts','store_finance.export']) k
+  where u.is_super_admin and public.admin_permiso_financiero_vigente(u.user_id, k)
+    and not exists (select 1 from public.admin_user_permission_overrides o where o.user_id = u.user_id and o.permission_key = k and o.allowed
+                    and o.updated_by is not null and o.updated_by <> u.user_id)
+    and not exists (select 1 from public.admin_role_assignments a join public.admin_role_permissions p on p.role_id = a.role_id
+                    where a.user_id = u.user_id and p.permission_key = k and a.assigned_by is not null and a.assigned_by <> u.user_id);
+select 'RC8.1 liquidaciones validadas por quien las preparó: ' || count(*) from public.tienda_liquidaciones_vendedor where validada_por = preparada_por;
 select 'RC8 claves financieras concedidas a sí mismo (historial): ' || count(*) from public.admin_permisos_historial h
   where h.actor is not null and h.actor = h.afectado and h.evento like 'excepcion.%' and h.resultado = 'aplicado'
     and exists (select 1 from jsonb_each_text(coalesce(h.permisos_despues, '{}'::jsonb)) e where e.value = 'true' and public.admin_es_permiso_financiero(e.key));

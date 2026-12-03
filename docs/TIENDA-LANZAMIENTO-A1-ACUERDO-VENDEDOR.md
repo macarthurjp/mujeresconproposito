@@ -82,8 +82,9 @@ legítimo, no un ajuste por diferencia (cláusula 9).
 
 ## 8. Reembolsos y créditos
 8.1 Cuando proceda devolver dinero al comprador, el vendedor lo reembolsa directamente y lo comunica a MCP930 con su justificante. Por
-defecto, los reembolsos son **totales**. Un reembolso **parcial** solo es posible de forma **excepcional**, con justificación escrita y
-revisión contable previa de MCP930.
+defecto, los reembolsos son **totales**. Un reembolso **parcial** solo es posible de forma **excepcional**, con justificación escrita,
+evidencia y la **revisión previa de un profesional contable externo**. Mientras MCP930 no disponga de ese profesional, **no se
+autorizan** reembolsos parciales (decisión O-14).
 **[VALIDACIÓN CONTABLE]**: reparto del ITBIS y del aporte en reembolsos parciales (Q3).
 8.2 Si el aporte de una operación reembolsada ya se había entregado a MCP930, queda como **crédito a favor del vendedor**:
 - no caduca;

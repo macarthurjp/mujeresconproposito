@@ -84,3 +84,19 @@ Fuentes:
 - historial de permisos del mes.
 
 Exportar o capturar ambos y archivarlos en una ubicación privada.
+
+## 7. Designación aprobada por el propietario (O-2/O-3, 2026-12-03)
+**Decisión aprobada; ejecución pendiente.** Ningún permiso real está asignado y ninguna identidad está verificada.
+- **Personas:** las **dos superadministradoras** de MCP930, con responsabilidades **flexibles**. Ambas pueden preparar operaciones
+  y aprobar las de la otra.
+- **Concesión:** cada una concede a la **otra**, desde la web, los permisos financieros explícitos que corresponda. Normalmente
+  «Preparar», «Confirmar liquidaciones», «Justificantes» y, si procede, «Confirmar pagos», «Registrar reembolsos» y «Exportar». Lo
+  hace con motivo y tras verificar su identidad (O-15). Nadie se concede nada a sí misma.
+- **Separación:** el sistema impide validar, cerrar o aprobar lo propio. Lo que prepara una lo valida la otra.
+- **Consecuencia operativa:** si una no está disponible, nada de lo que haya preparado la otra puede validarse hasta su regreso. Si
+  hace falta continuidad, el propietario puede designar a una tercera persona con permisos granulares.
+- **Responsabilidades compartidas entre ambas:**
+  - revisión mensual de créditos y avisos a los 90 días (O-12, A4 §4-§5);
+  - supervisión de Brevo y de los avisos (O-6);
+  - revisión mensual de permisos (§6).
+- **Reembolsos parciales:** no se autorizan mientras no haya un profesional contable externo (O-14).

@@ -67,6 +67,27 @@ despliegue, aplicarlas en orden antes de cualquier migración nueva (informe RC8
 
 **Fase A:** completada documentalmente (A1-A6), aceptada por el propietario y preservada en `65020a7` (push sin forzar; local = remoto). Ninguna acción administrativa está ejecutada por ello (ver `TIENDA-LANZAMIENTO-FASE-A.md` §2). No iniciar la fase siguiente sin autorización.
 
+**Estado de las fases (2026-12-03 22:54 CET):**
+
+| Elemento | Estado |
+|---|---|
+| RC8.1 | **Versión funcional definitiva y CONGELADA** (`b0040195`). Sin RC9 |
+| Fase A (preparación administrativa) | **CERRADA** (`65020a7`, `c93b72a`) |
+| Fase C (UAT web local) | **ACEPTADA** por el propietario (O-5, declaración expresa en `TIENDA-UAT-LOCAL-RC81-INFORME.md` §7 bis). Queda **cerrada** al completar el commit, el push y el respaldo definitivo (SHA y ruta en la línea siguiente) |
+| Fase C: registro del cierre | Commit `test(store): finalize accepted RC8.1 local UAT and Phase C closure`; el SHA y el respaldo definitivo se registran en el commit de documentación siguiente |
+| O-5 | **Ejecutada dentro del alcance web local**: 12 PASS · 0 FAIL · 0 BLOCKED · 1 SKIP; base 101/101; integridad 17/17; controles 6/6; navegador 7/7; 0 correos reales |
+| O-7 | **Ejecutada y verificada** (HTTP 401, 2026-12-03 21:41:52 UTC; referencias locales retiradas) |
+| Fase B (validación contable y jurídica, DR-10) | **PENDIENTE** de validación profesional |
+| Validación móvil en dispositivo | **PENDIENTE** (SKIP en el UAT) |
+| Controles administrativos humanos | **PENDIENTES**: identidades (O-15), concesión real de permisos (O-2/O-3), regla P-COB, acuerdos escritos de los ajustes por diferencia |
+| Fase D | **NO autorizada** |
+| Producción | **NO-GO** |
+
+Respaldos de la Fase C:
+- `~/MCP930-respaldos-tienda/20261203-223510-uat-local/` (antes y después del UAT);
+- `20261203-224612-cierre-fase-c/` (evidencias del cierre);
+- el respaldo **definitivo** se registra en el commit siguiente.
+
 **Siguiente trabajo (exclusivamente):**
 - preparación administrativa (Fase A);
 - validación contable (enviar el dossier);

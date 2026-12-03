@@ -57,6 +57,10 @@ no dictámenes: su tratamiento contable depende de DR-10. Permisos y personas: `
 | | | | | | | | | | |
 
 ## 4. Revisión mensual de créditos a favor del vendedor
+**Responsables (O-12):** las dos superadministradoras, de forma **compartida**. Cada mes una prepara la revisión y la otra la
+**verifica** (cumplimiento: todos los créditos con saldo están listados, los de 90 días o más están avisados y las decisiones están
+anotadas). Las dos firman la plantilla C. Sin caducidad automática ni procesos programados.
+
 1. Cada mes, exportar el informe **«vendedores»** (columna «a favor del vendedor») **y** el informe **«Ajustes por vendedor»** (fecha
    y saldo de cada crédito vinculado a una operación). Los créditos nacidos de un **exceso** solo aparecen en el saldo del primero: su
    fecha está en el ajuste aprobado de la liquidación de origen.
@@ -72,8 +76,8 @@ no dictámenes: su tratamiento contable depende de DR-10. Permisos y personas: `
 | | | | | | | ☐ | | |
 
 ## 5. Notificación manual a los 90 días
-Cuando un crédito alcance **90 días** sin aplicarse, se avisa **manualmente** al responsable designado por el propietario, y se
-archiva el aviso.
+Cuando un crédito alcance **90 días** sin aplicarse, una de las dos superadministradoras responsables lo comunica **manualmente**
+al propietario (O-12) para decidir si se aplica, se devuelve o se espera, y se archiva el aviso (plantilla N).
 
 **Plantilla N · Aviso de crédito con 90 días**
 > Asunto: Crédito a favor del vendedor `[código]` con `[días]` días sin aplicar
@@ -100,8 +104,10 @@ archiva el aviso.
 ## 7. Reembolsos
 1. **Por defecto, reembolso total** de la operación (web o app). El vendedor reembolsa al comprador, y MCP930 registra el reembolso y
    después declara su ejecución con referencia y justificante. La ejecución es declarada, no verificada por el sistema (REE-1).
-2. **Reembolso parcial: solo excepcional**, solo desde la web y con **revisión contable previa** por escrito (plantilla R). El motivo
-   registrado en el sistema remite a esa revisión.
+2. **Reembolso parcial: solo excepcional**, solo desde la web y con **revisión previa por escrito de un profesional contable externo**
+   (plantilla R). **Hoy no se autoriza ninguno** (O-14): MCP930 aún no dispone de ese profesional. El sistema lo permite técnicamente,
+   así que la restricción es administrativa. Las pruebas sintéticas del UAT sí están autorizadas. El motivo registrado remite a la
+   revisión.
 3. Si el aporte de esa operación ya se había entregado, nace un **crédito a favor del vendedor** (§4).
 
 **Plantilla R · Solicitud de reembolso parcial excepcional**
@@ -112,7 +118,7 @@ archiva el aviso.
 | Motivo y acuerdo con el comprador y el vendedor | |
 | Líneas, unidades o importe a reembolsar | |
 | ¿Vuelven artículos al inventario? | |
-| Revisión contable previa: nombre, fecha, conformidad | |
+| Revisión previa del profesional contable **externo**: nombre, fecha, conformidad (sin ella no se registra) | |
 | Registrado en el sistema por / fecha | |
 
 ## 8. Conservación y custodia documental

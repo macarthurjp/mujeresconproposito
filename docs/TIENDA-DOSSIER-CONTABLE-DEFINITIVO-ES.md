@@ -115,7 +115,7 @@ en la notificación manual (DEC-Q4).
 | DEC-Q5 | Moneda única **DOP**; sin conversiones ni multimoneda | Cómo registrar en la contabilidad de MCP930 (Luxemburgo) los aportes recibidos en DOP |
 | DEC-Q6 | Las comisiones bancarias las asume **el vendedor**; MCP930 debe recibir el aporte **íntegro**; cláusula en el acuerdo con los vendedores | Registro de cualquier comisión cargada a MCP930; adecuación de la cláusula |
 | DEC-Q4 | Revisión **mensual** de créditos; notificación **manual** a los **90 días**; **sin caducidad**; aplicación manual con doble validación | Tratamiento de los créditos y de su compensación |
-| DEC-Q3 | Priorizar reembolsos **totales**; parciales solo excepcionales, con justificación documentada y **revisión contable previa** | Método de reparto de E4 |
+| DEC-Q3 | Priorizar reembolsos **totales**; parciales solo excepcionales, con justificación documentada y **revisión previa de un profesional contable externo**; mientras no lo haya, **no se autorizan** (O-14) | Método de reparto de E4 |
 | DEC-Q7 | Obligaciones legales; plazos **diferenciados** por tipo de documento; custodia privada, acceso restringido y auditoría | **Plazos** concretos por tipo de documento |
 | DEC-RC8-2 | Todo ajuste **por diferencia** exige **acuerdo escrito con el vendedor + evidencia documental**; doble validación y trazabilidad (los créditos derivados de reembolsos o excesos no son ajustes por diferencia) | Suficiencia del soporte |
 

@@ -90,3 +90,14 @@ justificante real, O-2/O-3, O-5, O-9 y O-10. Producción: **NO-GO**.
 O-2/O-3/O-15 → `TIENDA-LANZAMIENTO-A3-RESPONSABLES-FINANCIEROS.md` · O-4/O-11 → `TIENDA-LANZAMIENTO-A1-ACUERDO-VENDEDOR.md` y
 `TIENDA-LANZAMIENTO-A2-INCORPORACION-VENDEDORES.md` · O-5 → `TIENDA-LANZAMIENTO-A5-PREPARACION-UAT.md` · O-12/O-13/O-14/O-8 →
 `TIENDA-LANZAMIENTO-A4-GUIA-FINANCIERA.md` (plantillas C, N, J, R, K). Lista personal del propietario: `TIENDA-LANZAMIENTO-FASE-A.md` §2.
+
+### Estado tras la Fase C (2026-12-03) — decisión frente a ejecución
+| ID | Decisión | Ejecución |
+|---|---|---|
+| O-2 / O-3 | **Aprobada y definitiva**: dos superadministradoras con responsabilidades flexibles; cada una concede a la otra sus permisos explícitos | **Pendiente** (ningún permiso real asignado) |
+| O-6 | **Aprobada**: supervisión compartida de Brevo y avisos, sin compartir claves | **Pendiente** |
+| O-7 | **Aprobada**: revocar solo la clave Brevo Staging | **EJECUTADA y verificada**: la propietaria la eliminó en el panel; HTTP 401 «API Key is not enabled» (2026-12-03 21:41:52 UTC; antes 200); referencias locales retiradas de los 2 archivos de Staging |
+| O-12 | **Aprobada**: revisión mensual compartida, aviso a los 90 días, sin caducidad | **Pendiente** |
+| O-14 | **Aprobada**: reembolsos parciales solo con revisión previa de un contable externo; **hoy no se autorizan** | Regla **vigente** (restricción administrativa) |
+| O-15 | Aprobada (sin cambios) | **Pendiente** |
+| O-5 | **Aceptado** por el propietario (2026-12-03 22:54 CET) | **EJECUTADA dentro del alcance web local**: UAT de RC8.1 aceptado formalmente (declaración expresa en `TIENDA-UAT-LOCAL-RC81-INFORME.md` §7 bis). Siguen pendientes la validación móvil, los controles humanos y DR-10 |

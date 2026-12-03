@@ -79,3 +79,47 @@ borrar claves y la clave de Staging solo tiene permiso transaccional):
 5. El responsable técnico verifica la revocación **sin enviar correos** (consulta de solo lectura de eventos con la clave local →
    debe responder «Key not found»/401) y solo entonces retira `BREVO_API_KEY` de `~/mcp930-tienda-staging-local/.env.funciones.real`
    y de `.env.funciones.brevo-real` (sin tocar otros secretos). Quitarla de un archivo **no** equivale a revocarla.
+
+## O-6 · Supervisión compartida de Brevo y de los avisos (decisión del propietario, 2026-12-03)
+Responsabilidad **compartida entre las dos superadministradoras**. Ejecución pendiente: aún no hay envíos reales.
+- **Cuentas:** cada responsable entra en el panel de Brevo con su **propio usuario**. Las claves API **no se comparten** entre ellas ni
+  se copian en correos, chats o documentos; solo viven en los secretos del servidor.
+- **Envíos y errores:** revisión según §2-§3 (Tienda → Avisos y registros de Brevo); anotar las incidencias en §6.
+- **Reintentos:** solo los autorizados (§4: «Reintentar» de un aviso fallido o «Reenviar» con motivo); nunca envíos manuales
+  duplicados.
+- **Límite gratuito:** revisar en el panel de Brevo el consumo frente al límite del plan gratuito. Si se acerca al límite, avisar a la
+  otra responsable y al propietario; **no** contratar ni ampliar el plan sin autorización expresa (prohibido generar costes).
+- **Credenciales:** cualquier sospecha de exposición se trata como incidente. Revoca la clave quien tenga acceso al panel y se crea una
+  nueva **solo con autorización** del propietario.
+
+## O-7 · Revocación de la clave Brevo Staging — estado y procedimiento exacto (2026-12-03)
+**Estado: NO ejecutada.** Brevo no ofrece una API para revocar claves y no hay acceso autorizado a su panel desde el entorno técnico.
+**Verificación previa hecha (sin revelar la clave):**
+1. **Clave identificada sin ambigüedad.** Es la única clave real de Brevo en los entornos locales de MCP930: huella SHA-256
+   `51b82bb0…`, 89 caracteres, presente solo en `~/mcp930-tienda-staging-local/.env.funciones.real` y `.env.funciones.brevo-real`.
+   - El resto de archivos `.env*` locales usan un marcador ficticio de 20 caracteres (huella `5e5da1b0…`).
+   - `.env.funciones.brevo-fallo` contiene una clave deliberadamente inválida, de 32 caracteres, de la prueba de fallo.
+2. **No es la de producción ni la de otro servicio.** La de producción vive solo en los secretos de Supabase producción, con otro
+   nombre, y no se ha consultado. Ningún archivo de MatMax se ha leído.
+3. **Ya no es necesaria.** Las pruebas reales de correo están documentadas (`TIENDA-BREVO-VALIDACION.md`, 7/7) y el UAT usa avisos
+   simulados (`EMAIL_ALLOWLIST` en un dominio `.invalid`).
+4. **Estado actual: ACTIVA.** Comprobación de solo lectura, sin envío: HTTP 200 el 2026-12-03 a las 21:25:39 UTC.
+
+**Procedimiento manual para el propietario (5 minutos):** pasos 1-4 del §8 (panel de Brevo → SMTP & API → API keys → borrar
+**solo** «MCP930 Staging»). Después, avisar al responsable técnico.
+
+**Verificación posterior (responsable técnico, sin enviar correos):**
+1. Repetir la consulta de solo lectura de eventos con la clave local: debe responder 401 («Key not found»).
+2. Solo entonces, retirar `BREVO_API_KEY` de esos dos archivos locales de Staging, sin tocar otros secretos.
+3. Registrar O-7 como **ejecutada**, con la fecha y el código HTTP.
+
+### O-7 · EJECUTADA y verificada (2026-12-03)
+1. **Revocación (propietario):** la propietaria confirma: «He eliminado exclusivamente la clave Brevo MCP930 Staging».
+2. **Verificación técnica de solo lectura, sin envío de correos:** consulta de eventos con la clave local de huella `51b82bb0…`
+   (89 caracteres) → **HTTP 401 · «unauthorized · API Key is not enabled»**, el 2026-12-03 a las 21:41:52 UTC. Antes respondía 200
+   (21:25:39 UTC). La respuesta de Brevo no distingue entre una clave borrada y una desactivada, pero la clave **ya no es válida**.
+3. **Referencias locales retiradas:** se eliminó solo la línea `BREVO_API_KEY` de `~/mcp930-tienda-staging-local/.env.funciones.real`
+   (4→3 líneas) y de `.env.funciones.brevo-real` (9→8). Las demás variables y los permisos 600 se conservan.
+   - Ningún archivo local de MCP930 conserva esa clave: quedan solo el marcador ficticio y la clave inválida de la prueba de fallo.
+4. **Sin efectos colaterales:** no se ha creado ninguna clave, ni se han tocado remitentes, la configuración de producción u otros
+   servicios. Las notificaciones de los entornos locales siguen simuladas (`EMAIL_ALLOWLIST` en un dominio `.invalid`).
