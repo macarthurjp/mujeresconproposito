@@ -59,3 +59,17 @@ desde Staging Docker (Turnstile con claves oficiales de prueba; Brevo bloqueado 
 | DR-37 | Conservar `user_roles_role_backup_20260904` sin consultar, modificar ni trasladar | Ningún script la referencia; evaluación aplazada |
 | DR-38 | Orden: web → estabilización → iOS → Android (no es autorización de despliegue) | Fases W1-W3 / M1-M4 en `TIENDA-PLAN-DESPLIEGUE-PENDIENTE.md`; compatibilidad en `TIENDA-COMPATIBILIDAD-LANZAMIENTO-WEB.md` |
 | DR-39 | Revocar la clave Brevo de Staging cuando ya no haga falta; nunca claves de producción | Ya no hace falta (las pruebas pendientes usan clave ficticia); revocación por la propietaria en el panel de Brevo (`TIENDA-BREVO-PROCEDIMIENTO-OPERATIVO.md` §8) |
+
+## Reglas de negocio financieras del propietario P01-P17 (2026-12-03)
+Aprobadas por el propietario como **reglas de negocio**; **no** son validación fiscal profesional (DR-10 sigue PENDIENTE). Texto,
+compatibilidad con RC5 y evidencia: `TIENDA-DECISIONES-FINANCIERAS-P01-P17.md`. RC5 no se modifica (congelada).
+
+**DR-40…DR-43:** citadas por el propietario (DR-42 = congelación de RC5) pero **sin registrar** en este repositorio; se respetan tal como
+se citaron. Pendiente: su texto (acción O-1).
+
+### Propuestas pendientes de decisión (no aprobadas)
+| ID | Tema | Recomendación |
+|---|---|---|
+| DR-44 (propuesta) | Identificación del vendedor y liquidación por vendedor (P03, P04, P06, P11) | A: convención de SKU + libro externo; un solo vendedor o multivendedor liquidado al completo |
+| DR-45 (propuesta) | Impedir en el sistema liquidar órdenes no entregadas (P10) | A: procedimiento E |
+| DR-46 (propuesta) | Reembolso parcial y compensación de ajustes (P12) | A: procedimientos R y C |

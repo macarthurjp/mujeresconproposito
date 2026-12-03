@@ -84,3 +84,16 @@ RC5 `260816978aae1f0f436e3e668f5e43e2145cf03b`.
 | Respaldo producción | NOT TESTED | Requiere autorización (D1) |
 | Aceptación móvil | NOT TESTED | Turnstile nativo, iPhone, Android (no bloquean la web) |
 | Producción | **NO-GO** | Sin autorización ni criterios satisfechos |
+
+## 6. Validación contable y financiera de RC5 frente a P01-P17 (2026-12-03) — veredictos vigentes
+RC5 sin cambios funcionales. Informe: `TIENDA-INFORME-VALIDACION-CONTABLE-RC5.md`.
+
+| Ámbito | Veredicto | Evidencia |
+|---|---|---|
+| Cálculo financiero frente a P07/P13/P14 | GO | 28 órdenes sintéticas al céntimo (39/39 + 20/20 + 9/9) |
+| Permisos financieros (P17) | GO CON SALVEDADES | X04-X20 denegados; justificante y super admin: procedimiento L |
+| Compatibilidad con las 17 decisiones | GO CON SALVEDADES | 6 compatibles, 7 parciales, 2 no compatibles (P03, P12 parcial), 3 no aplican |
+| Modelo de vendedor (P03) | BLOCKED | Pendiente DR-44 (propietario) |
+| Preparación financiera web | BLOCKED | DR-10, DR-44, procedimientos A5 |
+| Validación contable (DR-10) | BLOCKED | Cuestionario + anexo R-01…R-16 sin firmar |
+| Producción | **NO-GO** | Sin autorización |

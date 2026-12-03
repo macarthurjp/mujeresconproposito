@@ -1,5 +1,12 @@
 # Tienda Solidaria · Continuidad entre sesiones
 
+> **Estado 2026-12-03 (validación contable P01-P17), RC5 `2608169` sin cambios — leer primero.** Informe: `TIENDA-INFORME-VALIDACION-CONTABLE-RC5.md`.
+> - 17 reglas de negocio del propietario contrastadas con RC5 (`TIENDA-DECISIONES-FINANCIERAS-P01-P17.md`): cálculo y permisos correctos;
+>   diferencias I-01…I-09 (vendedor, exigibilidad, reembolso parcial, EUR, justificante) → procedimientos externos y DR-44…46 **propuestas**.
+> - Pruebas: `DB_URL=postgresql://postgres:postgres@127.0.0.1:56322/postgres python3 supabase/tests/store/casos_decisiones_rc5.py` (39/39) y
+>   `casos_financieros.py` (20/20) sobre la instancia desechable (`WORK=$HOME/mcp930-regresion-rc4b bash supabase/scripts/staging_local.sh iniciar|detener`).
+> - DR-40…DR-43 no están en el repositorio (pedir texto). DR-10 PENDIENTE; producción NO-GO; no crear RC6 sin aprobación.
+
 > **Estado 2026-12-03 (estabilización), RC5 `260816978aae1f0f436e3e668f5e43e2145cf03b` — leer primero.**
 > - **Arrancar Staging SIEMPRE con `bash supabase/scripts/staging_local.sh iniciar`** (solo 127.0.0.1, verificado; DR-35). `supabase start`
 >   directo vuelve a publicar en 0.0.0.0. Dispositivo físico: `staging_dispositivo.sh abrir|cerrar` (temporal, solo API).

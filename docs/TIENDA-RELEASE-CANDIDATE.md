@@ -13,6 +13,9 @@
 | Commits posteriores | Solo documentación: `git diff --stat 2608169 HEAD -- . ':!docs'` → vacío |
 | Estado | **Candidata técnica web**. Producción **NO-GO** |
 
+**Nota 2026-12-03 (validación contable P01-P17):** RC5 sigue siendo la candidata funcional, **sin cambios**. Se añadió solo
+documentación y un script de pruebas (`supabase/tests/store/casos_decisiones_rc5.py`), que no se despliega. No se crea RC6.
+
 ## RC4 (histórico) · 2026-12-03 · cierre técnico definitivo
 | Campo | Valor |
 |---|---|

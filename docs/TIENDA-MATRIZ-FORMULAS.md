@@ -1,6 +1,6 @@
 # Tienda Solidaria · Matriz de fórmulas (trazabilidad al código)
 
-**Estado: PENDIENTE DE VALIDACIÓN CONTABLE EXTERNA (DR-10).** Fórmulas leídas del SQL real (RC1; sin cambios en RC2–RC4: migraciones idénticas, mismos hashes). Ninguna fue modificada.
+**Estado: PENDIENTE DE VALIDACIÓN CONTABLE EXTERNA (DR-10).** Fórmulas leídas del SQL real (RC1; sin cambios en RC2–RC5: migraciones idénticas, mismos hashes). Ninguna fue modificada. §7 (2026-12-03) añade el orden completo de operaciones frente a las decisiones P01-P17.
 Tipos: importes `numeric(12,2)`, porcentajes `numeric(5,2)`. Moneda: `tienda_config.moneda` (por defecto `DOP`).
 Redondeo: `round(x, 2)` de PostgreSQL sobre `numeric` = mitad lejos de cero (con importes positivos, «mitad hacia arriba»).
 
@@ -55,3 +55,29 @@ Redondeo: `round(x, 2)` de PostgreSQL sobre `numeric` = mitad lejos de cero (con
 ## 6. Verificación
 - Independiente: `casos_financieros.py` (20/20 casos, 9/9 indicadores del panel, 0 discrepancias) — ver `TIENDA-CASOS-FINANCIEROS.md`.
 - Regresión: `store_audit.py` (54 comprobaciones, incluidas finanzas) y `TIENDA-VALIDACION-FINANCIERA.md`.
+
+## 7. Orden completo de operaciones frente a P01-P17 (validación 2026-12-03, RC5 sin cambios)
+Aritmética decimal exacta (`numeric` en PostgreSQL; `Decimal` con `ROUND_HALF_UP` en la verificación). «Sistema» = calculado y guardado
+por RC5; «Externo» = **no** lo calcula RC5: se aplica en un procedimiento (`TIENDA-PROCEDIMIENTOS-FINANCIEROS-EXTERNOS.md`) y debe validarlo el profesional.
+
+| Paso | # | Concepto | Fórmula | Redondeo | Dónde | Decisión | Verificado |
+|---|---|---|---|---|---|---|---|
+| 1 | F1 | Subtotal | `round(precio × cantidad, 2)` (precio sin ITBIS) | línea | Sistema | P13 | C03, D04 |
+| 2 | F2 | Descuento | `round(subtotal × desc% / 100, 2)` | línea | Sistema | P13 | C02, D02, D04 |
+| 3 | F3 | Base neta | `subtotal − descuento` | exacto | Sistema | P07, P13 | D06 |
+| 4 | F4 | ITBIS | `round(neta × itbis% / 100, 2)` (tasa del artículo; 0 = exento) | línea | Sistema | P06, P13 | C04, D02 (0 %), D04 (16 %) |
+| 5 | F5 | Total de línea | `neta + ITBIS` | exacto | Sistema | P13 | todos |
+| 6 | F6 | Aporte | `round(neta × aporte% / 100, 2)` (antes de ITBIS) | línea | Sistema | P07, P08 | C05, C08, D07 |
+| 7 | F9-F10 | Totales de la orden | Σ de líneas ya redondeadas; `total = neta + ITBIS` | — | Sistema | P14 | C08, D06 |
+| 8 | F24 | Resto del vendedor | `total cobrado − aporte` (incluye el ITBIS que declara el vendedor) | exacto | **Externo** | P04, P06 | V-1: 1 824,44 − 288,45 = 1 535,99 |
+| 9 | F15-F16 | Aporte devengado / pendiente | pagado → confirmado; no liquidado → pendiente de entregar | — | Sistema | P10 (difiere: no exige entrega) | P10-a, DASH |
+| 10 | F25 | Aporte exigible | pagado **y** orden «entregada» y no liquidado | — | **Externo** (procedimiento E) | P10 | P10-b (el sistema no lo distingue) |
+| 11 | F21 | Liquidación | Σ `aporte_total` de las órdenes elegidas; > 0; una orden una sola vez; fecha ≤ hoy | exacto | Sistema | P11, P17 | X04, X05, X06 |
+| 12 | F22 | Reembolso total | antes de liquidar: aporte deja de contar, sin ajuste; después: ajuste = −aporte liquidado | exacto | Sistema | P12 | P12-a, P12-b, X03 |
+| 13 | F26 | Reembolso parcial proporcional | `ajuste = −round(aporte_línea × neta_reembolsada / neta_línea, 2)`; Σ neta reembolsada ≤ neta de la línea | 2 dec. | **Externo** (procedimiento R; método a validar, R-09) | P12 | R-1: −62,81 × 167,49 / 502,48 = −20,94 |
+| 14 | F27 | Liquidación neta de ajustes | `a recibir = Σ aportes liquidados − Σ ajustes pendientes del vendedor` | exacto | **Externo** (procedimiento C) | P12 | P12-c (el sistema no compensa) |
+| 15 | F28 | Conciliación EUR | `EUR recibidos = EUR enviados − comisiones`; `tipo efectivo neto = DOP liquidados / EUR recibidos` | 4 dec. (tipo), 2 dec. (importes) | **Externo** (procedimiento M; R-11, R-12) | P16 | C-1: 185,00 − 4,70 = 180,30 EUR; 69,3289 DOP/EUR |
+
+Notas: (1) F7 agrupa la misma variante repetida en una línea antes de redondear (D07: 2 × 0,25 → una línea de 0,50, aporte 0,05; dos
+líneas darían 0,06). (2) Redondeo mitad lejos de cero: con importes positivos equivale a «mitad hacia arriba»; los ajustes negativos se
+calculan como negación de un importe positivo ya redondeado.
