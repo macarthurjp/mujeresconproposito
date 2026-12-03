@@ -23,3 +23,16 @@ Las decisiones DEC-1…DEC-7 (vía excepcional del superadministrador frente a P
 diferencia, aviso a vendedores, personas por rol, lanzamiento con liquidaciones en espera, integración web en `main`), los bloqueos
 B1-B8 y las siete preguntas contables están en `TIENDA-RC6-ACEPTACION-FINAL.md`. Procedimientos y matriz de permisos:
 `TIENDA-RC6-GUIA-OPERATIVA-PROPIETARIO.md`. Guion UAT para firmar: `TIENDA-RC6-UAT.md`.
+
+## RC7 (2026-12-03) — acciones del propietario
+| ID | Acción | Por qué | Cuándo |
+|---|---|---|---|
+| G-1 | Decidir la gobernanza de las autorizaciones financieras: mantener ≥ 2 superadministradoras activas (recomendado) o designar otra figura aprobadora | El procedimiento de dos personas es imposible con una sola superadministradora | Antes de A-6 |
+| G-2 | Aceptar o no el riesgo residual de aprobación recíproca entre dos superadministradoras (hoy: alerta en el historial) | Bloquearlo exige una tercera persona o un rol aprobador independiente | Antes de A-6 |
+| P-1 | Designar las personas de cada plantilla (mín. dos distintas en tesorería) | DEC-5 | Antes del lanzamiento |
+| P-2 | Confirmar si DR-01…DR-05 existieron y su contenido | No hay registro en ninguna fuente | Cuando pueda |
+| P-3 | Decidir si los reembolsos requieren doble validación (propuesta en el informe final §14; no implantada) | §14 del directivo RC7 | Opcional |
+| P-4 | Aceptar la salvedad S-05 (URL firmada de 60 s) o pedir un cambio | No cubierta por DEC-1…DEC-7 | Antes del lanzamiento |
+| P-5 | Ejecutar y firmar el UAT RC7 (`TIENDA-RC7-UAT.md`) | DEC-6 | Antes del lanzamiento |
+Siguen vigentes: dictamen DR-10 (Q1-Q7), responsable de Brevo (DR-43) y revocación de la clave de Staging (C1), política de
+conservación (Q7/B8), respaldo de producción y autorizaciones A-1…A-7.

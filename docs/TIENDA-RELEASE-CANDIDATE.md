@@ -115,3 +115,8 @@ En producción **no** definir `TURNSTILE_TEST_HOSTNAMES` ni `EMAIL_ALLOWLIST`.
 
 ## Bloqueos para producción
 DR-10 (validación contable externa), Android nativo (disco), iPhone físico, Turnstile real, Brevo real, autorización del propietario.
+
+## RC7 (2026-12-03) — candidata vigente
+Sustituye a RC6 (`558d935`, etiqueta local `tienda-rc6`, conservada). RC7 = DEC-1…DEC-7 (seguridad financiera de dos personas,
+doble validación, conciliación parcial, avisos a vendedores, plantillas, tienda inactiva, inventario de integración).
+Resultados y SHA: `TIENDA-RC7-INFORME-FINAL.md`. Producción: **NO-GO**.

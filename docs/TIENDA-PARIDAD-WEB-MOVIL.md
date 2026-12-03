@@ -64,3 +64,11 @@ móviles pendientes no bloquean el lanzamiento web (DR-38).
 | Reembolsos, liquidaciones, conciliación, justificantes | Sí | No (enlace a la web) |
 | Alta/edición de vendedores, permisos (DR-40), configuración, exportaciones | Sí | No |
 La app no puede saltarse estas reglas: el backend las exige igual para cualquier cliente.
+
+## RC7 (2026-12-03)
+- La app usa `canAdmin` con la misma regla que el servidor: el superadministrador **no** obtiene las claves financieras (lógica pura
+  en `mobile/src/lib/permisos-financieros.ts`, pruebas en `mobile/tests/permisos-financieros.test.ts`).
+- La pantalla de roles de la app ya no muestra los módulos de la tienda (DR-40: solo la web). Las versiones publicadas antiguas
+  siguen llamando a `admin_save_role_permissions` / `admin_save_user_overrides`, que en RC7 **conservan** las claves `store_*` y nunca
+  aceptan claves financieras ni modifican plantillas.
+- Sin compilación nativa, sin OTA, sin publicación (DR-41). Pendiente por separado: validación en iOS/Android/dispositivo.

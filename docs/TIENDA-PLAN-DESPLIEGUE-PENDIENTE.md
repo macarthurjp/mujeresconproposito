@@ -138,3 +138,20 @@ con autorización y cancelada después; revisión en Brevo; auditoría sin error
 ### 8. Autorizaciones necesarias (ninguna concedida)
 A-1 respaldo remoto · A-2 migraciones en producción · A-3 despliegue de Edge + secretos · A-4 integración web en `main` y
 publicación · A-5 cron · A-6 creación de roles y asignaciones · A-7 apertura de la tienda (`activa=true`). Producción: **NO-GO**.
+
+## Actualización RC7 (2026-12-03) — PREPARADO, NO EJECUTADO
+Sustituye a la candidata RC6. Inventario autorizable y exclusiones: `TIENDA-RC7-INVENTARIO-INTEGRACION.md` (DEC-7).
+- **Migraciones:** las 11 de §RC6 y, a continuación, `20261206100000_tienda_rc7_permisos.sql`, `20261206110000_tienda_rc7_liquidaciones.sql`,
+  `20261206120000_tienda_rc7_notificaciones.sql` (14 en total; producción tendría 55). Todas atómicas (fallo controlado probado §38).
+- **Edge Functions — CORRECCIÓN de §RC6.2:** solo hay que desplegar `form-fallback-token`, `submit-store-order` y
+  `send-store-notifications`. Las otras 16 funciones que importan `_shared` **no** necesitan redespliegue: cada función se empaqueta
+  con su copia de `_shared`, y los cambios (`EMAIL_ALLOWLIST`, `humanoValido`, `site.ts`) no tienen efecto en producción o solo los
+  usan las funciones de la tienda (auditoría §28 en `TIENDA-RC7-ARQUITECTURA-Y-MODELO.md` §8).
+- **Después de las migraciones (A-6, solo desde la web):** crear roles a partir de las plantillas, asignarlos y tramitar las
+  autorizaciones financieras con **dos superadministradoras distintas**. Si producción tiene una sola superadministradora activa, el
+  procedimiento no puede completarse: decisión de gobernanza G-1 (informe final §33).
+- **Aviso:** la migración RC7 retira cualquier clave financiera de roles y excepciones (DEC-1) y lo registra en el historial; en
+  producción no existían (RC6 no está desplegada), pero se comprueba en la ventana.
+- **Comprobaciones posteriores añadidas:** `select count(*) from admin_roles where es_plantilla` = 6; ninguna clave financiera en
+  `admin_role_permissions`; `tienda_config.activa = false`; `send-store-notifications` responde a `{"pendientes": true}` con 401 sin sesión.
+- Autorizaciones A-1…A-7 sin cambios (ninguna concedida). Producción: **NO-GO**.

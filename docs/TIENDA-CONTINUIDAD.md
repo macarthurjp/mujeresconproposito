@@ -104,3 +104,10 @@ Hecho sin Docker: herramientas de baseline/reconciliación y volcado probadas co
 RC6 congelada en `558d935` (sin RC7). Paquete de aceptación (solo documentación): `TIENDA-RC6-ACEPTACION-FINAL.md`,
 `TIENDA-RC6-GUIA-OPERATIVA-PROPIETARIO.md`, `TIENDA-RC6-UAT.md` y `TIENDA-PLAN-DESPLIEGUE-PENDIENTE.md` §RC6. Veredicto web:
 candidata técnica aceptable para UAT, lanzamiento no autorizado (B1-B8). Producción NO-GO. DR-10 abierto.
+
+## RC7 (2026-12-03)
+Instancia desechable propia `~/mcp930-rc7` (API 57321, solo 127.0.0.1; iniciar/detener con `WORK=$HOME/mcp930-rc7 staging_local.sh`).
+Edge con `.env.funciones` (suite real) o `.env.funciones.e2e` (E2E; `EMAIL_ALLOWLIST` en dominio `.invalid`: ningún envío).
+E2E real: `MCP_E2E_REAL=1 … npx playwright test tests/tienda-real-rc7.spec.js tests/tienda-real-rc6.spec.js tests/tienda-real.spec.js --workers=1`.
+Recuperación: `PREVIO=<respaldo RC6> bash supabase/scripts/recuperacion_rc7_docker.sh`. Estabilidad: `campana_estabilidad_rc7.sh`.
+Documentos RC7: ARQUITECTURA-Y-MODELO, CRITERIOS-Y-TRAZABILIDAD, GUIA-OPERATIVA, UAT, INVENTARIO-INTEGRACION, INFORME-FINAL.

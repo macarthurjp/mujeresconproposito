@@ -98,3 +98,16 @@ Defecto hallado al probarlo en Supabase real (no aparecía en PostgreSQL emulado
 
 Respaldo previo a RC6 de la instancia desechable y respaldo de la base RC6 en uso: `~/mcp930-regresion-rc4b/informe/rc6/`
 (fuera del repositorio; datos sintéticos).
+
+## RC7 (2026-12-03)
+- **Rollback de esquema RC7 → RC6:** `supabase/rollbacks/tienda_rc7.down.sql`, GENERADO por `supabase/scripts/generar_rollback_rc7.py`
+  (funciones restauradas con su definición literal anterior; `--comprobar` en la regresión). **Se niega** si existe cualquier dato
+  propio de RC7 (autorizaciones, solicitudes, regularizaciones, liquidaciones validadas/devueltas/parciales, cobros validados o
+  rechazados, avisos a vendedores, roles desde plantillas). En ese caso no hay rollback destructivo: se corrige hacia delante con una
+  migración incremental o se restaura el respaldo previo a RC7.
+- **El historial de permisos se conserva** incluso al aplicar el rollback (es auditoría).
+- **Límite:** las claves financieras que RC7 retiró de los roles no se reponen solas (constan en el historial); tras un rollback se
+  reasignan a mano con autorización del propietario.
+- **Verificación (§38):** `PREVIO=<respaldo RC6 con datos> bash supabase/scripts/recuperacion_rc7_docker.sh` — 23/23 (actualización
+  con datos, fallo controlado y reaplicación, respaldo y restauración de la base RC7 en uso, rollback negado/aplicado, auditoría de
+  RC6 66/66 sobre el esquema devuelto).

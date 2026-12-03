@@ -93,3 +93,19 @@ El propietario autoriza expresamente DR-44 a DR-51 y las modificaciones funciona
 | DR-51 | Preservar RC5; fase correctiva limitada | Pedidos RC5 convertidos en operaciones «legado» sin cambiar importes; rollback generado de RC6 → RC5 (`supabase/rollbacks/tienda_rc6.down.sql`) |
 
 Defectos hallados y corregidos en RC6 (sin cambiar fórmulas): ver `TIENDA-RC6-INFORME-FINAL.md` §Defectos.
+
+## Fase RC7 (2026-12-03) · DEC-1…DEC-7 aprobadas expresamente por el propietario
+Prevalecen sobre cualquier comportamiento anterior incompatible. Las decisiones anteriores se conservan sin reescribirlas: DEC-1
+**modifica** la excepción del superadministrador de DR-49; DEC-2 **añade** un control obligatorio a P17.
+
+| ID | Decisión | Implementación |
+|---|---|---|
+| DEC-1 | Permisos financieros explícitos; sin autoasignación unilateral; auditar asignaciones y revocaciones | `20261206100000_tienda_rc7_permisos.sql`: autorizaciones de dos personas, historial inmutable, sin vía excepcional (`TIENDA-RC7-ARQUITECTURA-Y-MODELO.md` §1) |
+| DEC-2 | Doble validación: quien prepara no confirma, sea cual sea su rol | `20261206110000_tienda_rc7_liquidaciones.sql`: ciclo preparada → validada → (parcial) → confirmada; restricciones de dos personas |
+| DEC-3 | Conciliación parcial; cierre solo tras pago completo o regularización autorizada y auditada | Cobros con validación, saldo pendiente, exceso no apropiado, regularizaciones aprobadas por otra persona |
+| DEC-4 | Avisos automáticos por correo a vendedores, seguimiento, reenvío autorizado y WhatsApp manual | `20261206120000_tienda_rc7_notificaciones.sql` + `send-store-notifications/cola-vendedores.ts`; pestaña «Avisos» |
+| DEC-5 | Seis perfiles como plantillas personalizables; responsables designados antes del lanzamiento | Plantillas inmutables + `admin_rol_desde_plantilla`; designación de personas: acción del propietario |
+| DEC-6 | Tienda inactiva para operaciones reales hasta resolver lo contable, completar el UAT y los requisitos | `tienda_config.activa = false`; ninguna migración la activa; activación solo con autorización expresa |
+| DEC-7 | Desarrollo en el repositorio privado; integrar solo archivos autorizados tras correcciones, UAT, validación contable, respaldo y autorización | `TIENDA-RC7-INVENTARIO-INTEGRACION.md` (solo preparación) |
+
+DR-01…DR-05: **no documentadas** en ninguna fuente del proyecto (ver `TIENDA-RC7-INFORME-FINAL.md` §15). No se reconstruyen.
