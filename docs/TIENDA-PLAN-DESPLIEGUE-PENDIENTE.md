@@ -18,3 +18,10 @@
 
 10. **Versión a desplegar**: la RC1 de `TIENDA-RELEASE-CANDIDATE.md` (commit completo). Checklist: `TIENDA-CHECKLIST-LANZAMIENTO.md`.
 11. **Web**: `app-verify.html` usa la clave de prueba de Cloudflare solo en `localhost`; en mcp930.org no cambia nada.
+
+## Actualización RC4 (2026-12-03)
+Desplegar RC4 `910f324b6e0dd2a74d6ff7a400ba25bdecdff648` (mismas 7 migraciones que RC1). Estrategias de lanzamiento (decisión de la propietaria):
+- **A · Web primero**: migraciones + Edge + web; la app sigue sin la tienda hasta la siguiente versión de tienda. Menor riesgo, permite
+  ensayar el procedimiento de Brevo con pocas órdenes.
+- **B · Coordinado**: web + nueva versión de la app (revisión de Apple/Google) el mismo día. Requiere Android e iPhone físico probados.
+Recomendación técnica: **A**. Ninguna se ejecuta sin autorización escrita y DR-10 resuelto.

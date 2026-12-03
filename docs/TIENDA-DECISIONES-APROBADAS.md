@@ -49,3 +49,7 @@ desde Staging Docker (Turnstile con claves oficiales de prueba; Brevo bloqueado 
 | DR-27 | Avanzar Brevo y Turnstile al máximo sin credenciales reales | Contrato Brevo 8/8, API real alcanzada con clave ficticia (rechazada); Turnstile de prueba en app nativa OK (`TIENDA-INTEGRACIONES-ESTADO-FINAL.md`) |
 | DR-28 | Dossier contable | Entregado (4 documentos, 20 casos del sistema). **DR-10 sigue PENDIENTE DE VALIDACIÓN CONTABLE EXTERNA** |
 | DR-29 | Auditoría final, RC1, respaldo, rollback, checklist | Hecho (`TIENDA-RELEASE-CANDIDATE.md`, `TIENDA-AUDITORIA-FINAL.md`). Producción **NO-GO** |
+| DR-30 | Brevo: revisión **manual** de registros en el lanzamiento; sin webhook ni conciliación automática; sin permisos ni dependencias nuevas | `TIENDA-BREVO-PROCEDIMIENTO-OPERATIVO.md`; panel: «aceptada por Brevo» + aviso (RC4) |
+| DR-31 | Limpieza de almacenamiento selectiva y segura | Solo `android/app/build/intermediates` (1,1 GB); `TIENDA-ALMACENAMIENTO-CIERRE.md` |
+| DR-32 | Validación móvil local, sin compilaciones remotas ni publicación | iOS simulador PASS (compilación reutilizada, sin cambios nativos); Android BLOCKED por disco |
+| DR-33 | Regresión definitiva; commits/push solo al repo privado | 19/19 PASS, 722 (`TIENDA-REGRESION-DEFINITIVA.md`); RC4 |

@@ -25,3 +25,9 @@
    `~/mcp930-tienda-staging-local/.env.funciones.real` (permiso 600), nunca en el repo.
 2. Brevo → *SMTP & API* → crear una clave de prueba → mismo archivo (`BREVO_API_KEY=…`), y `EMAIL_ALLOWLIST=` con 1-3 direcciones propias.
 3. Avisarme: ejecutaré las pruebas leyendo ese archivo con `--env-file`, sin mostrar su contenido.
+
+## Cierre RC4 (2026-12-03)
+- Brevo: **DR-30** — O-BRV-1 se gestiona con revisión manual (`TIENDA-BREVO-PROCEDIMIENTO-OPERATIVO.md`); el panel muestra
+  «aceptada por Brevo» y advierte que no confirma la entrega. Sin webhook ni conciliación automática.
+- F-RC4-1: el alta del correo de administración solo trata como duplicado el 409 con código 23505.
+- Turnstile: web real PASS; nativo real pendiente de clic humano.

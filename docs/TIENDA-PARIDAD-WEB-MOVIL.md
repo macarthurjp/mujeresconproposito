@@ -35,3 +35,18 @@ Web: flujo completo real (UI → Supabase local real) 4/4. Móvil: TypeScript, l
 | Reportes / exportar Excel-PDF | PASS | Ver: no automatizado; exportar: No (DR-09) | NOT TESTED |
 | Concurrencia / idempotencia | PASS (8 órdenes / 3 unidades → 3) | — (servidor común) | — |
 Flujo automatizado: `mobile/tests/maestro/02-compra.yaml`.
+
+## Matriz de cierre RC4 (2026-12-03)
+| Flujo | Web | iOS simulador | iPhone físico | Android emulador | Android físico | Evidencia |
+|---|---|---|---|---|---|---|
+| Catálogo y búsqueda | PASS | PASS | BLOCKED | BLOCKED | NOT TESTED | Playwright 54/54; Maestro 02-compra (buscador) |
+| Carrito y formulario | PASS | PASS | BLOCKED | BLOCKED | NOT TESTED | E2E real 5/5; Maestro |
+| Turnstile de prueba | PASS | PASS | BLOCKED | BLOCKED | NOT TESTED | E2E; orden 000786 |
+| Turnstile real (humano) | PASS (000596, 000740) | NOT TESTED | BLOCKED | BLOCKED | NOT TESTED | `TIENDA-TURNSTILE-PRUEBA-HUMANA.md` |
+| Envío de orden e idempotencia | PASS | PASS | BLOCKED | BLOCKED | NOT TESTED | store-real 54; 000786 |
+| Notificaciones creadas (admin + comprador) | PASS | PASS | BLOCKED | BLOCKED | NOT TESTED | Brevo 7/7; 000786 |
+| Administración de órdenes | PASS | PASS (RC1) | BLOCKED | BLOCKED | NOT TESTED | E2E real; `TIENDA-VALIDACION-IOS.md` |
+| Estados de notificación en el panel | PASS | NOT APPLICABLE | NOT APPLICABLE | NOT APPLICABLE | NOT APPLICABLE | La app no muestra estados de notificación |
+| Exportaciones / configuración | PASS | NOT APPLICABLE | NOT APPLICABLE | NOT APPLICABLE | NOT APPLICABLE | DR-09, DR-11 |
+
+iPhone físico: dispositivos listados pero no disponibles (desconectados/bloqueados). Android: sin espacio en disco (DR-31).

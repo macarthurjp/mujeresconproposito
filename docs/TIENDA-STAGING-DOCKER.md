@@ -28,3 +28,10 @@
 - Casos financieros: `DB_URL=postgresql://postgres:postgres@127.0.0.1:55322/postgres python3 supabase/tests/store/casos_financieros.py`
   (transacción con ROLLBACK; no deja datos).
 - **Disco**: la compilación iOS consumió ~6 GB; con < 5 GB libres no arrancar compilaciones con Staging en marcha.
+
+## Observaciones del cierre RC4 (2026-12-03)
+- Los puertos de Staging (55321/55322/55324…) se publican en `0.0.0.0`: son accesibles desde la red local mientras Staging esté en marcha.
+  Solo contiene datos sintéticos; mitigación opcional: cortafuegos de macOS o mantener Staging detenido cuando no se use.
+- Funciones de Staging sincronizadas con RC4 (copia previa de RC3 en `~/MCP930-respaldos-tienda/20261203-085514-cierre-rc4/`).
+- Taza sintética repuesta de 5 a 10 unidades (las 5 estaban reservadas por órdenes de evidencia).
+- Evidencias conservadas: órdenes 000740-000745 y 000786.

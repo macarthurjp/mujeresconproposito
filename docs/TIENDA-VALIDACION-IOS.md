@@ -67,3 +67,11 @@ EXPO_PUBLIC_SITE_URL=http://127.0.0.1:8090 EXPO_PUBLIC_SUPABASE_URL=http://127.0
 JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" maestro --device <UDID> test mobile/tests/maestro/02-compra.yaml
 ```
 Requisito: ≥ 12 GB libres antes de compilar.
+
+## Cierre RC4 (2026-12-03)
+- **Compilación reutilizada**: de RC1 a RC4 no cambió nada de `mobile/` salvo el lockfile de una herramienta de desarrollo
+  (`cross-spawn`), que no entra en el binario; el JS se sirve desde Metro con el código actual.
+- Maestro `02-compra` contra Staging RC4 `910f324b6e0dd2a74d6ff7a400ba25bdecdff648`: **MCP-2026-000786** (590,00), notificaciones de administración y comprador creadas,
+  0 peticiones a `*.supabase.co`.
+- Cambio de prueba (F-RC4-3): el flujo busca «Taza» con el buscador (el catálogo de Staging acumula artículos sintéticos).
+- iPhone físico: **BLOCKED** (no conectado/desbloqueado). Turnstile real nativo: **NOT TESTED** (requiere clic humano).

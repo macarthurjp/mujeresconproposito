@@ -104,3 +104,11 @@ Leyenda: PASS = verificado con ejecución real local (BD/navegador simulado/unit
 | DR-28 Dossier contable | `TIENDA-DOSSIER-CONTABLE.md`, `TIENDA-CASOS-FINANCIEROS.md` (20/20, 9/9), `TIENDA-MATRIZ-FORMULAS.md`, `TIENDA-CUESTIONARIO-CONTABLE.md` | Entregado; DR-10 PENDIENTE |
 | DR-29 Rollback | `tienda_solidaria_completa.down.sql`, `TIENDA-PLAN-ROLLBACK.md` (esquema idéntico, 0 diferencias) | PASS (sintético) |
 | DR-29 RC1 / auditoría | `TIENDA-RELEASE-CANDIDATE.md`, `TIENDA-AUDITORIA-FINAL.md` | Hecho |
+
+## RC4 (2026-12-03)
+| Requisito / decisión | Código | Prueba |
+|---|---|---|
+| DR-30 estado real de los correos | `tienda-admin.js` (estado «aceptada por Brevo» + aviso) | Playwright 54/54; procedimiento operativo |
+| F-RC4-1 409 solo 23505 | `send-store-notifications/index.ts` | Verificación PostgREST 23505/23503; suite real 33 |
+| SEC cross-spawn | `mobile/package-lock.json` | `npm audit` 0 críticas/altas; tsc/jest OK |
+| DR-33 regresión | — | `validar_todo --modo todo` 19/19, 722 |

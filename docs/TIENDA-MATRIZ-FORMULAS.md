@@ -1,6 +1,6 @@
 # Tienda Solidaria · Matriz de fórmulas (trazabilidad al código)
 
-**Estado: PENDIENTE DE VALIDACIÓN CONTABLE EXTERNA (DR-10).** Fórmulas leídas del SQL real (RC1). Ninguna fue modificada en esta fase.
+**Estado: PENDIENTE DE VALIDACIÓN CONTABLE EXTERNA (DR-10).** Fórmulas leídas del SQL real (RC1; sin cambios en RC2–RC4: migraciones idénticas, mismos hashes). Ninguna fue modificada.
 Tipos: importes `numeric(12,2)`, porcentajes `numeric(5,2)`. Moneda: `tienda_config.moneda` (por defecto `DOP`).
 Redondeo: `round(x, 2)` de PostgreSQL sobre `numeric` = mitad lejos de cero (con importes positivos, «mitad hacia arriba»).
 

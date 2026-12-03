@@ -23,3 +23,8 @@ lectura de versiones, `select` de permisos de columna de `tienda_ordenes`, exten
 DR-25: Staging Docker es el entorno de preproducción definitivo. Nuevas equivalencias comprobadas: app iOS nativa contra Staging (orden real),
 Edge de Staging → API real de Brevo (rechazo con clave ficticia, registro de error correcto), Turnstile real de Cloudflare con sitekey de prueba
 desde la WebView nativa. Sigue sin equivalencia: secretos/claves reales, dominio HTTPS, cuotas del plan Cloud.
+
+## Nota RC4 (2026-12-03)
+Sin cambios de equivalencia: RC4 no altera migraciones. La regresión destructiva se ejecutó en una instancia Docker desechable con el
+mismo `local_up` (baseline real + migraciones), equivalente a Staging en esquema. Diferencias conocidas sin cambios (respaldo y cron
+gestionados de Supabase Cloud, red local en `0.0.0.0`).

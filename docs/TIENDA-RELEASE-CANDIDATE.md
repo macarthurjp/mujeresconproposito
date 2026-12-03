@@ -1,6 +1,22 @@
 # Tienda Solidaria · Release Candidates
 
-## RC3 (vigente) · 2026-12-03
+## RC4 (vigente) · 2026-12-03 · cierre técnico definitivo
+| Campo | Valor |
+|---|---|
+| Commit (SHA completo) | **`910f324b6e0dd2a74d6ff7a400ba25bdecdff648`** |
+| Rama / repositorio | `feature/tienda-solidaria` en `macarthurjp/mcp930-development` (privado). Sin merge, PR ni cambios en el repo público |
+| Diferencia con RC3 | `git diff --stat 42bea49 910f324 -- . ':!docs'`: 3 archivos, **sin migraciones ni cambios en la app móvil** |
+| Cambios funcionales | `send-store-notifications/index.ts` (`a0589893f1f4ed18`): F-RC4-1, solo el 409 con código 23505 cuenta como «ya existe»; `assets/js/tienda-admin.js` (`2eac04019a1340d4`): DR-30, estado «aceptada por Brevo» + aviso de que no confirma la entrega |
+| Dependencias | `mobile/package-lock.json`: `cross-spawn` 7.0.6 → 7.1.2 (GHSA-ghv9-86vm-4v8m; herramienta de desarrollo, no va en el binario) |
+| Hashes vigentes | `tienda.js` `9971a379b22b1237` · `app-verify.html` `cc55fd1d8cfc8b31` · `submit-store-order/index.ts` `10e75f5c5b230c80` · `_shared/site.ts` `47f17ebb3968d95e` · `_shared/email.ts` `7bda9f7223f91ca3` · `_shared/turnstile.ts` `c757a5a5d1d86dee` · rollback completo `434a82e7c123d306` · las 7 migraciones **idénticas a RC1** |
+| Configuración de producción | **No** definir `TURNSTILE_TEST_HOSTNAMES`, `EMAIL_ALLOWLIST` ni `SITE_URL` (los enlaces usan siempre mcp930.org). Compilaciones de tienda **sin** `EXPO_PUBLIC_SUPABASE_URL/ANON_KEY/SITE_URL` locales (ningún perfil EAS los inyecta; verificarlo en el checklist) |
+| Pruebas | `validar_todo --modo todo` **19/19 PASS, 722** (`TIENDA-REGRESION-DEFINITIVA.md`); E2E real 5/5; rollback + re-aplicación PASS en instancia desechable; iOS simulador compra **000786**; seguridad dirigida PASS |
+| Bloqueado / pendiente | DR-10 contable; Android (disco); iPhone físico; Turnstile nativo con humano; respaldo de producción |
+| Riesgos | O-BRV-1 (gestionado con `TIENDA-BREVO-PROCEDIMIENTO-OPERATIVO.md`); F-RC4-2 (fiabilidad E2E, baja) |
+| Commits posteriores | Solo documentación y pruebas: `git diff --stat 910f324 HEAD -- . ':!docs' ':!mobile/tests'` → vacío |
+| Estado | Candidata técnica definitiva. **Producción NO-GO** |
+
+## RC3 (histórico) · 2026-12-03
 | Campo | Valor |
 |---|---|
 | Commit (SHA completo) | **`42bea4948a464cb881f34327bf0cdd4700ec6caa`** |

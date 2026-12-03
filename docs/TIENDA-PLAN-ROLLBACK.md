@@ -53,3 +53,8 @@ Registro completo: `~/MCP930-respaldos-tienda/<fecha>-final/rollback-prueba.txt`
 - Probado en PostgreSQL nativo con el shim de Supabase y el baseline real (estructura de producción). No probado en Supabase real con
   datos reales; los datos de producción nunca se usaron.
 - El tiempo de ejecución con datos reales es despreciable para el volumen esperado (cientos de órdenes).
+
+## Re-prueba RC4 (2026-12-03)
+En instancia desechable con 27 órdenes sintéticas: la guarda bloquea sin autorización; con `tienda.rollback_con_datos='si'` deja 0
+tablas/funciones/permisos/cron de la tienda y restaura las restricciones; re-aplicación de migraciones OK y suites real-local 4/4 (214).
+Hash del rollback completo sin cambios (`434a82e7c123d306`).

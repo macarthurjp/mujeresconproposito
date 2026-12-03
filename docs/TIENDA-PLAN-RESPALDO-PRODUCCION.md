@@ -26,3 +26,7 @@
 ## 4. Respaldos ya existentes del proyecto (sin datos de producción)
 `~/MCP930-respaldos-tienda/` (bundles git verificados + SHA256 por fase) y `~/MCP930-volcado/` (estructura de producción, 600).
 No se borran.
+
+## Estado en el cierre RC4 (2026-12-03)
+**Respaldo de producción: NO VERIFICADO** (no se accede a producción). Los respaldos de Staging y los bundles de Git **no** son respaldos
+de producción. El día del despliegue el propietario ejecuta este plan y verifica la restauración antes de aplicar migraciones.

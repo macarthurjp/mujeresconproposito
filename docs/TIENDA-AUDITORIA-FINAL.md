@@ -55,3 +55,16 @@ Sin cambios de dependencias en esta fase.
 
 ## 6. Respaldos de esta fase
 `~/MCP930-respaldos-tienda/<fecha>-final/`: bundle git verificado, `SHA256SUMS`, registros de regresión, prueba de rollback y capturas iOS.
+
+## Cierre técnico RC4 (2026-12-03)
+| ID | Severidad | Hallazgo | Estado |
+|---|---|---|---|
+| F-RC4-1 | Baja | Cualquier 409 al registrar la notificación de administración se trataba como «ya existe» (también 23503) | Corregido (solo 23505) |
+| F-RC4-2 | Baja | E2E real intermitente en la primera ejecución tras cambiar de entorno; causa no determinada | Abierto, documentado |
+| F-RC4-3 | Baja | Maestro dependía de la posición de la Taza en el catálogo | Corregido (buscador) |
+| SEC-1 | Crítica (dev, Windows) | `cross-spawn` GHSA-ghv9-86vm-4v8m | Corregido (7.1.2); `npm audit`: 0 críticas/altas |
+| SEC-2 | Info | Staging publica puertos en `0.0.0.0` | Documentado; opcional cortafuegos |
+
+Revisión de seguridad dirigida (Staging, RC4): 27 funciones SECURITY DEFINER con `search_path` fijo; `anon` solo ejecuta
+`tienda_catalogo`, `tienda_orden_publica`, `tienda_publica_config` y no tiene privilegios de tabla; RLS 13/13 (22 políticas);
+`token_publico`/`idempotency_key` ocultas a `authenticated`; iOS ATS sin cargas arbitrarias; texto claro en Android solo en debug.

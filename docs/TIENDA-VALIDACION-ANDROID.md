@@ -48,3 +48,7 @@ Al terminar: `adb reverse --remove-all`.
 El código de la tienda es el mismo en iOS y Android (React Native, sin módulos nativos propios de la tienda). Diferencias posibles a vigilar:
 teclado numérico y botón «Atrás» del sistema, WebView de verificación (Chrome WebView), compartir PDF (`expo-sharing`), selector de imágenes.
 Hasta probarlo: **NOT TESTED** en Android nativo.
+
+## Cierre RC4 (2026-12-03)
+**BLOCKED**: ~12 GB libres tras la limpieza selectiva (DR-31), por debajo del mínimo de 15 GB + 10 GB de margen. Ver
+`TIENDA-ALMACENAMIENTO-CIERRE.md` §3-4. El procedimiento de este documento sigue vigente cuando haya espacio.

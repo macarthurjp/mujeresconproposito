@@ -5,7 +5,7 @@ cada fila es la salida real de las funciones de la base de datos, comparada con 
 
 | Elemento | Valor |
 |---|---|
-| Entorno | Staging Docker local `mcp930-tienda-staging-local` (API 55321, DB 55322), código RC1 |
+| Entorno | Staging Docker local `mcp930-tienda-staging-local` (API 55321, DB 55322), código RC1; re-ejecutado sobre RC4 `910f324` (20/20, fórmulas y migraciones sin cambios) |
 | Script | `supabase/tests/store/casos_financieros.py` (reproducible; todo en UNA transacción con ROLLBACK, no deja datos) |
 | Funciones ejercitadas | `tienda_crear_orden`, `tienda_confirmar_pago`, `tienda_cancelar_orden`, `tienda_reembolsar_orden`, `tienda_liquidar`, `tienda_entregar_orden`, `tienda_expirar_reservas`, `tienda_dashboard`, `tienda_reporte` |
 | Cálculo independiente | Python `Decimal`, redondeo por línea a 2 decimales, mitad lejos de cero (equivale a `round(numeric)` de PostgreSQL con importes positivos) |

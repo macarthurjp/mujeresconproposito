@@ -41,3 +41,10 @@ Marcar en orden. **Un solo «No» en las secciones A-C = NO-GO.** Producción ho
 
 ## E. Si algo falla
 R0 (cerrar la tienda) de inmediato y seguir `TIENDA-PLAN-ROLLBACK.md`.
+
+## Añadidos RC4 (2026-12-03)
+- [ ] Desplegar exactamente RC4 `910f324` (comprobar `git diff --stat 910f324 HEAD -- . ':!docs' ':!mobile/tests'` vacío).
+- [ ] Producción **sin** `TURNSTILE_TEST_HOSTNAMES`, `EMAIL_ALLOWLIST` ni `SITE_URL`.
+- [ ] Compilación de tienda de la app **sin** `EXPO_PUBLIC_SUPABASE_URL/ANON_KEY/SITE_URL` locales.
+- [ ] Persona responsable formada en `TIENDA-BREVO-PROCEDIMIENTO-OPERATIVO.md` (revisión diaria de Brevo).
+- [ ] Clave de Brevo «MCP930 Staging» revocada o limitada.

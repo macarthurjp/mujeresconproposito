@@ -14,6 +14,10 @@
 > duplicados, fallo de Brevo con la orden conservada y recuperación, orden sin correo y destinatario no autorizado bloqueado.
 > Corregidos F-BRV-1 (alta: el correo de administración nunca se creaba), F-BRV-2 y F-BRV-3. Detalle: `TIENDA-BREVO-VALIDACION.md`.
 
+> **Actualización 2026-12-03 · RC4 `910f324b6e0dd2a74d6ff7a400ba25bdecdff648` · cierre técnico definitivo.** Regresión integral 19/19 PASS (722) en instancia desechable;
+> rollback re-probado; F-RC4-1 (409) corregido; DR-30 (texto «aceptada por Brevo» + procedimiento operativo); `cross-spawn` crítico
+> resuelto; iOS simulador compra **000786**. Android sigue BLOCKED por disco. Veredictos actualizados en `TIENDA-INFORME-CIERRE-TECNICO.md`.
+
 ## 1. Resumen en 50 puntos
 1. Rama `feature/tienda-solidaria`, punto de partida `5c4bb34` = remoto privado, árbol limpio.
 2. Entre la candidata anterior (`67580b9`) y ese punto solo había documentación y pruebas: sin cambios funcionales.
@@ -103,7 +107,7 @@
 | 15 | Rollback | **GO CON SALVEDADES** |
 | 16 | Respaldo de producción | **NOT TESTED** |
 | 17 | Documentación y trazabilidad | **GO** |
-| 18 | Release Candidate RC3 (sustituye a RC2) | **GO CON SALVEDADES** |
+| 18 | Release Candidate RC4 (sustituye a RC3) | **GO CON SALVEDADES** |
 | 19 | Producción | **NO-GO** |
 
 Salvedades: (6) simulador y Debug; (9) Android sin probar; (10) widget real pendiente; (15) probado solo con datos sintéticos fuera de

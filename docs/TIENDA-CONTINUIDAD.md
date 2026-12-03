@@ -1,5 +1,15 @@
 # Tienda Solidaria · Continuidad entre sesiones
 
+> **Estado 2026-12-03 (cierre técnico), RC4 `910f324b6e0dd2a74d6ff7a400ba25bdecdff648` — leer primero.** Informe: `TIENDA-INFORME-CIERRE-TECNICO.md`.
+> - **Suites destructivas (`store_audit`, `rbac_audit`, `--modo real-local/todo`) NUNCA contra Staging**: crear una instancia desechable
+>   `PROJECT_ID=mcp930-regresion-rc4 PUERTOS_DESPLAZAMIENTO=2000 WORK=$HOME/mcp930-regresion-rc4b … bash supabase/scripts/local_up.sh`
+>   y lanzar `validar_todo.py --modo todo` con `SUPABASE_WORKDIR` apuntando a ella (comando exacto en `TIENDA-REGRESION-DEFINITIVA.md`).
+> - **Límite de redes de Docker**: si `local_up` falla con «all predefined address pools have been fully subnetted», detener (sin `-v`)
+>   una instancia **MCP930** que no se use (`supabase stop --project-id …`); nunca MatMax.
+> - PostgreSQL temporal en el scratchpad: `unix_socket_directories=''` y `PGHOST=127.0.0.1` (ruta de socket demasiado larga).
+> - Maestro: `MAESTRO_DRIVER_STARTUP_TIMEOUT=240000`. La Taza sintética de Staging se repuso a 10 unidades.
+> - Turnstile nativo con humano pendiente: Metro con `EXPO_PUBLIC_SITE_URL=http://localhost:8090` + Edge con `.env.funciones.turnstile-real`.
+
 > **Estado 2026-12-03, RC3 `42bea49` (leer primero).** Brevo real validado en Staging (GO con salvedades; `TIENDA-BREVO-VALIDACION.md`).
 > Edge con Brevo real: `--env-file ~/mcp930-tienda-staging-local/.env.funciones.brevo-real`. Tras cambiar funciones, sincronizar la copia
 > de Staging (`rsync -a supabase/functions/ ~/mcp930-tienda-staging-local/supabase/functions/`) tras respaldarla.

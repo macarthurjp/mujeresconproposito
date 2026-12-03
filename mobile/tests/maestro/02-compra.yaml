@@ -16,6 +16,13 @@ appId: org.mcp930.app
 - scrollUntilVisible:
     element: ".*Tienda Solidaria.*"
 - tapOn: ".*Tienda Solidaria.*"
+# El catálogo de Staging acumula artículos sintéticos de otras pruebas: se busca la Taza como lo haría una persona.
+- extendedWaitUntil:
+    visible: ".*Buscar artículos.*"
+    timeout: 20000
+- tapOn: ".*Buscar artículos.*"
+- inputText: "Taza"
+- hideKeyboard
 - extendedWaitUntil:
     visible: "Taza.*"
     timeout: 20000
