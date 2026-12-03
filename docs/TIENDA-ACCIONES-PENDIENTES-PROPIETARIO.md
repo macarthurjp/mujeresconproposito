@@ -37,3 +37,18 @@ B1-B8 y las siete preguntas contables están en `TIENDA-RC6-ACEPTACION-FINAL.md`
 | P-5 | Ejecutar y firmar el UAT RC7 (`TIENDA-RC7-UAT.md`) | DEC-6 | Antes del lanzamiento |
 Siguen vigentes: dictamen DR-10 (Q1-Q7), responsable de Brevo (DR-43) y revocación de la clave de Staging (C1), política de
 conservación (Q7/B8), respaldo de producción y autorizaciones A-1…A-7.
+
+## RC8 (2026-12-07) — lista final de acciones del propietario (alcance congelado)
+G-1, G-2, P-2, P-3 y P-4 quedan resueltas (GOB-1 ejecutada en RC8, DR-ANT, REE-1, JUS-1). Pendientes:
+| ID | Acción | Por qué |
+|---|---|---|
+| O-1 | Dictamen contable DR-10 (Q1-Q7 + las 3 preguntas RC8 de `TIENDA-RESUMEN-CONTABLE.md`) | Validación contable obligatoria antes del lanzamiento |
+| O-2 | Designar a las personas responsables y asignarles los permisos granulares (web, por una superadministradora) | RC8-02 |
+| O-3 | Garantizar **dos personas distintas** no superadministradoras para preparar y validar | Doble validación |
+| O-4 | Alta real de los vendedores (datos, correo, instrucciones de pago) | Operación |
+| O-5 | Ejecutar y firmar el UAT RC8 (`TIENDA-RC8-UAT.md`) | Aceptación |
+| O-6 | Designar a la persona responsable de Brevo (DR-43) | Avisos reales |
+| O-7 | Revocar la clave de Staging (C1) | Seguridad |
+| O-8 | Aprobar la política de conservación (Q7/B8) | Datos personales |
+| O-9 | Respaldo verificado de producción antes de cualquier migración | Recuperación |
+| O-10 | Autorizar expresamente el despliegue (A-1…A-7) y decidir la moneda operativa inicial (DOP o EUR) | Producción sigue en NO-GO |

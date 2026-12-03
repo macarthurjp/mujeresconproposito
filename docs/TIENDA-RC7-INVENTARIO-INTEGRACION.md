@@ -36,3 +36,11 @@ traslada entera al repositorio público.
 3. Revisión manual de los archivos compartidos (`admin.html`, `roles-admin.js`, `supabase.js`, `index.html`, `app-verify.html`).
 4. Integración por rama + revisión; nunca *force push*. GitHub Actions del repositorio privado sigue desactivado.
 5. Autorización escrita del propietario (A-4 del plan de despliegue).
+
+## Actualización RC8 (2026-12-07)
+- **Migraciones:** añadir `20261207100000_tienda_rc8_simplificacion.sql` tras las 3 de RC7 (15 de la tienda en total).
+- **Web:** mismos archivos; cambian `assets/js/tienda-admin.js`, `tienda-admin.html`, `assets/js/roles-admin.js` y `admin.html`.
+- **Edge:** `send-store-notifications/plantillas.ts`.
+- **Excluidos** (además de §2): `supabase/rollbacks/tienda_rc8.down.sql`, `supabase/scripts/generar_rollback_rc8.py`,
+  `recuperacion_rc8_docker.sh`, `campana_estabilidad_rc8.sh` (uso del operador desde la copia privada). El código móvil de RC8-03
+  (`mobile/src/components/tienda-gestion.tsx`, `mobile/src/lib/tienda-gestion.ts`) sigue en la rama privada hasta una fase móvil autorizada.

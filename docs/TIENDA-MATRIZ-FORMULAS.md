@@ -91,3 +91,16 @@ calculan como negación de un importe positivo ya redondeado.
 | Neto de una liquidación | bruto exigible − créditos compensados (FIFO, mismo vendedor) | R6-M12; E2E-R 13 |
 | Conciliación | equivalente_dop = round(bruto × TC, 2); neto_dop = round(neto × TC, 2); comisión_dop = round(comisión × TC, 2) (misma moneda) ; dif. cambio = round(bruto × (TC − TC_ref), 2) | R6-M18; E2E-R 15 |
 | Recibido de una liquidación | Σ equivalente_dop de conciliaciones registradas (no anuladas) | R6-M18 |
+
+## RC8 · moneda única y compensación simplificada (2026-12-07; las fórmulas de línea, pedido, reembolso y aporte NO cambian)
+| Concepto | Fórmula vigente desde RC8 | Sustituye a | Prueba |
+|---|---|---|---|
+| Neto de una liquidación nueva | esperado = aporte_neto = bruto exigible (sin compensación automática) | bruto − créditos FIFO (RC6) | SA 14; E2E rc6 pasos 12-13 |
+| Recibido | Σ importe de los cobros **validados** (en la moneda de la liquidación; tipo de cambio 1) | Σ equivalente_dop con tipo de cambio | SA RC6-M18, RC7-C04 |
+| Comisión bancaria | se registra aparte; no reduce lo recibido | igual (sin conversión) | PW «cobro en moneda única» |
+| Ajustes autorizados | Σ regularizaciones aprobadas de tipo `diferencia` + `credito_aplicado` | solo `diferencia` (RC7) | SA 14, M12 |
+| Pendiente | max(esperado − recibido − ajustes, 0) | max(esperado − validado − regularizado, 0) | SA RC7-C01…C03 |
+| Exceso | max(recibido + ajustes − esperado, 0); nunca es aporte; se trata con `exceso_devolucion` o `exceso_credito` | max(validado − esperado, 0) | SA RC8-M02, RC7-C02 |
+| Crédito aplicado | importe ≤ min(pendiente, crédito disponible de la misma moneda); consumo del más antiguo al más reciente | consumo FIFO automático al preparar | SA RC6-C31 §6, RC8-M02 |
+| Conservación de créditos | crédito disponible tras cerrar = inicial − aplicado + exceso convertido en crédito | — | SA RC8-M02 |
+| Cierre | pendiente = 0 y exceso sin tratar = 0, sin cobros ni ajustes por resolver | igual | SA 14, M12; EST |

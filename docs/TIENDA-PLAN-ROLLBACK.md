@@ -111,3 +111,15 @@ Respaldo previo a RC6 de la instancia desechable y respaldo de la base RC6 en us
 - **Verificación (§38):** `PREVIO=<respaldo RC6 con datos> bash supabase/scripts/recuperacion_rc7_docker.sh` — 23/23 (actualización
   con datos, fallo controlado y reaplicación, respaldo y restauración de la base RC7 en uso, rollback negado/aplicado, auditoría de
   RC6 66/66 sobre el esquema devuelto).
+
+## RC8 (2026-12-07)
+- **Rollback de esquema RC8 → RC7:** `supabase/rollbacks/tienda_rc8.down.sql`, GENERADO por `supabase/scripts/generar_rollback_rc8.py`
+  (11 funciones sustituidas y 11 funciones de RC7 eliminadas restauradas con su texto literal; guardas y plantillas de RC7
+  restauradas; `--comprobar` en la regresión, paso «rollback-rc8»).
+- **Se niega** si existe cualquier dato que RC7 no puede representar: ajustes «crédito aplicado», claves financieras en roles o
+  excepciones, o moneda distinta de DOP. En ese caso no hay rollback destructivo: se corrige hacia delante o se restaura el
+  respaldo previo a RC8.
+- **Límites:** las autorizaciones de RC7 convertidas por RC8 quedan revocadas (constan en el historial) y las solicitudes canceladas
+  no se reabren. El historial de permisos se conserva.
+- **Verificación:** `PREVIO=<respaldo RC7 con datos> LIMPIA=<instalación limpia RC7> bash supabase/scripts/recuperacion_rc8_docker.sh`
+  (resultados en `TIENDA-RC8-INFORME-FINAL.md` §7).

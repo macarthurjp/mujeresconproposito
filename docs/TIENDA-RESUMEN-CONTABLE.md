@@ -40,3 +40,21 @@ Comprobado con aritmética decimal independiente y con las mismas expresiones en
 3. ¿El aporte debe calcularse sobre la venta neta (como hoy) o sobre otra base?
 4. ¿En qué momento se reconoce el aporte (pago confirmado) y cómo se trata un reembolso posterior a una liquidación (ajuste)?
 5. ¿Qué documento debe acompañar a la venta, dado que el sistema no emite factura fiscal?
+
+## RC8 (2026-12-07) · Moneda única y conciliación simplificada
+**Descripción del cálculo del sistema, no opinión fiscal.** Pendiente de la validación contable DR-10.
+
+- **Una sola moneda operativa** (DOP o EUR) configurada por la administración. Todos los pedidos, liquidaciones, cobros, créditos y
+  ajustes nuevos están en esa moneda. **No hay tipos de cambio ni conversiones**. Lo anterior a RC8 conserva su moneda y sus importes.
+  El cambio de moneda solo es posible sin operaciones financieras pendientes.
+- **Conciliación por liquidación:** esperado (aporte de las operaciones pagadas y entregadas) − recibido (cobros validados por una
+  segunda persona) − ajustes autorizados = pendiente. Se admiten cobros parciales.
+- **Ajustes autorizados:** «diferencia» (justificada y con evidencia) y «crédito a favor aplicado» (un crédito del vendedor
+  nacido de un reembolso tras liquidar o de un exceso anterior). Ambos los propone una persona y los aprueba otra. Ya no hay
+  compensación automática.
+- **Exceso:** si lo recibido más los ajustes supera lo esperado, la diferencia **no es aporte**: se devuelve al vendedor o queda
+  como crédito a su favor. Sin tratarla, la liquidación no se cierra.
+- **Comisión bancaria:** se registra aparte; no reduce el importe recibido.
+- **Preguntas para el contable (añadidas a DR-10):** (1) ¿es correcto tratar la comisión bancaria como gasto separado y no como
+  menor aporte? (2) ¿Qué soporte documental basta para un ajuste «diferencia»? (3) ¿Cómo se deben reflejar los créditos a favor
+  del vendedor pendientes al cierre de un periodo?

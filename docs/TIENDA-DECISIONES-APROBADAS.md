@@ -119,3 +119,16 @@ Registradas sin modificar RC7 (`3bef61c`). Se aplicarán en la fase de simplific
 | REE-1 | Reembolsos: «Marcar ejecutado» se mantiene como **declaración con justificante** de una sola persona (sin doble validación). | Propuesta de doble validación de reembolsos **descartada**. Salvedad S-09 aceptada con revisión mensual. |
 | JUS-1 | Se **acepta** la URL firmada de 60 s para consultar justificantes (lectura auditada y solo con autorización financiera). | Salvedad S-05 aceptada. |
 | DR-ANT | DR-01…DR-05: **antecedentes no localizados**. No se afirma que nunca existieran ni se inventa su contenido; la primera decisión formal localizada y documentada es **DR-06**. Los requisitos funcionales y técnicos actualmente aprobados son la fuente de referencia oficial. No se dedica más tiempo a reconstruirlas salvo que aparezca un requisito funcional relevante no cubierto. | No bloquea el cierre de RC7 ni el lanzamiento. |
+
+## Fase RC8 (2026-12-07) · simplificación definitiva autorizada por el propietario
+Directiva «MCP930 — RC8: Simplificación definitiva de la Tienda Solidaria» (autorización expresa de ejecución autónoma en local).
+- **RC8-01** Moneda única DOP o EUR, sin conversiones; historia sin convertir; cambio bloqueado con operaciones pendientes.
+- **RC8-02** Permisos financieros solo con el sistema granular central (ejecuta GOB-1): sin plantillas ni circuito paralelo, sin
+  superadministradoras obligatorias, sin concesión automática a superadministradoras, sin autoasignación, auditoría completa,
+  preparador ≠ validador. **No hubo que consultar la autoridad inicial**: la superadministración (ya existente) asigna los permisos y
+  nunca puede tenerlos, así que se puede establecer sin riesgo.
+- **RC8-03** Administración móvil completa salvo permisos y exportaciones (solo web). Sin OTA, publicación ni compilación.
+- **RC8-04 / RC8-05** Informes y avisos avanzados conservados; solo se adapta lo afectado por la moneda y la simplificación.
+- **RC8-06** Compensación simplificada: esperado, recibido, ajustes autorizados, pendiente; sin FIFO; créditos por ajuste manual de
+  dos personas; exceso nunca es aporte.
+- Siguen vigentes GOB-1, REE-1, JUS-1 y DR-ANT. **Alcance congelado tras RC8 (no habrá RC9). Producción: NO-GO.**

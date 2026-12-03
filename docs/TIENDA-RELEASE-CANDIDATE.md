@@ -120,3 +120,8 @@ DR-10 (validación contable externa), Android nativo (disco), iPhone físico, Tu
 Sustituye a RC6 (`558d935`, etiqueta local `tienda-rc6`, conservada). RC7 = DEC-1…DEC-7 (seguridad financiera de dos personas,
 doble validación, conciliación parcial, avisos a vendedores, plantillas, tienda inactiva, inventario de integración).
 Resultados y SHA: `TIENDA-RC7-INFORME-FINAL.md`. Producción: **NO-GO**.
+
+## RC8 (2026-12-07) — candidata vigente y DEFINITIVA (alcance congelado)
+Simplificación definitiva: moneda única, permisos financieros en el sistema central, administración móvil completa, compensación
+simplificada. 15 migraciones de la tienda (`TIENDA-PLAN-DESPLIEGUE-PENDIENTE.md` §RC8). SHA y resultados en `TIENDA-RC8-INFORME-FINAL.md`.
+Producción: **NO-GO** hasta completar las acciones O-1…O-10 de `TIENDA-ACCIONES-PENDIENTES-PROPIETARIO.md`.

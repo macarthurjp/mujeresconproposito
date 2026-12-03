@@ -72,3 +72,24 @@ La app no puede saltarse estas reglas: el backend las exige igual para cualquier
   siguen llamando a `admin_save_role_permissions` / `admin_save_user_overrides`, que en RC7 **conservan** las claves `store_*` y nunca
   aceptan claves financieras ni modifican plantillas.
 - Sin compilación nativa, sin OTA, sin publicación (DR-41). Pendiente por separado: validación en iOS/Android/dispositivo.
+
+## RC8 (2026-12-07) · administración móvil completa (RC8-03)
+| Función | Web | App (código en la rama privada; sin OTA ni compilación) |
+|---|---|---|
+| Artículos, imágenes, variantes, inventario | Sí | Sí (pantalla de artículo, ya existente) |
+| Categorías | Sí | Sí (pestaña Categorías; requiere `store_settings.params`) |
+| Vendedores (alta, edición, activación) | Sí | Sí (pestaña Vendedores) |
+| Pedidos, pagos, entregas, cancelaciones | Sí | Sí (pestaña Órdenes) |
+| Reembolso total y declaración de ejecución | Sí | Sí (con foto como justificante) |
+| Reembolso parcial por líneas | Sí | No: solo web (lo indica la app) |
+| Liquidaciones: preparar, validar, devolver, reenviar, cobros, ajustes, cerrar, descartar | Sí | Sí (pestaña Finanzas; preparación de todas las operaciones del vendedor; elegir operaciones concretas, en la web) |
+| Justificantes | Sí (PDF/imagen) | Sí (imagen de la galería) |
+| Informes | Sí | Consulta (panel, aportes exigibles, saldos por vendedor) |
+| Avisos (lista, reintento, reenvío con motivo) | Sí | Sí (pestaña Avisos) |
+| WhatsApp manual al vendedor | Sí | Sí |
+| Exportaciones Excel/PDF | Sí | **No (solo web, por decisión)** |
+| Administración de permisos | Sí | **No (solo web, por decisión)** |
+
+Las mismas RPC y reglas que la web (comprobación automática de nombres y parámetros contra la base RC8). Las versiones antiguas
+publicadas de la app conservan las claves `store_*` de los roles al guardar (`admin_save_role_permissions` solo borra las no
+`store_*`). Pendiente por separado: validación en dispositivo iOS/Android (requiere compilación, no autorizada).

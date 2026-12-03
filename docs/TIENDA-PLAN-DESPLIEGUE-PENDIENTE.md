@@ -155,3 +155,19 @@ Sustituye a la candidata RC6. Inventario autorizable y exclusiones: `TIENDA-RC7-
 - **Comprobaciones posteriores añadidas:** `select count(*) from admin_roles where es_plantilla` = 6; ninguna clave financiera en
   `admin_role_permissions`; `tienda_config.activa = false`; `send-store-notifications` responde a `{"pendientes": true}` con 401 sin sesión.
 - Autorizaciones A-1…A-7 sin cambios (ninguna concedida). Producción: **NO-GO**.
+
+## Actualización RC8 (2026-12-07) — PREPARADO, NO EJECUTADO
+Sustituye a la candidata RC7. Alcance congelado tras RC8.
+- **Migraciones:** las 14 de §RC7 y, a continuación, `20261207100000_tienda_rc8_simplificacion.sql` (**15 en total**; producción
+  tendría 56). Atómica (fallo controlado probado: `recuperacion_rc8_docker.sh` b).
+- **Edge Functions:** las mismas tres (`form-fallback-token`, `submit-store-order`, `send-store-notifications`; cambia
+  `plantillas.ts`).
+- **Web:** `tienda-admin.html` (`tienda-admin.js?v=20261207-1`) y `admin.html` (`roles-admin.js?v=20261207-rc8-1`).
+- **Después de las migraciones (solo desde la web):** crear los roles necesarios con las claves financieras que correspondan y
+  asignarlos a personas **no** superadministradoras; al menos **dos personas distintas** para preparar y validar. Basta **una**
+  superadministradora (GOB-1); no hay plantillas ni solicitudes.
+- **Sustituye el aviso de RC7:** la decisión G-1 ya no aplica (GOB-1).
+- **Comprobaciones posteriores:** `select tienda_monedas_resumen()` → `activa` = moneda decidida; ninguna clave financiera efectiva
+  en superadministradoras (consulta de `recuperacion_rc8_docker.sh` a); `select count(*) from admin_roles where es_plantilla` = 0;
+  `tienda_config.activa = false` hasta la autorización de apertura.
+- Autorizaciones A-1…A-7 sin cambios (ninguna concedida). Producción: **NO-GO**.

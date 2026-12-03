@@ -111,3 +111,12 @@ Edge con `.env.funciones` (suite real) o `.env.funciones.e2e` (E2E; `EMAIL_ALLOW
 E2E real: `MCP_E2E_REAL=1 … npx playwright test tests/tienda-real-rc7.spec.js tests/tienda-real-rc6.spec.js tests/tienda-real.spec.js --workers=1`.
 Recuperación: `PREVIO=<respaldo RC6> bash supabase/scripts/recuperacion_rc7_docker.sh`. Estabilidad: `campana_estabilidad_rc7.sh`.
 Documentos RC7: ARQUITECTURA-Y-MODELO, CRITERIOS-Y-TRAZABILIDAD, GUIA-OPERATIVA, UAT, INVENTARIO-INTEGRACION, INFORME-FINAL.
+
+## RC8 (2026-12-07) · simplificación definitiva (alcance congelado)
+- Instancia local: `~/mcp930-rc8` (API 58321, BD 58322; solo 127.0.0.1). Edge: `supabase functions serve --workdir ~/mcp930-rc8 --env-file ~/mcp930-rc8/.env.funciones.e2e`
+  (o `.env.funciones.regresion` para la suite real; ambas con `EMAIL_ALLOWLIST=@envio-bloqueado.invalid`).
+- Regresión: `SUPABASE_WORKDIR=~/mcp930-rc8 python3 supabase/scripts/validar_todo.py --modo todo` (requiere PostgreSQL nativo en 55440,
+  `BASELINE` y `CORTE`).
+- Recuperación: `supabase/scripts/recuperacion_rc8_docker.sh`; estabilidad: `supabase/scripts/campana_estabilidad_rc8.sh`.
+- Documentos: `TIENDA-RC8-INFORME-FINAL.md`, `TIENDA-RC8-ARQUITECTURA-Y-MODELO.md`, `TIENDA-RC8-UAT.md`, `TIENDA-RC8-CRITERIOS-Y-TRAZABILIDAD.md`.
+- No habrá RC9: los cambios futuros solo tras la aceptación del propietario y con su autorización expresa.
