@@ -391,7 +391,8 @@ def _():
     reg = lambda quien, nombre: (quien, f"select tienda_justificante_registrar('conciliacion', current_setting('t.conc')::uuid, {ruta.format(nombre)}, 'extracto <b>.pdf')")
     u = lambda n: f"aaaaaaaa-0000-4000-8000-00000000000{n}"
     return r6_run(base + [
-        check("FVIEW", "select public from storage.buckets where id = 'tienda-justificantes'", "f"),
+        # Bucket privado. Se consulta como service_role: en Supabase real «authenticated» ni siquiera puede leer storage.buckets.
+        check("service", "select public from storage.buckets where id = 'tienda-justificantes'", "f"),
         ("FVIEW", f"insert into storage.objects (bucket_id, name, owner) values ('tienda-justificantes', 'conciliaciones/x/{u(1)}.pdf', auth.uid())", ("err", "row-level security")),
         ("anon", f"insert into storage.objects (bucket_id, name) values ('tienda-justificantes', 'conciliaciones/x/{u(1)}.pdf')", ("err", "row-level security")),
         ("FINX", f"insert into storage.objects (bucket_id, name, owner) values ('tienda-justificantes', 'otra/{u(1)}.pdf', auth.uid())", ("err", "row-level security")),
@@ -412,7 +413,10 @@ def _():
         check("FINX", "select tienda_justificante_acceso((select id from tienda_justificantes limit 1)) like 'conciliaciones/%'", "t"),
         check("FINX", "select count(*) from tienda_auditoria where accion = 'justificante.consultado'", "1"),
         # Nadie sobrescribe ni borra un justificante desde la API (sin políticas UPDATE/DELETE); el registro no se borra.
-        check("FINX", "with d as (delete from storage.objects where bucket_id = 'tienda-justificantes' returning 1) select count(*) from d", "0"),
+        # El borrado directo lo bloquea además un disparador de Storage en Supabase real; la garantía propia es que NINGUNA
+        # política permite DELETE/UPDATE sobre este bucket (vale igual en la base emulada y en la real).
+        check("FINX", "select count(*) from pg_policies where schemaname = 'storage' and tablename = 'objects' and cmd in ('DELETE', 'UPDATE', 'ALL') "
+                      "and (coalesce(qual, '') || coalesce(with_check, '')) like '%tienda-justificantes%'", "0"),
         check("FINX", "with d as (update storage.objects set name = name || 'x' where bucket_id = 'tienda-justificantes' returning 1) select count(*) from d", "0"),
         ("service", "delete from tienda_justificantes", ("err", "no se elimina")),
         ("FINX", f"select tienda_liquidacion_confirmar({liq})", "ok"),
