@@ -5,6 +5,51 @@
 
 ## 0. RETOMAR AQUÍ (actualizado el 2026-12-04)
 
+> **TIENDA SOLIDARIA WEB — CERRADA TÉCNICAMENTE EN LOCAL (2026-12-04). Aceptación técnica definitiva del propietario: GO técnico web local. Desarrollo web CONGELADO.**
+> - **SHA funcional definitivo:** `8481de208a1a14c0f190a5c49108b9a4645413ef`
+>   - repositorio privado `macarthurjp/mcp930-development`, rama `feature/tienda-solidaria`;
+>   - push sin forzar; local = remoto;
+>   - el repositorio público y mcp930.org no se tocaron.
+> - **SHA documental:** commit siguiente, que solo actualiza este documento.
+> - **Migraciones** (cadena obligatoria, en este orden y siempre juntas):
+>   1. `20261209100000_tienda_vendedor_pais`
+>   2. `20261210100000_tienda_colaborador_aporte`
+>   3. `20261211100000_tienda_mi_tienda_colaboradores`
+>   4. `20261212100000_tienda_revision_propietario`
+>   5. `20261213100000_tienda_contacto_alta_obligatorio`
+>   6. `20261214100000_tienda_vendedor_guardar_contactos_insert`
+>   7. `20261215100000_tienda_endurecimiento_anon`
+>   8. `20261216100000_tienda_orden_permisos`
+>
+>   Cada una depende de la anterior; la base es RC8.1 (`20261208100000`). La 8 depende además de rc6, rc7 y rc81.
+>   **Antes de cualquier publicación:** contrastar con el historial REAL de migraciones de producción y la cadena completa desde la versión desplegada (no asumir que solo faltan estas 8). Nunca aplicar migraciones remotas sin autorización.
+> - **Auditoría:**
+>   - harness 105/105 en el esquema real;
+>   - **67 casos E2E reales únicos** (47 + 20) más 4 de humo central;
+>   - **25/25 permisos granulares** cubiertos;
+>   - **0 defectos abiertos**;
+>   - integridad financiera y de stock: 0 incidencias.
+>
+>   Informe: `~/MCP930-respaldos-tienda/2026-12-04-auditoria-integral/informe-integral-2026-12-04.md`.
+> - **AUD-04:** 56 entradas históricas locales con valores en claro.
+>   - Verificadas como 100 % sintéticas, sin autores, fichas ni valores reales.
+>   - No existen en producción y no se transferirán.
+>   - Protegidas por RLS (`store_finance.view`) y por el historial enmascarado.
+>   - Las entradas nuevas usan el enmascarado de 20261215.
+> - **Respaldo definitivo:** `/Users/mcarthurjeanpierre/MCP930-respaldos-tienda/20261204-191545-cierre-web-definitivo/`
+>   - bundle Git verificado y clonado;
+>   - volcado de RC8 restaurado con conteos idénticos;
+>   - migraciones, informe, matriz RBAC e inventario;
+>   - `MANIFEST.md` y `SHA256SUMS`.
+> - Evidencias fuera de Git: `EVIDENCIA-DEMO-MCP930-2026-12-04/` y `~/MCP930-respaldos-tienda/2026-12-04-auditoria-integral/`.
+> - **Pendiente:**
+>   - entrega externa real de los correos nuevos (sin certificar);
+>   - DR-10 abierto;
+>   - validación móvil iOS y Android (el código móvil va en el commit, pero NO está validado de forma nativa).
+>
+>   **Producción NO-GO.**
+> - **Próxima fase:** demostración y validación móvil.
+
 > **Cierre técnico web (Claude, 2026-12-04 noche): GO técnico web local. Sin defectos abiertos. Esperando autorización EXPRESA del propietario para commit, push y respaldo final.**
 > - OBS-1/2/3 corregidas en `supabase/migrations/20261216100000_tienda_orden_permisos.sql`:
 >   - la autorización se comprueba antes del objeto;
