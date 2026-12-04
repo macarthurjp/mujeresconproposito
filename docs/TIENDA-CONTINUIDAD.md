@@ -3,6 +3,41 @@
 > **Única fuente vigente: §1 (RC8.1).** Todo lo que aparece en §3 es **HISTÓRICO**: puede citar instancias, puertos, rutas de sandbox,
 > Staging, versiones o reglas ya sustituidas. **No lo ejecutes como instrucción vigente.**
 
+## 0. RETOMAR AQUÍ (actualizado el 2026-12-04)
+**Estado:**
+- RC8.1 congelada (`b0040195`, código funcional sin cambios).
+- Fase A cerrada.
+- Fase C (web local) cerrada.
+- **Fase M1 cerrada administrativamente**, con la validación móvil incompleta y **no aceptada**
+  (`TIENDA-M1-VALIDACION-MOVIL-INFORME.md`).
+- Fase B pendiente.
+- DR-10 abierto.
+- Producción **NO-GO**.
+
+**Entorno tras M1 (2026-12-04):** Docker Desktop recuperado por el propietario (Troubleshoot → Restart).
+- Docker 29.9.3: 174 contenedores, 139 volúmenes y 22 imágenes.
+- MatMax: sus 6 contenedores (`matmax-b2-disposable-closure`) en marcha y sanos, sin tocarlos.
+- La instancia local `mcp930-rc8` está en marcha, solo en 127.0.0.1.
+- Disco: unos 24 GB libres.
+
+**Simuladores:** todos apagados, ninguno eliminado.
+
+| Simulador | UDID |
+|---|---|
+| CatchOnTime | `5B16F0B2-6854-4741-B076-017CF4A39E80` |
+| MatMax isolated QA 2026-11-11 | `5717B97B-9558-4D72-850E-B9C79FF54D17` |
+| MCP930 QA | `D6FE5F7A-DBAC-4D88-A527-824422B45F77` |
+| MCP930 M1 | `6F08634C-FEBC-462D-9958-23C28B38DCFB` |
+
+Expo Go se **conserva** en CatchOnTime mientras no haya pruebas de su estado anterior (M1-I2).
+
+**Reglas para futuras compilaciones o validaciones móviles:** ver el informe de M1, §11.
+
+**Siguiente trabajo posible (cada uno requiere autorización):**
+- repetir M1 respetando esas reglas;
+- Fase B (enviar el dossier DR-10);
+- controles humanos O-2, O-3 y O-15.
+
 ## 1. Estado vigente — RC8.1, candidata técnica definitiva (2026-12-03)
 
 | Elemento | Valor |
@@ -80,6 +115,7 @@ despliegue, aplicarlas en orden antes de cualquier migración nueva (informe RC8
 | Fase B (validación contable y jurídica, DR-10) | **PENDIENTE** de validación profesional |
 | Validación móvil en dispositivo | **PENDIENTE** (SKIP en el UAT) |
 | Controles administrativos humanos | **PENDIENTES**: identidades (O-15), concesión real de permisos (O-2/O-3), regla P-COB, acuerdos escritos de los ajustes por diferencia |
+| Fase M1 (validación móvil) | **CERRADA ADMINISTRATIVAMENTE, validación móvil incompleta y NO aceptada.** Pruebas automatizadas: PASS. Compilaciones nativas y UAT en simulador y emulador: BLOCKED por disco. Dispositivos físicos: pendientes (`TIENDA-M1-VALIDACION-MOVIL-INFORME.md`). Incidente M1-I1 (disco lleno, Docker caído) **resuelto** el 2026-12-04: Docker y MatMax recuperados |
 | Fase D | **NO autorizada** |
 | Producción | **NO-GO** |
 
