@@ -89,6 +89,7 @@ export default function RootLayout() {
         <Stack.Screen name="notificaciones" options={{ title: 'Notificaciones' }} />
         <Stack.Screen name="join" options={{ headerShown: false }} />
         <Stack.Screen name="admin" options={{ headerShown: false }} />
+        <Stack.Screen name="mi-tienda" options={{ headerShown: false }} />
       </Stack>
       <LaunchScreen />
       <CelebrationConfetti />

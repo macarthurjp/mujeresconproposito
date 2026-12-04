@@ -79,7 +79,7 @@ Deno.serve(async (req) => {
     return jsonResponse({
       ok: true,
       orden: { numero: data.numero, token: data.token, total: data.total, moneda: data.moneda },
-      // RC6 (DR-47): importe e identificación por vendedor; nunca el aporte.
+      // RC6 (DR-47): importe e identificación por colaborador; nunca el aporte.
       operaciones: Array.isArray(data.operaciones)
         ? data.operaciones.map((o: Record<string, unknown>) => ({ referencia: String(o.referencia ?? ""), vendedor: o.vendedor == null ? null : String(o.vendedor), total: Number(o.total ?? 0) }))
         : [],

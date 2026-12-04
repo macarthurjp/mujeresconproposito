@@ -1,4 +1,4 @@
-// RC7 (DEC-4) · Cola de avisos a vendedores con servicios SIMULADOS (sin red, sin correos reales).
+// RC7 (DEC-4) · Cola de avisos a colaboradores con servicios SIMULADOS (sin red, sin correos reales).
 import { assert, assertEquals, assertStringIncludes } from "jsr:@std/assert@1";
 import { enviarAvisosVendedores } from "./cola-vendedores.ts";
 import { type DatosVendedor, vendorEmail } from "./plantillas.ts";
@@ -73,7 +73,7 @@ Deno.test("cola: envía cada aviso una vez, registra el identificador de Brevo y
     assertStringIncludes(String(res[2].p_error), "Destinatario no válido");
     assertEquals(s.llamadas.filter((l) => l.url.startsWith("https://api.brevo.com/")).length, 2);   // el no válido ni se intenta
     const brevo = s.llamadas.find((l) => l.url.startsWith("https://api.brevo.com/"))!.body;
-    assertEquals((brevo.to as { email: string }[]).map((x) => x.email), ["taller-a@example.org"]);   // un destinatario: el vendedor
+    assertEquals((brevo.to as { email: string }[]).map((x) => x.email), ["taller-a@example.org"]);   // un destinatario: el colaborador
   } finally { s.restaurar(); }
 });
 

@@ -61,40 +61,45 @@ test('valida quien tiene settle y no la preparó; quien la preparó ve el aviso 
 test('solo consulta: sin botones financieros ni preparación', async () => {
   mockLiqs = [liq({ estado: 'validada' })];
   render(<Finanzas cfg={cfg} can={permisos('store_finance.view')} ask={ask} guard={guard} must={must} s={s} />);
-  expect(await screen.findByText('LIQ-0001 · Taller Ana')).toBeTruthy();
+  // Rediseño: tarjeta compacta con colaborador, número, estado y cifras clave (esperado, recibido, pendiente).
+  expect(await screen.findByText('LIQ-0001')).toBeTruthy();
+  expect(screen.getByText('Taller Ana')).toBeTruthy();
+  expect(screen.getByText('Esperado')).toBeTruthy();
   for (const b of ['Validar', 'Registrar cobro', 'Proponer ajuste', 'Cerrar liquidación', 'Descartar']) expect(screen.queryByText(b)).toBeNull();
-  expect(screen.queryByText('Preparar liquidación por vendedor')).toBeNull();
+  expect(screen.queryByText('Preparar liquidación')).toBeNull();
 });
 
 test('registrar cobro: moneda única, sin moneda ni tipo de cambio en los datos', async () => {
   mockLiqs = [liq({ estado: 'validada' })];
   render(<Finanzas cfg={cfg} can={permisos('store_finance.view', 'store_finance.prepare')} ask={ask} guard={guard} must={must} s={s} />);
-  respuesta = { importe: '250.50', comision: '5', ref: 'TRF-1', fecha: '2026-12-03' };
+  respuesta = { importe: '250.50', comision: '5', ref: 'TRF-1' };   // la fecha de recepción es hoy (sin campo de texto libre)
   const boton = await screen.findByText('Registrar cobro');
   await act(async () => { fireEvent.press(boton); });
   const call = mockRpc.find((c) => c.fn === 'tienda_conciliacion_registrar');
-  expect(call?.args).toEqual({ p_liquidacion: 'l1', p_datos: { fecha: '2026-12-03', importe_bruto: 250.5, comision: 5, referencia_bancaria: 'TRF-1' }, p_excepcion: null });
+  expect(call?.args).toEqual({ p_liquidacion: 'l1', p_datos: { fecha: new Date().toISOString().slice(0, 10), importe_bruto: 250.5, comision: 5, referencia_bancaria: 'TRF-1' }, p_excepcion: null });
 });
 
 test('ajuste de crédito a favor: lo aprueba otra persona sin evidencia; quien lo propuso solo puede retirarlo', async () => {
-  const g = { id: 'g1', tipo: 'credito_aplicado', estado: 'propuesta', importe: 100, motivo: 'Crédito previo del vendedor', propuesta_por: 'u-otra', justificantes: [] };
+  const g = { id: 'g1', tipo: 'credito_aplicado', estado: 'propuesta', importe: 100, motivo: 'Crédito previo del colaborador', propuesta_por: 'u-otra', justificantes: [] };
   mockLiqs = [liq({ estado: 'validada', regularizaciones: [g] })];
   const { unmount } = render(<Finanzas cfg={cfg} can={permisos('store_finance.settle')} ask={ask} guard={guard} must={must} s={s} />);
+  fireEvent.press(await screen.findByText('Ver detalle'));               // los ajustes están en el detalle desplegable
   expect(await screen.findByText('Aprobar ajuste')).toBeTruthy();
   expect(screen.queryByText('Retirar')).toBeNull();
   unmount();
   mockLiqs = [liq({ estado: 'validada', regularizaciones: [{ ...g, propuesta_por: 'u-yo' }] })];
   render(<Finanzas cfg={cfg} can={permisos('store_finance.settle')} ask={ask} guard={guard} must={must} s={s} />);
+  fireEvent.press(await screen.findByText('Ver detalle'));
   expect(await screen.findByText('Retirar')).toBeTruthy();
   expect(screen.queryByText('Aprobar ajuste')).toBeNull();
 });
 
-test('vendedores: sin store_vendors.manage no se crea ni edita', async () => {
+test('colaboradores: sin store_vendors.manage no se crea ni edita', async () => {
   const { unmount } = render(<Vendedores cfg={cfg} can={permisos('store_vendors.view')} ask={ask} guard={guard} must={must} s={s} />);
-  expect(await screen.findByText('Taller Ana (V0001)')).toBeTruthy();
-  expect(screen.queryByText('Nuevo vendedor')).toBeNull();
+  expect(await screen.findByText('Taller Ana')).toBeTruthy();
+  expect(screen.queryByText('Nuevo colaborador')).toBeNull();
   expect(screen.queryByText('Editar')).toBeNull();
   unmount();
   render(<Vendedores cfg={cfg} can={permisos('store_vendors.view', 'store_vendors.manage')} ask={ask} guard={guard} must={must} s={s} />);
-  expect(await screen.findByText('Nuevo vendedor')).toBeTruthy();
+  expect(await screen.findByText('Nuevo colaborador')).toBeTruthy();
 });

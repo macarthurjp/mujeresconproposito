@@ -88,12 +88,13 @@ R6_VID = {k: f"e2000000-0000-4000-8000-00000000000{n + 1}" for n, k in enumerate
 R6_MV = [
     ("SA", CAT, "ok"),
     ("FINX", "select set_config('t.vb', tienda_vendedor_guardar(null, '{\"nombre_comercial\":\"Vendedor B\",\"telefono_publico\":\"+1 809 222 0000\","
-             "\"instrucciones_pago\":\"Transferencia a la cuenta del vendedor B\",\"contacto_email\":\"privado-b@example.org\"}'::jsonb)::text, false) is not null", ("val", "t")),
+             "\"instrucciones_pago\":\"Transferencia a la cuenta del vendedor B\",\"contacto_email\":\"privado-b@example.org\",\"contacto_telefono\":\"+18092220001\"}'::jsonb)::text, false) is not null", ("val", "t")),
 ]
 for k, (p, d, i, a, v) in R6_ARTS.items():
     vid = f"'{R6_VA}'" if v == "A" else R6_VB
-    R6_MV += [("SA", f"insert into tienda_articulos (id, sku, nombre, descripcion, categoria_id, precio, descuento_pct, itbis_pct, aporte_pct, vendedor_id) "
-                  f"values ('{R6_AID[k]}', 'RC6-{k}', 'Artículo {k}', 'Sintético RC6', '11111111-1111-1111-1111-111111111111', {p}, {d}, {i}, {a}, {vid})", "ok"),
+    R6_MV += [("SA", f"insert into tienda_articulos (id, sku, nombre, descripcion, categoria_id, precio, descuento_pct, itbis_pct, vendedor_id) "
+                  f"values ('{R6_AID[k]}', 'RC6-{k}', 'Artículo {k}', 'Sintético RC6', '11111111-1111-1111-1111-111111111111', {p}, {d}, {i}, {vid})", "ok"),
+              aporte(R6_AID[k], a),
            ("SA", img(0, R6_AID[k]), "ok"), ("SA", vrow(R6_VID[k], R6_AID[k], "", "", 100), "ok")]
 R6_MV += [("SA", "update tienda_articulos set estado = 'publicado' where sku like 'RC6-%'", "ok"), ("SA", "update tienda_config set activa = true", "ok")]
 
@@ -502,10 +503,14 @@ def _():
     X1n = r6_linea(1000, 1, 10, 18, 50)
     return r6_run(R6_MV + [
         ("ORD_VIEW", "select tienda_vendedor_guardar(null, '{\"nombre_comercial\":\"No\"}'::jsonb)", ("err", "permiso")),
-        ("VEND", "select tienda_vendedor_guardar(null, '{\"nombre_comercial\":\"\"}'::jsonb)", ("err", "obligatorio")),
-        ("VEND", "select tienda_vendedor_guardar(null, '{\"nombre_comercial\":\"C\",\"saldo\":5}'::jsonb)", ("err", "Campo no admitido")),
-        ("VEND", "select tienda_vendedor_guardar(null, '{\"nombre_comercial\":\"Vendedor B\"}'::jsonb)", ("err", "duplicate key")),     # nombre único
-        ("VEND", "select tienda_vendedor_guardar(null, '{\"nombre_comercial\":\"Vendedor C\",\"frecuencia_liquidacion\":\"mensual\",\"pais\":\"LU\",\"moneda\":\"EUR\"}'::jsonb) is not null", ("val", "t")),
+        ("VEND", "select tienda_vendedor_guardar(null, '{\"nombre_comercial\":\"\",\"contacto_email\":\"c@example.org\",\"contacto_telefono\":\"+18092220003\"}'::jsonb)", ("err", "nombre comercial")),
+        ("VEND", "select tienda_vendedor_guardar(null, '{\"nombre_comercial\":\"C\",\"saldo\":5,\"contacto_email\":\"c@example.org\",\"contacto_telefono\":\"+18092220003\"}'::jsonb)", ("err", "Campo no admitido")),
+        ("VEND", "select tienda_vendedor_guardar(null, '{\"nombre_comercial\":\"Vendedor B\",\"contacto_email\":\"c@example.org\",\"contacto_telefono\":\"+18092220003\"}'::jsonb)", ("err", "duplicate key")),     # nombre único
+        # Corrección aprobada n.º 2: sin correo o sin teléfono de contacto no se crea; teléfono no E.164 rechazado.
+        ("VEND", "select tienda_vendedor_guardar(null, '{\"nombre_comercial\":\"Vendedor D\",\"contacto_email\":\"d@example.org\"}'::jsonb)", ("err", "son obligatorios")),
+        ("VEND", "select tienda_vendedor_guardar(null, '{\"nombre_comercial\":\"Vendedor D\",\"contacto_telefono\":\"+18092220004\"}'::jsonb)", ("err", "son obligatorios")),
+        ("VEND", "select tienda_vendedor_guardar(null, '{\"nombre_comercial\":\"Vendedor D\",\"contacto_email\":\"d@example.org\",\"contacto_telefono\":\"809 222 0004\"}'::jsonb)", ("err", "formato internacional")),
+        ("VEND", "select tienda_vendedor_guardar(null, '{\"nombre_comercial\":\"Vendedor C\",\"frecuencia_liquidacion\":\"mensual\",\"pais\":\"LU\",\"moneda\":\"EUR\",\"contacto_email\":\"c@example.org\",\"contacto_telefono\":\"+35262100003\"}'::jsonb) is not null", ("val", "t")),
         check("VEND", "select (codigo ~ '^V[0-9]{4,}$') || '|' || pais || '|' || moneda || '|' || frecuencia_liquidacion from tienda_vendedores where nombre_comercial = 'Vendedor C'", "true|LU|EUR|mensual"),
         ("VEND", f"select tienda_vendedor_guardar({R6_VB}, '{{\"contacto_email\":\"nuevo@example.org\",\"condiciones_liquidacion\":\"15 días\"}}'::jsonb)", "ok"),
         check("SA", f"select (detalle -> 'cambios' ->> 'contacto_email') || '|' || (detalle -> 'cambios' -> 'condiciones_liquidacion' ->> 'despues') from tienda_auditoria "
@@ -525,7 +530,7 @@ def _():
         ("ORD_PAY", f"select tienda_confirmar_pago({R6_ORD('m21')})", "ok"),                                    # lo ya vendido sigue gestionándose
         ("VEND", f"select tienda_vendedor_activar('{R6_VA}', true, 'Acuerdo renovado')", "ok"),
         # Cambios posteriores de vendedor y porcentaje no alteran lo vendido (instantáneas).
-        ("SA", f"update tienda_articulos set aporte_pct = 50, vendedor_id = {R6_VB} where id = '{R6_AID['X1']}'", "ok"),
+        ("SA", f"update tienda_articulos set vendedor_id = {R6_VB} where id = '{R6_AID['X1']}'", "ok"), aporte(R6_AID['X1'], 50),
         check("FINX", f"select aporte || '|' || (vendedor_id = '{R6_VA}') from tienda_orden_lineas where id = {R6_LIN('m21', 'X1')}", f"{r6_s2(X1v['apo'])}|true"),
         check("FINX", f"select {R6_QUIEN} || '|' || aporte from tienda_orden_vendedores where orden_id = {R6_ORD('m21')}", f"A|{r6_s2(X1v['apo'])}"),
         r6_pedido("m21b", ("X1", 1)),

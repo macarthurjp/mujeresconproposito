@@ -1,14 +1,17 @@
 // RC8-03 · Administración móvil completa de la Tienda Solidaria: finanzas autorizadas (liquidaciones, cobros, ajustes, cierre),
-// informes de consulta, vendedores, categorías y avisos. Las reglas las aplica la base de datos; la app solo presenta (mismas
+// informes de consulta, colaboradores, categorías y avisos. Las reglas las aplica la base de datos; la app solo presenta (mismas
 // reglas que la web). Exclusivo de la web: administración de permisos y exportaciones (Excel/PDF).
 import * as ImagePicker from 'expo-image-picker';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Linking, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 
+import { SheetModal } from '@/components/sheet-modal';
+import { Campo, Entrada, EntradaConUnidad, EntradaCorreo, opcionesMoneda, opcionesPais, Segmentado, Selector, t, Telefono, type Opcion } from '@/components/tienda-form';
 import { Button } from '@/components/ui';
-import { C } from '@/constants/theme';
+import { C, sans } from '@/constants/theme';
 import { supabase } from '@/lib/supabase';
 import { money } from '@/lib/tienda';
+import { analizarTelefono, errorEmail, errorPorcentaje, formatoTelefono, normalizarEmail, pais, pct, telefonoParaEditar } from '@/lib/tienda-form';
 import { accionesAjuste, accionesCobro, accionesLiquidacion, ESTADO_AVISO, ESTADO_COBRO, ESTADO_LIQ, importeValido, TIPO_AJUSTE, type Fin, type Liquidacion } from '@/lib/tienda-gestion';
 import type { TiendaConfigPublica } from '@/lib/api';
 
@@ -46,7 +49,8 @@ async function adjuntarImagen(tipo: 'conciliacion' | 'regularizacion' | 'reembol
 
 // ---------------- Finanzas ----------------
 type Liquidable = { id: string; referencia: string; pedido: string; exigible: number };
-export function Finanzas({ cfg, can, ask, guard, must, s }: GestionCtx) {
+export function Finanzas({ cfg, can, ask, guard, must, s, vista = 'liquidaciones' }: GestionCtx & { vista?: 'liquidaciones' | 'saldos' }) {
+  const [abierta, setAbierta] = useState<string | null>(null);
   const [liqs, setLiqs] = useState<Liquidacion[] | null>(null);
   const [vendRep, setVendRep] = useState<Record<string, unknown>[] | null>(null);
   const [vendedores, setVendedores] = useState<{ id: string; nombre: string; codigo: string }[]>([]);
@@ -76,48 +80,90 @@ export function Finanzas({ cfg, can, ask, guard, must, s }: GestionCtx) {
     await hecho('Liquidación preparada: pendiente de validación por otra persona');
   });
 
+  const proponerAjuste = (l: Liquidacion) => guard(async () => {
+    const sd = l.saldo;
+    // Tipo elegido de una lista (sin texto libre): hoja de acciones nativa.
+    const tipo = await new Promise<string | null>((res) => Alert.alert('Tipo de ajuste', `Pendiente ${money(sd?.pendiente ?? 0, cfg)} · crédito a favor disponible ${money(Number(sd?.credito_disponible ?? 0), cfg)}. Lo aprueba otra persona.`, [
+      ...(Number(sd?.credito_disponible ?? 0) > 0 ? [{ text: 'Aplicar crédito a favor del colaborador', onPress: () => res('credito_aplicado') }] : []),
+      { text: 'Regularizar una diferencia', onPress: () => res('diferencia') }, { text: 'Cancelar', style: 'cancel' as const, onPress: () => res(null) }]));
+    if (!tipo) return;
+    const r = await ask({ title: tipo === 'credito_aplicado' ? 'Aplicar crédito a favor' : 'Regularizar diferencia', text: tipo === 'diferencia' ? 'Adjunta después la evidencia.' : undefined, confirm: 'Proponer',
+      fields: [{ key: 'importe', label: `Importe (${l.moneda ?? cfg?.moneda ?? 'DOP'})`, required: true }, { key: 'motivo', label: 'Justificación (mínimo 15 caracteres)', required: true, multiline: true }] });
+    if (!r) return; const imp = importeValido(String(r.importe)); if (!imp) return Alert.alert('Importe no válido', 'Escribe un importe positivo con hasta dos decimales.');
+    await rpc('tienda_regularizacion_proponer', { p_liquidacion: l.id, p_tipo: tipo, p_importe: imp, p_motivo: r.motivo }); await hecho('Ajuste propuesto');
+  });
+  const ESTADO_TONO: Record<string, 'ok' | 'bad' | 'warn' | 'info'> = { confirmada: 'ok', devuelta: 'bad', preparada: 'warn', conciliada_parcial: 'warn', validada: 'info' };
+  const cifra = (label: string, v: number | null | undefined, fuerte?: boolean) => <View style={g.fig}><Text style={g.figLabel}>{label}</Text><Text style={[g.figValue, fuerte && { color: C.wine }]} numberOfLines={1} adjustsFontSizeToFit>{v == null ? '—' : money(Number(v), cfg)}</Text></View>;
+
+  if (vista === 'saldos') return (
+    <View style={{ gap: 10 }}>
+      {fail ? <Text style={s.err}>{fail}</Text> : null}
+      {!vendRep && !fail ? <ActivityIndicator color={C.wine} /> : null}
+      <Text style={s.muted}>Consulta. Las exportaciones Excel y PDF se hacen desde la web.</Text>
+      {vendRep?.map((r, i) => <View key={i} style={g.card}>
+        <Text style={g.title}>{String(r.vendedor)} <Text style={g.code}>{String(r.codigo)}</Text></Text>
+        <View style={g.figs}>{cifra('Exigible', Number(r.aporte_exigible))}{cifra('Por liquidar', Number(r.pendiente_liquidacion), true)}{cifra('Recibido', Number(r.recibido))}</View>
+        <View style={g.figs}>{cifra('Liquidado', Number(r.liquidado_neto))}{cifra('Saldo pendiente', Number(r.saldo_pendiente))}{cifra('Crédito a favor', Number(r.saldo_favor_vendedor))}</View>
+      </View>)}
+    </View>);
+
   return (
     <View style={{ gap: 10 }}>
       {fail ? <Text style={s.err}>{fail}</Text> : null}
-      {fin('prepare') && vendedores.length ? <View style={s.card}>
-        <Text style={s.h3}>Preparar liquidación por vendedor</Text>
-        <Text style={s.muted}>Incluye todas sus operaciones pagadas y entregadas sin liquidar. Para elegir operaciones concretas, usa la web.</Text>
-        <View style={s.rowEnd}>{vendedores.map((v) => <Pressable key={v.id} accessibilityRole="button" onPress={() => void preparar(v)} style={s.btnGhost}><Text style={s.btnGhostText}>{v.nombre}</Text></Pressable>)}</View>
+      {fin('prepare') && vendedores.length ? <View style={g.card}>
+        <Text style={g.title}>Preparar liquidación</Text>
+        <Text style={s.muted}>Incluye todas las operaciones pagadas y entregadas sin liquidar del colaborador. Para elegir operaciones concretas, usa la web.</Text>
+        <View style={s.rowEnd}>{vendedores.map((v) => <Pressable key={v.id} accessibilityRole="button" accessibilityLabel={`Preparar liquidación de ${v.nombre}`} onPress={() => void preparar(v)} style={s.btnGhost}><Text style={s.btnGhostText}>{v.nombre}</Text></Pressable>)}</View>
       </View> : null}
-      <Text style={s.h2}>Liquidaciones</Text>
       <Text style={s.muted}>Esperado − recibido − ajustes autorizados = pendiente. Quien prepara no valida ni cierra; quien registra un cobro o propone un ajuste no lo valida.</Text>
       {!liqs && !fail ? <ActivityIndicator color={C.wine} /> : null}
       {liqs?.length === 0 ? <Text style={s.muted}>No hay liquidaciones.</Text> : null}
       {liqs?.map((l) => {
-        const a = accionesLiquidacion(l, yo, fin); const sd = l.saldo;
+        const a = accionesLiquidacion(l, yo, fin); const sd = l.saldo; const abiertaEsta = abierta === l.id;
+        const tono = ESTADO_TONO[l.estado];
         return (
-          <View key={l.id} style={[s.card, { gap: 6 }]} accessibilityLabel={`Liquidación ${l.numero}`}>
-            <Text style={s.h3}>{l.numero} · {l.vendedor}</Text>
-            <View style={s.pills}><Text style={[s.pill, l.estado === 'confirmada' && s.pillOk, l.estado === 'devuelta' && s.pillBad]}>{ESTADO_LIQ[l.estado] ?? l.estado}</Text>{l.moneda ? <Text style={s.pill}>{l.moneda}</Text> : null}</View>
-            {sd ? <Text style={s.muted}>Esperado {money(sd.esperado, cfg)} · recibido {money(sd.recibido ?? sd.validado ?? 0, cfg)} · ajustes {money(sd.ajustes ?? sd.regularizado ?? 0, cfg)} · pendiente {money(sd.pendiente, cfg)}{Number(sd.credito_disponible) > 0 ? ` · crédito a favor ${money(Number(sd.credito_disponible), cfg)}` : ''}{Number(sd.exceso_pendiente) > 0 ? ` · exceso sin tratar ${money(Number(sd.exceso_pendiente), cfg)}` : ''}</Text> : null}
-            <Text style={s.muted}>Preparó {l.preparada_por_nombre || '—'}{l.validada_por_nombre ? ` · validó ${l.validada_por_nombre}` : ''}{l.confirmada_por_nombre ? ` · cerró ${l.confirmada_por_nombre}` : ''}</Text>
-            {a.esMia ? <Text style={s.muted}>La preparaste tú: debe validarla otra persona.</Text> : null}
-            {(l.cobros ?? []).map((c) => { const ac = accionesCobro(l, c, yo, fin); return (
-              <View key={c.id} style={{ gap: 4 }}>
-                <Text style={s.muted}>Cobro {c.fecha} · {money(Number(c.importe_bruto), cfg)}{Number(c.comision) > 0 ? ` (comisión ${money(Number(c.comision), cfg)})` : ''}{c.referencia_bancaria ? ` · ${c.referencia_bancaria}` : ''} · {ESTADO_COBRO[c.estado] ?? c.estado}{ac.faltaJustificante ? ' · sin justificante' : ''}</Text>
-                <View style={s.rowEnd}>
-                  {ac.adjuntar ? <Button label="Adjuntar justificante" variant="ghost" onPress={() => void guard(async () => { if (await adjuntarImagen('conciliacion', c.id)) await hecho('Justificante adjuntado'); })} /> : null}
-                  {ac.validar ? <Button label="Validar cobro" onPress={() => void guard(async () => { await rpc('tienda_cobro_validar', { p_cobro: c.id, p_aprobar: true, p_motivo: null }); await hecho('Cobro validado'); })} /> : null}
-                  {ac.validar ? <Button label="Rechazar" variant="ghost" onPress={() => void guard(async () => {
-                    const r = await ask({ title: 'Rechazar cobro', confirm: 'Rechazar', danger: true, fields: [{ key: 'm', label: 'Motivo (mínimo 10 caracteres)', required: true, multiline: true }] });
-                    if (r) { await rpc('tienda_cobro_validar', { p_cobro: c.id, p_aprobar: false, p_motivo: r.m }); await hecho('Cobro rechazado'); }
-                  })} /> : null}
-                </View>
-              </View>); })}
-            {(l.regularizaciones ?? []).map((g) => { const ag = accionesAjuste(l, g, yo, fin); return (
-              <View key={g.id} style={{ gap: 4 }}>
-                <Text style={s.muted}>{TIPO_AJUSTE[g.tipo] ?? g.tipo} · {money(Number(g.importe), cfg)} · {g.motivo} · {g.estado}</Text>
-                <View style={s.rowEnd}>
-                  {ag.adjuntar ? <Button label="Adjuntar evidencia" variant="ghost" onPress={() => void guard(async () => { if (await adjuntarImagen('regularizacion', g.id)) await hecho('Evidencia adjuntada'); })} /> : null}
-                  {ag.aprobar ? <Button label="Aprobar ajuste" onPress={() => void guard(async () => { await rpc('tienda_regularizacion_resolver', { p_regularizacion: g.id, p_aprobar: true, p_motivo: null }); await hecho('Ajuste aprobado'); })} /> : null}
-                  {ag.retirar ? <Button label="Retirar" variant="ghost" onPress={() => void guard(async () => { await rpc('tienda_regularizacion_resolver', { p_regularizacion: g.id, p_aprobar: false, p_motivo: 'Retirada por quien la propuso' }); await hecho('Ajuste retirado'); })} /> : null}
-                </View>
-              </View>); })}
+          <View key={l.id} style={g.card} accessibilityLabel={`Liquidación ${l.numero}`}>
+            <Pressable accessibilityRole="button" accessibilityState={{ expanded: abiertaEsta }} accessibilityHint="Muestra u oculta el detalle" onPress={() => setAbierta(abiertaEsta ? null : l.id)} style={{ gap: 10 }}>
+              <View style={g.head}>
+                <View style={{ flex: 1 }}><Text style={g.title}>{l.vendedor}</Text><Text style={g.code}>{l.numero}</Text></View>
+                <Text style={[g.pill, tono && g[tono]]}>{ESTADO_LIQ[l.estado] ?? l.estado}</Text>
+              </View>
+              <View style={g.figs}>{cifra('Esperado', l.aporte_neto)}{cifra('Recibido', sd ? Number(sd.recibido ?? sd.validado ?? 0) : null)}{cifra('Pendiente', sd ? Number(sd.pendiente) : null, true)}</View>
+              {a.esMia ? <Text style={g.note}>La preparaste tú: debe validarla otra persona.</Text> : null}
+              <Text style={g.more}>{abiertaEsta ? 'Ocultar detalle' : 'Ver detalle'}</Text>
+            </Pressable>
+            {abiertaEsta ? <View style={{ gap: 12 }}>
+              <Text style={g.sec}>Desglose</Text>
+              <View style={g.figs}>{cifra('Ajustes', sd ? Number(sd.ajustes ?? sd.regularizado ?? 0) : null)}{cifra('En validación', sd ? Number(sd.en_validacion ?? 0) : null)}{cifra('Crédito a favor', Number(sd?.credito_disponible ?? 0))}</View>
+              <Text style={g.sec}>Cobros</Text>
+              {(l.cobros ?? []).length === 0 ? <Text style={s.muted}>Sin cobros registrados.</Text> : null}
+              {(l.cobros ?? []).map((c) => { const ac = accionesCobro(l, c, yo, fin); return (
+                <View key={c.id} style={g.sub}>
+                  <Text style={g.subTitle}>{money(Number(c.importe_bruto), cfg)} · {c.fecha}</Text>
+                  <Text style={s.muted}>{ESTADO_COBRO[c.estado] ?? c.estado}{c.referencia_bancaria ? ` · ${c.referencia_bancaria}` : ''}{Number(c.comision) > 0 ? ` · comisión ${money(Number(c.comision), cfg)}` : ''}{ac.faltaJustificante ? ' · sin justificante' : ''}</Text>
+                  <View style={s.rowEnd}>
+                    {ac.adjuntar ? <Button label="Adjuntar justificante" variant="ghost" onPress={() => void guard(async () => { if (await adjuntarImagen('conciliacion', c.id)) await hecho('Justificante adjuntado'); })} /> : null}
+                    {ac.validar ? <Button label="Validar cobro" onPress={() => void guard(async () => { await rpc('tienda_cobro_validar', { p_cobro: c.id, p_aprobar: true, p_motivo: null }); await hecho('Cobro validado'); })} /> : null}
+                    {ac.validar ? <Button label="Rechazar" variant="ghost" onPress={() => void guard(async () => {
+                      const r = await ask({ title: 'Rechazar cobro', confirm: 'Rechazar', danger: true, fields: [{ key: 'm', label: 'Motivo (mínimo 10 caracteres)', required: true, multiline: true }] });
+                      if (r) { await rpc('tienda_cobro_validar', { p_cobro: c.id, p_aprobar: false, p_motivo: r.m }); await hecho('Cobro rechazado'); }
+                    })} /> : null}
+                  </View>
+                </View>); })}
+              {(l.regularizaciones ?? []).length ? <Text style={g.sec}>Ajustes y créditos</Text> : null}
+              {(l.regularizaciones ?? []).map((gg) => { const ag = accionesAjuste(l, gg, yo, fin); return (
+                <View key={gg.id} style={g.sub}>
+                  <Text style={g.subTitle}>{TIPO_AJUSTE[gg.tipo] ?? gg.tipo} · {money(Number(gg.importe), cfg)}</Text>
+                  <Text style={s.muted}>{gg.motivo} · {gg.estado}</Text>
+                  <View style={s.rowEnd}>
+                    {ag.adjuntar ? <Button label="Adjuntar evidencia" variant="ghost" onPress={() => void guard(async () => { if (await adjuntarImagen('regularizacion', gg.id)) await hecho('Evidencia adjuntada'); })} /> : null}
+                    {ag.aprobar ? <Button label="Aprobar ajuste" onPress={() => void guard(async () => { await rpc('tienda_regularizacion_resolver', { p_regularizacion: gg.id, p_aprobar: true, p_motivo: null }); await hecho('Ajuste aprobado'); })} /> : null}
+                    {ag.retirar ? <Button label="Retirar" variant="ghost" onPress={() => void guard(async () => { await rpc('tienda_regularizacion_resolver', { p_regularizacion: gg.id, p_aprobar: false, p_motivo: 'Retirada por quien la propuso' }); await hecho('Ajuste retirado'); })} /> : null}
+                  </View>
+                </View>); })}
+              <Text style={g.sec}>Historial</Text>
+              <Text style={s.muted}>Preparó {l.preparada_por_nombre || '—'}{l.validada_por_nombre ? ` · validó ${l.validada_por_nombre}` : ''}{l.confirmada_por_nombre ? ` · cerró ${l.confirmada_por_nombre}` : ''}</Text>
+            </View> : null}
             <View style={s.rowEnd}>
               {a.validar ? <Button label="Validar" onPress={() => void guard(async () => { const r = await ask({ title: `Validar ${l.numero}`, text: `Compruebas operaciones e importe esperado ${money(l.aporte_neto, cfg)}.`, confirm: 'Validar' }); if (r) { await rpc('tienda_liquidacion_validar', { p_liquidacion: l.id, p_aprobar: true, p_motivo: null }); await hecho('Liquidación validada'); } })} /> : null}
               {a.devolver ? <Button label="Devolver" variant="ghost" onPress={() => void guard(async () => {
@@ -127,19 +173,13 @@ export function Finanzas({ cfg, can, ask, guard, must, s }: GestionCtx) {
               })} /> : null}
               {a.reenviar ? <Button label="Reenviar a validación" variant="ghost" onPress={() => void guard(async () => { await rpc('tienda_liquidacion_reenviar', { p_liquidacion: l.id, p_notas: null }); await hecho('Liquidación reenviada'); })} /> : null}
               {a.registrarCobro ? <Button label="Registrar cobro" onPress={() => void guard(async () => {
-                const r = await ask({ title: `Registrar cobro · ${l.numero}`, text: `Pendiente ${money(sd?.pendiente ?? l.aporte_neto, cfg)} (${l.moneda ?? cfg?.moneda ?? ''}). Sin tipos de cambio; la comisión va aparte. Después adjunta el justificante.`, confirm: 'Registrar',
-                  fields: [{ key: 'importe', label: 'Importe recibido', required: true }, { key: 'comision', label: 'Comisión bancaria (opcional)' }, { key: 'ref', label: 'Referencia bancaria (opcional)' }, { key: 'fecha', label: 'Fecha (AAAA-MM-DD)', value: hoy(), required: true }] });
+                const r = await ask({ title: `Registrar cobro · ${l.numero}`, text: `Pendiente ${money(sd?.pendiente ?? l.aporte_neto, cfg)} (${l.moneda ?? cfg?.moneda ?? ''}). Fecha de recepción: hoy (para otra fecha, usa la web). Sin tipos de cambio; la comisión va aparte. Después adjunta el justificante.`, confirm: 'Registrar',
+                  fields: [{ key: 'importe', label: 'Importe recibido', required: true }, { key: 'comision', label: 'Comisión bancaria (opcional)' }, { key: 'ref', label: 'Referencia bancaria (opcional)' }] });
                 if (!r) return; const imp = importeValido(String(r.importe)); if (!imp) return Alert.alert('Importe no válido', 'Escribe un importe positivo con hasta dos decimales.');
-                const datos: Record<string, unknown> = { fecha: r.fecha, importe_bruto: imp }; if (r.comision) datos.comision = importeValido(String(r.comision)) ?? r.comision; if (r.ref) datos.referencia_bancaria = r.ref;
+                const datos: Record<string, unknown> = { fecha: hoy(), importe_bruto: imp }; if (r.comision) datos.comision = importeValido(String(r.comision)) ?? r.comision; if (r.ref) datos.referencia_bancaria = r.ref;
                 await rpc('tienda_conciliacion_registrar', { p_liquidacion: l.id, p_datos: datos, p_excepcion: null }); await hecho('Cobro registrado: adjunta su justificante');
               })} /> : null}
-              {a.proponerAjuste ? <Button label="Proponer ajuste" variant="ghost" onPress={() => void guard(async () => {
-                const r = await ask({ title: `Ajuste · ${l.numero}`, text: `Pendiente ${money(sd?.pendiente ?? 0, cfg)} · crédito a favor disponible ${money(Number(sd?.credito_disponible ?? 0), cfg)}. Escribe «credito» para aplicar crédito a favor o «diferencia» para regularizar lo que falta (con evidencia). Lo aprueba otra persona.`, confirm: 'Proponer',
-                  fields: [{ key: 'tipo', label: 'Tipo (credito o diferencia)', value: Number(sd?.credito_disponible ?? 0) > 0 ? 'credito' : 'diferencia', required: true }, { key: 'importe', label: 'Importe', required: true }, { key: 'motivo', label: 'Justificación (mínimo 15 caracteres)', required: true, multiline: true }] });
-                if (!r) return; const imp = importeValido(String(r.importe)); if (!imp) return Alert.alert('Importe no válido', 'Escribe un importe positivo.');
-                const tipo = String(r.tipo).toLowerCase().startsWith('cred') ? 'credito_aplicado' : 'diferencia';
-                await rpc('tienda_regularizacion_proponer', { p_liquidacion: l.id, p_tipo: tipo, p_importe: imp, p_motivo: r.motivo }); await hecho('Ajuste propuesto');
-              })} /> : null}
+              {a.proponerAjuste ? <Button label="Proponer ajuste" variant="ghost" onPress={() => void proponerAjuste(l)} /> : null}
               {a.cerrar ? <Button label="Cerrar liquidación" onPress={() => void guard(async () => { const r = await ask({ title: `Cerrar ${l.numero}`, text: 'Cubierta: sin pendiente ni exceso sin tratar. Una vez cerrada no se modifica.', confirm: 'Cerrar' }); if (r) { await rpc('tienda_liquidacion_confirmar', { p_liquidacion: l.id, p_fecha: hoy(), p_excepcion: null }); await hecho('Liquidación cerrada'); } })} /> : null}
               {a.descartar ? <Button label="Descartar" variant="ghost" onPress={() => void guard(async () => {
                 const r = await ask({ title: `Descartar ${l.numero}`, confirm: 'Descartar', danger: true, fields: [{ key: 'm', label: 'Motivo', required: true, multiline: true }] });
@@ -148,78 +188,235 @@ export function Finanzas({ cfg, can, ask, guard, must, s }: GestionCtx) {
             </View>
           </View>);
       })}
-      {vendRep ? <View style={{ gap: 6 }}>
-        <Text style={s.h2}>Saldos por vendedor</Text>
-        <Text style={s.muted}>Consulta. Las exportaciones Excel y PDF se hacen desde la web.</Text>
-        {vendRep.map((r, i) => <View key={i} style={s.card}><Text style={s.h3}>{String(r.vendedor)} ({String(r.codigo)})</Text>
-          <Text style={s.muted}>Ventas pagadas {money(Number(r.ventas_pagadas), cfg)} · exigible {money(Number(r.aporte_exigible), cfg)} · pendiente de liquidar {money(Number(r.pendiente_liquidacion), cfg)}</Text>
-          <Text style={s.muted}>Liquidado {money(Number(r.liquidado_neto), cfg)} · recibido {money(Number(r.recibido), cfg)} · saldo pendiente {money(Number(r.saldo_pendiente), cfg)} · a favor del vendedor {money(Number(r.saldo_favor_vendedor), cfg)}</Text></View>)}
-      </View> : null}
     </View>
   );
 }
 
-// ---------------- Vendedores ----------------
-type Vendedor = { id: string; codigo: string; nombre_comercial: string; telefono_publico: string | null; instrucciones_pago: string | null; contacto_email: string | null; contacto_telefono: string | null; activo: boolean };
-export function Vendedores({ can, ask, guard, must, s }: GestionCtx) {
+const g = StyleSheet.create({
+  card: { backgroundColor: '#fff', borderRadius: 16, padding: 16, gap: 12 },
+  head: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  title: { fontFamily: sans, fontSize: 16, fontWeight: '700', color: C.ink },
+  code: { fontFamily: sans, fontSize: 13, fontWeight: '500', color: C.muted },
+  pill: { fontFamily: sans, fontSize: 12.5, fontWeight: '600', paddingHorizontal: 11, paddingVertical: 4, borderRadius: 999, overflow: 'hidden', backgroundColor: '#faf9f9', color: C.muted, borderWidth: 1, borderColor: 'rgba(42,29,27,0.14)' },
+  ok: { backgroundColor: '#f2faf5', color: '#1f7a4a', borderColor: 'rgba(31,122,74,0.25)' }, bad: { backgroundColor: '#fdf3f2', color: '#b3261e', borderColor: 'rgba(179,38,30,0.25)' }, warn: { backgroundColor: '#fefaf0', color: '#8a5a00', borderColor: 'rgba(138,90,0,0.25)' }, info: { backgroundColor: '#f3f7fd', color: '#2b5fab', borderColor: 'rgba(43,95,171,0.25)' },
+  figs: { flexDirection: 'row', gap: 8 },
+  fig: { flex: 1, backgroundColor: '#f7f6f5', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8, gap: 2 },
+  figLabel: { fontFamily: sans, fontSize: 11, fontWeight: '600', color: C.muted },
+  figValue: { fontFamily: sans, fontSize: 14, fontWeight: '700', color: C.ink, fontVariant: ['tabular-nums'] },
+  note: { fontFamily: sans, fontSize: 13, color: '#8a5a00' },
+  more: { fontFamily: sans, fontSize: 14, fontWeight: '600', color: C.wine },
+  sec: { fontFamily: sans, fontSize: 12, fontWeight: '700', color: C.muted, textTransform: 'uppercase', letterSpacing: 0.5 },
+  sub: { borderWidth: StyleSheet.hairlineWidth, borderColor: C.separator, borderRadius: 12, padding: 12, gap: 4 },
+  lista: { backgroundColor: '#fff', borderRadius: 14, overflow: 'hidden' },
+  catRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 10, minHeight: 60 },
+  catSep: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.separator },
+  subTitle: { fontFamily: sans, fontSize: 15, fontWeight: '600', color: C.ink },
+});
+
+// ---------------- Colaboradores ----------------
+type Vendedor = { id: string; codigo: string; nombre_comercial: string; pais: string | null; moneda: string; frecuencia_liquidacion: string; telefono_publico: string | null; instrucciones_pago: string | null; contacto_nombre: string | null; contacto_email: string | null; contacto_telefono: string | null; activo: boolean; aporte_modo?: string; aporte_pct?: number | null; direccion?: string | null; descripcion_comercial?: string | null; logo_url?: string | null; redes?: Record<string,string> | null; nombre_legal?: string | null; acceso_estado?: string; user_id?: string | null };
+const FRECUENCIAS: Opcion[] = [['a_demanda', 'A demanda'], ['semanal', 'Semanal'], ['quincenal', 'Quincenal'], ['mensual', 'Mensual'], ['trimestral', 'Trimestral'], ['otra', 'Otra']].map(([value, label]) => ({ value, label }));
+type VForm = { nombre_comercial: string; pais: string; contacto_nombre: string; contacto_email: string; ct: { pais: string; numero: string }; tp: { pais: string; numero: string }; instrucciones_pago: string; moneda: string; frecuencia_liquidacion: string; aporte_modo: string; aporte_pct: string; motivo: string };
+
+function VendedorSheet({ v, cfg, visible, onClose, onSaved, must, canEdit = true, puedeAcuerdo = false }: { v: Vendedor | null; cfg: GestionCtx['cfg']; visible: boolean; onClose: () => void; onSaved: () => void; must: GestionCtx['must']; canEdit?: boolean; puedeAcuerdo?: boolean }) {
+  const inicial = (): VForm => ({ nombre_comercial: v?.nombre_comercial ?? '', pais: v?.pais ?? '', contacto_nombre: v?.contacto_nombre ?? '', contacto_email: v?.contacto_email ?? '',
+    ct: telefonoParaEditar(v?.contacto_telefono, v?.pais || 'DO'), tp: telefonoParaEditar(v?.telefono_publico, v?.pais || 'DO'), instrucciones_pago: v?.instrucciones_pago ?? '', moneda: v?.moneda ?? cfg?.moneda ?? 'DOP', frecuencia_liquidacion: v?.frecuencia_liquidacion ?? 'a_demanda',
+    aporte_modo: v?.aporte_modo ?? 'por_articulo', aporte_pct: v?.aporte_pct != null ? String(Number(v.aporte_pct)) : '', motivo: '' });
+  const [f, setF] = useState<VForm>(inicial);
+  const [err, setErr] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [lectura, setLectura] = useState(!!v);   // un colaborador existente se abre en modo consulta
+  const [detailTab, setDetailTab] = useState('Perfil');
+  const [adminDetail, setAdminDetail] = useState<Record<string, any> | null>(null);
+  const [history, setHistory] = useState<Record<string, any>[]>([]);
+  useEffect(() => {
+    let active = true;
+    if (visible && v && lectura) Promise.all([supabase.rpc('tienda_vendedor_admin_detalle',{p_vendedor:v.id}),supabase.rpc('tienda_vendedor_admin_historial',{p_vendedor:v.id})]).then(([d,h])=>{
+      if (!active) return; if (!d.error) setAdminDetail(d.data as Record<string,any>); if (!h.error) setHistory((h.data as Record<string,any>[])||[]);
+    });
+    return () => { active = false; };
+  }, [visible, v?.id, lectura]);
+  const ro = lectura;
+  const set = <K extends keyof VForm>(k: K, val: VForm[K]) => { setF((p) => ({ ...p, [k]: val })); if (err[k as string]) setErr((e) => ({ ...e, [k]: '' })); };
+  const acuerdoCambia = !!v && (f.aporte_modo !== (v.aporte_modo ?? 'por_articulo') || (f.aporte_modo === 'general' && String(Number(f.aporte_pct.replace(',', '.'))) !== (v.aporte_pct != null ? String(Number(v.aporte_pct)) : '')));
+  const guardar = async () => {
+    if (busy) return;
+    const email = normalizarEmail(f.contacto_email).toLowerCase(); const ct = analizarTelefono(f.ct.numero, f.ct.pais); const tp = analizarTelefono(f.tp.numero, f.tp.pais);
+    // DR-UX04: el acuerdo solo lo cambia quien tiene el permiso de acuerdos, con justificación (solo pedidos nuevos).
+    const pctNuevo = f.aporte_modo === 'general' ? String(Number(f.aporte_pct.replace(',', '.'))) : '';
+    const tocaAcuerdo = puedeAcuerdo && (!v ? f.aporte_modo === 'general' : acuerdoCambia);
+    const pctError = puedeAcuerdo && f.aporte_modo === 'general' ? errorPorcentaje(f.aporte_pct, { min0: true, nombre: 'El porcentaje del acuerdo' }) : '';
+    const motivoError = tocaAcuerdo && v && f.motivo.trim().length < 10 ? 'Explica el cambio del acuerdo (mínimo 10 caracteres).' : '';
+    const e = { aporte_pct: pctError, motivo: motivoError, nombre_comercial: f.nombre_comercial.trim() ? '' : 'Este campo es obligatorio.', pais: !v && !f.pais ? 'Elige el país del colaborador.' : '', contacto_email: errorEmail(email), ct: ct.empty ? '' : ct.error, tp: tp.empty ? '' : tp.error };
+    setErr(e); if (Object.values(e).some(Boolean)) return;
+    const val: Record<string, string> = { nombre_comercial: f.nombre_comercial.trim(), pais: f.pais, contacto_nombre: f.contacto_nombre.trim(), contacto_email: email, contacto_telefono: ct.empty ? '' : ct.e164,
+      telefono_publico: tp.empty ? '' : tp.e164, instrucciones_pago: f.instrucciones_pago.trim(), moneda: f.moneda, frecuencia_liquidacion: f.frecuencia_liquidacion };
+    const antes = v as unknown as Record<string, string | null> | null;
+    const datos = Object.fromEntries(Object.entries(val).filter(([k, x]) => (v ? x !== String(antes?.[k] ?? '') : x !== '')));
+    if (tocaAcuerdo && f.aporte_modo === 'general') {
+      const ok = await new Promise<boolean>((res) => Alert.alert('Aplicar el acuerdo', `Todos sus artículos pasarán a un aporte solidario del ${pct(pctNuevo)}. Los pedidos ya registrados conservan su porcentaje.`, [{ text: 'Cancelar', style: 'cancel', onPress: () => res(false) }, { text: 'Aplicar acuerdo', onPress: () => res(true) }]));
+      if (!ok) return;
+    }
+    if (v && !Object.keys(datos).length && !tocaAcuerdo) return onClose();
+    setBusy(true);
+    try {
+      let id = v?.id ?? null;
+      if (!v || Object.keys(datos).length) { const r = await must(supabase.rpc('tienda_vendedor_guardar', { p_id: id, p_datos: datos })); if (!v) id = (r as string) ?? null; }
+      if (tocaAcuerdo && id) await must(supabase.rpc('tienda_acuerdo_guardar', { p_vendedor: id, p_modo: f.aporte_modo, p_pct: f.aporte_modo === 'general' ? Number(pctNuevo) : null, p_motivo: v ? f.motivo.trim() : 'Acuerdo inicial al registrar al colaborador' }));
+      onSaved();
+    }
+    catch (x) { Alert.alert('No se pudo guardar', msg(x)); }
+    finally { setBusy(false); }
+  };
+  return (
+    <SheetModal visible={visible} onRequestClose={onClose}>
+      <View style={{ flex: 1, backgroundColor: C.bg }}>
+      <View style={t.sheetHead}>
+          <Pressable accessibilityRole="button" onPress={() => { if (v && !lectura) { setF(inicial()); setErr({}); setLectura(true); } else onClose(); }} hitSlop={10}><Text style={t.sheetBtn} numberOfLines={1}>{lectura ? 'Cerrar' : 'Cancelar'}</Text></Pressable>
+          <Text style={t.sheetTitle} accessibilityRole="header" numberOfLines={1}>{!v ? 'Nuevo colaborador' : lectura ? v.nombre_comercial : 'Editar colaborador'}</Text>
+          {lectura ? (canEdit ? <Pressable accessibilityRole="button" onPress={() => setLectura(false)} hitSlop={10}><Text numberOfLines={1} style={[t.sheetBtn, { fontWeight: '700', textAlign: 'right' }]}>Editar</Text></Pressable> : <View style={{ minWidth: 76 }} />)
+            : <Pressable accessibilityRole="button" onPress={() => void guardar()} hitSlop={10} disabled={busy}><Text numberOfLines={1} style={[t.sheetBtn, { fontWeight: '700', textAlign: 'right', opacity: busy ? 0.4 : 1 }]}>{busy ? '…' : 'Guardar'}</Text></Pressable>}
+        </View>
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          <ScrollView contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
+            {ro && v ? <View style={{ flexDirection:'row', gap:6, paddingBottom:4 }} accessibilityRole="tablist">{['Perfil','Acuerdo solidario','Acceso y permisos','Historial'].map((x)=><Pressable key={x} accessibilityRole="tab" accessibilityState={{selected:detailTab===x}} onPress={()=>setDetailTab(x)} style={{paddingVertical:9,paddingHorizontal:11,borderRadius:18,backgroundColor:detailTab===x?C.wine:C.blush}}><Text style={{fontSize:12,fontWeight:'700',color:detailTab===x?'#fff':C.ink}}>{x}</Text></Pressable>)}</View> : null}
+            {ro && detailTab === 'Perfil' && v ? <View style={t.section}>
+              <Text style={t.sectionTitle}>Datos del colaborador</Text>
+              {[['Nombre comercial',v.nombre_comercial],['Nombre legal',v.nombre_legal],['Descripción',v.descripcion_comercial],['País',pais(v.pais)?.name],['Dirección',v.direccion],['Persona de contacto',v.contacto_nombre],['Correo comercial',v.contacto_email],['Teléfono',formatoTelefono(v.contacto_telefono)],['WhatsApp',formatoTelefono(v.contacto_telefono)],['Redes sociales',Object.entries(v.redes||{}).filter(([,y])=>y).map(([x,y])=>`${x}: ${y}`).join(' · ')],['Instrucciones de pago',v.instrucciones_pago],['Datos bancarios',adminDetail?.puede_ver_banco?(adminDetail.perfil?.datos_bancarios||'—'):'Restringidos · requiere permiso financiero']].map(([k,x])=><View key={String(k)} style={{gap:2,marginBottom:8}}><Text style={t.hint}>{k}</Text><Text style={{color:C.ink,fontSize:14}}>{x||'—'}</Text></View>)}
+              {v.logo_url ? <Text style={t.hint}>Logotipo registrado: {v.logo_url}</Text> : null}
+            </View> : null}
+            {ro && detailTab === 'Acuerdo solidario' && v ? <View style={t.section}><Text style={t.sectionTitle}>Acuerdo solidario</Text><Text style={t.hint}>Modalidad · {v.aporte_modo==='general'?'Porcentaje general':'Por artículo'}</Text><Text style={{color:C.ink,fontSize:15}}>{v.aporte_modo==='general'?pct(v.aporte_pct||0):'Se define en cada artículo'}</Text><Text style={t.hint}>Frecuencia de liquidación · {FRECUENCIAS.find(x=>x[0]===v.frecuencia_liquidacion)?.[1]||v.frecuencia_liquidacion}</Text><Text style={{color:C.ink,fontSize:15}}>Moneda operativa · {v.moneda}</Text></View> : null}
+            {ro && detailTab === 'Acceso y permisos' && v ? <View style={t.section}><Text style={t.sectionTitle}>Cuenta MCP930 vinculada</Text><Text style={t.hint}>Estado del acceso · {adminDetail?.acceso?.acceso_estado||v.acceso_estado||'Sin acceso'}</Text><Text style={{color:C.ink,fontSize:15}}>Cuenta · {adminDetail?.cuenta?.email||'Sin cuenta vinculada'}</Text><Text style={{color:C.ink,fontSize:15}}>Rol central · {adminDetail?.cuenta?.rol||'—'}</Text><Text style={t.hint}>Permisos efectivos · {(adminDetail?.cuenta?.permisos||[]).join(' · ')||'Sin permisos adicionales'}</Text><Text style={t.hint}>Las invitaciones se gestionan desde Mi Tienda Solidaria en la web.</Text></View> : null}
+            {ro && detailTab === 'Historial' ? <View style={t.section}><Text style={t.sectionTitle}>Historial de modificaciones</Text>{history.length?history.map((h)=><View key={String(h.id)} style={{paddingVertical:8,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:C.separator}}><Text style={{fontWeight:'700',color:C.ink}}>{h.accion} · {h.usuario}</Text><Text style={t.hint}>{new Date(h.fecha).toLocaleString('es')}</Text><Text style={t.hint}>{JSON.stringify(h.detalle?.despues||h.detalle||{})}</Text></View>):<Text style={t.hint}>Sin modificaciones registradas.</Text>}</View> : null}
+            {ro ? null : <>
+            {v ? <Text style={t.hint}>Código {v.codigo} · se asigna automáticamente y no cambia.</Text> : null}
+            <View style={t.section}>
+              <Text style={t.sectionTitle}>Identificación</Text>
+              <Campo label="Nombre comercial" required error={err.nombre_comercial} hint="Es el nombre que ve el comprador."><Entrada editable={!ro} value={f.nombre_comercial} error={err.nombre_comercial} onChangeText={(x) => set('nombre_comercial', x)} maxLength={120} accessibilityLabel="Nombre comercial" /></Campo>
+              <Campo label="País" required={!v} error={err.pais} hint={f.pais ? 'No cambia la moneda de la tienda, el ITBIS ni las fórmulas.' : 'País donde opera el colaborador.'}>
+                <Selector disabled={ro} value={f.pais} options={opcionesPais(!!v && !v.pais)} title="País" placeholder="Elige un país" error={err.pais} onChange={(x) => { set('pais', x); setF((p) => ({ ...p, pais: x, ct: p.ct.numero ? p.ct : { ...p.ct, pais: x || p.ct.pais }, tp: p.tp.numero ? p.tp : { ...p.tp, pais: x || p.tp.pais } })); }} />
+              </Campo>
+            </View>
+            <View style={t.section}>
+              <Text style={t.sectionTitle}>Aporte solidario (acuerdo)</Text>
+              <Segmentado disabled={ro || !puedeAcuerdo} opciones={[['general', 'General del acuerdo'], ['por_articulo', 'Por artículo']]} value={f.aporte_modo} onChange={(x) => set('aporte_modo', x)} />
+              <Text style={t.hint}>{f.aporte_modo === 'general' ? 'El porcentaje se aplica a todos sus artículos y queda fijado en el catálogo. Los pedidos ya registrados conservan su porcentaje.' : 'Cada artículo define su propio porcentaje en el catálogo de productos.'}</Text>
+              {f.aporte_modo === 'general' ? <Campo label="Porcentaje general del acuerdo" required error={err.aporte_pct}><EntradaConUnidad editable={!ro && puedeAcuerdo} unidad="%" value={f.aporte_pct} error={err.aporte_pct} onChangeText={(x) => set('aporte_pct', x)} accessibilityLabel="Porcentaje general del acuerdo" /></Campo> : null}
+              {!ro && puedeAcuerdo && acuerdoCambia ? <Campo label="Justificación del cambio" required error={err.motivo} hint="Queda en el historial del acuerdo y se notifica al colaborador."><Entrada value={f.motivo} error={err.motivo} onChangeText={(x) => set('motivo', x)} multiline maxLength={500} placeholder="Por qué cambia el acuerdo (mínimo 10 caracteres)" accessibilityLabel="Justificación del cambio del acuerdo" /></Campo> : null}
+              {!puedeAcuerdo && !ro ? <Text style={t.hint}>Solo quien tiene el permiso «Gestionar acuerdos solidarios» puede cambiar el acuerdo.</Text> : null}
+            </View>
+            <View style={t.section}>
+              <Text style={t.sectionTitle}>Contacto interno</Text>
+              <Campo label="Persona de contacto" optional><Entrada editable={!ro} value={f.contacto_nombre} onChangeText={(x) => set('contacto_nombre', x)} autoComplete="name" textContentType="name" maxLength={120} accessibilityLabel="Persona de contacto" /></Campo>
+              <Campo label="Correo de contacto" optional error={err.contacto_email} hint="Recibe los avisos de sus operaciones."><EntradaCorreo editable={!ro} value={f.contacto_email} error={err.contacto_email} onChangeText={(x) => set('contacto_email', x)} accessibilityLabel="Correo de contacto" /></Campo>
+              <Campo label="Teléfono de contacto (WhatsApp)" optional error={err.ct}><Telefono disabled={ro} pais={f.ct.pais} numero={f.ct.numero} error={err.ct} accessibilityLabel="Teléfono de contacto" onChange={(x) => { setF((p) => ({ ...p, ct: x })); setErr((e) => ({ ...e, ct: '' })); }} /></Campo>
+            </View>
+            <View style={t.section}>
+              <Text style={t.sectionTitle}>Lo que ve el comprador</Text>
+              <Campo label="Teléfono para compradores" optional error={err.tp}><Telefono disabled={ro} pais={f.tp.pais} numero={f.tp.numero} error={err.tp} accessibilityLabel="Teléfono para compradores" onChange={(x) => { setF((p) => ({ ...p, tp: x })); setErr((e) => ({ ...e, tp: '' })); }} /></Campo>
+              <Campo label="Instrucciones de pago" optional hint="Se muestran al comprador en su orden."><Entrada editable={!ro} value={f.instrucciones_pago} onChangeText={(x) => set('instrucciones_pago', x)} multiline maxLength={1000} accessibilityLabel="Instrucciones de pago" /></Campo>
+            </View>
+            <View style={t.section}>
+              <Text style={t.sectionTitle}>Acuerdo y liquidación</Text>
+              <Campo label="Moneda de liquidación" hint="Solo las monedas que admite la tienda."><Selector disabled={ro} value={f.moneda} options={opcionesMoneda(v?.moneda)} title="Moneda" onChange={(x) => set('moneda', x)} /></Campo>
+              <Campo label="Frecuencia de liquidación"><Selector disabled={ro} value={f.frecuencia_liquidacion} options={FRECUENCIAS} title="Frecuencia" searchable={false} onChange={(x) => set('frecuencia_liquidacion', x)} /></Campo>
+              <Text style={t.hint}>Datos fiscales y del acuerdo: desde la web.</Text>
+            </View>
+            </>}
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </View>
+    </SheetModal>
+  );
+}
+
+export function Vendedores({ cfg, can, ask, guard, must, s }: GestionCtx) {
   const [rows, setRows] = useState<Vendedor[] | null>(null);
+  const [aportes, setAportes] = useState<Record<string, number[]>>({});
   const [fail, setFail] = useState('');
-  const load = useCallback(async () => { try { setRows(await must(supabase.from('tienda_vendedores').select('id,codigo,nombre_comercial,telefono_publico,instrucciones_pago,contacto_email,contacto_telefono,activo').order('nombre_comercial')) as Vendedor[]); setFail(''); } catch (e) { setFail(msg(e)); } }, [must]);
-  useEffect(() => { const t = setTimeout(() => { void load(); }, 0); return () => clearTimeout(t); }, [load]);
-  const editar = (v: Vendedor | null) => guard(async () => {
-    const r = await ask({ title: v ? `Editar ${v.codigo}` : 'Nuevo vendedor', text: 'Lo que ve el comprador: nombre, teléfono e instrucciones de pago. El correo de contacto recibe los avisos de sus operaciones.', confirm: 'Guardar',
-      fields: [{ key: 'nombre_comercial', label: 'Nombre comercial', required: true, value: v?.nombre_comercial ?? '' }, { key: 'telefono_publico', label: 'Teléfono para compradores', value: v?.telefono_publico ?? '' },
-        { key: 'instrucciones_pago', label: 'Instrucciones de pago', multiline: true, value: v?.instrucciones_pago ?? '' }, { key: 'contacto_email', label: 'Correo de contacto (avisos)', value: v?.contacto_email ?? '' },
-        { key: 'contacto_telefono', label: 'Teléfono de contacto (WhatsApp)', value: v?.contacto_telefono ?? '' }] });
-    if (!r) return;
-    const datos = Object.fromEntries(Object.entries(r).filter(([, x]) => typeof x === 'string' && x !== ''));
-    await must(supabase.rpc('tienda_vendedor_guardar', { p_id: v?.id ?? null, p_datos: datos })); await load(); Alert.alert('Vendedor guardado');
-  });
+  const [edit, setEdit] = useState<{ v: Vendedor | null } | null>(null);
+  const load = useCallback(async () => {
+    try {
+      setRows(await must(supabase.from('tienda_vendedores').select('id,codigo,nombre_comercial,nombre_legal,descripcion_comercial,direccion,logo_url,redes,pais,moneda,frecuencia_liquidacion,aporte_modo,aporte_pct,telefono_publico,instrucciones_pago,contacto_nombre,contacto_email,contacto_telefono,activo,acceso_estado,user_id').order('nombre_comercial')) as Vendedor[]);
+      if (can('store_articles', 'view')) {
+        const arts = (await must(supabase.from('tienda_articulos').select('vendedor_id,aporte_pct,estado').neq('estado', 'desactivado'))) as { vendedor_id: string | null; aporte_pct: number }[];
+        const m: Record<string, number[]> = {}; arts.forEach((x) => { if (x.vendedor_id) m[x.vendedor_id] = [...new Set([...(m[x.vendedor_id] ?? []), Number(x.aporte_pct)])].sort((p, q) => p - q); });
+        setAportes(m);
+      }
+      setFail('');
+    } catch (e) { setFail(msg(e)); }
+  }, [must, can]);
+  useEffect(() => { const t0 = setTimeout(() => { void load(); }, 0); return () => clearTimeout(t0); }, [load]);
   const activar = (v: Vendedor) => guard(async () => {
-    const r = await ask({ title: v.activo ? 'Desactivar vendedor' : 'Reactivar vendedor', text: v.activo ? 'Sus artículos dejan de venderse; el historial se conserva.' : '', confirm: v.activo ? 'Desactivar' : 'Reactivar', danger: v.activo, fields: [{ key: 'm', label: 'Motivo (mínimo 10 caracteres)', required: true, multiline: true }] });
+    const r = await ask({ title: v.activo ? 'Desactivar colaborador' : 'Reactivar colaborador', text: v.activo ? 'Sus artículos dejan de venderse; el historial se conserva.' : '', confirm: v.activo ? 'Desactivar' : 'Reactivar', danger: v.activo, fields: [{ key: 'm', label: 'Motivo (mínimo 10 caracteres)', required: true, multiline: true }] });
     if (!r) return; await must(supabase.rpc('tienda_vendedor_activar', { p_id: v.id, p_activo: !v.activo, p_motivo: r.m })); await load();
   });
+  const aporteTexto = (id: string) => { const vv = rows?.find((x) => x.id === id); if (vv?.aporte_modo === 'general' && vv.aporte_pct != null) return `Aporte general del acuerdo ${pct(vv.aporte_pct)}`; const ps = aportes[id]; if (!ps?.length) return null; return ps.length === 1 ? `Aporte solidario ${pct(ps[0])}` : `Aporte variable ${pct(ps[0])}–${pct(ps[ps.length - 1])}`; };
   return (
     <View style={{ gap: 10 }}>
-      {can('store_vendors', 'manage') ? <Button label="Nuevo vendedor" icon="add-circle-outline" onPress={() => void editar(null)} /> : null}
+      {can('store_vendors', 'manage') ? <Button label="Nuevo colaborador" icon="add-circle-outline" onPress={() => setEdit({ v: null })} /> : null}
       {fail ? <Text style={s.err}>{fail}</Text> : null}
       {!rows && !fail ? <ActivityIndicator color={C.wine} /> : null}
-      {rows?.map((v) => <View key={v.id} style={s.card}>
-        <Text style={s.h3}>{v.nombre_comercial} ({v.codigo})</Text>
-        <Text style={s.muted}>{v.telefono_publico || 'Sin teléfono público'} · {v.contacto_email || 'sin correo: avisos por WhatsApp'}</Text>
-        <View style={s.pills}><Text style={[s.pill, v.activo ? s.pillOk : s.pillBad]}>{v.activo ? 'Activo' : 'Inactivo'}</Text></View>
-        {can('store_vendors', 'manage') ? <View style={s.rowEnd}>
-          <Pressable accessibilityRole="button" onPress={() => void editar(v)} style={s.btnGhost}><Text style={s.btnGhostText}>Editar</Text></Pressable>
-          <Pressable accessibilityRole="button" onPress={() => void activar(v)} style={s.btnGhost}><Text style={s.btnGhostText}>{v.activo ? 'Desactivar' : 'Reactivar'}</Text></Pressable>
-        </View> : null}
-      </View>)}
+      {rows?.map((v) => { const p = pais(v.pais); const ap = aporteTexto(v.id); return (
+        <View key={v.id} style={g.card}>
+          <View style={g.head}>
+            <Text style={{ fontSize: 26 }} accessibilityElementsHidden importantForAccessibility="no">{p ? p.flag : '🏳'}</Text>
+            <View style={{ flex: 1 }}><Text style={g.title}>{v.nombre_comercial}</Text><Text style={g.code}>{v.codigo} · {p ? p.name : 'Sin país registrado'}</Text></View>
+            <Text style={[g.pill, v.activo ? g.ok : g.bad]}>{v.activo ? 'Activo' : 'Inactivo'}</Text>
+          </View>
+          <Text style={s.muted}>{[v.contacto_email || 'Sin correo: avisos por WhatsApp', v.telefono_publico && formatoTelefono(v.telefono_publico)].filter(Boolean).join(' · ')}</Text>
+          {ap ? <Text style={[g.pill, { alignSelf: 'flex-start', backgroundColor: C.blush, color: '#8f3f38' }]}>{ap}</Text> : null}
+          {can('store_vendors', 'manage') || can('store_vendors','view') ? <View style={s.rowEnd}>
+            <Pressable accessibilityRole="button" accessibilityLabel={`Ver detalle de ${v.nombre_comercial}`} onPress={() => setEdit({ v })} style={s.btnGhost}><Text style={s.btnGhostText}>Ver detalle</Text></Pressable>
+            <Pressable accessibilityRole="button" onPress={() => void activar(v)} style={s.btnGhost}><Text style={s.btnGhostText}>{v.activo ? 'Desactivar' : 'Reactivar'}</Text></Pressable>
+          </View> : null}
+        </View>); })}
+      {edit ? <VendedorSheet key={edit.v?.id ?? 'nuevo'} v={edit.v} cfg={cfg} visible must={must} canEdit={can('store_vendors', 'manage')} puedeAcuerdo={can('store_agreements', 'manage')} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); void load(); Alert.alert('Colaborador guardado'); }} /> : null}
     </View>
   );
 }
 
 // ---------------- Categorías ----------------
 export function Categorias({ ask, guard, must, s }: GestionCtx) {
-  const [rows, setRows] = useState<{ id: string; nombre: string; activa: boolean }[] | null>(null);
-  const load = useCallback(async () => { setRows(await must(supabase.from('tienda_categorias').select('id,nombre,activa').order('orden').order('nombre')) as { id: string; nombre: string; activa: boolean }[]); }, [must]);
-  useEffect(() => { const t = setTimeout(() => { void guard(load); }, 0); return () => clearTimeout(t); }, [load, guard]);
-  const nombre = (actual?: { id: string; nombre: string }) => guard(async () => {
+  type Cat = { id: string; nombre: string; activa: boolean };
+  const [rows, setRows] = useState<Cat[] | null>(null);
+  const [usos, setUsos] = useState<Record<string, number>>({});
+  const [q, setQ] = useState('');
+  const [estado, setEstado] = useState('activas');
+  const load = useCallback(async () => {
+    setRows(await must(supabase.from('tienda_categorias').select('id,nombre,activa').order('orden').order('nombre')) as Cat[]);
+    try { const a = await must(supabase.from('tienda_articulos').select('categoria_id').neq('estado', 'desactivado')) as { categoria_id: string }[]; const m: Record<string, number> = {}; a.forEach((x) => { m[x.categoria_id] = (m[x.categoria_id] ?? 0) + 1; }); setUsos(m); } catch { setUsos({}); }
+  }, [must]);
+  useEffect(() => { const t0 = setTimeout(() => { void guard(load); }, 0); return () => clearTimeout(t0); }, [load, guard]);
+  const nombre = (actual?: Cat) => guard(async () => {
     const r = await ask({ title: actual ? 'Renombrar categoría' : 'Nueva categoría', confirm: 'Guardar', fields: [{ key: 'n', label: 'Nombre', required: true, value: actual?.nombre ?? '' }] });
     if (!r) return;
-    if (actual) await must(supabase.from('tienda_categorias').update({ nombre: r.n }).eq('id', actual.id)); else await must(supabase.from('tienda_categorias').insert({ nombre: r.n }));
+    const n = String(r.n).trim();
+    if ((rows ?? []).some((c) => c.id !== actual?.id && c.nombre.trim().toLowerCase() === n.toLowerCase())) return Alert.alert('Nombre repetido', 'Ya existe una categoría con ese nombre.');
+    if (actual) await must(supabase.from('tienda_categorias').update({ nombre: n }).eq('id', actual.id)); else await must(supabase.from('tienda_categorias').insert({ nombre: n }));
     await load();
   });
+  const t = q.trim().toLowerCase();
+  const items = (rows ?? []).filter((c) => (estado === 'todas' || (estado === 'activas') === c.activa) && (!t || c.nombre.toLowerCase().includes(t)));
   return (
-    <View style={{ gap: 10 }}>
+    <View style={{ gap: 12 }}>
       <Button label="Nueva categoría" icon="add-circle-outline" onPress={() => void nombre()} />
+      <Entrada value={q} onChangeText={setQ} placeholder="Buscar categoría" accessibilityLabel="Buscar categorías" autoCorrect={false} returnKeyType="search" clearButtonMode="while-editing" />
+      <Segmentado opciones={[['activas', 'Activas'], ['inactivas', 'Inactivas'], ['todas', 'Todas']]} value={estado} onChange={setEstado} />
       {!rows ? <ActivityIndicator color={C.wine} /> : null}
-      {rows?.map((c) => <View key={c.id} style={s.card}>
-        <Text style={s.h3}>{c.nombre}</Text>
-        <View style={s.pills}><Text style={[s.pill, c.activa ? s.pillOk : s.pillBad]}>{c.activa ? 'Activa' : 'Inactiva'}</Text></View>
-        <View style={s.rowEnd}>
-          <Pressable accessibilityRole="button" onPress={() => void nombre(c)} style={s.btnGhost}><Text style={s.btnGhostText}>Renombrar</Text></Pressable>
-          <Pressable accessibilityRole="button" onPress={() => void guard(async () => { await must(supabase.from('tienda_categorias').update({ activa: !c.activa }).eq('id', c.id)); await load(); })} style={s.btnGhost}><Text style={s.btnGhostText}>{c.activa ? 'Desactivar' : 'Activar'}</Text></Pressable>
-        </View>
-      </View>)}
+      {rows ? <View style={g.lista}>
+        {items.length ? items.map((c, i) => (
+          <View key={c.id} style={[g.catRow, i > 0 && g.catSep]}>
+            <Pressable accessibilityRole="button" accessibilityLabel={`Renombrar ${c.nombre}`} accessibilityHint="Abre el cambio de nombre" style={{ flex: 1 }} onPress={() => void nombre(c)}>
+              <Text style={g.title}>{c.nombre}</Text>
+              <Text style={g.code}>{usos[c.id] ?? 0} {(usos[c.id] ?? 0) === 1 ? 'artículo' : 'artículos'} · {c.activa ? 'visible en la tienda' : 'oculta en la tienda'}</Text>
+            </Pressable>
+            <Switch value={c.activa} accessibilityLabel={`${c.nombre}: ${c.activa ? 'activa' : 'inactiva'}`} trackColor={{ true: '#34a853', false: '#e3dedc' }} thumbColor="#fff" ios_backgroundColor="#e3dedc"
+              onValueChange={(v) => void guard(async () => { await must(supabase.from('tienda_categorias').update({ activa: v }).eq('id', c.id)); await load(); })} />
+          </View>))
+          : <Text style={[s.muted, { padding: 16, textAlign: 'center' }]}>{t ? 'Ninguna categoría coincide con la búsqueda.' : estado === 'inactivas' ? 'No hay categorías inactivas.' : 'No hay categorías activas.'}</Text>}
+      </View> : null}
+      <Text style={s.muted}>Toca una categoría para cambiarle el nombre.</Text>
     </View>
   );
 }
@@ -235,18 +432,22 @@ export function Avisos({ can, ask, guard, must, s }: GestionCtx) {
   const puede = (n: Aviso) => (n.financiero ? can('store_finance', 'prepare') || can('store_finance', 'settle') : can('store_orders', 'status'));
   return (
     <View style={{ gap: 10 }}>
-      <Text style={s.muted}>«Aceptada por Brevo» no confirma la entrega. Cada vendedor recibe solo los avisos de sus operaciones; sin correo, el aviso queda omitido y se le contacta por WhatsApp.</Text>
+      <Text style={s.muted}>«Aceptada por Brevo» no confirma la entrega. Cada colaborador recibe solo los avisos de sus operaciones; sin correo, el aviso queda omitido y se le contacta por WhatsApp.</Text>
       <Button label="Enviar avisos pendientes" variant="ghost" onPress={() => void guard(async () => { await procesarAvisos(); await load(); })} />
       {!rows ? <ActivityIndicator color={C.wine} /> : null}
       {rows?.length === 0 ? <Text style={s.muted}>No hay avisos registrados.</Text> : null}
-      {rows?.map((n) => <View key={n.id} style={s.card}>
-        <Text style={s.h3}>{EVENTO[n.evento] ?? n.evento} · {n.tipo === 'vendedor' ? 'Vendedor' : n.tipo === 'comprador' ? 'Comprador' : 'Administración'}{n.datos?.operacion || n.datos?.liquidacion ? ` · ${n.datos.operacion ?? n.datos.liquidacion}` : ''}</Text>
-        <Text style={s.muted}>{new Date(n.created_at).toLocaleString('es-DO')} · {n.destinatario || 'sin correo'} · intentos {n.intentos}{n.ultimo_error ? ` · ${n.ultimo_error}` : ''}</Text>
-        <View style={s.pills}><Text style={[s.pill, n.estado === 'enviada' && s.pillOk, n.estado === 'fallida' && s.pillBad]}>{ESTADO_AVISO[n.estado] ?? n.estado}</Text></View>
+      {rows?.map((n) => <View key={n.id} style={g.card}>
+        <View style={g.head}>
+          <View style={{ flex: 1 }}><Text style={g.title}>{n.tipo === 'vendedor' ? 'Colaborador' : n.tipo === 'comprador' ? 'Comprador' : 'Administración'}<Text style={g.code}> · {EVENTO[n.evento] ?? n.evento}</Text></Text>
+            <Text style={s.muted}>{n.destinatario || 'Sin correo: contacto manual por WhatsApp'}</Text>
+            <Text style={g.code}>{[n.datos?.operacion ?? n.datos?.liquidacion, new Date(n.created_at).toLocaleString('es-DO'), `${n.intentos} ${n.intentos === 1 ? 'intento' : 'intentos'}`].filter(Boolean).join(' · ')}</Text></View>
+          <Text style={[g.pill, n.estado === 'enviada' && g.ok, n.estado === 'fallida' && g.bad, n.estado === 'pendiente' && g.warn]}>{ESTADO_AVISO[n.estado] ?? n.estado}</Text>
+        </View>
+        {n.ultimo_error ? <View style={g.sub}><Text style={s.muted}><Text style={{ fontWeight: '600', color: C.ink }}>Motivo: </Text>{/EMAIL_ALLOWLIST/.test(n.ultimo_error) ? 'No enviado: el entorno de pruebas solo envía a direcciones autorizadas (protección de Staging).' : n.ultimo_error}</Text></View> : null}
         {puede(n) && n.tipo === 'vendedor' ? <View style={s.rowEnd}>
           {n.estado === 'fallida' ? <Pressable accessibilityRole="button" onPress={() => void guard(async () => { await must(supabase.rpc('tienda_notificacion_reintentar', { p_id: n.id })); await procesarAvisos(); await load(); })} style={s.btnGhost}><Text style={s.btnGhostText}>Reintentar</Text></Pressable> : null}
           {['enviada', 'fallida', 'omitida'].includes(n.estado) ? <Pressable accessibilityRole="button" onPress={() => void guard(async () => {
-            const r = await ask({ title: 'Reenviar aviso al vendedor', text: 'Se crea un aviso nuevo con el correo vigente del vendedor; queda registrado.', confirm: 'Reenviar', fields: [{ key: 'm', label: 'Motivo (mínimo 10 caracteres)', required: true, multiline: true }] });
+            const r = await ask({ title: 'Reenviar aviso al colaborador', text: 'Se crea un aviso nuevo con el correo vigente del colaborador; queda registrado.', confirm: 'Reenviar', fields: [{ key: 'm', label: 'Motivo (mínimo 10 caracteres)', required: true, multiline: true }] });
             if (r) { await must(supabase.rpc('tienda_notificacion_reenviar', { p_id: n.id, p_motivo: r.m })); await procesarAvisos(); await load(); }
           })} style={s.btnGhost}><Text style={s.btnGhostText}>Reenviar</Text></Pressable> : null}
         </View> : null}

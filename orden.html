@@ -42,7 +42,7 @@
             orden.estado === "expirada"
               ? el("p", { class: "t-error", role: "status", text: "La reserva de esta orden venció y los artículos fueron liberados. Si aún los quieres, haz una nueva orden en la tienda." })
               : el("p", { text: "Nuestro equipo se pondrá en contacto contigo para coordinar el pago y la entrega." }),
-            (orden.operaciones || []).length > 1 ? el("div", { class: "t-ops", id: "operacionesOrden" }, [el("p", { class: "t-hint", text: `Tu orden incluye ${orden.operaciones.length} vendedores. Cada uno coordina contigo su pago y su entrega:` }),
+            (orden.operaciones || []).length > 1 ? el("div", { class: "t-ops", id: "operacionesOrden" }, [el("p", { class: "t-hint", text: `Tu orden incluye ${orden.operaciones.length} colaboradores. Cada uno coordina contigo su pago y su entrega:` }),
               el("ul", {}, orden.operaciones.map((o) => el("li", {}, [el("strong", { text: o.vendedor || "Tienda Solidaria" }), ` · ${o.referencia} · ${T.money(o.total, config)}`,
                 o.instrucciones_pago ? el("br") : null, o.instrucciones_pago ? el("small", { text: `Cómo pagar: ${o.instrucciones_pago}` }) : null,
                 o.telefono ? el("br") : null, o.telefono ? el("small", { text: `Contacto: ${o.telefono}` }) : null])))]) : null,

@@ -8,12 +8,15 @@ export type Db = {
   insert(table: string, row: Fila): Promise<void>;
   update(table: string, row: Fila, match: { col: string; val: string }): Promise<void>;
   remove(table: string, match: { col: string; val: string }): Promise<void>;
+  rpc?(fn: string, args: Fila): Promise<void>;
 };
 export type Deps = { db: Db; upload(uri: string, width: number, height: number): Promise<string>; removeFile(url: string): Promise<void> };
 export type Original = { variantes: { id: string }[]; imagenes: { id: string; url: string }[] };
 export type Entrada = {
   id: string; esNuevo: boolean; form: ArticuloForm; variantes: VarianteForm[]; imagenes: ImagenForm[]; original: Original;
   onProgreso?: (hecho: number, total: number) => void; onSubida?: (key: string, url: string) => void;
+  /** Aporte: 'acuerdo' (lo impone el acuerdo general, va en la fila), 'fijar' (permiso de acuerdos: función protegida con motivo) o 'ninguno'. */
+  aporte?: { modo: 'acuerdo' | 'fijar' | 'ninguno'; motivo?: string };
 };
 
 export async function guardarArticulo(d: Deps, e: Entrada): Promise<void> {
@@ -25,9 +28,14 @@ export async function guardarArticulo(d: Deps, e: Entrada): Promise<void> {
     im.url = url; im.localUri = null; hecho += 1;
     e.onSubida?.(im.key, url); e.onProgreso?.(hecho, pendientes.length);
   }
-  const fila = filaArticulo(e.form);
+  const modo = e.aporte?.modo ?? 'ninguno';
+  const fila = filaArticulo(e.form, { conAporte: modo === 'acuerdo' });
   if (e.esNuevo) await d.db.insert('tienda_articulos', { id: e.id, ...fila, estado: 'borrador' });
   else await d.db.update('tienda_articulos', fila, { col: 'id', val: e.id });
+  if (modo === 'fijar') {
+    if (!d.db.rpc) throw new Error('No se pudo fijar el aporte solidario.');
+    await d.db.rpc('tienda_articulo_aporte_fijar', { p_articulo: e.id, p_pct: num(e.form.aporte_pct), p_motivo: e.esNuevo ? 'Aporte inicial al dar de alta el artículo' : (e.aporte?.motivo ?? '').trim() });
+  }
 
   const mantener = new Set(e.variantes.filter((v) => v.id).map((v) => v.id as string));   // 2) variantes
   for (const old of e.original.variantes) if (!mantener.has(old.id)) await d.db.remove('tienda_variantes', { col: 'id', val: old.id });

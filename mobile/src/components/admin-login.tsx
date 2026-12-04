@@ -21,7 +21,8 @@ function maskedEmail(value: string) {
   return `${name.slice(0, 1)}${'•'.repeat(Math.min(5, Math.max(2, name.length - 1)))}@${domain}`;
 }
 
-export function AdminLogin() {
+/** `titulo`/`texto`: el mismo acceso por invitación con otra presentación (p. ej. Mi Tienda Solidaria). */
+export function AdminLogin({ titulo, texto }: { titulo?: string; texto?: string } = {}) {
   const insets = useSafeAreaInsets();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -125,8 +126,8 @@ export function AdminLogin() {
         </Pressable>
         <View style={s.hero}>
           <View style={s.lock}><Ionicons name="shield-checkmark" size={30} color="#fff" /></View>
-          <Text style={s.title}>Panel privado</Text>
-          <Text style={s.copy}>Acceso solo por invitación. Inicia sesión con el correo en el que recibiste tu invitación.</Text>
+          <Text style={s.title}>{titulo ?? 'Panel privado'}</Text>
+          <Text style={s.copy}>{texto ?? 'Acceso solo por invitación. Inicia sesión con el correo en el que recibiste tu invitación.'}</Text>
         </View>
         <Group>
           <InputRow label="Correo" value={email} onChangeText={setEmail} placeholder="nombre@correo.com" keyboardType="email-address" autoCapitalize="none" autoComplete="email" textContentType="username" />

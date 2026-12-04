@@ -79,7 +79,7 @@ export type TiendaConfigPublica = { activa: boolean; moneda: string; simbolo: st
 export type TiendaVariante = { id: string; talla: string; color: string; disponible: number };
 export type TiendaVendedorPublico = { id: string; codigo: string; nombre: string };
 export type TiendaArticulo = { id: string; nombre: string; descripcion: string; categoria_id: string | null; precio: number; descuento_pct: number; itbis_pct: number; agotado: boolean; usa_variantes: boolean; imagenes: { url: string; principal: boolean }[]; variantes: TiendaVariante[]; vendedor?: TiendaVendedorPublico | null };
-/** RC6 (DR-47): una operación por vendedor; lo que ve el comprador (nunca el aporte). */
+/** RC6 (DR-47): una operación por colaborador; lo que ve el comprador (nunca el aporte). */
 export type TiendaOperacionPublica = { referencia: string; vendedor: string | null; telefono?: string | null; instrucciones_pago?: string | null; estado?: string; estado_pago?: string; subtotal?: number; descuento?: number; itbis?: number; total: number };
 export type TiendaOrdenPublica = {
   numero: string; fecha: string; estado: string; estado_pago: string; moneda: string; reserva_vence_at?: string | null;

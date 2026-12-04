@@ -1,0 +1,113 @@
+// Mi Tienda Solidaria (portal del colaborador) en la app: lógica pura (probada con node:test) y llamadas a las funciones
+// tienda_portal_* del servidor. El servidor resuelve el colaborador desde la sesión: la app nunca envía «de quién» son los datos.
+
+export type EstadoArticulo = 'borrador' | 'pendiente' | 'rechazado' | 'publicado' | 'publicado_cambios' | 'retirado' | 'agotado' | 'desactivado';
+export type ArticuloPortal = {
+  id: string; sku: string; nombre: string; descripcion: string; categoria_id: string; precio: number; descuento_pct: number; itbis_pct: number; aporte_pct: number | null;
+  usa_variantes: boolean; estado: string; estado_visible: EstadoArticulo; revision_estado: string; revision_motivo: string | null; contenido_pendiente: Record<string, unknown> | null;
+  aprobado_at: string | null; variantes: { id: string; talla: string; color: string; cantidad: number; reservada: number }[]; imagenes: { id: string; url: string; orden: number; principal: boolean }[];
+};
+export type OperacionPortal = {
+  id: string; referencia: string; pedido: string; fecha: string; estado: string; estado_pago: string; venta_neta: number; itbis: number; total: number; aporte: number;
+  colab_pago_declarado_at: string | null; colab_entrega_declarada_at: string | null; colab_cancelacion_solicitada_at: string | null; colab_reembolso_solicitado_at: string | null; colab_nota: string | null;
+  comprador: { nombre: string; apellido: string; telefono: string; whatsapp: boolean; email: string | null };
+  liquidacion: { numero: string; estado: string } | null;
+  lineas: { nombre: string; sku: string; talla: string; color: string; cantidad: number; precio_unitario?: number; descuento?: number; itbis?: number; total: number; aporte_pct: number; aporte: number }[] | null;
+};
+export type LiquidacionPortal = {
+  id: string; numero: string; estado: string; aporte_neto: number; preparada_at: string; saldo: { pendiente?: number } | null; operaciones: string[] | null;
+  declarados: { id: string; fecha: string; importe: number; referencia: string | null; estado: string; motivo: string | null }[] | null;
+};
+
+/** CSV del colaborador; neutraliza fórmulas y solo contiene las operaciones y liquidaciones que devuelve su portal. */
+export function informePortalCsv(ops: OperacionPortal[], liquidaciones: LiquidacionPortal[]) {
+  const celda = (v: unknown) => {
+    let s = v == null ? '' : String(v);
+    if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+    return `"${s.replaceAll('"', '""')}"`;
+  };
+  const filas: unknown[][] = [['Referencia', 'Pedido', 'Fecha', 'Estado', 'Pago', 'Artículo', 'SKU', 'Talla', 'Color', 'Cantidad', 'Precio unitario', 'Descuento', 'ITBIS', 'Total', 'Aporte %', 'Aporte']];
+  for (const o of ops) for (const l of o.lineas ?? []) filas.push([
+    o.referencia, o.pedido, o.fecha, o.estado, o.estado_pago, l.nombre, l.sku, l.talla, l.color, l.cantidad,
+    l.precio_unitario, l.descuento, l.itbis, l.total, l.aporte_pct, l.aporte,
+  ]);
+  filas.push([], ['Liquidaciones'], ['Número', 'Estado', 'Aporte neto', 'Pendiente', 'Pago informado', 'Fecha', 'Estado del pago']);
+  for (const l of liquidaciones) {
+    const pagos = l.declarados?.length ? l.declarados : [null];
+    for (const d of pagos) filas.push([l.numero, l.estado, l.aporte_neto, l.saldo?.pendiente ?? '', d?.importe ?? '', d?.fecha ?? '', d?.estado ?? '']);
+  }
+  return `\uFEFF${filas.map((f) => f.map(celda).join(';')).join('\r\n')}`;
+}
+
+export const ESTADO_ARTICULO: Record<EstadoArticulo, { label: string; tono: 'ok' | 'warn' | 'bad' | 'info' | '' }> = {
+  borrador: { label: 'Borrador', tono: 'warn' }, pendiente: { label: 'Pendiente de aprobación', tono: 'info' }, rechazado: { label: 'Rechazado', tono: 'bad' },
+  publicado: { label: 'Publicado', tono: 'ok' }, publicado_cambios: { label: 'Publicado · cambios en revisión', tono: 'info' }, retirado: { label: 'Retirado temporalmente', tono: '' },
+  agotado: { label: 'Agotado', tono: 'bad' }, desactivado: { label: 'Desactivado por MCP930', tono: '' },
+};
+export const ESTADO_OP: Record<string, string> = { recibida: 'Recibido', en_proceso: 'En proceso', completada: 'Completado', entregada: 'Entregado', cancelada: 'Cancelado', expirada: 'Reserva vencida' };
+export const ESTADO_PAGO: Record<string, string> = { pendiente: 'Pago pendiente', parcial: 'Pago parcial', pagado: 'Pagado', reembolsado_parcial: 'Reembolso parcial', reembolsado: 'Reembolsado' };
+export const ESTADO_LIQ: Record<string, string> = { preparada: 'En preparación', devuelta: 'En corrección', validada: 'Validada · pendiente de pago', conciliada_parcial: 'Pago parcial recibido', confirmada: 'Liquidada' };
+export const ESTADO_DECL: Record<string, string> = { presentado: 'Informado · en revisión', procesado: 'Registrado por MCP930', rechazado: 'No aceptado' };
+
+/** Acciones de lista sobre un artículo según su estado visible (el servidor vuelve a validarlas). */
+export function accionesArticulo(a: Pick<ArticuloPortal, 'estado_visible'>): ('enviar' | 'retirar' | 'publicar')[] {
+  if (a.estado_visible === 'borrador' || a.estado_visible === 'rechazado') return ['enviar'];
+  if (a.estado_visible === 'publicado' || a.estado_visible === 'agotado' || a.estado_visible === 'publicado_cambios') return ['retirar'];
+  if (a.estado_visible === 'retirado') return ['publicar'];
+  return [];
+}
+
+export type FiltroPedido = '' | 'pago' | 'entrega' | 'completados' | 'cancelados';
+export function enFiltro(o: Pick<OperacionPortal, 'estado' | 'estado_pago'>, f: FiltroPedido) {
+  const cerrada = o.estado === 'cancelada' || o.estado === 'expirada';
+  if (!f) return true;
+  if (f === 'pago') return o.estado_pago === 'pendiente' && !cerrada;
+  if (f === 'entrega') return o.estado_pago !== 'pendiente' && o.estado !== 'entregada' && !cerrada;
+  if (f === 'completados') return o.estado === 'entregada';
+  return cerrada;
+}
+
+/** Avisos operativos que el colaborador puede enviar a MCP930 (nunca cambian el estado oficial). */
+export function declaracionesPosibles(o: OperacionPortal): ('pago' | 'entrega' | 'cancelacion' | 'reembolso')[] {
+  if (o.estado === 'cancelada' || o.estado === 'expirada') return [];
+  const r: ('pago' | 'entrega' | 'cancelacion' | 'reembolso')[] = [];
+  if (o.estado_pago === 'pendiente' && !o.colab_pago_declarado_at) r.push('pago');
+  if (o.estado !== 'entregada' && !o.colab_entrega_declarada_at) r.push('entrega');
+  if (o.estado_pago === 'pendiente' && !o.colab_cancelacion_solicitada_at) r.push('cancelacion');
+  if ((o.estado_pago === 'pagado' || o.estado_pago === 'reembolsado_parcial') && !o.colab_reembolso_solicitado_at) r.push('reembolso');
+  return r;
+}
+
+export type FormArticuloPortal = { nombre: string; descripcion: string; categoria_id: string; precio: string; descuento_pct: string };
+const num = (v: string) => (String(v).trim() === '' ? NaN : Number(String(v).replace(',', '.')));
+export function validarArticuloPortal(f: FormArticuloPortal, variantes: { talla: string; color: string; cantidad: string; reservada: number }[], usa: boolean): Record<string, string> & { otros?: string } {
+  const e: Record<string, string> = {};
+  if (!f.nombre.trim()) e.nombre = 'El nombre es obligatorio.';
+  if (!f.descripcion.trim()) e.descripcion = 'La descripción es obligatoria.';
+  if (!f.categoria_id) e.categoria_id = 'Elige una categoría.';
+  const p = num(f.precio); if (!(p >= 0) || Math.round(p * 100) !== Math.round(p * 100 * 1e6) / 1e6) e.precio = 'Indica un precio de 0 o más, con hasta 2 decimales.';
+  const d = num(f.descuento_pct || '0'); if (!(d >= 0 && d <= 100)) e.descuento_pct = 'El descuento debe estar entre 0 % y 100 %.';
+  const otros: string[] = [];
+  if (usa && !variantes.some((v) => v.talla || v.color)) otros.push('Elige al menos una talla o un color.');
+  for (const v of variantes) { const q = Number(v.cantidad); if (!Number.isInteger(q) || q < 0) otros.push('Las existencias deben ser números enteros de 0 o más.'); else if (q < v.reservada) otros.push('Las existencias no pueden ser menores que lo reservado.'); }
+  return otros.length ? { ...e, otros: [...new Set(otros)].join(' ') } : e;
+}
+/** Datos que acepta el servidor: nunca ITBIS ni aporte (los fija MCP930). */
+export function datosArticulo(f: FormArticuloPortal) {
+  return { nombre: f.nombre.trim(), descripcion: f.descripcion.trim(), categoria_id: f.categoria_id, precio: num(f.precio), descuento_pct: num(f.descuento_pct || '0') || 0 };
+}
+
+export const CAMPOS_DIRECTOS = ['logo_url', 'nombre_comercial', 'descripcion_comercial', 'direccion', 'telefono_publico', 'contacto_telefono', 'contacto_email', 'contacto_nombre', 'redes'] as const;
+export const CAMPOS_REVISION = ['nombre_legal', 'pais', 'instrucciones_pago', 'datos_bancarios'] as const;
+export const ETIQUETA_REVISION: Record<string, string> = { nombre_legal: 'Nombre legal', pais: 'País', instrucciones_pago: 'Instrucciones de pago', datos_bancarios: 'Datos bancarios' };
+/** Solo lo que cambió; los sensibles se comparan con lo propuesto pendiente (si lo hay) para no reenviar lo mismo. */
+export function cambiosPerfil(actual: Record<string, unknown>, nuevo: Record<string, unknown>) {
+  const pend = (actual.perfil_pendiente as Record<string, unknown> | null) ?? {};
+  const out: Record<string, unknown> = {};
+  const key = (v: unknown) => v && typeof v === 'object' ? JSON.stringify(v) : String(v ?? '');
+  for (const k of CAMPOS_DIRECTOS) if (k in nuevo && key(nuevo[k]) !== key(actual[k])) out[k] = nuevo[k];
+  for (const k of CAMPOS_REVISION) if (k in nuevo && key(nuevo[k]) !== key(pend[k] ?? actual[k])) out[k] = nuevo[k];
+  return out;
+}
+
+export const cents = (n: number) => Math.round(Number(n) * 100);

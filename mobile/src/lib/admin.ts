@@ -43,7 +43,7 @@ export async function getAccess(): Promise<Access | null> {
   };
 }
 
-export type AdminModule = 'events' | 'devotionals' | 'gallery' | 'content' | 'notices' | 'dashboard' | 'store_articles' | 'store_orders' | 'store_finance' | 'store_settings' | 'store_vendors';
+export type AdminModule = 'events' | 'devotionals' | 'gallery' | 'content' | 'notices' | 'dashboard' | 'store_articles' | 'store_orders' | 'store_finance' | 'store_settings' | 'store_vendors' | 'store_agreements' | 'store_portal';
 export const ADMIN_MODULES: { key: AdminModule; label: string; permissions: { key: string; label: string }[] }[] = [
   { key: 'events', label: 'Eventos y reuniones', permissions: [{key:'view',label:'Visualizar'},{key:'create',label:'Crear'},{key:'edit',label:'Editar'},{key:'delete',label:'Eliminar'}] },
   { key: 'devotionals', label: 'Devocionales', permissions: [{key:'view',label:'Visualizar'},{key:'create',label:'Crear'},{key:'edit',label:'Editar'},{key:'delete',label:'Eliminar'},{key:'publish',label:'Publicar'}] },
@@ -51,9 +51,11 @@ export const ADMIN_MODULES: { key: AdminModule; label: string; permissions: { ke
   { key: 'content', label: 'Contenidos y publicaciones', permissions: [{key:'view',label:'Visualizar'},{key:'create',label:'Crear'},{key:'edit',label:'Editar'},{key:'delete',label:'Eliminar'},{key:'publish',label:'Publicar'}] },
   { key: 'notices', label: 'Enviar aviso', permissions: [{key:'view',label:'Acceder al módulo'},{key:'send',label:'Enviar avisos'}] },
   { key: 'dashboard', label: 'Dashboard', permissions: [{key:'view',label:'Visualizar'},{key:'contacts',label:'Ver contactos y exportar'},{key:'followup',label:'Seguimiento y estadísticas'}] },
-  { key: 'store_articles', label: 'Tienda · Artículos', permissions: [{key:'view',label:'Visualizar'},{key:'create',label:'Crear'},{key:'edit',label:'Editar'},{key:'delete',label:'Desactivar'},{key:'publish',label:'Publicar'}] },
+  { key: 'store_articles', label: 'Tienda · Artículos', permissions: [{key:'view',label:'Visualizar'},{key:'create',label:'Crear'},{key:'edit',label:'Editar'},{key:'delete',label:'Desactivar'},{key:'publish',label:'Publicar'},{key:'review',label:'Revisar de colaboradores'}] },
   { key: 'store_orders', label: 'Tienda · Órdenes', permissions: [{key:'view',label:'Visualizar'},{key:'status',label:'Cambiar estado'},{key:'confirm_payment',label:'Confirmar pago'},{key:'cancel',label:'Cancelar (sin pagar)'},{key:'deliver',label:'Marcar entregada'}] },
-  { key: 'store_vendors', label: 'Tienda · Vendedores', permissions: [{key:'view',label:'Visualizar'},{key:'manage',label:'Crear, editar y activar'}] },
+  { key: 'store_vendors', label: 'Tienda · Colaboradores', permissions: [{key:'view',label:'Visualizar'},{key:'manage',label:'Crear, editar y activar'}] },
+  { key: 'store_agreements', label: 'Tienda · Acuerdos solidarios', permissions: [{key:'manage',label:'Gestionar acuerdos'}] },
+  { key: 'store_portal', label: 'Tienda · Mi Tienda Solidaria', permissions: [{key:'access',label:'Acceso de colaborador'}] },
   { key: 'store_finance', label: 'Tienda · Aportes y reportes', permissions: [{key:'view',label:'Ver reportes'},{key:'contributions',label:'Ver aportes'},{key:'refund',label:'Registrar reembolsos'},{key:'prepare',label:'Preparar liquidaciones'},{key:'settle',label:'Confirmar liquidaciones y conciliar'},{key:'adjust',label:'Ver ajustes y saldos'},{key:'receipts',label:'Ver justificantes'},{key:'export',label:'Exportar'}] },
   { key: 'store_settings', label: 'Tienda · Configuración', permissions: [{key:'recipients',label:'Destinatarios'},{key:'params',label:'Parámetros'}] },
 ];
@@ -313,7 +315,8 @@ function base64ToBytes(base64: string) {
 }
 
 /** Resizes to the folder's profile, converts to WebP and uploads to mcp930-images. Returns the public URL. */
-export async function uploadImage(uri: string, size: { width: number; height: number }, folder: keyof typeof PROFILES) {
+/** `subcarpeta`: carpeta propia dentro del módulo (p. ej. tienda/colaboradores/<id>, exigida por Storage para el portal del colaborador). */
+export async function uploadImage(uri: string, size: { width: number; height: number }, folder: keyof typeof PROFILES, subcarpeta?: string) {
   const profile = PROFILES[folder] ?? PROFILES.uploads;
   const scale = Math.min(1, profile.max / size.width, profile.max / size.height);
   const context = ImageManipulator.manipulate(uri);
@@ -321,7 +324,7 @@ export async function uploadImage(uri: string, size: { width: number; height: nu
   const rendered = await context.renderAsync();
   const result = await rendered.saveAsync({ format: SaveFormat.WEBP, compress: profile.quality, base64: true });
   if (!result.base64) throw new Error('No se pudo preparar la imagen.');
-  const path = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2)}-app.webp`;
+  const path = `${folder}${subcarpeta ? `/${subcarpeta}` : ''}/${Date.now()}-${Math.random().toString(36).slice(2)}-app.webp`;
   const { error } = await supabase.storage.from('mcp930-images').upload(path, base64ToBytes(result.base64), {
     contentType: 'image/webp',
     cacheControl: '31536000',

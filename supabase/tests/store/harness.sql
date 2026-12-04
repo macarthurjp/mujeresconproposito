@@ -43,6 +43,8 @@ create table public.admin_permission_catalog (
   unique (module_key, action_key));
 create table public.admin_roles (
   id uuid primary key default gen_random_uuid(), name text not null, description text not null default '',
+  created_by uuid references auth.users(id) on delete set null,
+  created_at timestamptz not null default now(), updated_at timestamptz not null default now(),
   view_only boolean not null default false);
 create table public.admin_role_permissions (
   role_id uuid not null references public.admin_roles(id) on delete cascade,

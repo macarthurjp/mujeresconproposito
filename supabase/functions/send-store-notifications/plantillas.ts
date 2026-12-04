@@ -1,6 +1,6 @@
 // Plantillas de los correos de una orden (funciones puras: se prueban sin red en plantillas.test.ts).
-// RC6 (DR-47): un pedido puede tener varias operaciones (una por vendedor). El comprador ve, por vendedor, sus artículos, el
-// importe y las instrucciones de pago; NUNCA el aporte ni datos privados del vendedor. La administración ve además el aporte.
+// RC6 (DR-47): un pedido puede tener varias operaciones (una por colaborador). El comprador ve, por colaborador, sus artículos, el
+// importe y las instrucciones de pago; NUNCA el aporte ni datos privados del colaborador. La administración ve además el aporte.
 import { esc, formatDateEs, infoTable, messageBlock, paragraph, renderEmail } from "../_shared/email-layout.ts";
 
 export type Linea = {
@@ -51,14 +51,14 @@ function bloquesComprador(o: Orden) {
   return gs.map(({ op, lineas }) => titulo(`${op?.vendedor_nombre ?? "Artículos"}${op ? ` · ${op.referencia}` : ""}`)
     + tablaLineas(lineas, o.moneda)
     + (op ? infoTable([
-      { label: "Importe de este vendedor", value: money(op.total, o.moneda), accent: true },
+      { label: "Importe de este colaborador", value: money(op.total, o.moneda), accent: true },
       { label: "Cómo pagar", value: op.vendedor_instrucciones ?? "Te contactaremos para coordinar el pago." },
       { label: "Contacto", value: op.vendedor_telefono ?? "" },
     ]) : "")).join("");
 }
 
 function bloquesAdmin(o: Orden) {
-  return grupos(o).map(({ op, lineas }) => (op ? titulo(`${op.vendedor_nombre ?? "Sin vendedor (anterior a RC6)"} · ${op.referencia}`) : "")
+  return grupos(o).map(({ op, lineas }) => (op ? titulo(`${op.vendedor_nombre ?? "Sin colaborador (anterior a RC6)"} · ${op.referencia}`) : "")
     + tablaLineas(lineas, o.moneda)
     + (op ? infoTable([
       { label: "Total de la operación", value: money(op.total, o.moneda) },
@@ -73,7 +73,7 @@ export function adminEmail(o: Orden, site: string) {
     eyebrow: "Tienda Solidaria",
     title: `Nueva orden ${o.numero}`,
     intro: n > 1
-      ? `Se registró una nueva orden con ${n} vendedores. Cada operación se paga, entrega y liquida por separado.`
+      ? `Se registró una nueva orden con ${n} colaboradores. Cada operación se paga, entrega y liquida por separado.`
       : "Se registró una nueva orden. Contacta a la persona para coordinar el pago y la entrega.",
     body: infoTable([
       { label: "Número de orden", value: o.numero },
@@ -100,7 +100,7 @@ export function buyerEmail(o: Orden, site: string) {
     eyebrow: "Tienda Solidaria",
     title: "¡Gracias por comprar con propósito!",
     intro: `Hemos recibido tu orden ${o.numero}. ` + (n > 1
-      ? `Incluye artículos de ${n} vendedores: cada uno coordina contigo su pago y su entrega por separado.`
+      ? `Incluye artículos de ${n} colaboradores: cada uno coordina contigo su pago y su entrega por separado.`
       : "Nuestro equipo se pondrá en contacto contigo para coordinar la forma de pago y la entrega."),
     body: bloquesComprador(o) + infoTable([
       { label: "Subtotal", value: money(o.subtotal, o.moneda) },
@@ -117,8 +117,8 @@ export function buyerEmail(o: Orden, site: string) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------
-// RC7 (DEC-4): avisos a VENDEDORES. Se generan con la instantánea guardada en la base («datos»), que solo contiene la operación o
-// la liquidación de ESE vendedor. Sin enlaces ni tokens (nada que dé acceso), sin justificantes adjuntos y sin correo del
+// RC7 (DEC-4): avisos a COLABORADORES. Se generan con la instantánea guardada en la base («datos»), que solo contiene la operación o
+// la liquidación de ESE colaborador. Sin enlaces ni tokens (nada que dé acceso), sin justificantes adjuntos y sin correo del
 // comprador: solo su nombre y teléfono, lo mínimo para coordinar el cobro y la entrega.
 export type LineaVendedor = { articulo: string; sku: string; talla: string; color: string; cantidad: number; precio_unitario: number;
   subtotal: number; descuento: number; itbis: number; total: number; aporte: number };
@@ -147,7 +147,16 @@ function tablaVendedor(lineas: LineaVendedor[], moneda: string) {
     precio_unitario: l.precio_unitario, descuento: l.descuento, itbis: l.itbis, total: l.total })), moneda);
 }
 
+/** Avisos genéricos (Mi Tienda Solidaria y avisos internos por evento): título y texto redactados en la base (renderEmail escapa). */
+export function genericEmail(d: { titulo?: string; cuerpo?: string }) {
+  const titulo = d.titulo || "Aviso de la Tienda Solidaria";
+  const html = renderEmail({ preheader: titulo, eyebrow: "Tienda Solidaria · Mujeres con Propósito", title: titulo, intro: d.cuerpo || "", body: "", actions: [],
+    footnote: "Aviso informativo de la Tienda Solidaria. No es una factura ni un comprobante fiscal." });
+  return { subject: `${titulo} · Tienda Solidaria`, html };
+}
+
 export function vendorEmail(d: DatosVendedor) {
+  if ((d as unknown as { generico?: boolean }).generico) return genericEmail(d as unknown as { titulo?: string; cuerpo?: string });
   const m = d.moneda ?? "DOP";
   const titulo = TITULOS[d.evento] ?? "Aviso de la Tienda Solidaria";
   const esPedido = Boolean(d.operacion);
@@ -204,7 +213,7 @@ export function vendorEmail(d: DatosVendedor) {
     intro: (d.reenvio ? "(Reenvío) " : "") + intro,
     body: cuerpo,
     actions: [],
-    footnote: "Aviso informativo para el vendedor. No es una factura ni un comprobante fiscal. Si tienes dudas, responde a la persona de la tienda que te contactó.",
+    footnote: "Aviso informativo para el colaborador. No es una factura ni un comprobante fiscal. Si tienes dudas, responde a la persona de la tienda que te contactó.",
   });
   return { subject: `${titulo} · ${ref} · Tienda Solidaria`, html };
 }

@@ -4,15 +4,17 @@ import { useEffect, useMemo, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 
 import { Button, ErrorNote, Loading, Screen, tapFeedback, useAsync } from '@/components/ui';
+import { Muestra } from '@/components/tienda-form';
+import { ordenarTallas } from '@/lib/tienda-form';
 import { C, sans } from '@/constants/theme';
 import { api } from '@/lib/api';
 import { cartStore, loadCart, money, precioConDescuento, useCart } from '@/lib/tienda';
 
 const load = async () => ({ config: await api.tiendaConfig(), items: (await api.tiendaCatalogo()) ?? [] });
 
-function Opt({ label, on, off, onPress }: { label: string; on: boolean; off?: boolean; onPress: () => void }) {
+function Opt({ label, on, off, onPress, muestra }: { label: string; on: boolean; off?: boolean; onPress: () => void; muestra?: boolean }) {
   return (
-    <Pressable accessibilityRole="radio" accessibilityState={{ checked: on, disabled: off }} disabled={off} onPress={() => { tapFeedback(); onPress(); }} style={[s.opt, on && s.optOn, off && { opacity: 0.35 }]}><Text style={[s.optText, on && { color: '#fff' }]}>{label}</Text></Pressable>
+    <Pressable accessibilityRole="radio" accessibilityLabel={label} accessibilityState={{ checked: on, disabled: off }} disabled={off} onPress={() => { tapFeedback(); onPress(); }} style={[s.opt, { flexDirection: 'row', alignItems: 'center', gap: 8 }, on && s.optOn, off && { opacity: 0.35 }]}>{muestra ? <Muestra color={label} /> : null}<Text style={[s.optText, on && { color: '#fff' }]}>{label}</Text></Pressable>
   );
 }
 
@@ -27,7 +29,7 @@ export default function Articulo() {
   useEffect(() => { void loadCart(); }, []);
 
   const a = data?.items.find((x) => x.id === id);
-  const sizes = useMemo(() => [...new Set((a?.variantes ?? []).map((v) => v.talla).filter(Boolean))], [a]);
+  const sizes = useMemo(() => ordenarTallas([...new Set((a?.variantes ?? []).map((v) => v.talla).filter(Boolean))]), [a]);
   const colors = useMemo(() => [...new Set((a?.variantes ?? []).filter((v) => !talla || v.talla === talla).map((v) => v.color).filter(Boolean))], [a, talla]);
   const variante = a?.variantes.find((v) => (!a.usa_variantes || ((!sizes.length || v.talla === talla) && (!colors.length || v.color === color))));
   const inCart = cart.find((l) => l.variante_id === variante?.id)?.cantidad ?? 0;
@@ -56,14 +58,14 @@ export default function Articulo() {
       </View>
       <View style={s.page}>
         <Text style={s.title}>{a.nombre}</Text>
-        {a.vendedor?.nombre ? <Text style={s.vendor}>Vendido por {a.vendedor.nombre}</Text> : null}
-        <Text style={s.price}>{money(final, data.config)} <Text style={s.tax}>+ ITBIS {Number(a.itbis_pct)}%</Text></Text>
+        {a.vendedor?.nombre ? <Text style={s.vendor}>Ofrecido por {a.vendedor.nombre}</Text> : null}
+        <Text style={s.price}>{money(final, data.config)} <Text style={s.tax}>{Number(a.itbis_pct) > 0 ? `+ ITBIS ${Number(a.itbis_pct)} %` : 'Exento de ITBIS'}</Text></Text>
         {Number(a.descuento_pct) > 0 ? <Text style={s.disc}>{Number(a.descuento_pct)}% de descuento · antes {money(a.precio, data.config)}</Text> : null}
         <Text style={s.desc}>{a.descripcion}</Text>
         {a.agotado ? <Text style={s.sold}>Agotado</Text> : (
           <>
             {sizes.length ? <><Text style={s.label}>Talla</Text><View style={s.opts}>{sizes.map((t) => <Opt key={t} label={t} on={talla === t} onPress={() => { setTalla(t); setColor(''); setQty(1); }} />)}</View></> : null}
-            {colors.length ? <><Text style={s.label}>Color</Text><View style={s.opts}>{colors.map((c) => <Opt key={c} label={c} on={color === c} onPress={() => { setColor(c); setQty(1); }} />)}</View></> : null}
+            {colors.length ? <><Text style={s.label}>Color</Text><View style={s.opts}>{colors.map((c) => <Opt key={c} muestra label={c} on={color === c} onPress={() => { setColor(c); setQty(1); }} />)}</View></> : null}
             <Text style={s.label}>Cantidad</Text>
             <View style={s.qty}>
               <Opt label="−" on={false} off={qty <= 1} onPress={() => setQty(qty - 1)} />

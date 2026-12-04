@@ -1,0 +1,519 @@
+/* Mi Tienda Solidaria · portal del colaborador (DR-UX01..08).
+ * Reutiliza el acceso central de MCP930 (Supabase Auth + user_roles + roles granulares), el kit de la tienda (tienda-core,
+ * tienda-ui) y la cola de avisos existente. Esta pantalla solo presenta: cada regla, permiso y aislamiento lo aplica la base
+ * de datos (funciones tienda_portal_* que resuelven el colaborador desde la sesión; nunca desde un parámetro del navegador). */
+(function () {
+  "use strict";
+  const S = window.McpSupabase;
+  const T = window.McpTienda;
+  const el = T.el;
+  const UI = window.McpTiendaUI;
+  const $ = (id) => document.getElementById(id);
+  const client = () => S.getSupabaseBrowserClient();
+
+  const state = { uid: null, perfil: null, config: {}, categorias: [], tab: "resumen", busy: false, turno: 0, noLeidos: 0, periodo: "mes" };
+  const money = (n) => T.money(n, state.config || {});
+  const fmtDate = (iso) => (iso ? new Date(iso).toLocaleString("es-DO", { dateStyle: "medium", timeStyle: "short" }) : "—");
+  const fmtDia = (iso) => (iso ? new Date(String(iso).length === 10 ? `${iso}T12:00:00` : iso).toLocaleDateString("es-DO", { dateStyle: "medium" }) : "—");
+  const openModal = UI.openModal;
+  const ask = UI.ask;
+
+  function toast(message) { const n = $("toast"); n.textContent = message; n.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { n.hidden = true; }, 3200); }
+  const fail = (e) => toast((e && e.message) || "No se pudo completar la acción.");
+  async function run(fn) { if (state.busy) return; state.busy = true; try { return await fn(); } catch (e) { fail(e); } finally { state.busy = false; } }
+  async function must(promise) { const { data, error } = await promise; if (error) throw new Error(error.message); return data; }
+  const rpc = (fn, args) => must(client().rpc(fn, args || {}));
+  // Avisos registrados por la base (correo al equipo o al colaborador): la Edge Function existente los envía. Nunca bloquea.
+  async function procesarAvisos() {
+    try {
+      const { data: sess } = await client().auth.getSession(); if (!sess || !sess.session) return;
+      await fetch(`${S.SUPABASE_URL}/functions/v1/send-store-notifications`, { method: "POST", headers: { "Content-Type": "application/json", apikey: S.SUPABASE_ANON_KEY, Authorization: `Bearer ${sess.session.access_token}` }, body: JSON.stringify({ pendientes: true }) });
+    } catch (_) { /* quedan pendientes y se envían en el siguiente procesamiento */ }
+  }
+
+  const pill = (text, cls) => el("span", { class: `pill ${cls || ""}`, text });
+  const badge = (map, key) => { const [t, c] = map[key] || [key, ""]; return pill(t, c); };
+  const ESTADO_ART = { borrador: ["Borrador", "warn"], pendiente: ["Pendiente de aprobación", "info"], rechazado: ["Rechazado", "bad"], publicado: ["Publicado", "ok"],
+    publicado_cambios: ["Publicado · cambios en revisión", "info"], retirado: ["Retirado temporalmente", ""], agotado: ["Agotado", "bad"], desactivado: ["Desactivado por MCP930", ""] };
+  const ESTADO_OP = { recibida: ["Recibido", "info"], en_proceso: ["En proceso", "warn"], completada: ["Completado", "ok"], entregada: ["Entregado", "ok"], cancelada: ["Cancelado", "bad"], expirada: ["Reserva vencida", "bad"] };
+  const ESTADO_PAGO = { pendiente: ["Pago pendiente", "warn"], parcial: ["Pago parcial", "warn"], pagado: ["Pagado", "ok"], reembolsado_parcial: ["Reembolso parcial", "warn"], reembolsado: ["Reembolsado", "bad"] };
+  const ESTADO_LIQ = { preparada: ["En preparación", "warn"], devuelta: ["En corrección", "warn"], validada: ["Validada · pendiente de pago", "info"],
+    conciliada_parcial: ["Pago parcial recibido", "warn"], confirmada: ["Liquidada", "ok"] };
+  const ESTADO_DECL = { presentado: ["Informado · en revisión", "info"], procesado: ["Registrado por MCP930", "ok"], rechazado: ["No aceptado", "bad"] };
+  const FRECUENCIA = { a_demanda: "A demanda", semanal: "Semanal", quincenal: "Quincenal", mensual: "Mensual", trimestral: "Trimestral" };
+  const CAMPO_PERFIL = { nombre_legal: "Nombre legal", pais: "País", instrucciones_pago: "Instrucciones de pago", datos_bancarios: "Datos bancarios" };
+
+  // ====================================================================================
+  // ACCESO: sesión central → invitación pendiente → perfil de colaborador (o sin acceso)
+  // ====================================================================================
+  function show(which) {
+    $("loading").hidden = true;
+    ["loginBox", "inviteBox", "denied", "app"].forEach((id) => { $(id).hidden = id !== ({ login: "loginBox", invite: "inviteBox", denied: "denied", app: "app" })[which]; });
+    $("signOut").hidden = which === "login";
+  }
+  async function enter() {
+    const { data } = await client().auth.getUser();
+    const uid = data && data.user && data.user.id;
+    if (!uid) { show("login"); return false; }
+    state.uid = uid;
+    let perfil = null; try { perfil = await rpc("tienda_portal_perfil"); } catch (_) { perfil = null; }
+    if (perfil) { state.perfil = perfil; await cargarComun(); show("app"); pintarHero(); selectTab(state.tab); return true; }
+    let inv = null; try { inv = await rpc("tienda_colab_mi_invitacion"); } catch (_) { inv = null; }
+    if (inv) { pintarInvitacion(inv); return true; }
+    $("deniedText").textContent = "Esta cuenta no está vinculada a ningún colaborador con acceso activo. Si MCP930 te invitó, revisa que entras con el correo invitado; si tu acceso fue suspendido, contacta con MCP930.";
+    show("denied"); return true;
+  }
+  function pintarInvitacion(inv) {
+    const box = $("inviteBox");
+    const aceptar = el("button", { class: "t-btn", type: "button", text: "Aceptar y entrar" });
+    const err = el("p", { class: "t-error", role: "alert", hidden: true });
+    box.replaceChildren(el("h1", { text: "Invitación de MCP930" }),
+      el("p", {}, ["MCP930 te invita a gestionar ", el("strong", { text: inv.colaborador }), ` (${inv.codigo}) en Mi Tienda Solidaria.`]),
+      el("p", { class: "muted", text: inv.vigente ? `Válida hasta el ${fmtDate(inv.expira_at)}. Solo se puede usar una vez.` : "Esta invitación caducó. Pide a MCP930 una nueva." }),
+      el("ul", { class: "mt-list" }, [el("li", { text: "Verás y gestionarás solo tus artículos, pedidos, ventas, aportes y perfil." }),
+        el("li", { text: "Los cambios de contenido y los datos sensibles los revisa MCP930 antes de publicarse." }),
+        el("li", { text: "El ITBIS y el porcentaje de aporte solidario los fija MCP930 en tu acuerdo." })]), err,
+      inv.vigente ? aceptar : null);
+    aceptar.addEventListener("click", () => run(async () => {
+      err.hidden = true; aceptar.disabled = true;
+      try {
+        const r = await rpc("tienda_colab_aceptar", { p_invitacion: inv.id });
+        if (r && r.bloqueada) { err.textContent = r.mensaje || "MCP930 debe revisar esta invitación antes de activarla. Te avisarán."; err.hidden = false; aceptar.hidden = true; return; }
+        // El rol de colaborador ya está asignado: la sesión se refresca para que el servidor lo vea en las siguientes llamadas.
+        await client().auth.refreshSession().catch(() => {});
+        toast("¡Bienvenida a Mi Tienda Solidaria!"); await procesarAvisos(); await enter();
+      } catch (e) { err.textContent = e.message; err.hidden = false; aceptar.disabled = false; }
+    }));
+    show("invite");
+  }
+  async function cargarComun() {
+    state.config = (await rpc("tienda_portal_config")) || {};
+    state.categorias = ((await must(client().from("tienda_categorias").select("id,nombre,activa").order("orden").order("nombre"))) || []);
+    try { const avisos = await rpc("tienda_mis_avisos", { p_limite: 100 }); state.noLeidos = (avisos || []).filter((a) => !a.leida).length; } catch (_) { state.noLeidos = 0; }
+  }
+  function pintarHero() {
+    const p = state.perfil;
+    const nombre = p.nombre_comercial || "Mi tienda";
+    const logo = p.logo_url ? el("img", { src: p.logo_url, alt: "", class: "mt-logo" }) : el("span", { class: "mt-logo ph", "aria-hidden": "true", text: nombre.slice(0, 1).toUpperCase() });
+    const meta = [p.codigo ? `Código ${p.codigo}` : null, p.pais ? UI.paisTexto(p.pais) : null,
+      pill(p.activo ? "Colaborador activo" : "Inactivo en la tienda", p.activo ? "ok" : "")].filter(Boolean);
+    $("hero").replaceChildren(logo, el("div", {}, [el("h1", { text: nombre }),
+      el("p", { class: "muted" }, meta.flatMap((item, i) => i ? [" · ", item] : [item]))]));
+  }
+  function tabs() {
+    return [["resumen", "Resumen"], ["articulos", "Mis artículos"], ["pedidos", "Pedidos y ventas"], ["aportes", "Aportes y liquidaciones"],
+      ["avisos", state.noLeidos ? `Avisos (${state.noLeidos})` : "Avisos"], ["perfil", "Perfil"]];
+  }
+  function showTabs() {
+    $("tabs").replaceChildren(...tabs().map(([k, t]) => el("button", { class: "ta-tab", type: "button", role: "tab", "aria-selected": String(state.tab === k), text: t, onclick: () => selectTab(k) })));
+  }
+  function selectTab(k) {
+    state.tab = k; showTabs();
+    const render = { resumen: renderResumen, articulos: renderArticulos, pedidos: renderPedidos, aportes: renderAportes, avisos: renderAvisos, perfil: renderPerfil }[k];
+    $("panel").replaceChildren(el("p", { class: "muted", text: "Cargando…" }));
+    Promise.resolve().then(render).catch((e) => { $("panel").replaceChildren(el("div", { class: "t-empty" }, [el("h2", { text: "No se pudo cargar" }), el("p", { text: e.message })])); });
+  }
+  const pintar = (turno, ...nodos) => { if (turno !== state.turno) return false; $("panel").replaceChildren(...nodos); return true; };
+  const head = (titulo, texto, acciones) => el("div", { class: "ta-head" }, [el("div", {}, [el("h2", { text: titulo }), texto ? el("p", { text: texto }) : null]), acciones ? el("div", { class: "acts" }, acciones) : null]);
+  const kpi = (label, value, hint, cls) => el("div", { class: `ta-stat${cls ? ` ${cls}` : ""}` }, [el("span", { text: label }), el("strong", { text: value }), hint ? el("small", { text: hint }) : null]);
+
+  // Periodo común (resumen e informes)
+  const PERIODOS = [["mes", "Este mes"], ["trimestre", "Últimos 3 meses"], ["anio", "Este año"], ["todo", "Todo"]];
+  function rango(p) {
+    const hoy = new Date(); const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    if (p === "mes") return { desde: iso(new Date(hoy.getFullYear(), hoy.getMonth(), 1)), hasta: null };
+    if (p === "trimestre") return { desde: iso(new Date(hoy.getFullYear(), hoy.getMonth() - 2, 1)), hasta: null };
+    if (p === "anio") return { desde: `${hoy.getFullYear()}-01-01`, hasta: null };
+    return { desde: null, hasta: null };
+  }
+
+  // ====================================================================================
+  // RESUMEN (dashboard) + informe propio
+  // ====================================================================================
+  async function renderResumen() {
+    const turno = ++state.turno;
+    const { desde, hasta } = rango(state.periodo);
+    const r = await rpc("tienda_portal_resumen", { p_desde: desde, p_hasta: hasta });
+    const ac = r.acuerdo || {};
+    const seg = UI.segmentado(PERIODOS, state.periodo, (v) => { state.periodo = v; renderResumen().catch(fail); }, "Periodo");
+    const informe = el("button", { class: "ta-btn small ghost", type: "button", text: "Descargar informe (CSV)", onclick: () => run(() => descargarInforme(desde, hasta)) });
+    pintar(turno, head("Resumen", "Tus ventas, pedidos y aportes solidarios. Las cifras salen de los mismos registros que usa MCP930."),
+      el("div", { class: "ta-bar mt-bar" }, [seg, informe]),
+      el("h3", { class: "ta-h3", text: "Ventas" }),
+      el("div", { class: "ta-cards" }, [kpi("Ventas registradas", money(r.ventas_registradas), "Pedidos no cancelados"), kpi("Ventas pagadas", money(r.ventas_pagadas), "Pago confirmado por MCP930"),
+        kpi("Ventas completadas", money(r.ventas_completadas), "Pagadas y entregadas", "accent")]),
+      el("h3", { class: "ta-h3", text: "Pedidos" }),
+      el("div", { class: "ta-cards" }, [kpi("Pedidos recibidos", String(r.pedidos_recibidos)), kpi("Pendientes de pago", String(r.pendientes_pago)), kpi("Pendientes de entrega", String(r.pendientes_entrega)),
+        kpi("Completados", String(r.completados)), kpi("Artículos activos", String(r.articulos_activos), "Publicados o agotados")]),
+      el("h3", { class: "ta-h3", text: "Aporte solidario" }),
+      el("div", { class: "ta-cards" }, [kpi("Aporte generado", money(r.aporte_generado), "De ventas pagadas"), kpi("Aporte exigible", money(r.aporte_exigible), "De ventas pagadas y entregadas"),
+        kpi("Aporte recibido", money(r.aporte_recibido), "Conciliado por MCP930"), kpi("Aporte pendiente", money(r.aporte_pendiente), "Total pendiente (todas las fechas)", "hl"),
+        Number(r.creditos) > 0 ? kpi("Créditos a tu favor", money(r.creditos)) : null]),
+      el("div", { class: "ta-card mt-acuerdo" }, [el("h3", { text: "Tu acuerdo solidario" }),
+        el("p", { text: ac.modo === "general" ? `Aporte solidario general del ${UI.pct(ac.pct)} sobre la venta neta (sin ITBIS) de todos tus artículos.` : "Aporte solidario definido por MCP930 en cada artículo." }),
+        el("p", { class: "muted", text: "Lo gestiona MCP930. Cualquier cambio se te notifica, se justifica y solo se aplica a pedidos nuevos." })]));
+  }
+  // CSV con fórmulas neutralizadas (una celda que empieza por = + - @ se antepone con ').
+  const celda = (v) => { let s = v == null ? "" : String(v); if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`; return `"${s.replace(/"/g, '""')}"`; };
+  async function descargarInforme(desde, hasta) {
+    const ops = (await rpc("tienda_portal_pedidos", { p_desde: desde, p_hasta: hasta })) || [];
+    const filas = [["Referencia", "Pedido", "Fecha", "Estado", "Pago", "Artículo", "SKU", "Talla", "Color", "Cantidad", "Precio unitario", "Descuento", "ITBIS", "Total", "Aporte %", "Aporte"]];
+    ops.forEach((o) => (o.lineas || []).forEach((l) => filas.push([o.referencia, o.pedido, fmtDia(o.fecha), (ESTADO_OP[o.estado] || [o.estado])[0], (ESTADO_PAGO[o.estado_pago] || [o.estado_pago])[0],
+      l.nombre, l.sku, l.talla, l.color, l.cantidad, l.precio_unitario, l.descuento, l.itbis, l.total, l.aporte_pct, l.aporte])));
+    const csv = "﻿" + filas.map((f) => f.map(celda).join(";")).join("\r\n");
+    const a = el("a", { href: URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" })), download: `mi-tienda-solidaria-${state.perfil.codigo}-${desde || "todo"}.csv` });
+    document.body.appendChild(a); a.click(); a.remove(); toast(`Informe descargado · ${filas.length - 1} líneas`);
+  }
+
+  // ====================================================================================
+  // MIS ARTÍCULOS (creación compartida; revisión selectiva)
+  // ====================================================================================
+  async function renderArticulos() {
+    const turno = ++state.turno;
+    const arts = (await rpc("tienda_portal_articulos")) || [];
+    const q = el("input", { type: "search", placeholder: "Buscar por nombre o SKU…", "aria-label": "Buscar artículos" });
+    const est = el("select", { "aria-label": "Estado" }, [el("option", { value: "", text: "Todos los estados" }), ...Object.entries(ESTADO_ART).map(([k, [t]]) => el("option", { value: k, text: t }))]);
+    const list = el("div", { class: "ta-list" });
+    const draw = () => {
+      const t = q.value.trim().toLowerCase();
+      const rows = arts.filter((a) => (!t || a.nombre.toLowerCase().includes(t) || a.sku.toLowerCase().includes(t)) && (!est.value || a.estado_visible === est.value));
+      list.replaceChildren(...(rows.length ? rows.map(filaArticulo) : [el("div", { class: "t-empty" }, [el("h2", { text: arts.length ? "Sin resultados" : "Todavía no tienes artículos" }),
+        el("p", { text: arts.length ? "Prueba con otro filtro." : "Crea tu primer artículo: MCP930 lo revisará antes de publicarlo." })])]));
+    };
+    q.addEventListener("input", draw); est.addEventListener("change", draw);
+    pintar(turno, head("Mis artículos", "Precio, descuento, tallas, colores y existencias se aplican al momento. Nombre, descripción, categoría e imágenes pasan por la revisión de MCP930.",
+      [el("button", { class: "ta-btn", type: "button", text: "Nuevo artículo", onclick: () => editorArticulo(null) })]),
+      el("div", { class: "ta-bar" }, [q, est]), list);
+    draw();
+  }
+  function filaArticulo(a) {
+    const img = (a.imagenes || []).find((i) => i.principal) || (a.imagenes || [])[0];
+    const stock = (a.variantes || []).reduce((s, v) => s + Number(v.cantidad || 0) - Number(v.reservada || 0), 0);
+    const acts = el("div", { class: "acts" }, [el("button", { class: "ta-btn small ghost", type: "button", text: "Ver y editar", onclick: () => editorArticulo(a) })]);
+    if (["borrador", "rechazado"].includes(a.estado_visible)) acts.appendChild(el("button", { class: "ta-btn small", type: "button", text: "Solicitar publicación", onclick: () => run(() => enviarRevision(a)) }));
+    if (["publicado", "agotado", "publicado_cambios"].includes(a.estado_visible)) acts.appendChild(el("button", { class: "ta-btn small soft", type: "button", text: "Retirar", onclick: () => run(() => cambiarVisible(a, false)) }));
+    if (a.estado_visible === "retirado") acts.appendChild(el("button", { class: "ta-btn small soft", type: "button", text: "Volver a publicar", onclick: () => run(() => cambiarVisible(a, true)) }));
+    return el("div", { class: "ta-row" }, [img ? el("img", { class: "thumb", src: img.url, alt: "" }) : el("div", { class: "thumb", "aria-hidden": "true" }),
+      el("div", {}, [el("h3", { text: a.nombre }), el("small", { text: `${a.sku} · ${money(T.precioConDescuento(a))}${Number(a.descuento_pct) > 0 ? ` (−${UI.pct(a.descuento_pct)})` : ""} sin ITBIS · ${stock} disponibles` }),
+        a.revision_motivo && a.revision_estado === "rechazada" ? el("small", { class: "reserva", text: `Motivo de MCP930: ${a.revision_motivo}` }) : null,
+        el("div", { class: "meta" }, [badge(ESTADO_ART, a.estado_visible), a.aporte_pct != null ? el("span", { class: "ta-tag accent", text: `Aporte solidario ${UI.pct(a.aporte_pct)}` }) : el("span", { class: "ta-tag", text: "Aporte: lo fija MCP930" })])]),
+      acts]);
+  }
+  async function enviarRevision(a) {
+    const ok = await ask({ title: "Solicitar publicación", text: `MCP930 revisará «${a.nombre}» y te avisará cuando esté publicado o si necesita cambios.`, confirmLabel: "Solicitar publicación" });
+    if (!ok) return;
+    await rpc("tienda_portal_articulo_enviar", { p_id: a.id }); await procesarAvisos(); toast("Enviado a revisión"); await renderArticulos();
+  }
+  async function cambiarVisible(a, visible) {
+    const ok = await ask({ title: visible ? "Volver a publicar" : "Retirar temporalmente", text: visible ? `«${a.nombre}» vuelve a verse en la tienda con su versión aprobada.` : `«${a.nombre}» deja de verse en la tienda hasta que lo vuelvas a publicar. Los pedidos ya hechos no cambian.`, confirmLabel: visible ? "Publicar" : "Retirar" });
+    if (!ok) return;
+    await rpc("tienda_portal_articulo_visible", { p_id: a.id, p_visible: visible }); toast(visible ? "Publicado de nuevo" : "Retirado de la tienda"); await renderArticulos();
+  }
+  const nombreArchivo = (f) => { const ext = (f.type.split("/")[1] || "jpg").replace("jpeg", "jpg"); return `foto-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`; };
+  function editorArticulo(a) {
+    const isNew = !a;
+    const p = (a && a.contenido_pendiente) || {};
+    const d = a ? { ...a, nombre: p.nombre ?? a.nombre, descripcion: p.descripcion ?? a.descripcion, categoria_id: p.categoria_id ?? a.categoria_id } : { precio: "", descuento_pct: 0 };
+    const bloqueado = a && a.estado_visible === "desactivado";
+    const imagenesBase = p.imagenes ? p.imagenes.map((i) => ({ id: i.url, url: i.url, principal: !!i.principal })) : ((a && a.imagenes) || []).map((i) => ({ id: i.id, url: i.url, principal: i.principal }));
+    const model = { usa: !!(a && a.usa_variantes), variantes: ((a && a.variantes) || []).map((v) => ({ ...v })), imagenes: imagenesBase };
+    if (!model.variantes.length) model.variantes.push({ id: null, talla: "", color: "", cantidad: 0, reservada: 0 });
+    const simbolo = state.config.simbolo || "RD$";
+    const f = { nombre: el("input", { type: "text", maxlength: "160", value: d.nombre || "" }), descripcion: el("textarea", { rows: "4", maxlength: "4000" }),
+      categoria: UI.combobox({ ariaLabel: "Categoría", placeholder: "Elige una categoría", value: d.categoria_id || "", options: state.categorias.filter((c) => c.activa).map((c) => ({ value: c.id, label: c.nombre })) }),
+      precio: UI.importe({ value: d.precio ?? "", simbolo, ariaLabel: "Precio unitario" }), descuento: UI.porcentaje({ value: d.descuento_pct ?? 0, ariaLabel: "Descuento" }) };
+    f.descripcion.value = d.descripcion || "";
+    const enRevision = a && a.aprobado_at;
+    const C = { nombre: UI.campo("Nombre", f.nombre, { required: true, hint: enRevision ? "Un cambio pasa a revisión de MCP930." : null }),
+      descripcion: UI.campo("Descripción", f.descripcion, { required: true, full: true }), categoria: UI.campo("Categoría", f.categoria, { required: true }),
+      precio: UI.campo(`Precio unitario sin ITBIS (${state.config.moneda || "DOP"})`, f.precio, { required: true, hint: "Se aplica al momento." }),
+      descuento: UI.campo("Descuento", f.descuento, { hint: "De 0 % a 100 %. Se aplica al momento." }) };
+    const itbis = a ? a.itbis_pct : (state.config.itbis_pct_default ?? 18);
+    const aporte = a ? a.aporte_pct : (state.perfil.aporte_modo === "general" ? state.perfil.aporte_pct : null);
+    const calc = el("div", { class: "ta-calc", "aria-live": "polite" });
+    const drawCalc = () => {
+      const pr = Number(f.precio.input.value), ds = Number(f.descuento.input.value) || 0;
+      if (f.precio.input.value === "" || !(pr >= 0)) { calc.replaceChildren(el("small", { text: "Introduce el precio para ver el desglose por unidad." })); return; }
+      const c = T.calcLine({ precio: pr, descuento_pct: ds, itbis_pct: itbis }, 1);
+      const ap = aporte != null ? Math.round(Math.round(c.neta * 100) * Number(aporte) / 100) / 100 : null;
+      calc.replaceChildren(el("strong", { text: "Desglose por unidad (informativo)" }),
+        el("div", {}, [el("span", { text: "Importe neto" }), el("span", { text: money(c.neta) })]), el("div", {}, [el("span", { text: `ITBIS ${UI.pct(itbis)} (lo fija MCP930)` }), el("span", { text: money(c.itbis) })]),
+        el("div", {}, [el("span", { text: "Precio al comprador" }), el("span", { text: money(c.total) })]),
+        el("div", { class: "hl" }, [el("span", { text: aporte != null ? `Aporte solidario ${UI.pct(aporte)}` : "Aporte solidario: lo fija MCP930" }), el("span", { text: ap != null ? money(ap) : "—" })]));
+    };
+    [f.precio.input, f.descuento.input].forEach((n) => n.addEventListener("input", drawCalc));
+    const err = el("p", { class: "ui-field-error", role: "alert", hidden: true });
+    const inv = UI.editorInventario(model, { readOnly: bloqueado });
+    const ims = UI.editorImagenes(model, { readOnly: bloqueado, inputId: "mtImgFiles", onError: (m) => { err.textContent = m; err.hidden = false; } });
+    const guardar = el("button", { class: "ta-btn", type: "button", text: isNew ? "Guardar borrador" : "Guardar cambios" });
+    const guardarEnviar = (!a || !a.aprobado_at) && !(a && a.revision_estado === "pendiente") ? el("button", { class: "ta-btn soft", type: "button", text: "Guardar y solicitar publicación" }) : null;
+    const aviso = !a ? el("p", { class: "ta-note", text: "Se guarda como borrador. Cuando esté listo (con al menos una imagen y existencias), solicita la publicación: MCP930 lo revisa." })
+      : el("div", { class: "mt-estado" }, [badge(ESTADO_ART, a.estado_visible),
+        a.contenido_pendiente ? el("p", { class: "ta-note", text: "Hay cambios de contenido en revisión. Mientras tanto la tienda muestra la versión aprobada; aquí ves tu propuesta." }) : null,
+        a.revision_estado === "rechazada" && a.revision_motivo ? el("p", { class: "ta-alert", text: `MCP930 pidió cambios: ${a.revision_motivo}` }) : null,
+        bloqueado ? el("p", { class: "ta-alert", text: "MCP930 desactivó este artículo: no se puede modificar. Contacta con el equipo." }) : null]);
+    const dlg = openModal(isNew ? "Nuevo artículo" : a.nombre, el("div", {}, [aviso,
+      UI.seccion("Información general", [C.nombre, C.categoria, C.descripcion]),
+      UI.seccion("Precio", [C.precio, C.descuento, el("div", { class: "full" }, [calc])], "El ITBIS y el aporte solidario los fija MCP930 según tu acuerdo."),
+      el("section", { class: "ui-section" }, [el("h3", { class: "ui-section-title", text: "Imágenes" }), el("p", { class: "ui-section-desc", text: enRevision ? "Los cambios de imágenes pasan a revisión." : "La primera marcada como principal es la portada." }), el("div", { style: "margin-top:12px" }, [ims.nodo])]),
+      el("section", { class: "ui-section" }, [el("h3", { class: "ui-section-title", text: "Inventario" }), el("p", { class: "ui-section-desc", text: "Tallas, colores y existencias se aplican al momento. Lo reservado por pedidos sin pagar no se puede quitar." }), inv.nodo]),
+      err, bloqueado ? null : el("div", { class: "ta-dialog-actions" }, [el("button", { class: "ta-btn ghost", type: "button", text: "Cancelar", onclick: () => dlg.close() }), guardarEnviar, guardar])]), { wide: true });
+    if (bloqueado) dlg.overlay.querySelectorAll("input,textarea,button.ui-combo-btn").forEach((n) => { n.disabled = true; });
+    inv.draw(); ims.draw(); drawCalc();
+    const validar = () => {
+      let n = 0; const set = (k, m) => { C[k].setError(m); if (m) n += 1; };
+      const pr = f.precio.input.value === "" ? NaN : Number(f.precio.input.value), ds = Number(f.descuento.input.value);
+      set("nombre", f.nombre.value.trim() ? "" : "El nombre es obligatorio."); set("descripcion", f.descripcion.value.trim() ? "" : "La descripción es obligatoria.");
+      set("categoria", f.categoria.value ? "" : "Elige una categoría."); set("precio", pr >= 0 && Math.round(pr * 100) === pr * 100 ? "" : "Indica un precio de 0 o más, con hasta 2 decimales.");
+      set("descuento", ds >= 0 && ds <= 100 ? "" : "El descuento debe estar entre 0 % y 100 %.");
+      const otros = [];
+      if (model.usa && !model.variantes.some((v) => v.talla || v.color)) otros.push("Elige al menos una talla o un color.");
+      model.variantes.forEach((v) => { const q = Number(v.cantidad); if (!Number.isInteger(q) || q < 0) otros.push("Las existencias deben ser números enteros de 0 o más."); if (v.reservada > q) otros.push("Las existencias no pueden ser menores que las unidades reservadas."); });
+      return { n, otros: [...new Set(otros)] };
+    };
+    const enviar = (solicitar) => run(async () => {
+      err.hidden = true;
+      const { n, otros } = validar();
+      if (n || otros.length) { err.textContent = [n ? (n > 1 ? `Revisa los ${n} campos marcados.` : "Revisa el campo marcado.") : "", ...otros].filter(Boolean).join(" "); err.hidden = false; return; }
+      [guardar, guardarEnviar].forEach((b) => { if (b) b.disabled = true; }); guardar.textContent = "Guardando…";
+      const subidas = [];
+      try {
+        const carpeta = `tienda/colaboradores/${state.perfil.id}`;
+        for (const im of model.imagenes) if (im.file) { const ff = new File([im.file], nombreArchivo(im.file), { type: im.file.type }); im.url = await S.uploadImageToSupabaseBucket(ff, "mcp930-images", carpeta); subidas.push(im.url); im.file = null; }
+        const datos = { nombre: f.nombre.value.trim(), descripcion: f.descripcion.value.trim(), categoria_id: f.categoria.value, precio: Number(f.precio.input.value), descuento_pct: Number(f.descuento.input.value) || 0 };
+        const variantes = (model.usa ? model.variantes.filter((v) => v.talla || v.color) : model.variantes.slice(0, 1)).map((v) => ({ id: v.id || null, talla: model.usa ? v.talla : "", color: model.usa ? v.color : "", cantidad: Number(v.cantidad) }));
+        const imagenes = model.imagenes.map((im, i) => ({ url: im.url, orden: i, principal: !!im.principal }));
+        const id = await rpc("tienda_portal_articulo_guardar", { p_id: a ? a.id : null, p_datos: datos, p_variantes: variantes, p_imagenes: imagenes });
+        if (solicitar) await rpc("tienda_portal_articulo_enviar", { p_id: id });
+        await procesarAvisos();
+        dlg.close(); toast(solicitar ? "Guardado y enviado a revisión" : (enRevision && (datos.nombre !== a.nombre || datos.descripcion !== a.descripcion || datos.categoria_id !== a.categoria_id) ? "Guardado · los cambios de contenido quedan en revisión" : "Cambios guardados"));
+        await renderArticulos();
+      } catch (e) {
+        if (subidas.length) { const paths = subidas.map((u) => decodeURIComponent((u.match(/\/object\/public\/mcp930-images\/(.+)$/) || [])[1] || "")).filter(Boolean); try { await client().storage.from("mcp930-images").remove(paths); } catch (_) { /* mejor esfuerzo */ } }
+        err.textContent = e.message; err.hidden = false; [guardar, guardarEnviar].forEach((b) => { if (b) b.disabled = false; }); guardar.textContent = isNew ? "Guardar borrador" : "Guardar cambios";
+      }
+    });
+    guardar.addEventListener("click", () => enviar(false));
+    if (guardarEnviar) guardarEnviar.addEventListener("click", () => enviar(true));
+  }
+
+  // ====================================================================================
+  // PEDIDOS Y VENTAS (solo su parte; avisos operativos sin efecto financiero)
+  // ====================================================================================
+  const FILTRO_OP = [["", "Todos"], ["pago", "Pendientes de pago"], ["entrega", "Pendientes de entrega"], ["completados", "Completados"], ["cancelados", "Cancelados"]];
+  const enFiltro = (o, f) => !f || (f === "pago" && o.estado_pago === "pendiente" && !["cancelada", "expirada"].includes(o.estado))
+    || (f === "entrega" && o.estado_pago !== "pendiente" && !["entregada", "cancelada", "expirada"].includes(o.estado)) || (f === "completados" && o.estado === "entregada")
+    || (f === "cancelados" && ["cancelada", "expirada"].includes(o.estado));
+  function declaraciones(o) {
+    return [o.colab_pago_declarado_at && el("span", { class: "ta-tag", text: `Pago informado ${fmtDia(o.colab_pago_declarado_at)}` }), o.colab_entrega_declarada_at && el("span", { class: "ta-tag", text: `Entrega informada ${fmtDia(o.colab_entrega_declarada_at)}` }),
+      o.colab_cancelacion_solicitada_at && el("span", { class: "ta-tag", text: "Cancelación solicitada" }), o.colab_reembolso_solicitado_at && el("span", { class: "ta-tag", text: "Reembolso solicitado" })].filter(Boolean);
+  }
+  async function renderPedidos() {
+    const turno = ++state.turno;
+    const desde = el("input", { type: "date", "aria-label": "Desde" }), hasta = el("input", { type: "date", "aria-label": "Hasta" });
+    const filtro = el("select", { "aria-label": "Situación" }, FILTRO_OP.map(([k, t]) => el("option", { value: k, text: t })));
+    const list = el("div", { class: "ta-list" });
+    let ops = [];
+    const draw = () => {
+      const rows = ops.filter((o) => enFiltro(o, filtro.value));
+      list.replaceChildren(...(rows.length ? rows.map((o) => el("div", { class: "ta-row" }, [el("div", { class: "thumb", style: "display:grid;place-items:center;font-weight:700", text: "#" }),
+        el("div", {}, [el("h3", { text: o.referencia }), el("small", { text: `Pedido ${o.pedido} · ${fmtDate(o.fecha)} · ${o.comprador.nombre} ${o.comprador.apellido}` }),
+          el("small", { text: (o.lineas || []).map((l) => `${l.cantidad}× ${l.nombre}`).join(", ") }), el("small", { text: `Total ${money(o.total)} · aporte solidario ${money(o.aporte)}` }),
+          el("div", { class: "meta" }, [badge(ESTADO_OP, o.estado), badge(ESTADO_PAGO, o.estado_pago), ...declaraciones(o)])]),
+        el("div", { class: "acts" }, [el("button", { class: "ta-btn small ghost", type: "button", text: "Ver detalle", onclick: () => detallePedido(o, load) })])]))
+        : [el("div", { class: "t-empty" }, [el("h2", { text: "Sin pedidos" }), el("p", { text: ops.length ? "No hay pedidos con ese filtro." : "Cuando alguien compre tus artículos los verás aquí." })])]));
+    };
+    const load = async () => { ops = (await rpc("tienda_portal_pedidos", { p_desde: desde.value || null, p_hasta: hasta.value || null })) || []; draw(); };
+    [desde, hasta].forEach((n) => n.addEventListener("change", () => run(load))); filtro.addEventListener("change", draw);
+    await load();
+    pintar(turno, head("Pedidos y ventas", "Solo tu parte de cada pedido. Lo que informes aquí no cambia el estado oficial: MCP930 confirma pagos, entregas, cancelaciones y reembolsos."),
+      el("div", { class: "ta-bar" }, [UI.campo("Situación", filtro), UI.campo("Desde", desde), UI.campo("Hasta", hasta)]), list);
+  }
+  function detallePedido(o, recargar) {
+    const c = o.comprador || {};
+    const wa = T.whatsappUrl(c.nombre, o.pedido, c.telefono);
+    const declarar = (tipo, titulo, fields, texto) => run(async () => {
+      const r = await ask({ title: titulo, text: texto, confirmLabel: "Enviar a MCP930", fields }); if (!r) return;
+      await rpc("tienda_portal_operacion_declarar", { p_operacion: o.id, p_tipo: tipo, p_texto: r.t || null }); await procesarAvisos();
+      dlg.close(); toast("Informado a MCP930"); await recargar();
+    });
+    const activa = !["cancelada", "expirada"].includes(o.estado);
+    const acciones = el("div", { class: "ta-dialog-actions mt-acciones" }, [
+      activa && o.estado_pago === "pendiente" && !o.colab_pago_declarado_at ? el("button", { class: "ta-btn small", type: "button", text: "Informar pago recibido", onclick: () => declarar("pago", "Informar pago recibido", [{ key: "t", label: "Referencia del pago (opcional)", max: 200 }], "MCP930 lo verificará y confirmará el pago oficialmente.") }) : null,
+      activa && o.estado !== "entregada" && !o.colab_entrega_declarada_at ? el("button", { class: "ta-btn small soft", type: "button", text: "Informar entrega", onclick: () => declarar("entrega", "Informar entrega", [], "MCP930 confirmará la entrega oficialmente.") }) : null,
+      activa && o.estado_pago === "pendiente" && !o.colab_cancelacion_solicitada_at ? el("button", { class: "ta-btn small ghost", type: "button", text: "Solicitar cancelación", onclick: () => declarar("cancelacion", "Solicitar cancelación", [{ key: "t", type: "textarea", label: "Motivo", required: true, max: 500 }], "MCP930 decide y gestiona la cancelación.") }) : null,
+      activa && ["pagado", "reembolsado_parcial"].includes(o.estado_pago) && !o.colab_reembolso_solicitado_at ? el("button", { class: "ta-btn small ghost", type: "button", text: "Solicitar reembolso", onclick: () => declarar("reembolso", "Solicitar reembolso", [{ key: "t", type: "textarea", label: "Motivo", required: true, max: 500 }], "MCP930 decide y registra el reembolso.") }) : null]);
+    const dlg = openModal(o.referencia, el("div", {}, [
+      el("div", { class: "meta", style: "margin-bottom:12px" }, [badge(ESTADO_OP, o.estado), badge(ESTADO_PAGO, o.estado_pago), ...declaraciones(o)]),
+      el("section", { class: "ui-section" }, [el("h3", { class: "ui-section-title", text: "Comprador" }),
+        el("dl", { class: "ta-kv" }, [el("dt", { text: "Nombre" }), el("dd", { text: `${c.nombre} ${c.apellido}` }), el("dt", { text: "Teléfono" }), el("dd", {}, [UI.formatoTelefono(c.telefono), wa ? el("a", { href: wa, target: "_blank", rel: "noopener", class: "mt-wa", text: " · WhatsApp" }) : null]),
+          c.email ? el("dt", { text: "Correo" }) : null, c.email ? el("dd", { text: c.email }) : null])]),
+      el("section", { class: "ui-section" }, [el("h3", { class: "ui-section-title", text: "Artículos" }),
+        el("div", { class: "ta-table-wrap" }, [el("table", { class: "ta-table" }, [el("thead", {}, [el("tr", {}, ["Artículo", "Cant.", "Total", "Aporte"].map((h, i) => el("th", { class: i ? "num" : null, text: h })))]),
+          el("tbody", {}, (o.lineas || []).map((l) => el("tr", {}, [el("td", {}, [l.nombre, el("span", { class: "sub", text: [l.talla && `Talla ${l.talla}`, l.color].filter(Boolean).join(" · ") })]), el("td", { class: "num", text: String(l.cantidad) }),
+            el("td", { class: "num", text: money(l.total) }), el("td", { class: "num" }, [money(l.aporte), el("span", { class: "sub", text: UI.pct(l.aporte_pct) })])])))])])]),
+      el("section", { class: "ui-section" }, [el("h3", { class: "ui-section-title", text: "Importes" }),
+        el("dl", { class: "ta-kv" }, [el("dt", { text: "Venta neta" }), el("dd", { text: money(o.venta_neta) }), el("dt", { text: "ITBIS" }), el("dd", { text: money(o.itbis) }), el("dt", { text: "Total" }), el("dd", { text: money(o.total) }),
+          el("dt", { text: "Aporte solidario" }), el("dd", { text: money(o.aporte) }), el("dt", { text: "Liquidación" }), el("dd", { text: o.liquidacion ? `${o.liquidacion.numero} · ${(ESTADO_LIQ[o.liquidacion.estado] || [o.liquidacion.estado])[0]}` : "Sin liquidar" })])]),
+      o.colab_nota ? el("p", { class: "ta-note", text: `Tu nota: ${o.colab_nota}` }) : null,
+      acciones.children.length ? el("p", { class: "muted", text: "Avisos operativos para MCP930: no cambian el estado oficial ni los importes." }) : null, acciones.children.length ? acciones : null]), { wide: true });
+  }
+
+  // ====================================================================================
+  // APORTES Y LIQUIDACIONES (justificantes en carpeta privada del colaborador)
+  // ====================================================================================
+  async function renderAportes() {
+    const turno = ++state.turno;
+    const [r, liqs] = await Promise.all([rpc("tienda_portal_resumen", { p_desde: null, p_hasta: null }), rpc("tienda_portal_liquidaciones")]);
+    const list = el("div", { class: "ta-list" }, (liqs || []).length ? liqs.map(filaLiquidacion) : [el("div", { class: "t-empty" }, [el("h2", { text: "Sin liquidaciones" }), el("p", { text: "MCP930 prepara las liquidaciones de tus aportes según la frecuencia de tu acuerdo." })])]);
+    pintar(turno, head("Aportes y liquidaciones", "El aporte solidario se calcula sobre la venta neta (sin ITBIS) y se vuelve exigible con el pedido pagado y entregado."),
+      el("div", { class: "ta-cards" }, [kpi("Aporte generado", money(r.aporte_generado)), kpi("Aporte exigible", money(r.aporte_exigible)), kpi("Aporte recibido", money(r.aporte_recibido)), kpi("Aporte pendiente", money(r.aporte_pendiente), null, "hl")]),
+      el("h3", { class: "ta-h3", text: "Liquidaciones" }), list);
+  }
+  function filaLiquidacion(l) {
+    const saldo = l.saldo || {};
+    const puedePagar = ["validada", "conciliada_parcial"].includes(l.estado);
+    return el("div", { class: "ta-row" }, [el("div", { class: "thumb", style: "display:grid;place-items:center;font-weight:700", text: "Σ" }),
+      el("div", {}, [el("h3", { text: l.numero }), el("small", { text: `Preparada ${fmtDia(l.preparada_at)} · ${(l.operaciones || []).length} operaciones` }),
+        el("small", { text: `Aporte neto ${money(l.aporte_neto)}${saldo.pendiente != null ? ` · pendiente ${money(saldo.pendiente)}` : ""}` }),
+        ...(l.declarados || []).map((x) => el("small", {}, [`Pago informado ${money(x.importe)} · ${fmtDia(x.fecha)} · `, badge(ESTADO_DECL, x.estado), x.motivo ? ` ${x.motivo}` : ""])),
+        el("div", { class: "meta" }, [badge(ESTADO_LIQ, l.estado)])]),
+      el("div", { class: "acts" }, [puedePagar ? el("button", { class: "ta-btn small", type: "button", text: "Informar pago del aporte", onclick: () => run(() => informarAporte(l)) }) : null])]);
+  }
+  async function informarAporte(l) {
+    const r = await ask({ title: `Informar pago · ${l.numero}`, text: "Adjunta el justificante (PDF o imagen). MCP930 lo registrará como cobro con su doble validación.", confirmLabel: "Enviar justificante",
+      fields: [{ key: "importe", type: "number", label: `Importe pagado (${state.config.moneda || "DOP"})`, required: true, step: "0.01", min: "0.01", value: l.saldo && l.saldo.pendiente ? String(l.saldo.pendiente) : "" },
+        { key: "fecha", type: "date", label: "Fecha del pago", required: true, value: new Date().toISOString().slice(0, 10) }, { key: "ref", label: "Referencia (opcional)", max: 200 },
+        { key: "file", type: "file", label: "Justificante", required: true, accept: "application/pdf,image/jpeg,image/png,image/webp" }],
+      validate: (v) => (!(Number(v.importe) > 0) ? "Indica un importe mayor que 0." : !/^(application\/pdf|image\/(jpeg|png|webp))$/.test(v.file.type) ? "El justificante debe ser PDF, JPG, PNG o WebP." : v.file.size > 10 * 1024 * 1024 ? "El justificante supera los 10 MB." : "") });
+    if (!r) return;
+    const ext = r.file.type === "application/pdf" ? "pdf" : r.file.type.split("/")[1].replace("jpeg", "jpg");
+    const ruta = `aportes/${state.perfil.id}/${crypto.randomUUID()}.${ext}`;
+    await must(client().storage.from("tienda-justificantes").upload(ruta, r.file, { contentType: r.file.type, upsert: false }));
+    await rpc("tienda_portal_aporte_declarar", { p_liquidacion: l.id, p_importe: Number(r.importe), p_fecha: r.fecha, p_referencia: r.ref || null, p_ruta: ruta, p_nombre: r.file.name });
+    await procesarAvisos(); toast("Justificante enviado a MCP930"); await renderAportes();
+  }
+
+  // ====================================================================================
+  // AVISOS (misma cola de la tienda: avisos internos de esta cuenta)
+  // ====================================================================================
+  async function renderAvisos() {
+    const turno = ++state.turno;
+    const avisos = (await rpc("tienda_mis_avisos", { p_limite: 100 })) || [];
+    state.noLeidos = avisos.filter((a) => !a.leida).length; showTabs();
+    const marcar = state.noLeidos ? el("button", { class: "ta-btn small soft", type: "button", text: "Marcar todo como leído", onclick: () => run(async () => { await rpc("tienda_mis_avisos_leer", { p_id: null }); await renderAvisos(); }) }) : null;
+    pintar(turno, head("Avisos", "Aprobaciones, pedidos, cambios de tu acuerdo y liquidaciones.", marcar ? [marcar] : null),
+      avisos.length ? el("ul", { class: "ta-notifs" }, avisos.map((n) => el("li", { class: `ta-notif${n.leida ? "" : " nuevo"}` }, [el("span", { class: "ico", "aria-hidden": "true", text: n.leida ? "🔔" : "✨" }),
+        el("div", { class: "tit" }, [n.titulo || "Aviso", el("small", { text: ` · ${fmtDate(n.fecha)}` })]), n.leida ? pill("Leído", "") : pill("Nuevo", "info"),
+        n.cuerpo ? el("div", { class: "dest", text: n.cuerpo }) : null,
+        n.leida ? null : el("div", { class: "acts" }, [el("button", { class: "ta-btn small ghost", type: "button", text: "Marcar como leído", onclick: () => run(async () => { await rpc("tienda_mis_avisos_leer", { p_id: n.id }); await renderAvisos(); }) })])])))
+        : el("div", { class: "t-empty" }, [el("h2", { text: "Sin avisos" }), el("p", { text: "Aquí verás las novedades de tus artículos, pedidos y aportes." })]));
+  }
+
+  // ====================================================================================
+  // PERFIL (directo lo comercial; en revisión lo sensible; solo lectura el acuerdo)
+  // ====================================================================================
+  async function renderPerfil() {
+    const turno = ++state.turno;
+    state.perfil = await rpc("tienda_portal_perfil"); pintarHero();
+    const p = state.perfil; const pend = p.perfil_pendiente || {};
+    const kv = (pares) => el("dl", { class: "ta-kv" }, pares.filter(Boolean).flatMap(([k, v]) => [el("dt", { text: k }), el("dd", { text: v || "—" })]));
+    const redes = p.redes || {};
+    pintar(turno, head("Perfil", "Tus datos comerciales se actualizan al momento. Los datos legales, de pago y bancarios los revisa MCP930.",
+      [el("button", { class: "ta-btn", type: "button", text: "Editar perfil", onclick: () => editorPerfil() })]),
+      Object.keys(pend).length ? el("p", { class: "ta-note", text: `En revisión por MCP930 desde ${fmtDate(p.perfil_pendiente_at)}: ${Object.keys(pend).map((k) => CAMPO_PERFIL[k] || k).join(", ")}. Hasta entonces se mantienen los datos aprobados.` }) : null,
+      p.perfil_revision_motivo ? el("p", { class: "ta-alert", text: `MCP930 no aceptó tu último cambio de perfil: ${p.perfil_revision_motivo}` }) : null,
+      el("div", { class: "ta-card mt-sec" }, [el("h3", { text: "Datos comerciales" }), kv([["Nombre comercial", p.nombre_comercial], ["Descripción", p.descripcion_comercial], ["Dirección", p.direccion],
+        ["Teléfono para compradores", UI.formatoTelefono(p.telefono_publico)], ["Persona de contacto", p.contacto_nombre], ["Correo de contacto", p.contacto_email], ["Teléfono de contacto", UI.formatoTelefono(p.contacto_telefono)],
+        ["Redes", [redes.instagram && `Instagram ${redes.instagram}`, redes.facebook && `Facebook ${redes.facebook}`, redes.web].filter(Boolean).join(" · ")]])]),
+      el("div", { class: "ta-card mt-sec" }, [el("h3", { text: "Datos legales y de pago" }), el("p", { class: "muted", text: "Un cambio aquí lo revisa MCP930 antes de aplicarse." }),
+        kv([["Nombre legal", p.nombre_legal], ["País", UI.paisTexto(p.pais)], ["Instrucciones de pago", p.instrucciones_pago], ["Datos bancarios", p.datos_bancarios ? "Registrados" : ""]])]),
+      el("div", { class: "ta-card mt-sec" }, [el("h3", { text: "Acuerdo con MCP930 (solo lectura)" }),
+        kv([["Aporte solidario", p.aporte_modo === "general" ? `General del ${UI.pct(p.aporte_pct)}` : "Por artículo"], ["Frecuencia de liquidación", FRECUENCIA[p.frecuencia_liquidacion] || p.frecuencia_liquidacion], ["Moneda", p.moneda]])]),
+      el("div", { class: "ta-card mt-sec" }, [el("h3", { text: "Acceso" }), kv([["Correo de acceso", p.correo_acceso]]),
+        el("div", { class: "ta-dialog-actions mt-acciones" }, [el("button", { class: "ta-btn small ghost", type: "button", text: "Cambiar contraseña", onclick: () => run(cambiarClave) }),
+          el("button", { class: "ta-btn small ghost", type: "button", text: "Cambiar correo de acceso", onclick: () => run(cambiarCorreo) })])]));
+  }
+  function editorPerfil() {
+    const p = state.perfil; const pend = p.perfil_pendiente || {}; const redes = p.redes || {};
+    const txt = (v, max, extra) => el("input", { type: "text", maxlength: String(max), value: v || "", ...(extra || {}) });
+    const area = (v, max) => { const a = el("textarea", { rows: "3", maxlength: String(max) }); a.value = v || ""; return a; };
+    const f = { nombre_comercial: txt(p.nombre_comercial, 120), descripcion_comercial: area(p.descripcion_comercial, 1000), direccion: txt(p.direccion, 300),
+      telefono_publico: UI.telefono({ value: p.telefono_publico || "", pais: p.pais || "DO", ariaLabel: "Teléfono para compradores" }), contacto_nombre: txt(p.contacto_nombre, 120, { autocomplete: "name" }),
+      contacto_email: el("input", { type: "email", inputmode: "email", autocomplete: "email", autocapitalize: "off", spellcheck: "false", maxlength: "200", value: p.contacto_email || "" }),
+      contacto_telefono: UI.telefono({ value: p.contacto_telefono || "", pais: p.pais || "DO", ariaLabel: "Teléfono de contacto" }),
+      instagram: txt(redes.instagram, 100, { placeholder: "@usuario" }), facebook: txt(redes.facebook, 200), web: el("input", { type: "url", maxlength: "300", value: redes.web || "", placeholder: "https://" }),
+      nombre_legal: txt(pend.nombre_legal ?? p.nombre_legal, 200), pais: UI.comboPais(pend.pais ?? p.pais ?? "", { allowEmpty: true, placeholder: "Elige tu país" }),
+      instrucciones_pago: area(pend.instrucciones_pago ?? p.instrucciones_pago, 1000), datos_bancarios: area(pend.datos_bancarios ?? p.datos_bancarios, 1000) };
+    let logoFile = null; let logoUrl = p.logo_url || "";
+    const logoPrev = el("div", { class: "mt-logo-edit" });
+    const drawLogo = () => logoPrev.replaceChildren(logoUrl || logoFile ? el("img", { src: logoFile ? URL.createObjectURL(logoFile) : logoUrl, alt: "Logotipo", class: "mt-logo" }) : el("span", { class: "mt-logo ph", text: "Logo" }),
+      el("label", { class: "ta-btn small ghost", for: "mtLogo" }, ["Cambiar logotipo", el("input", { type: "file", id: "mtLogo", class: "sr-only", accept: "image/jpeg,image/png,image/webp", onchange: (e) => { const fl = e.target.files && e.target.files[0]; if (fl && /^image\/(jpeg|png|webp)$/.test(fl.type) && fl.size <= 5 * 1024 * 1024) { logoFile = fl; drawLogo(); } else if (fl) toast("El logotipo debe ser JPG, PNG o WebP de hasta 5 MB."); } })]),
+      logoUrl || logoFile ? el("button", { class: "ta-btn small ghost", type: "button", text: "Quitar", onclick: () => { logoFile = null; logoUrl = ""; drawLogo(); } }) : null);
+    drawLogo();
+    const C = { nombre_comercial: UI.campo("Nombre comercial", f.nombre_comercial, { required: true, hint: "Es el nombre que ve el comprador." }), descripcion_comercial: UI.campo("Descripción", f.descripcion_comercial, { optional: true, full: true }),
+      direccion: UI.campo("Dirección", f.direccion, { optional: true, full: true }), telefono_publico: UI.campo("Teléfono para compradores", f.telefono_publico, { optional: true }),
+      contacto_nombre: UI.campo("Persona de contacto", f.contacto_nombre, { optional: true }), contacto_email: UI.campo("Correo de contacto comercial", f.contacto_email, { required: true, hint: "Es distinto del correo de acceso; puedes usar la misma dirección." }),
+      contacto_telefono: UI.campo("Teléfono de contacto (WhatsApp)", f.contacto_telefono, { required: true }), instagram: UI.campo("Instagram", f.instagram, { optional: true }),
+      facebook: UI.campo("Facebook", f.facebook, { optional: true }), web: UI.campo("Sitio web", f.web, { optional: true }),
+      nombre_legal: UI.campo("Nombre legal", f.nombre_legal, { optional: true }), pais: UI.campo("País", f.pais, { optional: true }),
+      instrucciones_pago: UI.campo("Instrucciones de pago", f.instrucciones_pago, { optional: true, full: true, hint: "Se muestran al comprador en su orden." }),
+      datos_bancarios: UI.campo("Datos bancarios", f.datos_bancarios, { optional: true, full: true, hint: "Solo para MCP930 (no se publican)." }) };
+    const err = el("p", { class: "ui-field-error", role: "alert", hidden: true });
+    const save = el("button", { class: "ta-btn", type: "button", text: "Guardar perfil" });
+    const dlg = openModal("Editar perfil", el("div", {}, [
+      el("section", { class: "ui-section" }, [el("h3", { class: "ui-section-title", text: "Logotipo" }), logoPrev]),
+      UI.seccion("Datos comerciales", [C.nombre_comercial, C.direccion, C.descripcion_comercial], "Se actualizan al momento."),
+      UI.seccion("Contacto", [C.contacto_nombre, C.contacto_email, C.contacto_telefono, C.telefono_publico]),
+      UI.seccion("Redes", [C.instagram, C.facebook, C.web]),
+      UI.seccion("Datos legales y de pago", [C.nombre_legal, C.pais, C.instrucciones_pago, C.datos_bancarios], "Un cambio aquí lo revisa MCP930 antes de aplicarse."),
+      err, el("div", { class: "ta-dialog-actions" }, [el("button", { class: "ta-btn ghost", type: "button", text: "Cancelar", onclick: () => dlg.close() }), save])]), { wide: true });
+    save.addEventListener("click", () => run(async () => {
+      err.hidden = true; let n = 0; const set = (k, m) => { C[k].setError(m); if (m) n += 1; };
+      const email = UI.normalizarEmail(f.contacto_email.value).toLowerCase(); f.contacto_email.value = email;
+      set("nombre_comercial", f.nombre_comercial.value.trim() ? "" : "El nombre comercial es obligatorio."); set("contacto_email", UI.errorEmail(email, true));
+      const tel = {}; for (const k of ["telefono_publico", "contacto_telefono"]) { const r = f[k].analizar(); set(k, k === "contacto_telefono" && r.empty ? "El teléfono de contacto es obligatorio." : r.empty ? "" : r.error); tel[k] = r.empty ? "" : r.e164; }
+      const web = f.web.value.trim(); set("web", !web || /^https?:\/\/[^\s]+\.[^\s]+$/i.test(web) ? "" : "Escribe la dirección completa, empezando por https://");
+      if (n) { err.textContent = n > 1 ? `Revisa los ${n} campos marcados.` : "Revisa el campo marcado."; err.hidden = false; return; }
+      if (logoFile) logoUrl = await S.uploadImageToSupabaseBucket(new File([logoFile], nombreArchivo(logoFile), { type: logoFile.type }), "mcp930-images", `tienda/colaboradores/${p.id}`);
+      const val = { logo_url: logoUrl, nombre_comercial: f.nombre_comercial.value.trim(), descripcion_comercial: f.descripcion_comercial.value.trim(), direccion: f.direccion.value.trim(),
+        telefono_publico: tel.telefono_publico, contacto_nombre: f.contacto_nombre.value.trim(), contacto_email: email, contacto_telefono: tel.contacto_telefono };
+      const datos = {}; Object.entries(val).forEach(([k, v]) => { if (v !== (p[k] || "")) datos[k] = v; });
+      const nuevasRedes = { instagram: f.instagram.value.trim(), facebook: f.facebook.value.trim(), web }; Object.keys(nuevasRedes).forEach((k) => { if (!nuevasRedes[k]) delete nuevasRedes[k]; });
+      if (JSON.stringify(nuevasRedes) !== JSON.stringify(Object.fromEntries(Object.entries(redes).filter(([, v]) => v)))) datos.redes = nuevasRedes;
+      const sens = { nombre_legal: f.nombre_legal.value.trim(), pais: f.pais.value || "", instrucciones_pago: f.instrucciones_pago.value.trim(), datos_bancarios: f.datos_bancarios.value.trim() };
+      Object.entries(sens).forEach(([k, v]) => { const actual = pend[k] ?? p[k] ?? ""; if (v !== actual) datos[k] = v; });
+      if (!Object.keys(datos).length) { dlg.close(); return; }
+      const r = await rpc("tienda_portal_perfil_guardar", { p_datos: datos });
+      dlg.close(); toast((r.en_revision || []).length ? "Guardado · los datos legales y de pago quedan en revisión" : "Perfil actualizado"); await renderPerfil();
+    }));
+  }
+  async function cambiarClave() {
+    const r = await ask({ title: "Cambiar contraseña", confirmLabel: "Cambiar", fields: [{ key: "a", type: "password", label: "Nueva contraseña", required: true, max: 72 }, { key: "b", type: "password", label: "Repite la contraseña", required: true, max: 72 }],
+      validate: (v) => (v.a.length < 8 ? "Usa al menos 8 caracteres." : v.a !== v.b ? "Las contraseñas no coinciden." : "") });
+    if (!r) return;
+    const { error } = await client().auth.updateUser({ password: r.a }); if (error) throw new Error(error.message); toast("Contraseña actualizada");
+  }
+  async function cambiarCorreo() {
+    const r = await ask({ title: "Cambiar correo de acceso", text: "Recibirás un enlace de confirmación en el correo nuevo. Hasta confirmarlo sigues entrando con el actual.", confirmLabel: "Enviar confirmación",
+      fields: [{ key: "e", type: "email", label: "Correo nuevo", required: true, max: 200 }], validate: (v) => UI.errorEmail(UI.normalizarEmail(v.e), true) });
+    if (!r) return;
+    const { error } = await client().auth.updateUser({ email: UI.normalizarEmail(r.e).toLowerCase() }); if (error) throw new Error(error.message); toast("Revisa tu correo nuevo para confirmar el cambio");
+  }
+
+  // ====================================================================================
+  // ARRANQUE
+  // ====================================================================================
+  async function boot() {
+    if (!S.hasSupabaseConfig()) { $("loading").hidden = true; $("loginBox").hidden = false; $("loginError").textContent = "Falta la configuración de Supabase."; $("loginError").hidden = false; return; }
+    $("loginForm").addEventListener("submit", (e) => { e.preventDefault(); run(async () => {
+      $("loginError").hidden = true;
+      const { error } = await client().auth.signInWithPassword({ email: $("loginEmail").value.trim(), password: $("loginPass").value });
+      if (error) { $("loginError").textContent = "Correo o contraseña incorrectos."; $("loginError").hidden = false; return; }
+      $("loginPass").value = ""; await enter();
+    }); });
+    $("signOut").addEventListener("click", () => run(async () => { await client().auth.signOut(); state.perfil = null; state.tab = "resumen"; show("login"); }));
+    await run(enter);
+  }
+  document.addEventListener("DOMContentLoaded", boot);
+})();

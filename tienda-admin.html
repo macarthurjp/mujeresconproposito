@@ -9,8 +9,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Manrope:wght@400;500;600;700&display=swap" />
-  <link rel="stylesheet" href="assets/css/tienda.css?v=20261205-1" />
-  <link rel="stylesheet" href="assets/css/tienda-admin.css?v=20261205-1" />
+  <link rel="stylesheet" href="assets/css/tienda.css?v=20261204-premium-notes-2" />
+  <link rel="stylesheet" href="assets/css/tienda-admin.css?v=20261204-profile-premium-1" />
 </head>
 <body class="tienda tadmin">
   <header class="t-header">
@@ -26,6 +26,10 @@
       <form id="loginForm" class="t-form">
         <label class="f">Correo<input type="email" id="loginEmail" autocomplete="username" required /></label>
         <label class="f">Contraseña<input type="password" id="loginPass" autocomplete="current-password" required /></label>
+        <div class="ta-login-options">
+          <label class="ta-remember" for="rememberLogin"><input type="checkbox" id="rememberLogin" /> <span>Recordar mi correo</span></label>
+          <button type="button" class="ta-forgot" id="forgotLoginPassword">Olvidé mi contraseña</button>
+        </div>
         <p class="t-error" id="loginError" role="alert" hidden></p>
         <button class="t-btn" type="submit">Entrar</button>
       </form>
@@ -46,7 +50,9 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="assets/js/script-loader.js"></script>
   <script src="assets/js/supabase.js"></script>
-  <script src="assets/js/tienda-core.js?v=20261205-1"></script>
-  <script src="assets/js/tienda-admin.js?v=20261207-1"></script>
+  <script src="assets/vendor/libphonenumber-js-1.13.18.min.js"></script>
+  <script src="assets/js/tienda-core.js?v=20261204-premium-notes-2"></script>
+  <script src="assets/js/tienda-ui.js?v=20261204-premium-notes-2"></script>
+  <script src="assets/js/tienda-admin.js?v=20261204-auditoria-cierre-1"></script>
 </body>
 </html>

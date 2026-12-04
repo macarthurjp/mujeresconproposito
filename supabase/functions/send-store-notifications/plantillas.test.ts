@@ -1,4 +1,4 @@
-// Pruebas sin red de las plantillas de correo de la tienda (RC6: agrupación por vendedor; el comprador nunca ve aportes).
+// Pruebas sin red de las plantillas de correo de la tienda (RC6: agrupación por colaborador; el comprador nunca ve aportes).
 import { assert, assertEquals, assertStringIncludes } from "jsr:@std/assert@1";
 import { adminEmail, buyerEmail, grupos, type Orden } from "./plantillas.ts";
 
@@ -22,19 +22,19 @@ function orden(ops: boolean): Orden {
   };
 }
 
-Deno.test("grupos: una operación por vendedor, en orden de referencia, con sus líneas", () => {
+Deno.test("grupos: una operación por colaborador, en orden de referencia, con sus líneas", () => {
   const g = grupos(orden(true));
   assertEquals(g.map((x) => x.op?.referencia), ["MCP-2026-000123-V0001", "MCP-2026-000123-V0002"]);
   assertEquals(g.map((x) => x.lineas.length), [1, 2]);
 });
 
-Deno.test("comprador: agrupado por vendedor, con importe e instrucciones; sin aporte y con HTML escapado", () => {
+Deno.test("comprador: agrupado por colaborador, con importe e instrucciones; sin aporte y con HTML escapado", () => {
   const { html, subject } = buyerEmail(orden(true), SITE);
   assertStringIncludes(subject, "MCP-2026-000123");
   assertStringIncludes(html, "Taller A");
   assertStringIncludes(html, "Taller B");
   assertStringIncludes(html, "Transferencia cuenta B");
-  assertStringIncludes(html, "2 vendedores");
+  assertStringIncludes(html, "2 colaboradores");
   assertStringIncludes(html, "RD$ 1,850.00");
   assert(!/aporte/i.test(html), "el comprador no debe ver el aporte");
   assert(!html.includes("555.00") && !html.includes("615.00"), "ningún importe de aporte");
@@ -47,12 +47,12 @@ Deno.test("administración: aporte estimado por operación y total", () => {
   assertStringIncludes(html, "Aporte estimado (se exige al entregar)");
   assertStringIncludes(html, "RD$ 555.00");
   assertStringIncludes(html, "RD$ 360.00");
-  assertStringIncludes(html, "2 vendedores");
+  assertStringIncludes(html, "2 colaboradores");
 });
 
 Deno.test("pedido sin operaciones (compatibilidad): tabla única como en RC5", () => {
   const { html } = buyerEmail(orden(false), SITE);
   assertStringIncludes(html, "Camiseta");
-  assert(!html.includes("Importe de este vendedor"));
+  assert(!html.includes("Importe de este colaborador"));
   assert(!/aporte/i.test(html));
 });

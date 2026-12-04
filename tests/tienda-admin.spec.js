@@ -11,7 +11,7 @@ const UID = "99999999-9999-9999-9999-999999999999";
 const ALL = ["store_articles.view", "store_articles.create", "store_articles.edit", "store_articles.delete", "store_articles.publish",
   "store_orders.view", "store_orders.status", "store_orders.confirm_payment", "store_orders.cancel", "store_orders.deliver",
   "store_finance.view", "store_finance.contributions", "store_finance.settle", "store_finance.export", "store_settings.recipients", "store_settings.params",
-  "store_vendors.view", "store_vendors.manage", "store_finance.refund", "store_finance.prepare", "store_finance.receipts", "store_finance.adjust"];
+  "store_vendors.view", "store_vendors.manage", "store_finance.refund", "store_finance.prepare", "store_finance.receipts", "store_finance.adjust", "store_agreements.manage"];
 const FIN_ALL = ["adjust", "contributions", "export", "prepare", "receipts", "refund", "settle", "view"];
 const VENDEDORES = [{ id: "vd1", codigo: "V0001", nombre: "Taller Ana", activo: true }, { id: "vd2", codigo: "V0002", nombre: "Cerámica Luz", activo: true }];
 const CONFIG = { id: true, activa: true, moneda: "DOP", simbolo: "RD$", itbis_pct_default: 18, mensaje_confirmacion: "Gracias" };
@@ -61,6 +61,11 @@ async function setup(page, opts = {}) {
     // RC6
     if (path === "/rest/v1/rpc/tienda_mis_permisos_financieros") return json({ superadministrador: superAdmin, explicitos: fin });
     if (path === "/rest/v1/rpc/tienda_vendedores_opciones") return json(VENDEDORES);
+    if (path === "/rest/v1/rpc/tienda_vendedor_admin_detalle") {
+      const vendedor = (opts.vendedoresTabla || []).find((v) => v.id === body.p_vendedor) || VENDEDORES.find((v) => v.id === body.p_vendedor) || {};
+      return json({ perfil: { ...vendedor, activo: vendedor.activo ?? true, pais: vendedor.pais || "DO", moneda: vendedor.moneda || "DOP", frecuencia_liquidacion: vendedor.frecuencia_liquidacion || "mensual", aporte_modo: vendedor.aporte_modo || "por_articulo", codigo: vendedor.codigo || "V0001" }, puede_ver_banco: false, cuenta: null });
+    }
+    if (path === "/rest/v1/rpc/tienda_vendedor_admin_historial") return json([]);
     if (path === "/rest/v1/rpc/tienda_articulos_sin_vendedor") return json(opts.sinVendedor || []);
     if (path === "/rest/v1/rpc/tienda_liquidables") { log.rpc.tienda_liquidables = body; return json(opts.liquidables || []); }
     if (path === "/rest/v1/tienda_vendedores" && req.method() === "GET") return json(opts.vendedoresTabla || []);
@@ -100,11 +105,16 @@ test("un rol sin permisos de tienda ve el aviso de acceso denegado", async ({ pa
   await expect(page.locator("#tabs .ta-tab")).toHaveCount(0);
 });
 
+// Rediseño UX (2026-12): selectores con búsqueda (combobox), aportes en vistas y liquidaciones con detalle por secciones.
+async function elegir(page, scope, nombre, texto) { await scope.getByRole("combobox", { name: nombre, exact: true }).click(); await page.keyboard.type(texto); await page.keyboard.press("Enter"); }
+async function abrirAportes(page, vista) { await page.getByRole("tab", { name: "Aportes y reportes" }).click(); if (vista) await page.getByRole("tab", { name: vista, exact: true }).click(); }
+async function abrirLiq(page, numero) { await page.locator("tr", { hasText: numero }).getByRole("button", { name: "Ver" }).click(); return page.getByRole("dialog", { name: `Liquidación ${numero}` }); }
+
 test("las pestañas dependen de los permisos del rol", async ({ page }) => {
   await setup(page, { perms: ["store_articles.view", "store_orders.view"] });
   await page.goto("/tienda-admin.html");
   // RC7 (DEC-4): quien consulta pedidos ve también la pestaña «Avisos» (historial de notificaciones).
-  await expect.poll(() => tabNames(page)).toEqual(["Artículos", "Órdenes", "Avisos"]);
+  await expect.poll(() => tabNames(page)).toEqual(["Artículos", "Órdenes", "Avisos", "Mis avisos"]);   // DR-UX05: «Mis avisos» acompaña a las pestañas de gestión
   // Solo lectura: sin botón de crear ni de publicar.
   await expect(page.getByRole("button", { name: "Nuevo artículo" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Publicar" })).toHaveCount(0);
@@ -121,23 +131,43 @@ test("crear artículo valida los campos y guarda como borrador", async ({ page }
   await page.goto("/tienda-admin.html");
   await page.getByRole("button", { name: "Nuevo artículo" }).click();
   await page.getByRole("button", { name: "Crear artículo" }).click();
-  await expect(page.locator(".t-error:visible")).toContainText("El nombre es obligatorio");
+  await expect(page.locator(".ui-field-error:visible", { hasText: "El nombre es obligatorio" })).toBeVisible();
   expect(log.writes).toHaveLength(0);
   const dlg = page.getByRole("dialog");
-  await dlg.locator("label:has-text('Nombre') input").fill("Taza");
-  await dlg.locator("label:has-text('SKU') input").fill("TAZ-1");
-  await dlg.locator("label:has-text('Descripción') textarea").fill("Taza solidaria");
-  await dlg.locator("label:has-text('Categoría') select").selectOption("c1");
-  await dlg.locator("label:has-text('Precio unitario') input").fill("500");
-  await dlg.locator("label:has-text('Aporte a la comunidad') input").fill("10");
+  await dlg.getByRole("textbox", { name: "Nombre", exact: true }).fill("Taza");
+  await dlg.getByLabel("Código SKU").fill("TAZ-1");
+  await dlg.getByLabel("Descripción").fill("Taza solidaria");
+  await elegir(page, dlg, "Categoría", "Ropa");
+  await dlg.getByLabel("Precio unitario").fill("500");
+  await dlg.getByLabel("Aporte solidario").fill("10");
   await page.getByRole("button", { name: "Crear artículo" }).click();
-  await expect(page.locator(".t-error:visible")).toContainText("Elige el vendedor del artículo");
+  await expect(page.locator(".ui-field-error:visible", { hasText: "Elige el colaborador del artículo" })).toBeVisible();
   expect(log.writes).toHaveLength(0);
-  await dlg.getByLabel("Vendedor").selectOption("vd2");
+  await elegir(page, dlg, "Colaborador", "Cerámica");
   await page.getByRole("button", { name: "Crear artículo" }).click();
   await expect(page.locator("#toast")).toContainText("Artículo creado");
   const art = log.writes.find((w) => w.path.endsWith("/tienda_articulos") && w.method === "POST");
-  expect(art.body).toMatchObject({ sku: "TAZ-1", precio: 500, aporte_pct: 10, estado: "borrador", vendedor_id: "vd2" });
+  expect(art.body).toMatchObject({ sku: "TAZ-1", precio: 500, estado: "borrador", vendedor_id: "vd2" });
+  expect(art.body).not.toHaveProperty("aporte_pct");   // DR-UX04: el aporte se fija con la función protegida
+  expect(log.rpc.tienda_articulo_aporte_fijar).toMatchObject({ p_pct: 10, p_motivo: "Aporte inicial al dar de alta el artículo" });
+});
+
+test("DR-UX04: sin permiso de acuerdos el aporte del artículo no se edita y se guarda sin fijarlo", async ({ page }) => {
+  const log = await setup(page, { perms: ALL.filter((p) => p !== "store_agreements.manage") });
+  await page.goto("/tienda-admin.html");
+  await page.getByRole("button", { name: "Nuevo artículo" }).click();
+  const dlg = page.getByRole("dialog");
+  await expect(dlg.getByLabel("Aporte solidario")).toBeDisabled();
+  await expect(dlg).toContainText("lo fija quien tiene el permiso «Gestionar acuerdos solidarios»");
+  await dlg.getByRole("textbox", { name: "Nombre", exact: true }).fill("Taza");
+  await dlg.getByLabel("Código SKU").fill("TAZ-1");
+  await dlg.getByLabel("Descripción").fill("Taza solidaria");
+  await elegir(page, dlg, "Categoría", "Ropa");
+  await elegir(page, dlg, "Colaborador", "Cerámica");
+  await dlg.getByLabel("Precio unitario").fill("500");
+  await page.getByRole("button", { name: "Crear artículo" }).click();
+  await expect(page.locator("#toast")).toContainText("Artículo creado");
+  expect(log.rpc.tienda_articulo_aporte_fijar).toBeUndefined();
 });
 
 test("rechaza aporte en 0 y archivos que no son imagen", async ({ page }) => {
@@ -145,10 +175,10 @@ test("rechaza aporte en 0 y archivos que no son imagen", async ({ page }) => {
   await page.goto("/tienda-admin.html");
   await page.getByRole("button", { name: "Nuevo artículo" }).click();
   await page.locator("#imgFiles").setInputFiles({ name: "x.pdf", mimeType: "application/pdf", buffer: Buffer.from("x") });
-  await expect(page.locator(".t-error:visible")).toContainText("solo se admiten JPG, PNG o WebP");
-  await page.getByRole("dialog").locator("label:has-text('Aporte a la comunidad') input").fill("0");
+  await expect(page.locator(".ui-field-error:visible", { hasText: "solo se admiten JPG, PNG o WebP" })).toBeVisible();
+  await page.getByRole("dialog").getByLabel("Aporte solidario").fill("0");
   await page.getByRole("button", { name: "Crear artículo" }).click();
-  await expect(page.locator(".t-error:visible")).toContainText("aporte debe ser mayor que 0");
+  await expect(page.locator(".ui-field-error:visible", { hasText: "aporte solidario debe ser mayor que 0 %" })).toBeVisible();
 });
 
 test("publicar desde la lista envía solo el cambio de estado", async ({ page }) => {
@@ -208,8 +238,9 @@ test("sin permiso de cancelar o confirmar no hay botones sensibles", async ({ pa
 test("exportar solo aparece con el permiso y pide los datos como exportación", async ({ page }) => {
   const log = await setup(page);
   await page.goto("/tienda-admin.html");
-  await page.getByRole("tab", { name: "Aportes y reportes" }).click();
-  await expect(page.getByText("Aporte estimado (sin pagar)")).toBeVisible();
+  await abrirAportes(page);
+  await expect(page.getByText("Aportes exigibles")).toBeVisible();
+  await page.getByRole("tab", { name: "Informes", exact: true }).click();
   const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Exportar Excel" }).click()]);
   await expect(page.locator("#toast")).toContainText("Exportación lista");
   expect(log.rpc.reporte.some((b) => b.p_para_exportar === true)).toBe(true);
@@ -222,7 +253,8 @@ test("exportar solo aparece con el permiso y pide los datos como exportación", 
 test("sin permiso de exportar no hay botones de exportación", async ({ page }) => {
   await setup(page, { perms: ["store_finance.view"] });
   await page.goto("/tienda-admin.html");
-  await expect(page.getByText("Aporte estimado (sin pagar)")).toBeVisible();
+  await expect(page.getByText("Aportes exigibles")).toBeVisible();
+  await page.getByRole("tab", { name: "Informes", exact: true }).click();
   await expect(page.getByRole("button", { name: /Exportar/ })).toHaveCount(0);
 });
 
@@ -275,7 +307,8 @@ test("configuración: la duración de la reserva se guarda como número", async 
   const log = await setup(page);
   await page.goto("/tienda-admin.html");
   await page.getByRole("tab", { name: "Configuración" }).click();
-  await page.getByLabel("Duración de la reserva (horas)").fill("48");
+  await page.getByRole("button", { name: "Editar", exact: true }).click();   // la configuración se abre en modo consulta
+  await page.getByLabel("Duración de la reserva").fill("48");
   await page.getByRole("button", { name: "Guardar parámetros" }).click();
   await expect(page.locator("#toast")).toContainText("Parámetros guardados");
   const w = log.writes.find((x) => x.method === "PATCH" && x.path.endsWith("/tienda_config"));
@@ -287,13 +320,13 @@ async function llenarArticuloConImagen(page) {
   await page.goto("/tienda-admin.html");
   await page.getByRole("button", { name: "Nuevo artículo" }).click();
   const dlg = page.getByRole("dialog");
-  await dlg.locator("label:has-text('Nombre') input").fill("Taza");
-  await dlg.locator("label:has-text('SKU') input").fill("TAZ-9");
-  await dlg.locator("label:has-text('Descripción') textarea").fill("Taza solidaria");
-  await dlg.locator("label:has-text('Categoría') select").selectOption("c1");
-  await dlg.locator("label:has-text('Precio unitario') input").fill("500");
-  await dlg.locator("label:has-text('Aporte a la comunidad') input").fill("10");
-  await dlg.getByLabel("Vendedor").selectOption("vd1");
+  await dlg.getByRole("textbox", { name: "Nombre", exact: true }).fill("Taza");
+  await dlg.getByLabel("Código SKU").fill("TAZ-9");
+  await dlg.getByLabel("Descripción").fill("Taza solidaria");
+  await elegir(page, dlg, "Categoría", "Ropa");
+  await dlg.getByLabel("Precio unitario").fill("500");
+  await dlg.getByLabel("Aporte solidario").fill("10");
+  await elegir(page, dlg, "Colaborador", "Taller Ana");
   await page.locator("#imgFiles").setInputFiles({ name: "t.png", mimeType: "image/png", buffer: PNG });
 }
 
@@ -317,7 +350,7 @@ test("imágenes: un guardado correcto NO borra las imágenes que acaba de subir"
 });
 
 // ======================================================================================================
-// RC6 · vendedores, operaciones por vendedor, reembolsos, liquidaciones, conciliación y exportaciones
+// RC6 · colaboradores, operaciones por colaborador, reembolsos, liquidaciones, conciliación y exportaciones
 // ======================================================================================================
 const OPA = { id: "opA", referencia: "MCP-2026-000001-V0001", vendedor_id: "vd1", vendedor_nombre: "Taller Ana", legado: false, estado: "entregada", estado_pago: "pagado", total: 1180, aporte: 100, exigible: 100, liquidacion: null, liquidada_rc5: false, reembolsos: [] };
 const OPB = { id: "opB", referencia: "MCP-2026-000001-V0002", vendedor_id: "vd2", vendedor_nombre: "Cerámica Luz", legado: false, estado: "recibida", estado_pago: "pendiente", total: 590, aporte: 50, exigible: 0, liquidacion: null, liquidada_rc5: false, reembolsos: [] };
@@ -334,9 +367,9 @@ async function abrirMulti(page, opts = {}) {
   return log;
 }
 
-test("RC6: pedido con dos vendedores → una tarjeta por operación y el pago se confirma SOLO en la operación elegida", async ({ page }) => {
+test("RC6: pedido con dos colaboradores → una tarjeta por operación y el pago se confirma SOLO en la operación elegida", async ({ page }) => {
   const log = await abrirMulti(page);
-  await expect(page.getByText("2 vendedores").first()).toBeVisible();
+  await expect(page.getByText("2 colaboradores").first()).toBeVisible();
   await expect(opCard(page, OPA.referencia)).toContainText("Taller Ana");
   await expect(opCard(page, OPB.referencia)).toContainText("Cerámica Luz");
   // A está pagada y entregada: sin «Confirmar pago»; B pendiente: sí, y sin «Reembolsar».
@@ -436,52 +469,63 @@ test("RC6: cerrar un diálogo con × no deja la pantalla bloqueada (las acciones
   expect(log.rpc.tienda_op_cambiar_estado).toEqual({ p_operacion: "opB", p_estado: "en_proceso" });
 });
 
-test("RC6: artículos sin vendedor → aviso y asignación con motivo", async ({ page }) => {
+test("RC6: artículos sin colaborador → aviso y asignación con motivo", async ({ page }) => {
   const log = await setup(page, { articulos: [{ ...ART, vendedor_id: null }], sinVendedor: [{ id: "a1", sku: "CAM-001", nombre: "Camiseta", estado: "borrador", ventas: 3 }] });
   await page.goto("/tienda-admin.html");
-  await expect(page.getByText("1 artículo no tiene vendedor asignado")).toBeVisible();
+  await expect(page.getByText("1 artículo no tiene colaborador asignado")).toBeVisible();
   await page.getByRole("button", { name: "Revisar y asignar" }).click();
-  await page.getByRole("dialog", { name: "Artículos sin vendedor" }).getByRole("button", { name: "Asignar" }).click();
-  const d = page.getByRole("dialog", { name: "Asignar vendedor · Camiseta" });
-  await d.getByLabel("Vendedor").selectOption("vd2");
+  await page.getByRole("dialog", { name: "Artículos sin colaborador" }).getByRole("button", { name: "Asignar" }).click();
+  const d = page.getByRole("dialog", { name: "Asignar colaborador · Camiseta" });
+  await d.getByLabel("Colaborador").selectOption("vd2");
   await d.getByLabel("Motivo").fill("Pieza confeccionada por Cerámica Luz");
   await d.getByRole("button", { name: "Asignar" }).click();
-  await expect(page.locator("#toast")).toContainText("Vendedor asignado");
+  await expect(page.locator("#toast")).toContainText("Colaborador asignado");
   expect(log.rpc.tienda_asignar_vendedor_articulo).toEqual({ p_articulo: "a1", p_vendedor: "vd2", p_motivo: "Pieza confeccionada por Cerámica Luz" });
 });
 
-test("RC6: pestaña Vendedores → alta (solo campos con dato) y desactivación con motivo", async ({ page }) => {
+test("RC6: pestaña Colaboradores → alta con contactos obligatorios y desactivación con motivo", async ({ page }) => {
   const log = await setup(page, { vendedoresTabla: [{ id: "vd1", codigo: "V0001", nombre_comercial: "Taller Ana", pais: "DO", moneda: "DOP", frecuencia_liquidacion: "mensual", activo: true }] });
   await page.goto("/tienda-admin.html");
-  await page.getByRole("tab", { name: "Vendedores" }).click();
-  await expect(page.getByText("V0001 · DO · DOP · liquidación mensual")).toBeVisible();
-  await page.getByRole("button", { name: "Nuevo vendedor" }).click();
-  const d = page.getByRole("dialog", { name: "Nuevo vendedor" });
-  await d.getByRole("button", { name: "Crear vendedor" }).click();
-  await expect(d.locator(".t-error")).toContainText("nombre comercial es obligatorio");
-  await d.getByLabel("Nombre comercial (público)").fill("Cerámica Luz");
+  await page.getByRole("tab", { name: "Colaboradores" }).click();
+  await expect(page.locator(".ta-row", { hasText: "Taller Ana" })).toContainText("V0001 · República Dominicana");
+  await expect(page.locator(".ta-row", { hasText: "Taller Ana" })).toContainText("Liquidación mensual");
+  await page.getByRole("button", { name: "Nuevo colaborador" }).click();
+  const d = page.getByRole("dialog", { name: "Nuevo colaborador" });
+  await d.getByRole("button", { name: "Crear colaborador" }).click();
+  await expect(d.locator(".ui-field-error", { hasText: "nombre comercial es obligatorio" })).toBeVisible();
+  await expect(d.locator(".ui-field-error", { hasText: "Elige el país del colaborador." })).toBeVisible();   // el país no se supone
+  await expect(d.locator(".ui-field-error", { hasText: "Este campo es obligatorio." })).toBeVisible();
+  await expect(d.locator(".ui-field-error", { hasText: "El teléfono de contacto es obligatorio." })).toBeVisible();
+  await d.getByLabel("Nombre comercial").fill("Cerámica Luz");
+  await elegir(page, d, "País", "Dominicana");
+  await d.getByLabel("Correo de contacto").fill("ceramica@example.org");
+  await d.getByLabel("Teléfono de contacto", { exact: true }).fill("+352 621 123 456");
   await d.getByLabel("Instrucciones de pago").fill("Transferencia a la cuenta 123");
-  await d.getByRole("button", { name: "Crear vendedor" }).click();
-  await expect(page.locator("#toast")).toContainText("Vendedor creado");
-  expect(log.rpc.tienda_vendedor_guardar).toEqual({ p_id: null, p_datos: { nombre_comercial: "Cerámica Luz", instrucciones_pago: "Transferencia a la cuenta 123", pais: "DO", moneda: "DOP", frecuencia_liquidacion: "a_demanda" } });
+  await d.getByRole("button", { name: "Crear colaborador" }).click();
+  await expect(page.locator("#toast")).toContainText("Colaborador creado");
+  expect(log.rpc.tienda_vendedor_guardar).toEqual({ p_id: null, p_datos: { nombre_comercial: "Cerámica Luz", contacto_email: "ceramica@example.org", contacto_telefono: "+352621123456", instrucciones_pago: "Transferencia a la cuenta 123", pais: "DO", moneda: "DOP", frecuencia_liquidacion: "a_demanda" } });
+  expect(log.rpc.tienda_acuerdo_guardar).toBeUndefined();   // por artículo (valor inicial): no hay acuerdo general que registrar
   await page.getByRole("button", { name: "Desactivar" }).click();
   const x = page.getByRole("dialog", { name: "Desactivar Taller Ana" });
   await x.getByRole("button", { name: "Desactivar" }).click();
   await expect(x.locator(".t-error")).toContainText("Motivo: campo obligatorio");
   await x.getByLabel("Motivo").fill("Fin del acuerdo");
   await x.getByRole("button", { name: "Desactivar" }).click();
-  await expect(page.locator("#toast")).toContainText("Vendedor actualizado");
+  await expect(page.locator("#toast")).toContainText("Colaborador actualizado");
   expect(log.rpc.tienda_vendedor_activar).toEqual({ p_id: "vd1", p_activo: false, p_motivo: "Fin del acuerdo" });
 });
 
 test("RC6: solo con store_vendors.view la ficha es de lectura y no hay alta ni desactivación", async ({ page }) => {
   await setup(page, { perms: ["store_vendors.view"], vendedoresTabla: [{ id: "vd1", codigo: "V0001", nombre_comercial: "Taller Ana", pais: "DO", moneda: "DOP", frecuencia_liquidacion: "mensual", activo: true }] });
   await page.goto("/tienda-admin.html");
-  await expect.poll(() => tabNames(page)).toEqual(["Vendedores"]);
-  await expect(page.getByRole("button", { name: "Nuevo vendedor" })).toHaveCount(0);
+  await expect.poll(() => tabNames(page)).toEqual(["Colaboradores", "Mis avisos"]);
+  await expect(page.getByRole("button", { name: "Nuevo colaborador" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Desactivar" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Ver" }).click();
-  await expect(page.getByRole("dialog").getByLabel("Nombre comercial (público)")).toBeDisabled();
+  await page.getByRole("button", { name: "Ver detalle" }).click();
+  const d = page.getByRole("dialog", { name: "Taller Ana" });
+  await expect(d).toContainText("República Dominicana");                       // ficha en modo consulta
+  await expect(d.getByRole("button", { name: "Editar", exact: true })).toHaveCount(0);   // sin store_vendors.manage no se edita
+  await expect(d.getByRole("textbox")).toHaveCount(0);
 });
 
 // RC7: liquidaciones tal como las devuelve tienda_liquidaciones_admin (saldo, cobros y responsables calculados en el servidor).
@@ -491,16 +535,16 @@ const LIQ = { id: "lq1", numero: "LIQ-V0001-000001", vendedor_id: "vd1", vendedo
   preparada_at: "2026-12-04T10:00:00Z", preparada_por: OTRA, preparada_por_nombre: "Tesorería A", validada_por: UID, validada_por_nombre: "Tesorería B", validada_at: "2026-12-04T11:00:00Z",
   doble_validacion: true, saldo: SALDO0, operaciones: [{ referencia: "MCP-2026-000001-V0001", aporte_exigible: 100, vigente: true }], cobros: [], regularizaciones: [] };
 
-test("RC6: preparar liquidación por vendedor con las operaciones elegidas (nunca tienda_liquidar)", async ({ page }) => {
+test("RC6: preparar liquidación por colaborador con las operaciones elegidas (nunca tienda_liquidar)", async ({ page }) => {
   const log = await setup(page, { liquidables: [{ id: "opA", referencia: OPA.referencia, pedido: ORD.numero, entregada_at: "2026-12-03T10:00:00Z", total: 1180, aporte: 100, exigible: 100 }] });
   await page.goto("/tienda-admin.html");
-  await page.getByRole("tab", { name: "Aportes y reportes" }).click();
-  await page.getByLabel("Vendedor a liquidar").selectOption("vd1");
-  await expect(page.getByRole("checkbox", { name: `Incluir ${OPA.referencia}` })).toBeVisible();
-  expect(log.rpc.tienda_liquidables).toEqual({ p_vendedor: "vd1" });
-  await page.getByRole("checkbox", { name: `Incluir ${OPA.referencia}` }).check();
+  await abrirAportes(page);
   await page.getByRole("button", { name: "Preparar liquidación" }).click();
-  await page.getByRole("dialog", { name: "Preparar liquidación" }).getByRole("button", { name: "Preparar" }).click();
+  const d = page.getByRole("dialog", { name: "Preparar liquidación" });
+  await elegir(page, d, "Colaborador a liquidar", "Taller Ana");
+  await expect(d.getByRole("checkbox", { name: `Incluir ${OPA.referencia}` })).toBeChecked();
+  expect(log.rpc.tienda_liquidables).toEqual({ p_vendedor: "vd1" });
+  await d.getByRole("button", { name: "Preparar liquidación" }).click();
   await expect(page.locator("#toast")).toContainText("pendiente de validación por otra persona");
   expect(log.rpc.tienda_liquidacion_preparar).toEqual({ p_vendedor: "vd1", p_operaciones: ["opA"], p_desde: null, p_hasta: null, p_notas: null, p_excepcion: null });
   expect(log.calls).not.toContain("tienda_liquidar");
@@ -511,9 +555,11 @@ test("RC6: preparar liquidación por vendedor con las operaciones elegidas (nunc
 test("RC8: cobro en la moneda única (sin tipo de cambio); «Cerrar» por otra persona que quien preparó", async ({ page }) => {
   const log = await setup(page, { liquidaciones: [{ ...LIQ, moneda: "DOP" }] });
   await page.goto("/tienda-admin.html");
-  await page.getByRole("tab", { name: "Aportes y reportes" }).click();
-  const row = page.getByLabel(`Liquidación ${LIQ.numero}`);
-  await expect(row).toContainText("Esperado RD$ 80.00");
+  await abrirAportes(page, "Liquidaciones");
+  await expect(page.locator("tr", { hasText: LIQ.numero })).toContainText("RD$ 80.00");
+  const row = await abrirLiq(page, LIQ.numero);
+  await expect(row.getByRole("heading", { name: "Desglose financiero" })).toBeVisible();
+  await expect(row).toContainText("Neto esperado");
   await expect(row).toContainText("Preparó Tesorería A");
   await row.getByRole("button", { name: "Registrar cobro" }).click();
   const d = page.getByRole("dialog", { name: `Registrar cobro · ${LIQ.numero}` });
@@ -528,18 +574,20 @@ test("RC8: cobro en la moneda única (sin tipo de cambio); «Cerrar» por otra p
   expect(log.rpc.tienda_conciliacion_registrar.p_datos).toMatchObject({ importe_bruto: "80", comision: "1.50", metodo: "transferencia" });
   expect(log.rpc.tienda_conciliacion_registrar.p_datos.moneda).toBeUndefined();
   expect(log.rpc.tienda_conciliacion_registrar.p_datos.tipo_cambio).toBeUndefined();
-  await page.getByLabel(`Liquidación ${LIQ.numero}`).getByRole("button", { name: "Cerrar liquidación" }).click();
+  await (await abrirLiq(page, LIQ.numero)).getByRole("button", { name: "Cerrar liquidación" }).click();
   await page.getByRole("dialog", { name: `Cerrar ${LIQ.numero}` }).getByRole("button", { name: "Cerrar liquidación" }).click();
   await expect(page.locator("#toast")).toContainText("Liquidación cerrada");
   expect(log.rpc.tienda_liquidacion_confirmar).toMatchObject({ p_liquidacion: "lq1", p_excepcion: null });
 });
 
-test("RC8-06: ajuste «Aplicar crédito a favor del vendedor» con el crédito disponible a la vista", async ({ page }) => {
+test("RC8-06: ajuste «Aplicar crédito a favor del colaborador» con el crédito disponible a la vista", async ({ page }) => {
   const log = await setup(page, { liquidaciones: [{ ...LIQ, saldo: { ...SALDO0, credito_disponible: 30 } }] });
   await page.goto("/tienda-admin.html");
-  await page.getByRole("tab", { name: "Aportes y reportes" }).click();
-  await expect(page.getByLabel(`Liquidación ${LIQ.numero}`)).toContainText("crédito a favor disponible RD$ 30.00");
-  await page.getByLabel(`Liquidación ${LIQ.numero}`).getByRole("button", { name: "Proponer regularización" }).click();
+  await abrirAportes(page, "Liquidaciones");
+  const det = await abrirLiq(page, LIQ.numero);
+  await expect(det).toContainText("Crédito a favor del colaborador disponible");
+  await expect(det).toContainText("RD$ 30.00");
+  await det.getByRole("button", { name: "Proponer regularización" }).click();
   const d = page.getByRole("dialog", { name: `Regularización · ${LIQ.numero}` });
   await d.getByLabel("Tipo").selectOption("credito_aplicado");
   await d.getByLabel("Importe").fill("30");
@@ -553,11 +601,25 @@ test("RC8-01: configuración con moneda DOP/EUR; el cambio se explica si hay pen
   const log = await setup(page, { rpcResult: { tienda_monedas_resumen: { activa: "DOP", historicas: [{ moneda: "DOP", pedidos: 3 }], cambio_permitido: false, pendientes: { pedidos_sin_pagar: 2, liquidaciones_abiertas: 1 } } } });
   await page.goto("/tienda-admin.html");
   await page.getByRole("tab", { name: "Configuración" }).click();
-  const sel = page.getByLabel("Moneda de la tienda");
-  await expect(sel).toHaveValue("DOP");
+  await page.getByRole("button", { name: "Editar", exact: true }).click();   // la configuración se abre en modo consulta
+  // Rediseño: selector de monedas (ISO 4217); con operaciones pendientes queda bloqueado y explica el motivo (el servidor también lo impide).
+  const sel = page.getByRole("combobox", { name: "Moneda de la tienda" });
+  await expect(sel).toContainText("DOP — Peso dominicano");
+  await expect(sel).toBeDisabled();
   await expect(page.getByText(/2 pedidos sin pagar, 1 liquidaciones abiertas/)).toBeVisible();
-  await expect(page.getByRole("option", { name: /EUR/ })).toHaveCount(1);
-  await sel.selectOption("EUR");
+  void log;
+});
+
+test("rediseño: moneda con selector y búsqueda; solo DOP y EUR seleccionables; se guarda el código ISO", async ({ page }) => {
+  const log = await setup(page, { rpcResult: { tienda_monedas_resumen: { activa: "DOP", historicas: [{ moneda: "DOP", pedidos: 3 }], cambio_permitido: true, pendientes: {} } } });
+  await page.goto("/tienda-admin.html");
+  await page.getByRole("tab", { name: "Configuración" }).click();
+  await page.getByRole("button", { name: "Editar", exact: true }).click();   // la configuración se abre en modo consulta
+  const sel = page.getByRole("combobox", { name: "Moneda de la tienda" });
+  await sel.click();
+  await expect(page.getByRole("option", { name: /USD — Dólar estadounidense/ })).toHaveAttribute("aria-disabled", "true");
+  await page.keyboard.type("euro"); await page.keyboard.press("Enter");
+  await expect(sel).toContainText("EUR — Euro");
   await page.getByRole("button", { name: "Guardar parámetros" }).click();
   await expect.poll(() => (log.writes || []).some((w) => JSON.stringify(w).includes('"moneda":"EUR"'))).toBe(true);
 });
@@ -570,15 +632,18 @@ test("RC7 (DEC-2): quien preparó no ve «Validar» ni «Cerrar»; otra persona 
   const conCobro = { ...LIQ, id: "lq4", numero: "LIQ-V0001-000004", cobros: [cobro, { ...cobro, id: "c2", referencia_bancaria: "TRF-2", created_by: UID, registrado_por_nombre: "yo" }] };
   const log = await setup(page, { liquidaciones: [mia, ajena, conCobro] });
   await page.goto("/tienda-admin.html");
-  await page.getByRole("tab", { name: "Aportes y reportes" }).click();
-  const rMia = page.getByLabel(`Liquidación ${mia.numero}`);
+  await abrirAportes(page, "Liquidaciones");
+  await expect(page.locator("tr", { hasText: mia.numero })).toContainText("Espera validación");
+  const rMia = await abrirLiq(page, mia.numero);
   await expect(rMia.getByRole("button", { name: "Validar" })).toHaveCount(0);
   await expect(rMia).toContainText("debe validarla otra persona");
-  await page.getByLabel(`Liquidación ${ajena.numero}`).getByRole("button", { name: "Validar", exact: true }).click();
+  await rMia.getByRole("button", { name: "Cerrar", exact: true }).click();
+  await expect(page.locator("tr", { hasText: ajena.numero })).toContainText("Puedes validarla");
+  await (await abrirLiq(page, ajena.numero)).getByRole("button", { name: "Validar", exact: true }).click();
   await page.getByRole("dialog", { name: `Validar ${ajena.numero}` }).getByRole("button", { name: "Validar" }).click();
   await expect(page.locator("#toast")).toContainText("Liquidación validada");
   expect(log.rpc.tienda_liquidacion_validar).toEqual({ p_liquidacion: "lq3", p_aprobar: true, p_motivo: null });
-  const rCobro = page.getByLabel(`Liquidación ${conCobro.numero}`);
+  const rCobro = await abrirLiq(page, conCobro.numero);
   await expect(rCobro.getByRole("button", { name: "Validar cobro" })).toHaveCount(1);          // solo el registrado por otra persona
   await rCobro.getByRole("button", { name: "Validar cobro" }).click();
   await expect(page.locator("#toast")).toContainText("Cobro validado");
@@ -588,10 +653,11 @@ test("RC7 (DEC-2): quien preparó no ve «Validar» ni «Cerrar»; otra persona 
 test("RC6/RC7: sin prepare/settle explícitos no hay acciones de liquidación (solo consulta)", async ({ page }) => {
   await setup(page, { fin: ["view", "contributions"], liquidaciones: [LIQ, { ...LIQ, id: "lq9", numero: "LIQ-V0001-000009", estado: "preparada" }] });
   await page.goto("/tienda-admin.html");
-  await page.getByRole("tab", { name: "Aportes y reportes" }).click();
+  await abrirAportes(page, "Liquidaciones");
+  await abrirLiq(page, LIQ.numero);
   await expect(page.getByLabel(`Liquidación ${LIQ.numero}`)).toBeVisible();
   for (const n of ["Registrar cobro", "Cerrar liquidación", "Validar", "Devolver para corrección", "Proponer regularización", "Descartar", "Preparar liquidación", "Registrar conciliación", "Confirmar"]) await expect(page.getByRole("button", { name: n, exact: true })).toHaveCount(0);
-  await expect(page.getByLabel("Vendedor a liquidar")).toHaveCount(0);
+  await expect(page.getByLabel("Colaborador a liquidar")).toHaveCount(0);
 });
 
 test("RC7 (DEC-4): «Avisos» muestra el historial; reenvío con motivo, reintento de fallidos y «aceptada» ≠ «entregada»", async ({ page }) => {
@@ -599,11 +665,11 @@ test("RC7 (DEC-4): «Avisos» muestra el historial; reenvío con motivo, reinten
   const avisos = [
     { ...base, id: "n1", created_at: "2026-12-05T10:00:00Z", evento: "pedido_nuevo", destinatario: "taller@example.org", estado: "enviada", enviada_at: "2026-12-05T10:00:05Z", datos: { operacion: "MCP-2026-000001-V0001" } },
     { ...base, id: "n2", created_at: "2026-12-05T11:00:00Z", evento: "pago_registrado", destinatario: "taller@example.org", estado: "fallida", ultimo_error: "Brevo 401", datos: { operacion: "MCP-2026-000001-V0001" } },
-    { ...base, id: "n3", created_at: "2026-12-05T12:00:00Z", evento: "pedido_nuevo", destinatario: "", estado: "omitida", intentos: 0, ultimo_error: "El vendedor no tiene correo", datos: { operacion: "MCP-2026-000001-V0002" } },
+    { ...base, id: "n3", created_at: "2026-12-05T12:00:00Z", evento: "pedido_nuevo", destinatario: "", estado: "omitida", intentos: 0, ultimo_error: "El colaborador no tiene correo", datos: { operacion: "MCP-2026-000001-V0002" } },
   ];
   const log = await setup(page, { avisos });
   await page.goto("/tienda-admin.html");
-  await page.getByRole("tab", { name: "Avisos" }).click();
+  await page.getByRole("tab", { name: "Avisos", exact: true }).click();
   await expect(page.getByText("Aceptada por Brevo", { exact: true })).toBeVisible();
   await expect(page.getByText("Omitida · contacto manual")).toBeVisible();
   await expect(page.getByText(/no confirma la entrega/)).toBeVisible();
@@ -612,20 +678,20 @@ test("RC7 (DEC-4): «Avisos» muestra el historial; reenvío con motivo, reinten
   await expect(page.locator("#toast")).toContainText("Reintento solicitado");
   expect(log.rpc.tienda_notificacion_reintentar).toEqual({ p_id: "n2" });
   await page.getByRole("button", { name: "Reenviar" }).first().click();
-  const d = page.getByRole("dialog", { name: "Reenviar aviso al vendedor" });
+  const d = page.getByRole("dialog", { name: "Reenviar aviso al colaborador" });
   await d.getByRole("button", { name: "Reenviar" }).click();
   await expect(d.locator(".t-error")).toContainText("obligatorio");
-  await d.getByLabel("Motivo (mínimo 10 caracteres)").fill("El vendedor no encuentra el correo");
+  await d.getByLabel("Motivo (mínimo 10 caracteres)").fill("El colaborador no encuentra el correo");
   await d.getByRole("button", { name: "Reenviar" }).click();
   await expect(page.locator("#toast")).toContainText("Reenvío solicitado");
-  expect(log.rpc.tienda_notificacion_reenviar).toEqual({ p_id: "n1", p_motivo: "El vendedor no encuentra el correo" });
+  expect(log.rpc.tienda_notificacion_reenviar).toEqual({ p_id: "n1", p_motivo: "El colaborador no encuentra el correo" });
   expect((log.avisos || []).every((b) => b.pendientes === true)).toBe(true);
 });
 
 test("RC7 (DEC-4): sin permiso de estados no hay reintento ni reenvío de avisos de pedido", async ({ page }) => {
   await setup(page, { perms: ["store_orders.view"], fin: [], avisos: [{ id: "n2", tipo: "vendedor", evento: "pago_registrado", destinatario: "t@example.org", estado: "fallida", intentos: 1, financiero: false, created_at: "2026-12-05T11:00:00Z", datos: {} }] });
   await page.goto("/tienda-admin.html");
-  await page.getByRole("tab", { name: "Avisos" }).click();
+  await page.getByRole("tab", { name: "Avisos", exact: true }).click();
   await expect(page.getByText("Fallida", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Reintentar" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Reenviar" })).toHaveCount(0);
@@ -649,7 +715,7 @@ function xlsxText(buf) {
 test("RC6 (§24): la exportación a Excel neutraliza fórmulas inyectadas en textos", async ({ page }) => {
   await setup(page, { comprador: "=HYPERLINK(\"http://evil.test\",\"x\")" });
   await page.goto("/tienda-admin.html");
-  await page.getByRole("tab", { name: "Aportes y reportes" }).click();
+  await abrirAportes(page, "Informes");
   const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Exportar Excel" }).click()]);
   const xml = xlsxText(fs.readFileSync(await dl.path()));
   expect(xml).toContain("'=HYPERLINK");
@@ -659,9 +725,9 @@ test("RC6 (§24): la exportación a Excel neutraliza fórmulas inyectadas en tex
 test("RC6: el informe se elige por tipo y la exportación pide ese tipo", async ({ page }) => {
   const log = await setup(page);
   await page.goto("/tienda-admin.html");
-  await page.getByRole("tab", { name: "Aportes y reportes" }).click();
+  await abrirAportes(page, "Informes");
   await page.getByLabel("Tipo de informe").selectOption("liquidaciones");
-  await expect(page.getByRole("heading", { name: "Liquidaciones", exact: true }).first()).toBeVisible();
+  await expect(page.locator(".ta-table th", { hasText: "Neto (esperado)" })).toBeVisible();
   const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Exportar Excel" }).click()]);
   expect(dl.suggestedFilename()).toMatch(/^tienda-solidaria-liquidaciones-\d{4}-\d{2}-\d{2}\.xlsx$/);
   expect(log.rpc.reporte.at(-1)).toMatchObject({ p_tipo: "liquidaciones", p_para_exportar: true });
@@ -683,4 +749,83 @@ test("RC6 (§34): un informe lento que termina tras cambiar de pestaña no sobre
   await page.evaluate(() => new Promise((ok) => setTimeout(ok, 300)));   // deja terminar el render tardío (aserción negativa)
   await expect(page.getByRole("button", { name: "Ver detalle" })).toBeVisible();
   await expect(page.locator("#panel")).not.toContainText("Aportes a la comunidad");
+});
+
+test("configuración: se abre en modo consulta; «Editar» muestra el formulario y «Cancelar» vuelve sin guardar", async ({ page }) => {
+  const log = await setup(page);
+  await page.goto("/tienda-admin.html");
+  await page.getByRole("tab", { name: "Configuración" }).click();
+  await expect(page.getByText("Parámetros de la tienda")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Guardar parámetros" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Editar", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Guardar parámetros" })).toBeVisible();
+  await page.getByRole("button", { name: "Cancelar" }).click();
+  await expect(page.getByRole("button", { name: "Guardar parámetros" })).toHaveCount(0);
+  expect(log.writes.filter((w) => w.path.endsWith("/tienda_config"))).toHaveLength(0);
+});
+
+
+test("artículos y colaboradores se abren en modo consulta; «Editar» abre el formulario", async ({ page }) => {
+  await setup(page, { vendedoresTabla: [{ id: "vd1", codigo: "V0001", nombre_comercial: "Taller Ana", pais: "DO", moneda: "DOP", frecuencia_liquidacion: "mensual", activo: true }] });
+  await page.goto("/tienda-admin.html");
+  await page.getByRole("button", { name: "Ver detalle" }).first().click();
+  const a = page.getByRole("dialog", { name: "Camiseta" });
+  await expect(a.getByRole("heading", { name: "Precio y aporte solidario" })).toBeVisible();
+  await expect(a.getByRole("textbox")).toHaveCount(0);
+  await a.getByRole("button", { name: "Editar", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Editar artículo" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("tab", { name: "Colaboradores" }).click();
+  await page.getByRole("button", { name: "Ver detalle" }).first().click();
+  const v = page.getByRole("dialog", { name: "Taller Ana" });
+  await expect(v.getByRole("tab", { name: "Perfil" })).toHaveAttribute("aria-selected", "true");
+  await expect(v).toContainText("República Dominicana");
+  await v.getByRole("button", { name: "Editar", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Editar · Taller Ana" })).toBeVisible();
+});
+
+test("categorías: lista compacta con buscador, filtro por estado (activas por defecto) y alta sin nombres repetidos", async ({ page }) => {
+  const log = await setup(page);
+  await page.goto("/tienda-admin.html");
+  await page.getByRole("tab", { name: "Configuración" }).click();
+  const card = page.locator(".ta-cat-card");
+  await expect(card.locator(".ta-cat", { hasText: "Ropa" })).toBeVisible();
+  await card.getByRole("radio", { name: "Inactivas" }).click();
+  await expect(card.getByText("No hay categorías inactivas.")).toBeVisible();
+  await card.getByRole("radio", { name: "Todas" }).click();
+  await card.getByLabel("Buscar categorías").fill("zzz");
+  await expect(card.getByText("Ninguna categoría coincide con la búsqueda.")).toBeVisible();
+  await card.getByRole("button", { name: "Nueva categoría" }).click();
+  const d = page.getByRole("dialog", { name: "Nueva categoría" });
+  await d.getByLabel("Nombre").fill("ropa");
+  await d.getByRole("button", { name: "Crear" }).click();
+  await expect(d.getByText("Ya existe una categoría con ese nombre.")).toBeVisible();
+  await d.getByLabel("Nombre").fill("Hogar");
+  const alta = page.waitForRequest((r) => r.url().includes("/rest/v1/tienda_categorias") && r.method() === "POST");
+  await d.getByRole("button", { name: "Crear" }).click();
+  expect((await alta).postDataJSON()).toMatchObject({ nombre: "Hogar" });
+  void log;
+});
+
+test("DR-UX04: cambiar el acuerdo del colaborador exige justificación y usa tienda_acuerdo_guardar (no la ficha)", async ({ page }) => {
+  const log = await setup(page, { vendedoresTabla: [{ id: "vd1", codigo: "V0001", nombre_comercial: "Taller Ana", pais: "DO", moneda: "DOP", frecuencia_liquidacion: "mensual", activo: true, aporte_modo: "por_articulo", aporte_pct: null }] });
+  await page.goto("/tienda-admin.html");
+  await page.getByRole("tab", { name: "Colaboradores" }).click();
+  await page.getByRole("button", { name: "Ver detalle" }).first().click();
+  const ficha = page.getByRole("dialog", { name: "Taller Ana" });
+  await ficha.getByRole("button", { name: "Editar", exact: true }).click();
+  const d = page.getByRole("dialog", { name: "Editar · Taller Ana" });
+  await expect(d.getByLabel("Justificación del cambio")).toBeHidden();
+  await d.getByRole("radio", { name: "Porcentaje general del acuerdo" }).click();
+  await d.getByLabel("Porcentaje general del acuerdo").fill("15");
+  await expect(d.getByLabel("Justificación del cambio")).toBeVisible();
+  await d.getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(d.locator(".ui-field-error", { hasText: "Explica el cambio del acuerdo" })).toBeVisible();
+  expect(log.rpc.tienda_acuerdo_guardar).toBeUndefined();
+  await d.getByLabel("Justificación del cambio").fill("Nuevo acuerdo firmado en diciembre");
+  await d.getByRole("button", { name: "Guardar cambios" }).click();
+  await page.getByRole("button", { name: "Aplicar acuerdo" }).click();   // afecta a sus artículos activos: se confirma
+  await expect(page.locator("#toast")).toContainText("Cambios guardados");
+  expect(log.rpc.tienda_acuerdo_guardar).toEqual({ p_vendedor: "vd1", p_modo: "general", p_pct: 15, p_motivo: "Nuevo acuerdo firmado en diciembre" });
+  expect(log.rpc.tienda_vendedor_guardar).toBeUndefined();   // el acuerdo no viaja en la ficha
 });

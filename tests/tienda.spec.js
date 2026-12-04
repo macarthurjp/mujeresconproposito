@@ -30,7 +30,7 @@ const ORDER = {
 };
 const TOKEN = "a".repeat(64);
 const TOKEN_MULTI = "c".repeat(64);
-// RC6: pedido con dos vendedores tal como lo devuelve tienda_orden_publica (sin aportes ni datos internos).
+// RC6: pedido con dos colaboradores tal como lo devuelve tienda_orden_publica (sin aportes ni datos internos).
 const ORDER_MULTI = { ...ORDER, numero: "MCP-2026-000124", subtotal: 2500, itbis_total: 414, total: 2714,
   lineas: [{ ...ORDER.lineas[0], operacion: "MCP-2026-000124-V0001", vendedor: "Taller Ana" },
     { nombre: "Taza solidaria", sku: "TAZ-1", talla: "", color: "", cantidad: 1, precio_unitario: 500, descuento_pct: 0, descuento: 0, itbis_pct: 18, itbis: 90, total: 590, operacion: "MCP-2026-000124-V0002", vendedor: "Cerámica Luz" }],
@@ -85,6 +85,7 @@ test("catálogo: búsqueda, categorías, descuento y artículo agotado", async (
   await setup(page);
   await page.goto("/tienda.html");
   await expect(page.locator("#productGrid .t-card")).toHaveCount(3);
+  await expect(page.locator('#productGrid [role="img"][aria-label*="imagen no disponible"]').first()).toBeVisible(); // una imagen de 1×1 no se presenta como fotografía
   await expect(page.getByRole("button", { name: /^Camiseta/ })).toContainText("-10%");
   await expect(page.getByRole("button", { name: /^Camiseta/ })).toContainText("RD$ 900.00");
   await expect(page.getByRole("button", { name: /^Camiseta/ })).toContainText("RD$ 1,000.00");
@@ -126,8 +127,8 @@ test("orden: valida datos, no envía importes y no se duplica con varios clics",
   await page.getByRole("button", { name: "Procesar orden" }).click();
   await expect(page.getByText("no constituye una confirmación de pago")).toBeVisible();
   await page.getByRole("button", { name: /Confirmar orden/ }).click();
-  await expect(page.getByText("Escribe tu nombre.")).toBeVisible();
-  await expect(page.getByText("Escribe un teléfono válido")).toBeVisible();
+  // Rediseño UX: cada error aparece junto a su campo (nombre, apellido y teléfono obligatorios).
+  await expect(page.locator(".ui-field-error", { hasText: "Este campo es obligatorio." })).toHaveCount(3);
   await expect(page.getByText("Debes aceptar la política de privacidad.")).toBeVisible();
   expect(calls.orders).toHaveLength(0);
   await page.locator("#f_nombre").fill("Ana");
@@ -145,6 +146,7 @@ test("orden: valida datos, no envía importes y no se duplica con varios clics",
   expect(JSON.stringify(sent)).not.toMatch(/precio|total|itbis|descuento|aporte/i); // nada de importes del cliente
   expect(sent.idempotencyKey.length).toBeGreaterThanOrEqual(8);
   expect(sent.comprador.email).toBe("");                                            // el correo es opcional
+  expect(sent.comprador.telefono).toBe("+18095550100");                              // normalizado a E.164
   await expect(page.getByText("Orden MCP-2026-000123")).toBeVisible();
   await expect(page.locator("#cartCount")).toBeHidden();
 });
@@ -232,23 +234,23 @@ test("WhatsApp: enlace wa.me con teléfono normalizado y mensaje exacto; sin nú
   expect(r.corto).toBeNull();
 });
 
-// ---------------------------------------------------------------- RC6 · varios vendedores (DR-47)
-test("RC6: el vendedor se ve en el catálogo y en el detalle", async ({ page }) => {
+// ---------------------------------------------------------------- RC6 · varios colaboradores (DR-47)
+test("RC6: el colaborador se ve en el catálogo y en el detalle", async ({ page }) => {
   await setup(page);
   await page.goto("/tienda.html");
   await expect(page.getByRole("button", { name: /^Taza solidaria/ })).toContainText("Cerámica Luz");
   await page.getByRole("button", { name: /^Taza solidaria/ }).click();
-  await expect(page.getByText("Vendido por Cerámica Luz")).toBeVisible();
+  await expect(page.getByText("Ofrecido por Cerámica Luz")).toBeVisible();
 });
 
-test("RC6: un carrito con dos vendedores se agrupa, avisa y la confirmación lista una referencia por vendedor; el PDF se genera", async ({ page }) => {
+test("RC6: un carrito con dos colaboradores se agrupa, avisa y la confirmación lista una referencia por colaborador; el PDF se genera", async ({ page }) => {
   const calls = await setup(page, { multi: true });
   await page.goto("/tienda.html");
   await addCamiseta(page);
   await page.getByRole("button", { name: /^Taza solidaria/ }).click();
   await page.getByRole("button", { name: "Agregar al carrito" }).click();
   await page.locator("#openCart").click();
-  await expect(page.locator("#multiVendedor")).toContainText("2 vendedores");
+  await expect(page.locator("#multiVendedor")).toContainText("2 colaboradores");
   await expect(page.locator(".t-vendor-head")).toHaveText([/Cerámica Luz/, /Taller Ana/]);
   await page.getByRole("button", { name: "Procesar orden" }).click();
   await page.locator("#f_nombre").fill("Ana"); await page.locator("#f_apellido").fill("Pérez"); await page.locator("#f_telefono").fill("+1 809 555 0100");
@@ -257,7 +259,7 @@ test("RC6: un carrito con dos vendedores se agrupa, avisa y la confirmación lis
   await page.locator("#submitOrder").click();
   await expect(page.locator("#operacionesOrden")).toContainText("Taller Ana");
   await expect(page.locator("#operacionesOrden")).toContainText("MCP-2026-000124-V0002");
-  // Un solo pedido con todas las líneas; el servidor lo divide por vendedor.
+  // Un solo pedido con todas las líneas; el servidor lo divide por colaborador.
   expect(calls.orders).toHaveLength(1);
   expect(calls.orders[0].items).toHaveLength(2);
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Descargar mi orden" }).click()]);
@@ -265,11 +267,11 @@ test("RC6: un carrito con dos vendedores se agrupa, avisa y la confirmación lis
   expect(fs.readFileSync(await download.path()).subarray(0, 5).toString()).toBe("%PDF-");
 });
 
-test("RC6: orden.html con dos vendedores muestra cada operación con su forma de pago y nunca el aporte", async ({ page }) => {
+test("RC6: orden.html con dos colaboradores muestra cada operación con su forma de pago y nunca el aporte", async ({ page }) => {
   await setup(page);
   await page.goto(`/orden.html?n=MCP-2026-000124&t=${TOKEN_MULTI}`);
   const ops = page.locator("#operacionesOrden");
-  await expect(ops).toContainText("2 vendedores");
+  await expect(ops).toContainText("2 colaboradores");
   await expect(ops).toContainText("Cómo pagar: Transferencia cuenta A");
   await expect(ops).toContainText("Contacto: +1 809 222 0001");
   await expect(page.locator("body")).not.toContainText(/aporte/i);

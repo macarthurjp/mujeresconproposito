@@ -9,6 +9,10 @@ import { AdminGestureRow } from '@/components/admin-gesture-row';
 import { tapFeedback } from '@/components/ui';
 import { C, sans } from '@/constants/theme';
 import { clearInbox, markAllSeen, removeNotification, useInbox, type InboxItem, type InboxKind } from '@/lib/notification-inbox';
+import { supabase } from '@/lib/supabase';
+
+// Avisos de la Tienda Solidaria de la cuenta con sesión (misma cola del servidor que la web: «Mis avisos» / Mi Tienda Solidaria).
+type AvisoTienda = { id: string; titulo: string; cuerpo: string; fecha: string; leida: boolean; evento?: string; prioridad?: string; vendedor_id?: string | null; orden_id?: string | null; liquidacion_id?: string | null };
 
 const KIND: Record<InboxKind, { icon: keyof typeof Ionicons.glyphMap; tint: string; label: string }> = {
   broadcast: { icon: 'megaphone', tint: C.wine, label: 'Aviso' },
@@ -101,12 +105,21 @@ export default function Notificaciones() {
   const [refreshing, setRefreshing] = useState(false);
   // Items that were unread when the screen opened keep their dot during this visit.
   const [fresh, setFresh] = useState<Set<string>>(new Set());
+  const [tienda, setTienda] = useState<AvisoTienda[]>([]);
+  const [filtro, setFiltro] = useState<'todas'|'tienda'|'comunidad'>('todas');
+  const cargarTienda = useCallback(async () => {
+    const { data: sess } = await supabase.auth.getSession();
+    if (!sess.session) { setTienda([]); return; }
+    const r = await supabase.rpc('tienda_mis_avisos', { p_limite: 30 });
+    setTienda(r.error ? [] : ((r.data as AvisoTienda[]) ?? []));
+  }, []);
 
   useFocusEffect(useCallback(() => {
     let active = true;
     markAllSeen().then((ids) => { if (active && ids.length) setFresh((prev) => new Set([...prev, ...ids])); }).catch(() => {});
+    void cargarTienda();
     return () => { active = false; };
-  }, []));
+  }, [cargarTienda]));
 
   const confirmClear = () => {
     if (!items.length) return;
@@ -116,8 +129,10 @@ export default function Notificaciones() {
     ]);
   };
 
+  const itemsFiltrados = filtro === 'tienda' ? [] : items;
+  const mostrarTienda = filtro !== 'comunidad';
   const sections = ['Hoy', 'Ayer', 'Esta semana', 'Anteriores']
-    .map((title) => ({ title, data: items.filter((i) => sectionOf(i.date) === title) }))
+    .map((title) => ({ title, data: itemsFiltrados.filter((i) => sectionOf(i.date) === title) }))
     .filter((section) => section.data.length);
 
   return (
@@ -133,7 +148,32 @@ export default function Notificaciones() {
         style={{ flex: 1, backgroundColor: C.bg }}
         contentContainerStyle={[s.page, { paddingBottom: insets.bottom + 40 }, !items.length && { flexGrow: 1 }]}
         refreshControl={<RefreshControl refreshing={refreshing} tintColor={C.wine} colors={[C.wine]} onRefresh={async () => { setRefreshing(true); const ids = await markAllSeen().catch(() => [] as string[]); if (ids.length) setFresh((prev) => new Set([...prev, ...ids])); setRefreshing(false); }} />}>
-        {items.length ? sections.map((section) => (
+        <View style={{ flexDirection:'row', gap:8, marginBottom:14, paddingHorizontal:2 }} accessibilityRole="tablist">
+          {([['todas','Todas'],['tienda','Tienda Solidaria'],['comunidad','Comunidad']] as const).map(([key,label])=><Pressable key={key} accessibilityRole="tab" accessibilityState={{selected:filtro===key}} onPress={()=>setFiltro(key)} style={{paddingHorizontal:13,paddingVertical:8,borderRadius:999,backgroundColor:filtro===key?C.wine:C.fill}}><Text style={{fontFamily:sans,fontSize:13,fontWeight:'600',color:filtro===key?'#fff':C.ink}}>{label}</Text></Pressable>)}
+        </View>
+        {mostrarTienda && tienda.length ? (
+          <View style={{ marginBottom: 22 }}>
+            <Text style={s.sectionTitle}>Tienda Solidaria</Text>
+            <View style={s.card}>
+              {tienda.slice(0, 10).map((a, i) => (
+                <View key={a.id}>
+                  {i > 0 ? <View style={s.sep} /> : null}
+                  <Pressable accessibilityRole="button" accessibilityLabel={`${a.leida ? '' : 'Nuevo. '}${a.prioridad==='alta'?'Prioridad alta. ':''}Tienda Solidaria: ${a.titulo}. ${a.cuerpo}`}
+                    onPress={() => { tapFeedback(); if (!a.leida) void supabase.rpc('tienda_mis_avisos_leer', { p_id: a.id }).then(() => cargarTienda()); if (a.vendedor_id || a.orden_id || a.liquidacion_id) router.push('/admin/tienda'); }}
+                    style={({ pressed }) => [s.row, pressed && { backgroundColor: C.fill }]}>
+                    <View style={[s.icon, { backgroundColor: '#a64b43' }]}><Ionicons name={a.evento==='perfil_actualizado'?'person-circle-outline':a.liquidacion_id?'wallet-outline':a.orden_id?'receipt-outline':'bag-handle'} size={18} color="#fff" /></View>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <View style={s.rowTop}><Text style={s.kind}>Tienda Solidaria</Text><Text style={s.time}>{timeLabel(new Date(a.fecha).getTime())}</Text>{!a.leida ? <View style={s.dot} /> : null}</View>
+                      <Text style={s.title}>{a.titulo}</Text>
+                      {a.cuerpo ? <Text style={s.body}>{a.cuerpo}</Text> : null}
+                    </View>
+                  </Pressable>
+                </View>
+              ))}
+            </View>
+          </View>
+        ) : null}
+        {itemsFiltrados.length ? sections.map((section) => (
           <View key={section.title} style={{ marginBottom: 22 }}>
             <Text style={s.sectionTitle}>{section.title}</Text>
             <View style={s.card}>
@@ -147,7 +187,7 @@ export default function Notificaciones() {
               ))}
             </View>
           </View>
-        )) : (
+        )) : (mostrarTienda && tienda.length) ? null : (
           <View style={s.empty}>
             <View style={s.emptyIcon}><Ionicons name="notifications-outline" size={30} color={C.wine} /></View>
             <Text style={s.emptyTitle}>Sin notificaciones</Text>

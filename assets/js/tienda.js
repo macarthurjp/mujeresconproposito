@@ -3,6 +3,7 @@
   "use strict";
   const T = window.McpTienda;
   const el = T.el;
+  const UI = window.McpTiendaUI;
   // En localhost/127.0.0.1 (Staging Docker) se usa el widget «MCP930 Staging»; en mcp930.org, siempre el de producción.
   const ES_LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
   const TURNSTILE_SITEKEY = ES_LOCAL ? "0x4AAAAAAGds1Wwbw9-jhIXH" : "0x4AAAAAAEh_oJLzQvnRIJsH";
@@ -21,6 +22,15 @@
   const byId = (id) => state.catalog.find((a) => a.id === id);
   const variantOf = (a, vid) => a.variantes.find((v) => v.id === vid);
   function mainImage(a) { return (a.imagenes && a.imagenes[0] && a.imagenes[0].url) || ""; }
+  function productImage(url, alt, cls, loading = "lazy") {
+    if (!url) return el("div", { class: `${cls} t-image-empty`, role: "img", "aria-label": alt ? `${alt}: imagen no disponible` : "Imagen no disponible", text: "Imagen no disponible" });
+    const img = el("img", { class: cls, src: url, alt, loading, decoding: "async" });
+    img.addEventListener("error", () => { const blank = el("div", { class: `${cls} t-image-empty`, role: "img", "aria-label": `${alt || "Artículo"}: imagen no disponible`, text: "Imagen no disponible" }); img.replaceWith(blank); }, { once: true });
+    // Los datos sintéticos de QA pueden contener un GIF de 1×1 que carga sin error,
+    // pero no es una fotografía. Trátalo igual que una imagen ausente.
+    img.addEventListener("load", () => { if (img.naturalWidth <= 1 || img.naturalHeight <= 1) img.dispatchEvent(new Event("error")); }, { once: true });
+    return img;
+  }
   function toast(message) {
     const node = $("toast"); node.textContent = message; node.hidden = false;
     clearTimeout(toast.t); toast.t = setTimeout(() => { node.hidden = true; }, 2600);
@@ -71,12 +81,12 @@
       const final = T.precioConDescuento(a);
       const card = el("button", { class: `t-card${a.agotado ? " is-soldout" : ""}`, type: "button", "aria-label": `${a.nombre}${a.agotado ? ", agotado" : ""}`, onclick: () => openProduct(a.id) }, [
         a.agotado ? el("span", { class: "t-badge soldout", text: "Agotado" }) : (Number(a.descuento_pct) > 0 ? el("span", { class: "t-badge", text: `-${Number(a.descuento_pct)}%` }) : null),
-        mainImage(a) ? el("img", { class: "t-card-img", src: mainImage(a), alt: "", loading: "lazy" }) : el("div", { class: "t-card-img" }),
+        productImage(mainImage(a), `Fotografía de ${a.nombre}`, "t-card-img"),
         el("div", { class: "t-card-body" }, [
           el("span", { class: "t-card-name", text: a.nombre }),
           a.vendedor && a.vendedor.nombre ? el("span", { class: "t-card-vendor", text: a.vendedor.nombre }) : null,
           el("span", { class: "t-price" }, [el("strong", { text: T.money(final, state.config) }), Number(a.descuento_pct) > 0 ? el("s", { text: T.money(a.precio, state.config) }) : null]),
-          el("span", { class: "t-tax", text: "+ ITBIS" }),
+          el("span", { class: "t-tax", text: Number(a.itbis_pct) > 0 ? "+ ITBIS" : "Exento de ITBIS" }),
         ]),
       ]);
       grid.appendChild(card);
@@ -87,7 +97,8 @@
   function openProduct(id) {
     const a = byId(id); if (!a) return;
     const sel = { talla: "", color: "", qty: 1, img: 0 };
-    const tallas = [...new Set(a.variantes.map((v) => v.talla).filter(Boolean))];
+    const ordenTallas = Object.values(UI.SISTEMAS_TALLA).flatMap((x) => x.tallas);
+    const tallas = [...new Set(a.variantes.map((v) => v.talla).filter(Boolean))].sort((x, y) => (ordenTallas.indexOf(x) + 1 || 999) - (ordenTallas.indexOf(y) + 1 || 999));
     const colores = [...new Set(a.variantes.map((v) => v.color).filter(Boolean))];
     if (tallas.length === 1 && !colores.length) sel.talla = tallas[0];
     if (colores.length === 1 && !tallas.length) sel.color = colores[0];
@@ -103,8 +114,8 @@
       if (sel.qty > Math.max(max, 1)) sel.qty = Math.max(max, 1);
       const imgs = a.imagenes || [];
       const optionGroup = (label, dim, values) => el("div", { class: "t-field" }, [el("span", { class: "lbl", text: label }),
-        el("div", { class: "t-opts" }, values.map((val) => el("button", { class: "t-opt", type: "button", "aria-pressed": String(sel[dim] === val), disabled: !optionAvailable(dim, val), text: val,
-          onclick: () => { sel[dim] = sel[dim] === val ? "" : val; sel.qty = 1; draw(); } })))]);
+        el("div", { class: "t-opts", role: "group", "aria-label": label }, values.map((val) => el("button", { class: "t-opt", type: "button", "aria-pressed": String(sel[dim] === val), disabled: !optionAvailable(dim, val),
+          onclick: () => { sel[dim] = sel[dim] === val ? "" : val; sel.qty = 1; draw(); } }, [dim === "color" ? UI.swatch(val, 18) : null, el("span", { text: val })])))]);
       let status = "";
       if (a.agotado) status = "Este artículo está agotado.";
       else if (needTalla || needColor) status = `Elige ${[needTalla && "una talla", needColor && "un color"].filter(Boolean).join(" y ")}.`;
@@ -114,16 +125,24 @@
 
       content.replaceChildren(el("div", { class: "t-detail" }, [
         el("div", {}, [
-          imgs[sel.img] ? el("img", { class: "t-gallery-main", src: imgs[sel.img].url, alt: a.nombre }) : el("div", { class: "t-gallery-main" }),
-          imgs.length > 1 ? el("div", { class: "t-thumbs" }, imgs.map((im, i) => el("button", { class: "t-thumb", type: "button", "aria-label": `Foto ${i + 1}`, "aria-current": String(i === sel.img), onclick: () => { sel.img = i; draw(); } }, [el("img", { src: im.url, alt: "", loading: "lazy" })]))) : null,
+          el("div", { class: "t-gallery" }, [
+            productImage(imgs[sel.img] && imgs[sel.img].url, `Fotografía de ${a.nombre}`, "t-gallery-main", "eager"),
+            imgs.length > 1 ? el("div", { class: "t-gallery-controls", "aria-label": "Navegación de fotografías" }, [
+              el("button", { class: "t-gallery-arrow", type: "button", "aria-label": "Fotografía anterior", disabled: sel.img === 0, text: "‹", onclick: () => { sel.img = (sel.img + imgs.length - 1) % imgs.length; draw(); } }),
+              el("span", { class: "t-gallery-count", "aria-live": "polite", text: `${sel.img + 1} / ${imgs.length}` }),
+              el("button", { class: "t-gallery-arrow", type: "button", "aria-label": "Fotografía siguiente", disabled: sel.img === imgs.length - 1, text: "›", onclick: () => { sel.img = (sel.img + 1) % imgs.length; draw(); } }),
+            ]) : null,
+            imgs[sel.img] ? el("button", { class: "t-gallery-zoom", type: "button", "aria-label": "Ampliar fotografía", text: "Ampliar", onclick: () => ampliarImagen(imgs[sel.img].url, a.nombre) }) : null,
+          ]),
+          imgs.length > 1 ? el("div", { class: "t-thumbs", role:"group", "aria-label":"Elegir fotografía" }, imgs.map((im, i) => el("button", { class: "t-thumb", type: "button", "aria-label": `Foto ${i + 1}`, "aria-current": String(i === sel.img), onclick: () => { sel.img = i; draw(); } }, [productImage(im.url, "", "t-thumb-img")]))) : null,
         ]),
         el("div", {}, [
           el("h2", { id: "productTitle", text: a.nombre }),
-          a.vendedor && a.vendedor.nombre ? el("p", { class: "t-vendor", text: `Vendido por ${a.vendedor.nombre}` }) : null,
+          a.vendedor && a.vendedor.nombre ? el("p", { class: "t-vendor", text: `Ofrecido por ${a.vendedor.nombre}` }) : null,
           el("div", { class: "t-price" }, [el("strong", { style: "font-size:24px", text: T.money(T.precioConDescuento(a), state.config) }),
             Number(a.descuento_pct) > 0 ? el("s", { text: T.money(a.precio, state.config) }) : null,
             Number(a.descuento_pct) > 0 ? el("span", { class: "t-badge", style: "position:static", text: `-${Number(a.descuento_pct)}%` }) : null]),
-          el("div", { class: "t-tax", text: `+ ITBIS ${Number(a.itbis_pct)}%` }),
+          el("div", { class: "t-tax", text: Number(a.itbis_pct) > 0 ? `+ ITBIS ${UI.pct(a.itbis_pct)}` : "Exento de ITBIS" }),
           el("p", { class: "desc", text: a.descripcion }),
           tallas.length ? optionGroup("Talla", "talla", tallas) : null,
           colores.length ? optionGroup("Color", "color", colores) : null,
@@ -140,6 +159,12 @@
     }
     draw();
     openOverlay("productOverlay");
+  }
+  function ampliarImagen(url, nombre) {
+    const box = el("div", { class: "t-image-zoom", role: "dialog", "aria-modal": "true", "aria-label": `Fotografía ampliada de ${nombre}`, onclick: (ev) => { if (ev.target === box) box.remove(); } }, [
+      el("button", { class: "t-image-zoom-close", type: "button", "aria-label": "Cerrar fotografía", text: "×", onclick: () => box.remove() }),
+      productImage(url, `Fotografía ampliada de ${nombre}`, "t-image-zoom-photo", "eager")]);
+    document.body.appendChild(box); box.querySelector("button")?.focus();
   }
   function addToCart(a, v, qty) {
     const existing = state.cart.find((l) => l.variante_id === v.id);
@@ -164,9 +189,9 @@
       return;
     }
     if (state.step === "form") return renderForm(box);
-    // RC6 (DR-47): un solo carrito; los artículos se agrupan por vendedor porque cada uno cobra y entrega por separado.
+    // RC6 (DR-47): un solo carrito; los artículos se agrupan por colaborador porque cada uno cobra y entrega por separado.
     const grupos = cartGroups();
-    if (grupos.length > 1) box.appendChild(el("div", { class: "t-notice", role: "note", id: "multiVendedor" }, [el("strong", { text: `Tu compra incluye ${grupos.length} vendedores. ` }), "Harás una sola orden, pero cada vendedor coordinará contigo su pago y su entrega por separado."]));
+    if (grupos.length > 1) box.appendChild(el("div", { class: "t-notice", role: "note", id: "multiVendedor" }, [el("strong", { text: `Tu compra incluye ${grupos.length} colaboradores. ` }), "Harás una sola orden, pero cada colaborador coordinará contigo su pago y su entrega por separado."]));
     grupos.forEach((g) => {
       if (grupos.length > 1) box.appendChild(el("h3", { class: "t-vendor-head" }, [g.nombre, el("span", { text: T.money(g.total, state.config) })]));
       g.lineas.forEach((l) => drawLine(box, l));
@@ -209,31 +234,36 @@
     box.appendChild(el("div", { style: "margin-top:10px" }, [el("button", { class: "t-btn secondary", type: "button", text: "Continuar comprando", onclick: () => closeOverlay("cartOverlay") })]));
   }
 
-  function field(label, input, errId) { return el("label", { class: "f" }, [label, input, el("span", { class: "t-error", id: errId, hidden: true })]); }
   function renderForm(box) {
     const t = cartTotals();
-    const inp = (name, type, extra) => el("input", { type, name, id: `f_${name}`, autocomplete: extra.ac, maxlength: extra.max, inputmode: extra.mode, ...(extra.req ? { required: true } : {}) });
-    const nombre = inp("nombre", "text", { ac: "given-name", max: 80, req: true }); const apellido = inp("apellido", "text", { ac: "family-name", max: 80, req: true });
-    const email = inp("email", "email", { ac: "email", max: 120 }); const tel = inp("telefono", "tel", { ac: "tel", max: 24, mode: "tel", req: true });
+    const inp = (name, type, extra) => el("input", { type, name, id: `f_${name}`, autocomplete: extra.ac, maxlength: extra.max, inputmode: extra.mode || null, autocapitalize: extra.cap || null, spellcheck: extra.spell === false ? "false" : null, ...(extra.req ? { required: true } : {}) });
+    const nombre = inp("nombre", "text", { ac: "given-name", max: 80, req: true, cap: "words" }); const apellido = inp("apellido", "text", { ac: "family-name", max: 80, req: true, cap: "words" });
+    const email = inp("email", "email", { ac: "email", max: 120, mode: "email", cap: "off", spell: false });
+    const telBox = UI.telefono({ pais: "DO", required: true, ariaLabel: "Teléfono" }); telBox.input.id = "f_telefono"; telBox.input.name = "telefono";
     const wa = el("input", { type: "checkbox", id: "f_whatsapp" }); const obs = el("textarea", { id: "f_obs", maxlength: "1000", rows: "3" });
     const priv = el("input", { type: "checkbox", id: "f_priv" });
     const fail = el("p", { class: "t-error", id: "formError", role: "alert", hidden: true });
     const submit = el("button", { class: "t-btn", type: "submit", id: "submitOrder", text: `Confirmar orden · ${T.money(t.total, state.config)}` });
     const turn = el("div", { id: "orderTurnstile" });
-
-    const form = el("form", { class: "t-form", novalidate: true, onsubmit: (e) => { e.preventDefault(); submitOrder({ nombre, apellido, email, tel, wa, obs, priv, fail, submit }); } }, [
+    const C = { nombre: UI.campo("Nombre", nombre, { required: true }), apellido: UI.campo("Apellido", apellido, { required: true }),
+      email: UI.campo("Correo electrónico", email, { optional: true, hint: "Te enviaremos una copia de la orden." }),
+      tel: UI.campo("Teléfono", telBox, { required: true, hint: "Elige el país del número. Para otro país también puedes escribirlo con «+»." }),
+      obs: UI.campo("Observaciones", obs, { optional: true }) };
+    const n = state.cart.reduce((x, l) => x + l.cantidad, 0);
+    const form = el("form", { class: "t-form", novalidate: true, onsubmit: (e) => { e.preventDefault(); submitOrder({ nombre, apellido, email, telBox, wa, obs, priv, fail, submit, C }); } }, [
+      el("div", { class: "t-summary", "aria-label": "Resumen del pedido" }, [el("div", {}, [el("span", { text: `${n} ${n === 1 ? "artículo" : "artículos"}` }), el("span", { text: T.money(t.subtotal, state.config) })]),
+        t.descuento > 0 ? el("div", {}, [el("span", { text: "Descuentos" }), el("span", { text: `− ${T.money(t.descuento, state.config)}` })]) : null,
+        el("div", {}, [el("span", { text: "ITBIS" }), el("span", { text: T.money(t.itbis, state.config) })]), el("div", { class: "total" }, [el("span", { text: "Total" }), el("span", { text: T.money(t.total, state.config) })])]),
       el("div", { class: "t-notice", role: "note" }, [el("strong", { text: "Importante: " }), `esta orden no constituye una confirmación de pago. Nuestro equipo te contactará para coordinar el pago y la entrega. Tus artículos quedan reservados por ${state.config.reserva_horas || 72} horas; pasado ese plazo sin coordinar el pago, la reserva se libera.`]),
-      field("Nombre", nombre, "e_nombre"), field("Apellido", apellido, "e_apellido"),
-      field("Correo electrónico (opcional)", email, "e_email"),
-      field("Teléfono (con código de país si es internacional)", tel, "e_tel"),
-      el("label", { class: "t-check" }, [wa, "Este número tiene WhatsApp"]),
-      field("Observaciones (opcional)", obs, "e_obs"),
+      C.nombre, C.apellido, C.tel, el("label", { class: "t-check" }, [wa, "Este número tiene WhatsApp"]), C.email, C.obs,
       el("label", { class: "t-check" }, [priv, el("span", {}, ["He leído y acepto la ", el("a", { href: "privacidad.html", target: "_blank", rel: "noopener", text: "política de privacidad" }), "."])]),
       el("span", { class: "t-error", id: "e_priv", hidden: true }),
       turn, fail, submit,
       el("button", { class: "t-btn secondary", type: "button", text: "← Volver al carrito", onclick: () => { state.step = "cart"; renderCart(); } }),
       el("p", { class: "t-hint", text: "No te pedimos datos bancarios ni de tarjeta." }),
     ]);
+    email.addEventListener("blur", () => { email.value = UI.normalizarEmail(email.value); if (email.value) C.email.setError(UI.errorEmail(email.value)); });
+
     box.appendChild(form);
     mountTurnstile();
   }
@@ -253,13 +283,14 @@
 
   function setErr(id, message) { const n = $(id); if (!n) return; n.textContent = message || ""; n.hidden = !message; }
   function validate(f) {
-    let ok = true; const need = (cond, id, msg) => { setErr(id, cond ? "" : msg); if (!cond) ok = false; };
-    need(f.nombre.value.trim().length > 0, "e_nombre", "Escribe tu nombre.");
-    need(f.apellido.value.trim().length > 0, "e_apellido", "Escribe tu apellido.");
-    const digits = f.tel.value.replace(/\D/g, "");
-    need(/^\+?[0-9 ()\-.]{7,24}$/.test(f.tel.value.trim()) && digits.length >= 7 && digits.length <= 15, "e_tel", "Escribe un teléfono válido, por ejemplo +1 809 555 0100.");
-    need(!f.email.value.trim() || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.value.trim()), "e_email", "El correo no parece válido.");
-    need(f.priv.checked, "e_priv", "Debes aceptar la política de privacidad.");
+    let ok = true; const set = (k, msg) => { f.C[k].setError(msg); if (msg) ok = false; };
+    set("nombre", f.nombre.value.trim() ? "" : "Este campo es obligatorio.");
+    set("apellido", f.apellido.value.trim() ? "" : "Este campo es obligatorio.");
+    const tel = f.telBox.analizar(); f.tel = tel;
+    set("tel", tel.empty ? "Este campo es obligatorio." : tel.error);
+    f.email.value = UI.normalizarEmail(f.email.value); set("email", UI.errorEmail(f.email.value, false));
+    setErr("e_priv", f.priv.checked ? "" : "Debes aceptar la política de privacidad."); if (!f.priv.checked) ok = false;
+    if (!ok) { const first = document.querySelector("#cartContent .ui-field.invalid input"); if (first) first.focus(); }
     return ok;
   }
   function cartSignature() { return JSON.stringify(state.cart.map((l) => [l.variante_id, l.cantidad]).sort()); }
@@ -276,7 +307,7 @@
     try {
       const data = await T.callFunction("submit-store-order", {
         turnstileToken: state.turnstileToken, idempotencyKey: state.idemKey,
-        comprador: { nombre: f.nombre.value.trim(), apellido: f.apellido.value.trim(), email: f.email.value.trim(), telefono: f.tel.value.trim(), whatsapp: f.wa.checked, observaciones: f.obs.value.trim(), privacidad: f.priv.checked },
+        comprador: { nombre: f.nombre.value.trim(), apellido: f.apellido.value.trim(), email: f.email.value.trim(), telefono: f.tel.e164, whatsapp: f.wa.checked, observaciones: f.obs.value.trim(), privacidad: f.priv.checked },
         items: state.cart.map((l) => ({ variante_id: l.variante_id, cantidad: l.cantidad })),
       });
       state.ultima = { numero: data.orden.numero, token: data.orden.token, operaciones: Array.isArray(data.operaciones) ? data.operaciones : [] };
@@ -290,10 +321,10 @@
     } finally { state.submitting = false; }
   }
 
-  /** RC6: una referencia por vendedor, con su importe (el detalle de pago llega por correo y en el PDF). */
+  /** RC6: una referencia por colaborador, con su importe (el detalle de pago llega por correo y en el PDF). */
   function opsList(ops) {
     if (!ops || ops.length < 2) return null;
-    return el("div", { class: "t-ops", id: "operacionesOrden" }, [el("p", { class: "t-hint", text: `Tu orden incluye ${ops.length} vendedores. Cada uno te contactará para su pago y entrega:` }),
+    return el("div", { class: "t-ops", id: "operacionesOrden" }, [el("p", { class: "t-hint", text: `Tu orden incluye ${ops.length} colaboradores. Cada uno te contactará para su pago y entrega:` }),
       el("ul", {}, ops.map((o) => el("li", {}, [el("strong", { text: o.vendedor || "Tienda Solidaria" }), ` · ${o.referencia} · ${T.money(o.total, state.config)}`])))]);
   }
   function renderDone(box) {

@@ -11,11 +11,11 @@ export type Liquidacion = { id: string; numero: string; vendedor?: string; estad
   saldo?: Saldo; cobros?: Cobro[]; regularizaciones?: Ajuste[] };
 export type Fin = (accion: 'prepare' | 'settle' | 'refund' | 'receipts' | 'export') => boolean;
 
-export const ESTADO_LIQ: Record<string, string> = { preparada: 'Pendiente de validación', devuelta: 'Devuelta para corrección', validada: 'Validada · sin cobros',
+export const ESTADO_LIQ: Record<string, string> = { preparada: 'Pendiente de validación', devuelta: 'Devuelta para corrección', validada: 'Validada · pendiente de cobro',
   conciliada_parcial: 'Parcialmente conciliada', confirmada: 'Cerrada', descartada: 'Descartada' };
 export const ESTADO_COBRO: Record<string, string> = { registrada: 'Pendiente de validación', validada: 'Validado', rechazada: 'Rechazado', anulada: 'Anulado' };
 export const TIPO_AJUSTE: Record<string, string> = { diferencia: 'Regularización de diferencia', credito_aplicado: 'Crédito a favor aplicado',
-  exceso_devolucion: 'Exceso devuelto al vendedor', exceso_credito: 'Exceso como crédito a favor' };
+  exceso_devolucion: 'Exceso devuelto al colaborador', exceso_credito: 'Exceso como crédito a favor' };
 export const ESTADO_AVISO: Record<string, string> = { pendiente: 'Pendiente', enviando: 'Enviando', enviada: 'Aceptada por Brevo', fallida: 'Fallida', omitida: 'Omitida · contacto manual' };
 
 const viva = (l: Liquidacion) => l.estado === 'validada' || l.estado === 'conciliada_parcial';
@@ -60,7 +60,7 @@ export function importeValido(texto: string): number | null {
   return Number.isFinite(n) && n > 0 && Math.round(n * 100) === n * 100 ? n : null;
 }
 
-/** Enlace de WhatsApp manual al vendedor, sin importes ni datos del comprador (DEC-4). */
+/** Enlace de WhatsApp manual al colaborador, sin importes ni datos del comprador (DEC-4). */
 export function whatsappVendedor(telefono: string | null | undefined, referencia: string): string | null {
   const d = String(telefono ?? '').replace(/\D/g, '');
   return d.length >= 10 ? `https://wa.me/${d}?text=${encodeURIComponent(`Hola, te escribimos de Mujeres con Propósito sobre la operación ${referencia} de la Tienda Solidaria.`)}` : null;

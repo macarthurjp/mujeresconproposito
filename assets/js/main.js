@@ -4681,6 +4681,16 @@ function renderContactCalendar(apiData = {}) {
     });
   });
 
+  // Accesos contextuales desde Mi Tienda Solidaria: los destinos siguen usando
+  // los paneles centrales de usuarios y roles, sin montar una segunda interfaz.
+  const abrirPanelPorHash = () => {
+    const destino = decodeURIComponent((location.hash || "").slice(1));
+    if (!["roles", "permisos"].includes(destino)) return;
+    document.querySelector(`.admin-tab[data-admin-tab="${destino}"]`)?.click();
+  };
+  window.addEventListener("hashchange", abrirPanelPorHash);
+  if (location.hash) setTimeout(abrirPanelPorHash, 0);
+
   document.querySelectorAll(".admin-stat-link").forEach((link) => {
     link.addEventListener("click", () => {
       const target = link.dataset.statTab;

@@ -22,8 +22,8 @@ export function calcLine(a: Pick<TiendaArticulo, 'precio' | 'descuento_pct' | 'i
 /** Precio unitario con descuento (sin ITBIS), solo para mostrar. */
 export const precioConDescuento = (a: Pick<TiendaArticulo, 'precio' | 'descuento_pct'>) => Math.round(cents(a.precio) * (1 - Number(a.descuento_pct) / 100)) / 100;
 
-// ---------- Varios vendedores (RC6, DR-47): un carrito, una operación por vendedor ----------
-/** Agrupa líneas del carrito por vendedor, ordenadas por nombre; cada grupo con su total. */
+// ---------- Varios colaboradores (RC6, DR-47): un carrito, una operación por colaborador ----------
+/** Agrupa líneas del carrito por colaborador, ordenadas por nombre; cada grupo con su total. */
 export function agruparPorVendedor<L extends { a: Pick<TiendaArticulo, 'vendedor'>; calc: { total: number } }>(lineas: L[]) {
   const map = new Map<string, { id: string; nombre: string; lineas: L[]; total: number }>();
   for (const l of lineas) {
@@ -57,8 +57,8 @@ export function orderHtml(o: OrdenPdf, config: Pick<TiendaConfigPublica, 'simbol
   const tabla = (ls: TiendaOrdenPublica['lineas']) => `<table><thead><tr><th>Artículo</th><th>Talla / Color</th><th class="c">Cant.</th><th class="r">Precio unit.</th><th class="r">Desc.</th><th class="r">ITBIS</th><th class="r">Total</th></tr></thead><tbody>${ls.map(fila).join('')}</tbody></table>`;
   const grupos = gruposOrden(o);
   const porVendedor = grupos.length > 1 || !!grupos[0]?.op?.nombre;
-  const cuerpo = !porVendedor ? tabla(o.lineas) : grupos.map(({ op, lineas }) => `<h3>${esc(op?.nombre || 'Artículos')}${op ? ` · ${esc(op.referencia)}` : ''}</h3>${tabla(lineas)}${op ? `<div class="op"><b>Importe de este vendedor: ${m(op.total)}</b>${
-    !interno && op.instrucciones_pago ? `<br>Cómo pagar: ${esc(op.instrucciones_pago)}` : ''}${!interno && op.telefono ? `<br>Contacto del vendedor: ${esc(op.telefono)}` : ''}${interno && op.aporte !== undefined ? `<br>Aporte de la operación: ${m(op.aporte)}` : ''}</div>` : ''}`).join('');
+  const cuerpo = !porVendedor ? tabla(o.lineas) : grupos.map(({ op, lineas }) => `<h3>${esc(op?.nombre || 'Artículos')}${op ? ` · ${esc(op.referencia)}` : ''}</h3>${tabla(lineas)}${op ? `<div class="op"><b>Importe de este colaborador: ${m(op.total)}</b>${
+    !interno && op.instrucciones_pago ? `<br>Cómo pagar: ${esc(op.instrucciones_pago)}` : ''}${!interno && op.telefono ? `<br>Contacto del colaborador: ${esc(op.telefono)}` : ''}${interno && op.aporte !== undefined ? `<br>Aporte de la operación: ${m(op.aporte)}` : ''}</div>` : ''}`).join('');
   const contacto = [config?.contacto_email, config?.contacto_telefono].filter(Boolean).map(esc).join(' · ') || 'mcp930.org';
   const fecha = new Date(o.fecha).toLocaleString('es-DO', { dateStyle: 'medium', timeStyle: 'short' });
   return `<html><head><meta charset="utf-8"><style>
@@ -76,7 +76,7 @@ td{padding:6px;border-bottom:1px solid #efe3e0;vertical-align:top} .r{text-align
 ${cuerpo}
 <div class="tot"><div><span>Subtotal</span><span>${m(o.subtotal)}</span></div>${Number(o.descuento_total) > 0 ? `<div><span>Descuentos</span><span>- ${m(o.descuento_total)}</span></div>` : ''}<div><span>ITBIS</span><span>${m(o.itbis_total)}</span></div><div class="big"><span>Total a pagar</span><span>${m(o.total)}</span></div>${interno && o.aporte_total !== undefined ? `<div><span>Aporte a la comunidad</span><span>${m(o.aporte_total)}</span></div>` : ''}</div>
 ${o.observaciones ? `<p><b>Observaciones</b><br>${esc(o.observaciones)}</p>` : ''}
-<div class="foot"><b style="color:#a64b43">Este documento no constituye una factura fiscal ni un comprobante de pago.</b><br>${grupos.length > 1 ? 'Cada vendedor coordinará contigo el pago y la entrega de su parte por separado.' : 'Nuestro equipo se pondrá en contacto contigo para coordinar el pago y la entrega.'}<br>Contacto: ${contacto} · mcp930.org</div>
+<div class="foot"><b style="color:#a64b43">Este documento no constituye una factura fiscal ni un comprobante de pago.</b><br>${grupos.length > 1 ? 'Cada colaborador coordinará contigo el pago y la entrega de su parte por separado.' : 'Nuestro equipo se pondrá en contacto contigo para coordinar el pago y la entrega.'}<br>Contacto: ${contacto} · mcp930.org</div>
 </body></html>`;
 }
 
@@ -121,7 +121,7 @@ export function accionesOrden(o: OrdenAcc, can: (accion: string) => boolean, aho
 }
 
 type OpAcc = { estado: string; estado_pago: string };
-/** RC6: acciones de una operación (un vendedor del pedido). Mismas reglas que la base de datos; el servidor las vuelve a validar. */
+/** RC6: acciones de una operación (un colaborador del pedido). Mismas reglas que la base de datos; el servidor las vuelve a validar. */
 export function accionesOperacion(op: OpAcc, can: (accion: string) => boolean) {
   const viva = op.estado !== 'cancelada' && op.estado !== 'expirada';
   const pagada = op.estado_pago === 'pagado' || op.estado_pago === 'reembolsado_parcial';

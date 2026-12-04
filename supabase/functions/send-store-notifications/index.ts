@@ -3,8 +3,8 @@
 //    administración con permiso «store_orders.status» para reintentar los envíos fallidos.
 //  - Cada envío queda registrado; si uno falla, la orden sigue intacta y se puede reintentar.
 //  - El comprador nunca recibe aportes ni datos internos; el PDF se descarga con un enlace seguro.
-//  - RC6: el correo agrupa los artículos por vendedor (plantillas.ts).
-//  - RC7 (DEC-4): además envía los avisos a VENDEDORES de la bandeja de salida (tienda_notificaciones, tipo «vendedor»), creados por
+//  - RC6: el correo agrupa los artículos por colaborador (plantillas.ts).
+//  - RC7 (DEC-4): además envía los avisos a COLABORADORES de la bandeja de salida (tienda_notificaciones, tipo «colaborador»), creados por
 //    la base en la misma transacción que cada evento. Con {"pendientes": true} solo procesa esa cola (lo pide la web de
 //    administración tras una acción; nunca crea avisos nuevos). «Enviada» = aceptada por Brevo, no entregada.
 import { corsHeaders, jsonResponse, requiredEnv } from "../_shared/http.ts";
@@ -51,7 +51,7 @@ Deno.serve(async (req) => {
     const ordenId = body?.orden_id;
     if (!/^[0-9a-f-]{36}$/i.test(String(ordenId))) return jsonResponse({ ok: false, error: "Orden inválida." }, 400);
 
-    // RC6: con sus operaciones por vendedor (instantánea de nombre, teléfono público e instrucciones de pago).
+    // RC6: con sus operaciones por colaborador (instantánea de nombre, teléfono público e instrucciones de pago).
     const orderResponse = await serviceRest(`tienda_ordenes?id=eq.${ordenId}&select=*,tienda_orden_lineas(*),tienda_orden_vendedores(*)`, { method: "GET" });
     const orders = (await orderResponse.json()) as Orden[];
     if (!orderResponse.ok || orders.length !== 1) return jsonResponse({ ok: false, error: "La orden no existe." }, 404);
@@ -100,9 +100,9 @@ Deno.serve(async (req) => {
       await serviceRest("rpc/tienda_notificacion_resultado", { method: "POST", body: JSON.stringify({ p_id: item.id, p_ok: ok, p_error: ok ? null : error }) });
       ok ? sent++ : failed++;
     }
-    // RC7: avisos a los vendedores de este pedido (y de cualquier otro evento pendiente). Un fallo aquí no afecta al pedido.
+    // RC7: avisos a los colaboradores de este pedido (y de cualquier otro evento pendiente). Un fallo aquí no afecta al pedido.
     let vendedores = { sent: 0, failed: 0 };
-    try { vendedores = await enviarAvisosVendedores(); } catch (e) { console.error("Cola de avisos a vendedores", e); }
+    try { vendedores = await enviarAvisosVendedores(); } catch (e) { console.error("Cola de avisos a colaboradores", e); }
     return jsonResponse({ ok: failed === 0 && vendedores.failed === 0, sent, failed, vendedores });
   } catch (error) {
     console.error(error);

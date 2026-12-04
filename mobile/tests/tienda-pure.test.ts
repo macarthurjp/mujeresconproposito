@@ -80,7 +80,7 @@ test('acciones de orden: prórroga solo con permiso, reserva viva y futura; expi
 
 import { accionesOperacion, agruparPorVendedor, gruposOrden } from '../src/lib/tienda-pure.ts';
 
-test('RC6: el carrito se agrupa por vendedor con su total (orden alfabético)', () => {
+test('RC6: el carrito se agrupa por colaborador con su total (orden alfabético)', () => {
   const A = { id: 'vd1', codigo: 'V0001', nombre: 'Taller Ana' }, B = { id: 'vd2', codigo: 'V0002', nombre: 'Cerámica Luz' };
   const g = agruparPorVendedor([{ a: { vendedor: A }, calc: { total: 10.1 } }, { a: { vendedor: B }, calc: { total: 5 } }, { a: { vendedor: A }, calc: { total: 0.2 } }]);
   assert.deepEqual(g.map((x) => [x.nombre, x.lineas.length, x.total]), [['Cerámica Luz', 1, 5], ['Taller Ana', 2, 10.3]]);
@@ -98,11 +98,11 @@ test('RC6: grupos de la orden por operación (forma pública y administrativa)',
   assert.equal(gruposOrden({ lineas: orden.lineas } as never)[0].op, null);
 });
 
-test('RC6: el PDF con dos vendedores muestra secciones, importe e instrucciones escapadas; el comprador nunca ve el aporte', () => {
+test('RC6: el PDF con dos colaboradores muestra secciones, importe e instrucciones escapadas; el comprador nunca ve el aporte', () => {
   const html = orderHtml({ ...multi, aporte_total: 300 } as never, null);
   assert.ok(html.indexOf('Taller A') < html.indexOf('Taller B'));
-  assert.ok(html.includes('Importe de este vendedor')); assert.ok(html.includes('Cómo pagar: Cuenta &lt;B&gt;'));
-  assert.ok(html.includes('Cada vendedor coordinará contigo'));
+  assert.ok(html.includes('Importe de este colaborador')); assert.ok(html.includes('Cómo pagar: Cuenta &lt;B&gt;'));
+  assert.ok(html.includes('Cada colaborador coordinará contigo'));
   assert.ok(!/aporte/i.test(html));
   const interno = orderHtml({ ...multi, aporte_total: 300, operaciones: multi.operaciones.map((o) => ({ ...o, aporte: 150 })) } as never, null, true);
   assert.ok(interno.includes('Aporte de la operación')); assert.ok(!interno.includes('Cómo pagar'));

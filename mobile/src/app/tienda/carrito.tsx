@@ -1,14 +1,16 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { HumanCheck } from '@/components/human-check';
+import { Campo, Entrada, EntradaCorreo, Telefono } from '@/components/tienda-form';
 import { Button, ErrorNote, Loading, Screen, tapFeedback, useAsync } from '@/components/ui';
 import { C, SITE_URL, sans } from '@/constants/theme';
 import { api } from '@/lib/api';
 import { agruparPorVendedor, calcLine, cartStore, loadCart, money, newKey, precioConDescuento, saveLastOrder, shareOrderPdf, useCart } from '@/lib/tienda';
 import type { TiendaOperacionPublica } from '@/lib/api';
+import { analizarTelefono, errorEmail, normalizarEmail } from '@/lib/tienda-form';
 import * as Linking from 'expo-linking';
 
 const load = async () => ({ config: await api.tiendaConfig(), items: (await api.tiendaCatalogo()) ?? [] });
@@ -17,7 +19,8 @@ export default function Carrito() {
   const { data, error, loading, reload } = useAsync(load);
   const cart = useCart();
   const [step, setStep] = useState<'cart' | 'form' | 'done'>('cart');
-  const [f, setF] = useState({ nombre: '', apellido: '', email: '', telefono: '', whatsapp: true, observaciones: '', privacidad: false });
+  const [f, setF] = useState({ nombre: '', apellido: '', email: '', telefono: '', pais: 'DO', whatsapp: true, observaciones: '', privacidad: false });
+  const [err, setErr] = useState<Record<string, string>>({});
   const [checking, setChecking] = useState(false);
   const [sending, setSending] = useState(false);
   const [done, setDone] = useState<{ numero: string; token: string; operaciones: TiendaOperacionPublica[] } | null>(null);
@@ -39,7 +42,7 @@ export default function Carrito() {
   const removed = data ? cart.length - lines.length : 0;
   const totals = lines.reduce((t, l) => ({ sub: t.sub + l.calc.subtotal, des: t.des + l.calc.descuento, itb: t.itb + l.calc.itbis, tot: t.tot + l.calc.total }), { sub: 0, des: 0, itb: 0, tot: 0 });
   const cfg = data?.config;
-  // RC6 (DR-47): un solo carrito; cada vendedor cobra y entrega su parte por separado.
+  // RC6 (DR-47): un solo carrito; cada colaborador cobra y entrega su parte por separado.
   const grupos = useMemo(() => agruparPorVendedor(lines), [lines]);
 
   // Ajusta el carrito guardado si algo cambió (agotado, menos existencias).
@@ -50,16 +53,19 @@ export default function Carrito() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data]);
 
-  const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((p) => ({ ...p, [k]: v }));
+  const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => { setF((p) => ({ ...p, [k]: v })); if (err[k as string]) setErr((e) => ({ ...e, [k]: '' })); };
+  const tel = analizarTelefono(f.telefono, f.pais);
   const validate = () => {
-    if (f.nombre.trim().length < 2) return 'Escribe tu nombre.';
-    if (f.apellido.trim().length < 2) return 'Escribe tu apellido.';
-    if (f.telefono.replace(/\D/g, '').length < 7) return 'Escribe un teléfono válido.';
-    if (f.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim())) return 'El correo no es válido.';
-    if (!f.privacidad) return 'Debes aceptar el tratamiento de tus datos para continuar.';
-    return '';
+    const e: Record<string, string> = {
+      nombre: f.nombre.trim() ? '' : 'Este campo es obligatorio.',
+      apellido: f.apellido.trim() ? '' : 'Este campo es obligatorio.',
+      telefono: tel.empty ? 'Este campo es obligatorio.' : tel.error,
+      email: errorEmail(f.email),
+      privacidad: f.privacidad ? '' : 'Debes aceptar el tratamiento de tus datos para continuar.',
+    };
+    setErr(e); return !Object.values(e).some(Boolean);
   };
-  const start = () => { const problem = validate(); if (problem) return Alert.alert('Revisa tus datos', problem); setChecking(true); };
+  const start = () => { setF((p) => ({ ...p, email: normalizarEmail(p.email) })); if (!validate()) return Alert.alert('Revisa tus datos', 'Corrige los campos marcados.'); setChecking(true); };
 
   async function submit(turnstileToken: string) {
     setChecking(false); setSending(true);
@@ -69,7 +75,7 @@ export default function Carrito() {
     if (!idem.current || idem.current.sig !== sig) idem.current = { key: newKey(), sig };
     try {
       const orden = await api.submitStoreOrder({ turnstileToken, idempotencyKey: idem.current.key, items,
-        comprador: { nombre: f.nombre.trim(), apellido: f.apellido.trim(), email: f.email.trim(), telefono: f.telefono.trim(), whatsapp: f.whatsapp, observaciones: f.observaciones.trim(), privacidad: f.privacidad } });
+        comprador: { nombre: f.nombre.trim(), apellido: f.apellido.trim(), email: normalizarEmail(f.email), telefono: tel.e164, whatsapp: f.whatsapp, observaciones: f.observaciones.trim(), privacidad: f.privacidad } });
       await saveLastOrder(orden.numero, orden.token);
       setDone({ numero: orden.numero, token: orden.token, operaciones: orden.operaciones }); cartStore.clear(); idem.current = null; setStep('done');
     } catch (e) {
@@ -103,7 +109,7 @@ export default function Carrito() {
           {parts.map((p, i) => <Text key={i} style={s.p}>{p}</Text>)}
           {done.operaciones.length > 1 ? (
             <View style={s.notice}>
-              <Text style={s.noticeText}>Tu orden incluye {done.operaciones.length} vendedores. Cada uno te contactará para su pago y su entrega:</Text>
+              <Text style={s.noticeText}>Tu orden incluye {done.operaciones.length} colaboradores. Cada uno te contactará para su pago y su entrega:</Text>
               {done.operaciones.map((o) => <Text key={o.referencia} style={s.noticeText}><Text style={{ fontWeight: '700' }}>{o.vendedor || 'Tienda Solidaria'}</Text> · {o.referencia} · {money(o.total, cfg)}</Text>)}
             </View>) : null}
           <Text style={s.p}>Tus artículos quedan reservados por {cfg?.reserva_horas ?? 72} horas. Si no se coordina el pago en ese plazo, la reserva se libera y deberás hacer una nueva orden.</Text>
@@ -124,7 +130,7 @@ export default function Carrito() {
     <Screen topInset={false}>
       <View style={s.page}>
         {removed > 0 ? <Text style={s.warn}>Algunos artículos ya no están disponibles y se quitaron del carrito.</Text> : null}
-        {grupos.length > 1 ? <View style={s.notice}><Text style={s.noticeText}><Text style={{ fontWeight: '700' }}>Tu compra incluye {grupos.length} vendedores. </Text>Harás una sola orden, pero cada vendedor coordinará contigo su pago y su entrega por separado.</Text></View> : null}
+        {grupos.length > 1 ? <View style={s.notice}><Text style={s.noticeText}><Text style={{ fontWeight: '700' }}>Tu compra incluye {grupos.length} colaboradores. </Text>Harás una sola orden, pero cada colaborador coordinará contigo su pago y su entrega por separado.</Text></View> : null}
         {grupos.map((g) => (<View key={g.id || 'sin'}>
         {grupos.length > 1 ? <View style={s.vhead}><Text style={s.vname}>{g.nombre}</Text><Text style={s.vname}>{money(g.total, cfg)}</Text></View> : null}
         {g.lineas.map((l) => (
@@ -132,7 +138,7 @@ export default function Carrito() {
             <View style={{ flex: 1 }}>
               <Text style={s.name}>{l.a.nombre}</Text>
               {l.v.talla || l.v.color ? <Text style={s.meta}>{[l.v.talla, l.v.color].filter(Boolean).join(' · ')}</Text> : null}
-              <Text style={s.meta}>{money(precioConDescuento(l.a), cfg)} c/u · ITBIS {Number(l.a.itbis_pct)}%{l.changed ? ' · cantidad ajustada por existencias' : ''}</Text>
+              <Text style={s.meta}>{money(precioConDescuento(l.a), cfg)} c/u · {Number(l.a.itbis_pct) > 0 ? `ITBIS ${Number(l.a.itbis_pct)} %` : 'Exento de ITBIS'}{l.changed ? ' · cantidad ajustada por existencias' : ''}</Text>
               {step === 'cart' ? (
                 <View style={s.qty}>
                   <Pressable accessibilityRole="button" accessibilityLabel="Quitar una unidad" onPress={() => { tapFeedback(); cartStore.setQty(l.v.id, l.qty - 1); }} style={s.qbtn}><Text style={s.qtxt}>−</Text></Pressable>
@@ -155,16 +161,21 @@ export default function Carrito() {
         {step === 'cart' ? <Button label="Continuar con mis datos" onPress={() => setStep('form')} /> : (
           <View style={{ gap: 10 }}>
             <Text style={s.h2}>Tus datos</Text>
-            <TextInput style={s.input} placeholder="Nombre" value={f.nombre} onChangeText={(v) => set('nombre', v)} autoComplete="given-name" textContentType="givenName" maxLength={80} accessibilityLabel="Nombre" />
-            <TextInput style={s.input} placeholder="Apellido" value={f.apellido} onChangeText={(v) => set('apellido', v)} autoComplete="family-name" textContentType="familyName" maxLength={80} accessibilityLabel="Apellido" />
-            <TextInput style={s.input} placeholder="Teléfono" value={f.telefono} onChangeText={(v) => set('telefono', v)} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" maxLength={30} accessibilityLabel="Teléfono" />
-            <View style={s.switchRow}><Text style={s.sl}>Puedo recibir WhatsApp en este número</Text><Switch value={f.whatsapp} onValueChange={(v) => set('whatsapp', v)} trackColor={{ true: C.wine }} /></View>
-            <TextInput style={s.input} placeholder="Correo (opcional)" value={f.email} onChangeText={(v) => set('email', v)} keyboardType="email-address" autoCapitalize="none" autoComplete="email" textContentType="emailAddress" maxLength={160} accessibilityLabel="Correo electrónico, opcional" />
-            <TextInput style={[s.input, { height: 90, textAlignVertical: 'top', paddingTop: 12 }]} placeholder="Observaciones (opcional)" value={f.observaciones} onChangeText={(v) => set('observaciones', v)} multiline maxLength={500} accessibilityLabel="Observaciones" />
+            <View style={s.formCard}>
+              <Campo label="Nombre" required error={err.nombre}><Entrada value={f.nombre} error={err.nombre} onChangeText={(v) => set('nombre', v)} autoComplete="given-name" textContentType="givenName" autoCapitalize="words" maxLength={80} accessibilityLabel="Nombre" returnKeyType="next" /></Campo>
+              <Campo label="Apellido" required error={err.apellido}><Entrada value={f.apellido} error={err.apellido} onChangeText={(v) => set('apellido', v)} autoComplete="family-name" textContentType="familyName" autoCapitalize="words" maxLength={80} accessibilityLabel="Apellido" returnKeyType="next" /></Campo>
+              <Campo label="Teléfono" required error={err.telefono} hint="Elige el país del número. Para otro país también puedes escribirlo con «+».">
+                <Telefono pais={f.pais} numero={f.telefono} error={err.telefono} onChange={(v) => { setF((p) => ({ ...p, pais: v.pais, telefono: v.numero })); if (err.telefono) setErr((e) => ({ ...e, telefono: '' })); }} />
+              </Campo>
+              <View style={s.switchRow}><Text style={[s.sl, { flex: 1 }]}>Puedo recibir WhatsApp en este número</Text><Switch value={f.whatsapp} onValueChange={(v) => set('whatsapp', v)} trackColor={{ true: C.wine }} accessibilityLabel="Puedo recibir WhatsApp en este número" /></View>
+              <Campo label="Correo electrónico" optional error={err.email} hint="Te enviaremos una copia de la orden."><EntradaCorreo value={f.email} error={err.email} onChangeText={(v) => set('email', v)} onBlur={() => setF((p) => ({ ...p, email: normalizarEmail(p.email) }))} accessibilityLabel="Correo electrónico (opcional)" /></Campo>
+              <Campo label="Observaciones" optional><Entrada value={f.observaciones} onChangeText={(v) => set('observaciones', v)} multiline maxLength={500} accessibilityLabel="Observaciones (opcional)" /></Campo>
+            </View>
             <View style={s.switchRow}>
               <Text style={[s.sl, { flex: 1 }]}>Acepto el tratamiento de mis datos para gestionar esta orden. <Text style={{ color: C.wine, textDecorationLine: 'underline' }} onPress={() => void Linking.openURL(`${SITE_URL}/privacidad.html`)}>Política de privacidad</Text></Text>
               <Switch value={f.privacidad} onValueChange={(v) => set('privacidad', v)} trackColor={{ true: C.wine }} accessibilityLabel="Acepto el tratamiento de mis datos" />
             </View>
+            {err.privacidad ? <Text style={s.errText} accessibilityRole="alert">{err.privacidad}</Text> : null}
             <View style={s.notice} accessibilityRole="summary"><Text style={s.noticeText}><Text style={{ fontWeight: '700' }}>Importante: </Text>esta orden no constituye una confirmación de pago. Nuestro equipo te contactará para coordinar el pago y la entrega. La app no procesa pagos. Tus artículos quedan reservados por {cfg?.reserva_horas ?? 72} horas; pasado ese plazo sin coordinar el pago, la reserva se libera.</Text></View>
             <Button label={sending ? 'Enviando…' : 'Enviar mi orden'} onPress={() => { if (!sending) start(); }} />
             <Button label="Volver al carrito" variant="ghost" onPress={() => setStep('cart')} />
@@ -203,4 +214,6 @@ const s = StyleSheet.create({
   notice: { backgroundColor: C.blush, borderRadius: 12, padding: 12 },
   noticeText: { fontFamily: sans, fontSize: 14, color: C.ink, lineHeight: 20 },
   note: { fontFamily: sans, fontSize: 13, color: C.muted },
+  formCard: { backgroundColor: '#fff', borderRadius: 16, padding: 16, gap: 16 },
+  errText: { fontFamily: sans, fontSize: 13, fontWeight: '600', color: '#b3261e' },
 });

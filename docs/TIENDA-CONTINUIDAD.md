@@ -4,6 +4,72 @@
 > Staging, versiones o reglas ya sustituidas. **No lo ejecutes como instrucción vigente.**
 
 ## 0. RETOMAR AQUÍ (actualizado el 2026-12-04)
+
+> **Cierre técnico web (Claude, 2026-12-04 noche): GO técnico web local. Sin defectos abiertos. Esperando autorización EXPRESA del propietario para commit, push y respaldo final.**
+> - OBS-1/2/3 corregidas en `supabase/migrations/20261216100000_tienda_orden_permisos.sql`:
+>   - la autorización se comprueba antes del objeto;
+>   - «no existe» y «sin autorización» devuelven el mismo 403;
+>   - sin error 500;
+>   - `tienda_reembolso_estado` pasa a ser solo interna.
+> - Cadena de migraciones obligatoria y completa: 20261209 → 20261216 (8 migraciones). No publicar nunca una sola.
+> - Pruebas de esta fase: suite de cierre 20/20, humo central 4/4 (`tests/mcp930-humo-central.spec.js`), harness focalizado 55/55 en el esquema real.
+> - Casos E2E reales únicos de la tienda: 67 (47 + 20).
+> - Inventario del commit: `~/MCP930-respaldos-tienda/2026-12-04-auditoria-integral/claude-cierre/inventario-commit.txt` (91 archivos). Excluir `EVIDENCIA-DEMO-MCP930-2026-12-04/`.
+> - AUD-04: 56 entradas históricas locales y sintéticas con valores en claro. No existen en hosted ni en producción. No se modifican.
+
+> **Auditoría E2E integral — CIERRE DE BRECHAS (Claude, 2026-12-04 tarde). Veredicto: GO técnico web local CONDICIONADO. SIN COMMIT: pendiente de aceptación del propietario.**
+> - Informe consolidado: `~/MCP930-respaldos-tienda/2026-12-04-auditoria-integral/informe-integral-2026-12-04.md`. Evidencias en `…/claude-cierre/`.
+> - Corrección de cifras: el harness tenía **74 FAIL**, no 53 («6/80» ya excluía las 21 omitidas). Clasificados uno a uno (Anexo A del informe):
+>   - 71 de fixture o harness;
+>   - 1 parcialmente obsoleto;
+>   - 2 defectos reales.
+> - Harness: **105/105 en el esquema real** (clon desechable; 3.188 comprobaciones) y 84/84 en el emulado, con 21 omitidas por diseño.
+> - E2E reales: 65/65 en la ejecución final más 19/19 de `tests/tienda-real-cierre.spec.js` (66 casos distintos). Interfaz simulada 62/62. Deno 16/16.
+> - Defectos corregidos en `supabase/migrations/20261215100000_tienda_endurecimiento_anon.sql` (aplicada en RC8 local):
+>   - **AUD-01 P0:** historial del acuerdo legible sin sesión; condición NULL.
+>   - **AUD-05 P1:** una cuenta revocada se reactivaba al aceptar una invitación.
+>   - **AUD-02 P2:** 41 funciones ejecutables por anon.
+>   - **AUD-04 P2:** auditoría del perfil con datos personales y bancarios.
+>   - **AUD-06 P2:** datos bancarios propuestos visibles sin permiso financiero. También cambia `assets/js/tienda-admin.js` (listado sin `perfil_pendiente`).
+>   - **AUD-03 P3:** porcentaje NULL aceptado por `tienda_articulo_aporte_fijar`.
+> - Esta migración debe desplegarse SIEMPRE junto con 20261209–20261214.
+> - Abiertas (P3 preexistentes, decisión del propietario): OBS-1, OBS-2 y OBS-3 (§6.2 del informe).
+> - Respaldo previo: `rc8-before-claude-cierre.dump`, SHA-256 `78756def…7757`, con restauración verificada.
+> - **Espacio libre: 10 GiB (umbral).** Liberar espacio antes de la fase móvil.
+> - Producción NO-GO · DR-10 abierto · validación móvil pendiente.
+> **Rediseño UX/UI de la tienda (2026-12-04) — SIN COMMIT, pendiente de revisión visual del propietario.**
+> - Alcance: web, iOS y Android (código compartido).
+>   - Sistema de diseño.
+>   - Selectores de país, moneda, talla y color.
+>   - Teléfonos E.164 con libphonenumber-js 1.13.18.
+>   - Correos validados.
+>   - Aporte solidario siempre en «%».
+>   - Pantalla de aportes reorganizada: Resumen, Aportes, Liquidaciones, Créditos e Informes, con detalle por secciones.
+> - Migración local mínima `20261209100000_tienda_vendedor_pais.sql`: el país pasa a ser opcional y sin valor por defecto; los datos se conservan.
+> - Pruebas:
+>   - web: 83/83 simuladas y 8/8 en `tienda-real-ux.spec.js`;
+>   - app: node 44/44, Jest 13/13, tsc y lint sin errores.
+>   - Pendiente: adaptar a la interfaz nueva las suites reales antiguas (`tienda-real*.spec.js`, `uat-rc81.spec.js`) antes de otra campaña.
+> - Revisión del propietario (misma tarde), aplicada sin commit:
+>   - «Vendedor» → «Colaborador» en todos los textos visibles de la web, la app y los correos (tablas y columnas no cambian).
+>   - Filtros sin cortes, detalle de orden más ancho, avisos ordenados y etiquetas de estado nuevas.
+>   - Aporte acordado por colaborador, modo «general» o «por artículo». Migración local `20261210100000_tienda_colaborador_aporte.sql`.
+>     El acuerdo general fija el porcentaje de sus artículos; los pedidos ya hechos conservan el suyo.
+> - Pruebas tras la revisión:
+>   - web: 83/83 simuladas y 9/9 reales;
+>   - app: 44/44 unitarias y 13/13 de componentes;
+>   - funciones del servidor: 16/16.
+> - Respaldo: `~/MCP930-respaldos-tienda/20261204-095809-ux-rediseno/`.
+> - Demostración local: http://127.0.0.1:4173/demo.html y comparación en `/comparacion.html`.
+>   Servidas desde el directorio temporal de la sesión; se regeneran si se pierde.
+>
+> **Continuidad DR-UX01…08 (2026-12-04, local, sin commit).**
+> - La base MCP930 local (`127.0.0.1:58321`, contenedor `supabase_db_mcp930-mcp930-rc8`) tiene aplicadas las migraciones hasta `20261211100000`. No se usó el destino hosted enlazado en `supabase/config.toml`.
+> - La primera E2E detectó que Edge Runtime montaba `~/mcp930-rc8/supabase/functions`, una copia sin Git con el control antiguo Super Admin. Se preservó el archivo anterior en `/private/tmp/mcp930-rc8-manage-users-index.ts.pre-drux08` y se sincronizó solo `manage-users/index.ts` desde esta rama local. SHA-256 en ambos archivos: `3ecb22346e6d374a29f6b3c21601354420ac053d1e4cfcd283d913a3ef7aa9c7`.
+> - Validación final real local: `tienda-real-mi-tienda.spec.js` + `tienda-real-ux.spec.js`: **20/20**; usuarios, pedidos y colaboradores de prueba sintéticos. Móvil: `npx tsc --noEmit` correcto; `npm test` **50/50**; Jest **20/20**; ESLint focalizado y `git diff --check` correctos.
+> - Se añadió en móvil «Descargar informe propio (CSV)», con neutralización de fórmulas, y se ajustó el selector de períodos para que sus cuatro opciones quepan en móvil. Capturas finales: `/private/tmp/mcp930-mi-tienda-dashboard.png` (1440 px) y `/private/tmp/mcp930-mi-tienda-mobile.png` (390 px); ambas sin desbordamiento horizontal.
+> - Pendiente: revisión visual directa del propietario. El host del navegador compartido no estaba disponible y no se generó build nativo: había aproximadamente 13 GiB libres, por debajo del umbral local documentado de 25 GiB. La captura «antes» no está en el respaldo existente. Producción continúa **NO-GO**.
+
 **Estado:**
 - RC8.1 congelada (`b0040195`, código funcional sin cambios).
 - Fase A cerrada.

@@ -230,6 +230,7 @@ export default function Mas() {
           { icon: 'heart-outline', label: 'Donar', hint: 'PayPal, código QR o transferencia', onPress: go('/aportar') },
           { icon: 'mail-outline', label: 'Contacto', hint: 'Formulario dentro de la app', onPress: go('/contacto') },
           { icon: 'shield-checkmark-outline', label: 'Política de privacidad', hint: 'Cómo cuidamos tus datos', onPress: open(`${SITE_URL}/privacidad.html`) },
+          { icon: 'storefront-outline', label: 'Mi Tienda Solidaria', hint: 'Para colaboradores invitados por MCP930', onPress: go('/mi-tienda' as Href) },
         ]} />
 
         <Group title="Síguenos" items={[

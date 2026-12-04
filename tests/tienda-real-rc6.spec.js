@@ -3,13 +3,11 @@
 // Escenario principal (19 pasos del directivo RC6) + escenarios negativos y de permisos. Cada importe se compara con un
 // cálculo independiente (aritmética entera en céntimos, redondeo mitad lejos de cero = round(numeric) de PostgreSQL).
 // Se ejecuta solo con:  MCP_E2E_REAL=1 SB_URL=http://127.0.0.1:56321 SB_ANON=… SB_SERVICE=… npx playwright test tests/tienda-real-rc6.spec.js
-const os = require("os");
-const path = require("path");
 const fs = require("fs");
 const { test, expect } = require("@playwright/test");
 const { REAL, API, ANON, http, svc, token, rpcComo, crearUsuario, prepararPagina, conAviso, tarjeta, xlsxText, PNG } = require("./real-comun");
 
-test.describe.configure({ mode: "serial", timeout: 180000 });
+test.describe.configure({ mode: "serial", timeout: 60000 });
 test.skip(!REAL, "Solo con MCP_E2E_REAL=1 contra Supabase local real");
 
 const RUN = Date.now().toString(36);
@@ -26,7 +24,7 @@ const VAL = { email: `val-rc6-${RUN}@example.org`, password: PASS };
 const PERMISOS_VAL = ["store_orders.view", "store_vendors.view", "store_finance.view", "store_finance.contributions", "store_finance.adjust", "store_finance.settle", "store_finance.receipts"];
 const PERMISOS = ["store_articles.view", "store_articles.create", "store_articles.edit", "store_articles.publish", "store_orders.view", "store_orders.status",
   "store_orders.confirm_payment", "store_orders.deliver", "store_orders.cancel", "store_vendors.view", "store_vendors.manage", "store_finance.view",
-  "store_finance.contributions", "store_finance.export", "store_finance.refund", "store_finance.prepare", "store_finance.settle", "store_finance.adjust", "store_finance.receipts"];
+  "store_agreements.manage", "store_finance.contributions", "store_finance.export", "store_finance.refund", "store_finance.prepare", "store_finance.settle", "store_finance.adjust", "store_finance.receipts"];
 const VA = `Taller A ${RUN}`;
 const VB = `Taller B ${RUN}`;
 // Tasas distintas por artículo (paso 2): descuento, ITBIS y aporte.
@@ -99,22 +97,37 @@ const entregar = (page, numero, ref) => accionOp(page, numero, ref, "Marcar entr
 const op = async (ref) => (await svc("GET", `/rest/v1/tienda_orden_vendedores?referencia=eq.${ref}&select=*`))[0];
 const variante = async (k) => (await svc("GET", `/rest/v1/tienda_variantes?id=eq.${ctx.var[k]}&select=cantidad,reservada`))[0];
 const liqAbierta = async (v) => (await svc("GET", `/rest/v1/tienda_liquidaciones_vendedor?vendedor_id=eq.${ctx.vend[v]}&estado=in.(preparada,validada,conciliada_parcial)&select=*`))[0];
+async function irLiquidaciones(page) {
+  await pestana(page, "Órdenes"); await pestana(page, "Aportes y reportes");
+  await page.getByRole("tab", { name: "Liquidaciones" }).click();
+  await expect(page.locator("#panel")).not.toContainText("Cargando…", { timeout: 20000 });
+}
+async function abrirLiq(page, l) {
+  await irLiquidaciones(page);
+  await filaLiq(page, l.numero).getByRole("button", { name: "Ver" }).click();
+  const dlg = page.getByRole("dialog", { name: `Liquidación ${l.numero}` });
+  await expect(dlg).toBeVisible({ timeout: 15000 }); return dlg;
+}
 
 async function prepararLiquidacion(page, v, refs) {
   await pestana(page, "Aportes y reportes");
-  await page.getByLabel("Vendedor a liquidar").selectOption(ctx.vend[v]);
-  for (const r of refs) await page.getByRole("checkbox", { name: `Incluir ${r}` }).check();
+  await page.getByRole("button", { name: "Preparar liquidación" }).click();
+  const dlg = page.getByRole("dialog", { name: "Preparar liquidación" });
+  await dlg.getByRole("combobox", { name: "Colaborador a liquidar" }).click();
+  await dlg.getByRole("option", { name: new RegExp(v === "A" ? VA : VB) }).click();
+  if (!refs.length) return dlg;
+  for (const r of refs) await dlg.getByRole("checkbox", { name: `Incluir ${r}` }).check();
   await conAviso(page, async () => {
-    await page.getByRole("button", { name: "Preparar liquidación" }).click();
-    await page.getByRole("dialog", { name: "Preparar liquidación" }).getByRole("button", { name: "Preparar" }).click();
+    await dlg.getByRole("button", { name: "Preparar liquidación" }).click();
   }, "Liquidación preparada");
   return liqAbierta(v);
 }
-const filaLiq = (page, numero) => page.locator(`[aria-label="Liquidación ${numero}"]`);
+const filaLiq = (page, numero) => page.getByRole("row").filter({ hasText: numero });
 // RC7: el cobro se registra en una liquidación ya VALIDADA por otra persona (antes: «Registrar conciliación» sobre una preparada).
 async function conciliar(page, l, datos) {
+  let liqDlg = await abrirLiq(page, l);
   await conAviso(page, async () => {
-    await filaLiq(page, l.numero).getByRole("button", { name: "Registrar cobro" }).click();
+    await liqDlg.getByRole("button", { name: "Registrar cobro" }).click();
     const d = page.getByRole("dialog", { name: `Registrar cobro · ${l.numero}` });
     await d.getByLabel("Importe recibido").fill(datos.bruto);
     if (datos.comision) await d.getByLabel("Comisión bancaria (opcional)").fill(datos.comision);
@@ -130,36 +143,37 @@ async function adjuntar(page, contenedor, archivo, aviso = "Justificante adjunta
     await d.getByRole("button", { name: "Adjuntar" }).click();
   }, aviso);
 }
+async function adjuntarLiq(page, l, archivo, aviso = "Justificante adjuntado") {
+  const dlg = await abrirLiq(page, l);
+  await adjuntar(page, dlg, archivo, aviso);
+}
 // RC7: cerrar (antes «Confirmar») lo hace la segunda persona (página de VAL), tras validar los cobros.
 async function confirmarLiq(pv, l, avisoEsperado = "Liquidación cerrada") {
-  await recargarFin(pv);
+  const dlg = await abrirLiq(pv, l);
   await conAviso(pv, async () => {
-    await filaLiq(pv, l.numero).getByRole("button", { name: "Cerrar liquidación" }).click();
+    await dlg.getByRole("button", { name: "Cerrar liquidación" }).click();
     await pv.getByRole("dialog", { name: `Cerrar ${l.numero}` }).getByRole("button", { name: "Cerrar liquidación" }).click();
   }, avisoEsperado);
+  if (await dlg.isVisible().catch(() => false)) await dlg.getByRole("button", { name: "Cerrar", exact: true }).click();
 }
-async function recargarFin(pv) { await pestana(pv, "Órdenes"); await pestana(pv, "Aportes y reportes"); }
+async function recargarFin(pv) { await irLiquidaciones(pv); }
 /** Página de la segunda persona (VAL) en el mismo navegador de prueba (otra pestaña, otra sesión). */
 // Otro CONTEXTO de navegador (la sesión vive en localStorage: en la misma ventana se compartiría con FIN).
 async function paginaVal(browser) {
   const cx = await browser.newContext({ baseURL: test.info().project.use.baseURL, acceptDownloads: true });
-  const pv = await cx.newPage(); await prepararPagina(pv); await login(pv, VAL); await pestana(pv, "Aportes y reportes"); return pv;
+  const pv = await cx.newPage(); await prepararPagina(pv); await login(pv, VAL); await irLiquidaciones(pv); return pv;
 }
 async function validarLiq(pv, l) {
-  await recargarFin(pv);
+  const dlg = await abrirLiq(pv, l);
   await conAviso(pv, async () => {
-    await filaLiq(pv, l.numero).getByRole("button", { name: "Validar", exact: true }).click();
+    await dlg.getByRole("button", { name: "Validar", exact: true }).click();
     await pv.getByRole("dialog", { name: `Validar ${l.numero}` }).getByRole("button", { name: "Validar" }).click();
   }, "Liquidación validada");
 }
 async function validarCobros(pv, l) {
-  await recargarFin(pv);
-  const fila = filaLiq(pv, l.numero);
-  await expect(fila).toBeVisible({ timeout: 20000 });                      // el panel se vacía antes de pintarse: esperar la fila
-  await expect(fila.getByRole("button", { name: "Validar cobro" }).first()).toBeVisible({ timeout: 20000 });
-  while (await fila.getByRole("button", { name: "Validar cobro" }).count()) {
-    await conAviso(pv, () => fila.getByRole("button", { name: "Validar cobro" }).first().click(), "Cobro validado");
-  }
+  const dlg = await abrirLiq(pv, l);
+  await expect(dlg.getByRole("button", { name: "Validar cobro" }).first()).toBeVisible({ timeout: 20000 });
+  await conAviso(pv, () => dlg.getByRole("button", { name: "Validar cobro" }).first().click(), "Cobro validado");
 }
 const PDF = (nombre) => ({ name: nombre, mimeType: "application/pdf", buffer: Buffer.from(`%PDF-1.4\n% justificante sintético ${RUN}\n%%EOF\n`) });
 
@@ -172,9 +186,11 @@ test("preparación: usuarios reales (finanzas explícitas, superadministrador, c
     VAL: await crearUsuario({ ...VAL, nombre: "Validación RC7", permisos: PERMISOS_VAL, rol: `E2E RC7 validación ${RUN}` }),
   };
   for (const k of ["FIN", "SA", "VER", "VAL"]) ctx.tok[k] = await token({ FIN, SA, VER, VAL }[k].email, PASS);
+  const [config] = await svc("GET", "/rest/v1/tienda_config?select=activa&limit=1");
+  ctx.tiendaActivaOriginal = config?.activa ?? true;
   await svc("PATCH", "/rest/v1/tienda_config?id=not.is.null", { activa: true });
   const [cat] = await svc("POST", "/rest/v1/tienda_categorias", { nombre: `RC6 E2E ${RUN}` });
-  ctx.cat = cat.id;
+  ctx.cat = cat.id; ctx.catName = `RC6 E2E ${RUN}`;
   const f = (await rpcComo(ctx.tok.FIN, "tienda_mis_permisos_financieros", {})).data;
   expect(f.superadministrador).toBe(false);
   expect([...f.explicitos].sort()).toEqual(["adjust", "contributions", "export", "prepare", "receipts", "refund", "settle", "view"]);
@@ -183,21 +199,25 @@ test("preparación: usuarios reales (finanzas explícitas, superadministrador, c
 test("paso 1: crear dos vendedores desde la web (y validación sin nombre)", async ({ page }) => {
   await prepararPagina(page);
   await login(page, FIN);
-  await pestana(page, "Vendedores");
-  await page.getByRole("button", { name: "Nuevo vendedor" }).click();
-  let d = page.getByRole("dialog", { name: "Nuevo vendedor" });
-  await d.getByRole("button", { name: "Crear vendedor" }).click();
-  await expect(d.getByRole("alert")).toContainText("El nombre comercial es obligatorio.");          // negativo
+  await pestana(page, "Colaboradores");
+  await page.getByRole("button", { name: "Nuevo colaborador" }).click();
+  let d = page.getByRole("dialog", { name: "Nuevo colaborador" });
+  await d.getByRole("button", { name: "Crear colaborador" }).click();
+  await expect(d.getByText("El nombre comercial es obligatorio.", { exact: true })).toBeVisible(); // negativo
   await d.getByRole("button", { name: "Cancelar" }).click();
   for (const [k, nombre, tel, instr] of [["A", VA, "+1 809 555 0101", "Transferencia a la cuenta sintética A"], ["B", VB, "+1 809 555 0202", "Depósito en la cuenta sintética B"]]) {
-    await page.getByRole("button", { name: "Nuevo vendedor" }).click();
-    d = page.getByRole("dialog", { name: "Nuevo vendedor" });
-    await d.getByLabel("Nombre comercial (público)").fill(nombre);
-    await d.getByLabel("Teléfono para compradores").fill(tel);
+    await page.getByRole("button", { name: "Nuevo colaborador" }).click();
+    d = page.getByRole("dialog", { name: "Nuevo colaborador" });
+    await d.getByLabel("Nombre comercial").fill(nombre);
+    await d.getByRole("combobox", { name: "País", exact: true }).click();
+    await d.getByRole("option", { name: /República Dominicana/ }).click();
+    await d.getByLabel("Correo de contacto").fill(`contacto-${k.toLowerCase()}-${RUN}@example.org`);
+    await d.getByLabel("Teléfono de contacto").fill(tel.replace(/^\+1\s*/, ""));
+    await d.getByLabel("Teléfono para compradores").fill(tel.replace(/^\+1\s*/, ""));
     await d.getByLabel("Instrucciones de pago").fill(instr);
-    await conAviso(page, () => d.getByRole("button", { name: "Crear vendedor" }).click(), "Vendedor creado");
+    await conAviso(page, () => d.getByRole("button", { name: "Crear colaborador" }).click(), "Colaborador creado");
     const [v] = await svc("GET", `/rest/v1/tienda_vendedores?nombre_comercial=eq.${encodeURIComponent(nombre)}&select=id,codigo,activo,telefono_publico`);
-    expect(v).toMatchObject({ activo: true, telefono_publico: tel });
+    expect(v).toMatchObject({ activo: true, telefono_publico: tel.replace(/\s/g, "") });
     expect(v.codigo).toMatch(/^V\d{4}$/);
     ctx.vend[k] = v.id; ctx.codigo = { ...(ctx.codigo || {}), [k]: v.codigo };
   }
@@ -215,21 +235,23 @@ test("pasos 2-3: artículos con tasas distintas, vendedor obligatorio, y publica
     const a = ART[k];
     await page.getByRole("button", { name: "Nuevo artículo" }).click();
     const d = page.getByRole("dialog");
-    await d.locator("label:has-text('Nombre') input").first().fill(a.nombre);
-    await d.locator("label:has-text('SKU') input").fill(a.sku);
-    await d.locator("label:has-text('Descripción') textarea").fill(`Artículo sintético RC6 (${k})`);
-    await d.locator("label:has-text('Categoría') select").selectOption(ctx.cat);
-    await d.locator("label:has-text('Precio unitario') input").fill(String(a.precio));
-    await d.locator("label:has-text('Descuento (%)') input").fill(String(a.descuento));
-    await d.locator("label:has-text('ITBIS (%)') input").fill(String(a.itbis));
-    await d.locator("label:has-text('Aporte a la comunidad') input").fill(String(a.aporte));
-    await d.locator("label:has-text('Cantidad disponible') input").fill(String(a.stock));
+    await d.getByLabel("Nombre").fill(a.nombre);
+    await d.getByLabel("Código SKU").fill(a.sku);
+    await d.getByLabel("Descripción").fill(`Artículo sintético RC6 (${k})`);
+    await d.getByRole("combobox", { name: "Categoría", exact: true }).click();
+    await d.getByRole("option", { name: ctx.catName, exact: true }).click();
+    await d.getByLabel("Precio unitario").fill(String(a.precio));
+    await d.getByLabel("Descuento").fill(String(a.descuento));
+    await d.getByLabel("ITBIS").fill(String(a.itbis));
+    await d.getByLabel("Aporte solidario").fill(String(a.aporte));
+    await d.getByLabel("Cantidad disponible").fill(String(a.stock));
     await page.locator("#imgFiles").setInputFiles({ name: `${k}.png`, mimeType: "image/png", buffer: PNG });   // publicar exige 1-10 imágenes
     if (k === "A1") {                                                                               // negativo: sin vendedor
       await d.getByRole("button", { name: "Crear artículo" }).click();
-      await expect(d.getByRole("alert")).toContainText("Elige el vendedor del artículo.");
+      await expect(d.getByText("Elige el colaborador del artículo.", { exact: true })).toBeVisible();
     }
-    await d.locator("label:has-text('Vendedor') select").selectOption(ctx.vend[a.v]);
+    await d.getByRole("combobox", { name: "Colaborador", exact: true }).click();
+    await d.getByRole("option", { name: new RegExp(a.v === "A" ? VA : VB) }).click();
     await conAviso(page, () => d.getByRole("button", { name: "Crear artículo" }).click(), "Artículo creado");
     const [art] = await svc("GET", `/rest/v1/tienda_articulos?sku=eq.${a.sku}&select=id,estado,vendedor_id,precio,descuento_pct,itbis_pct,aporte_pct,tienda_variantes(id)`);
     expect(art).toMatchObject({ estado: "borrador", vendedor_id: ctx.vend[a.v], precio: a.precio, descuento_pct: a.descuento, itbis_pct: a.itbis, aporte_pct: a.aporte });
@@ -250,13 +272,13 @@ test("pasos 4-6: carrito multivendedor, pedido confirmado (Edge real), operacion
   await page.goto("/tienda.html");
   for (const [k, qty] of [["A1", 2], ["A2", 1], ["B1", 2]]) {
     await page.getByRole("button", { name: new RegExp(`^${ART[k].nombre}`) }).click();
-    await expect(page.getByText(`Vendido por ${ART[k].v === "A" ? VA : VB}`)).toBeVisible();
+    await expect(page.getByText(`Ofrecido por ${ART[k].v === "A" ? VA : VB}`)).toBeVisible();
     for (let i = 1; i < qty; i++) await page.getByRole("button", { name: "Más" }).click();
     await page.getByRole("button", { name: "Agregar al carrito" }).click();
   }
   await expect(page.locator("#cartCount")).toHaveText("5");
   await page.locator("#openCart").click();
-  await expect(page.locator("#multiVendedor")).toContainText("2 vendedores");
+  await expect(page.locator("#multiVendedor")).toContainText("incluye 2 colaboradores");
   const totalUI = (await page.locator(".t-totals .total").innerText()).replace(/[^0-9.]/g, "");
   expect(totalUI).toBe(dop(PED1.tot));
   await page.getByRole("button", { name: "Procesar orden" }).click();
@@ -310,14 +332,20 @@ test("paso 10: liquidar exclusivamente el aporte de A (conciliación DOP, justif
   await prepararPagina(page);
   await login(page, FIN);
   await pestana(page, "Aportes y reportes");
-  await page.getByLabel("Vendedor a liquidar").selectOption(ctx.vend.B);
-  await expect(page.getByText("Este vendedor no tiene operaciones liquidables")).toBeVisible();
+  await page.getByRole("button", { name: "Preparar liquidación" }).click();
+  const dlgPrep = page.getByRole("dialog", { name: "Preparar liquidación" });
+  await dlgPrep.getByRole("combobox", { name: "Colaborador a liquidar" }).click();
+  await dlgPrep.getByRole("option", { name: new RegExp(VB) }).click();
+  await expect(dlgPrep.getByText("Este colaborador no tiene operaciones pagadas, entregadas y sin liquidar.")).toBeVisible();
+  await dlgPrep.getByRole("button", { name: "Cancelar" }).click();
   const l = await prepararLiquidacion(page, "A", [ctx.refA]);
   expect([c(l.aporte_bruto), c(l.ajustes_aplicados), c(l.aporte_neto)]).toEqual([OPA.apo, 0, OPA.apo]);
   ctx.liq1 = l;
   // RC7 (DEC-2): quien preparó no ve «Validar» ni «Cerrar»; valida otra persona.
-  await expect(filaLiq(page, l.numero).getByRole("button", { name: "Validar", exact: true })).toHaveCount(0);
-  await expect(filaLiq(page, l.numero)).toContainText("debe validarla otra persona");
+  const dlgPropia = await abrirLiq(page, l);
+  await expect(dlgPropia.getByRole("button", { name: "Validar", exact: true })).toHaveCount(0);
+  await expect(dlgPropia).toContainText("La preparaste tú: debe validarla otra persona.");
+  await dlgPropia.getByRole("button", { name: "Cerrar" }).click();
   const pv = await paginaVal(browser);
   await validarLiq(pv, l);
   // Negativo (DEC-3): cerrar sin cobro validado → saldo pendiente.
@@ -326,13 +354,15 @@ test("paso 10: liquidar exclusivamente el aporte de A (conciliación DOP, justif
   await conciliar(page, l, { moneda: "DOP", bruto: dop(OPA.apo), ref: `BANCO-A1-${RUN}` });
   await confirmarLiq(pv, l, "pendientes de validar");                                            // negativo: cobro sin validar
   // Negativo: tipo de archivo no admitido.
-  await filaLiq(page, l.numero).getByRole("button", { name: "Adjuntar justificante" }).click();
+  const dlgAdj = await abrirLiq(page, l);
+  await dlgAdj.getByRole("button", { name: "Adjuntar justificante" }).first().click();
   let d = page.getByRole("dialog", { name: "Adjuntar justificante" });
   await d.locator("input[type=file]").setInputFiles({ name: "nota.txt", mimeType: "text/plain", buffer: Buffer.from("x") });
   await d.getByRole("button", { name: "Adjuntar" }).click();
   await expect(d.getByRole("alert")).toContainText("Tipo de archivo no admitido");
   await d.getByRole("button", { name: "Cancelar" }).click();
-  await adjuntar(page, filaLiq(page, l.numero), { name: "transferencia-a.png", mimeType: "image/png", buffer: PNG });
+  await dlgAdj.getByRole("button", { name: "Cerrar", exact: true }).click();
+  await adjuntarLiq(page, l, { name: "transferencia-a.png", mimeType: "image/png", buffer: PNG });
   await validarCobros(pv, l);
   await confirmarLiq(pv, l);
   const [fin] = await svc("GET", `/rest/v1/tienda_liquidaciones_vendedor?id=eq.${l.id}&select=estado,aporte_neto`);
@@ -388,7 +418,7 @@ test("pasos 12-13: nueva operación de A y compensación FIFO del crédito en su
   const l = await prepararLiquidacion(page, "A", [ctx.refA2]);
   // RC8-06: sin compensación automática al preparar (RC6/RC7: ajustes = REEMB.apo).
   expect([c(l.aporte_bruto), c(l.ajustes_aplicados), c(l.aporte_neto)]).toEqual([OPA2.apo, 0, OPA2.apo]);
-  await expect(filaLiq(page, l.numero)).toContainText(`Esperado`);
+  await expect(filaLiq(page, l.numero)).toContainText(dop(OPA2.apo));
   ctx.liq2 = l;
 });
 
@@ -410,24 +440,28 @@ test("pasos 15-16: crédito aplicado (ajuste autorizado), cobros en moneda únic
   await validarLiq(pv, l2);
   await pestana(page, "Aportes y reportes");
   // RC8-06: FIN propone aplicar el crédito del reembolso; VAL (otra persona) lo aprueba.
-  await expect(filaLiq(page, l2.numero)).toContainText(`crédito a favor disponible RD$ ${dop(REEMB.apo)}`);
+  let dlgLiq2 = await abrirLiq(page, l2);
+  await expect(dlgLiq2).toContainText("Crédito a favor del colaborador disponible");
+  await expect(dlgLiq2).toContainText(dop(REEMB.apo));
   await conAviso(page, async () => {
-    await filaLiq(page, l2.numero).getByRole("button", { name: "Proponer regularización" }).click();
+    await dlgLiq2.getByRole("button", { name: "Proponer regularización" }).click();
     const d = page.getByRole("dialog", { name: `Regularización · ${l2.numero}` });
     await d.getByLabel("Tipo").selectOption("credito_aplicado");
     await d.getByLabel("Importe (DOP)").fill(dop(REEMB.apo));
     await d.getByLabel("Justificación (mínimo 15 caracteres)").fill("Crédito por el reembolso parcial del pedido 1");
     await d.getByRole("button", { name: "Proponer" }).click();
   }, "Regularización propuesta");
-  await expect(filaLiq(page, l2.numero).getByRole("button", { name: "Aprobar" })).toHaveCount(0);
-  await recargarFin(pv);
-  await conAviso(pv, () => filaLiq(pv, l2.numero).getByRole("button", { name: "Aprobar" }).click(), "Regularización aprobada");
+  dlgLiq2 = await abrirLiq(page, l2);
+  await expect(dlgLiq2.getByRole("button", { name: "Aprobar" })).toHaveCount(0);
+  await dlgLiq2.getByRole("button", { name: "Cerrar", exact: true }).click();
+  const dlgLiq2v = await abrirLiq(pv, l2);
+  await conAviso(pv, () => dlgLiq2v.getByRole("button", { name: "Aprobar" }).click(), "Regularización aprobada");
   await recargarFin(page);
   await conciliar(page, l2, { bruto: dop(OPA2.apo - REEMB.apo), comision: dop(COMISION2), ref: `TRF-A2-${RUN}` });
   const [cz] = await svc("GET", `/rest/v1/tienda_conciliaciones?liquidacion_id=eq.${l2.id}&select=*`);
   expect([cz.moneda, c(cz.tipo_cambio), c(cz.importe_bruto), c(cz.importe_neto), c(cz.comision)]).toEqual(["DOP", 100, OPA2.apo - REEMB.apo, OPA2.apo - REEMB.apo - COMISION2, COMISION2]);
   ctx.conc = cz.id;
-  await adjuntar(page, filaLiq(page, l2.numero), PDF("extracto-a2.pdf"));
+  await adjuntarLiq(page, l2, PDF("extracto-a2.pdf"));
   await validarCobros(pv, l2);
   await confirmarLiq(pv, l2);
   // B: liquidación propia, conciliación DOP y justificante.
@@ -437,7 +471,7 @@ test("pasos 15-16: crédito aplicado (ajuste autorizado), cobros en moneda únic
   await validarLiq(pv, l3);
   await recargarFin(page);
   await conciliar(page, l3, { moneda: "DOP", bruto: dop(OPB.apo), ref: `BANCO-B-${RUN}` });
-  await adjuntar(page, filaLiq(page, l3.numero), PDF("deposito-b.pdf"));
+  await adjuntarLiq(page, l3, PDF("deposito-b.pdf"));
   await validarCobros(pv, l3);
   await confirmarLiq(pv, l3);
   // Justificante del reembolso (desde el detalle de la operación).
@@ -449,7 +483,8 @@ test("pasos 15-16: crédito aplicado (ajuste autorizado), cobros en moneda únic
   await dlgR.getByRole("button", { name: "Cerrar" }).first().click();
   // Lectura: URL firmada de corta duración del bucket PRIVADO.
   await pestana(page, "Aportes y reportes");
-  const [popup] = await Promise.all([context.waitForEvent("page"), filaLiq(page, l2.numero).getByRole("button", { name: "Ver extracto-a2.pdf" }).click()]);
+  const dlgLiq2Priv = await abrirLiq(page, l2);
+  const [popup] = await Promise.all([context.waitForEvent("page"), dlgLiq2Priv.getByRole("button", { name: "Ver extracto-a2.pdf" }).click()]);
   expect(popup.url()).toContain("/storage/v1/object/sign/tienda-justificantes/");
   await popup.close();
   const js = await svc("GET", `/rest/v1/tienda_justificantes?select=id,storage_path&or=(conciliacion_id.eq.${ctx.conc},reembolso_id.eq.${ctx.reembolso})`);
@@ -464,6 +499,8 @@ test("paso 17: exportar informes (Excel por tipo y PDF) con datos y sin fórmula
   await prepararPagina(page);
   await login(page, FIN);
   await pestana(page, "Aportes y reportes");
+  await page.getByRole("tab", { name: "Informes" }).click();
+  await expect(page.locator("#panel")).not.toContainText("Cargando…", { timeout: 20000 });
   ctx.exportaciones = [];
   const esperado = { operaciones: [ctx.refA, ctx.refB, ctx.refA2], vendedores: [VA, VB], liquidaciones: [ctx.liq1.numero, ctx.liq2.numero, ctx.liq3.numero],
     conciliaciones: [`TRF-A2-${RUN}`, `BANCO-B-${RUN}`], reembolsos: [ctx.refA], ajustes: [VA], lineas: [ART.A1.sku, ART.B1.sku] };
@@ -498,10 +535,10 @@ test("permisos: usuario de consulta (interfaz y API) no ejecuta acciones financi
   await page.getByRole("button", { name: "Cerrar" }).first().click();
   await pestana(page, "Aportes y reportes");
   await expect(page.getByRole("button", { name: "Exportar Excel" })).toHaveCount(0);
-  await expect(page.getByLabel("Vendedor a liquidar")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Preparar liquidación" })).toHaveCount(0);
   for (const b of ["Registrar cobro", "Validar", "Cerrar liquidación", "Registrar conciliación"]) await expect(page.getByRole("button", { name: b, exact: true })).toHaveCount(0);
-  await pestana(page, "Vendedores");
-  await expect(page.getByRole("button", { name: "Nuevo vendedor" })).toHaveCount(0);
+  await pestana(page, "Colaboradores");
+  await expect(page.getByRole("button", { name: "Nuevo colaborador" })).toHaveCount(0);
   const t = ctx.tok.VER;
   const denegado = {
     reembolsar: await rpcComo(t, "tienda_reembolsar_total", { p_operacion: ctx.opB, p_motivo: "intento sin permiso", p_tratamiento: "sin_devolucion" }),
@@ -592,12 +629,5 @@ test("paso 19: todos los importes frente al cálculo independiente", async () =>
 
 test.afterAll(async () => {
   if (!REAL) return;
-  fs.writeFileSync(path.join(os.tmpdir(), "mcp930-e2e-real-rc6.json"), JSON.stringify({ ...ctx, tok: undefined }, null, 1));
-  // Aislamiento (F-RC4-2): se borran SOLO las imágenes públicas de los artículos de ESTA ejecución. Los justificantes privados
-  // no se pueden borrar (por diseño) y quedan en la instancia desechable como evidencia, igual que pedidos y auditoría.
-  const arts = await svc("GET", `/rest/v1/tienda_articulos?sku=like.R6*-${RUN}&select=id,tienda_imagenes(id,url)`).catch(() => []);
-  const imgs = arts.flatMap((a) => a.tienda_imagenes || []);
-  const rutas = imgs.map((i) => decodeURIComponent(String(i.url).split("/storage/v1/object/public/mcp930-images/")[1] || "")).filter((r) => r.startsWith("tienda/"));
-  if (rutas.length) await svc("DELETE", "/storage/v1/object/mcp930-images", { prefixes: rutas }).catch((e) => console.warn("limpieza Storage:", e.message));
-  for (const i of imgs) await svc("DELETE", `/rest/v1/tienda_imagenes?id=eq.${i.id}`).catch((e) => console.warn("limpieza imagen:", e.message));
+  if (ctx.tiendaActivaOriginal !== undefined) await svc("PATCH", "/rest/v1/tienda_config?id=not.is.null", { activa: ctx.tiendaActivaOriginal });
 });

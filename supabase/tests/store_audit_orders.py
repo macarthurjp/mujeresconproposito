@@ -22,10 +22,10 @@ def vrow(vid, art, talla, color, cant):
 
 
 ART2 = (ART.replace("22222222-2222-2222-2222-222222222222", A2).replace("CAM-001", "TAZA-001").replace("'Camiseta'", "'Taza'")
-        .replace("1000, 10, 18, 20", "500, 0, 18, 50"))
+        .replace("1000, 10, 18, ", "500, 0, 18, "))
 
 SHOP = [
-    ("SA", CAT, "ok"), ("SA", ART, "ok"), ("SA", ART2, "ok"),
+    ("SA", CAT, "ok"), ("SA", ART, "ok"), aporte(A1, 20), ("SA", ART2, "ok"), aporte(A2, 50),
     ("SA", img(0), "ok"), ("SA", img(0, A2), "ok"),
     ("SA", vrow(V1, A1, "M", "Blanco", 10), "ok"), ("SA", vrow(V2, A1, "L", "Negro", 2), "ok"), ("SA", vrow(V3, A2, "", "", 5), "ok"),
     ("SA", "update tienda_articulos set estado = 'publicado'", "ok"),
@@ -58,7 +58,7 @@ def _():
 @test("8b  Redondeo por línea con decimales")
 def _():
     return run_scenario(SHOP + [
-        ("SA", f"update tienda_articulos set precio = 33.33, descuento_pct = 12.5, itbis_pct = 18, aporte_pct = 33.33 where id = '{A1}'", "ok"),
+        ("SA", f"update tienda_articulos set precio = 33.33, descuento_pct = 12.5, itbis_pct = 18 where id = '{A1}'", "ok"), aporte(A1, 33.33),
         crear("clave-redondeo-1", BUYER, items((V1, 3))),
         ("service", "select subtotal || '|' || descuento || '|' || venta_neta || '|' || itbis || '|' || total || '|' || aporte from tienda_orden_lineas",
          ("val", "99.99|12.50|87.49|15.75|103.24|29.16")),
@@ -217,7 +217,7 @@ def _():
 def _():
     return run_scenario(SHOP + [
         crear("clave-hist-001", BUYER, items((V1, 2))),
-        ("SA", f"update tienda_articulos set precio = 9999, descuento_pct = 50, itbis_pct = 0, aporte_pct = 1, nombre = 'Otro nombre', sku = 'NUEVO' where id = '{A1}'", "ok"),
+        ("SA", f"update tienda_articulos set precio = 9999, descuento_pct = 50, itbis_pct = 0, nombre = 'Otro nombre', sku = 'NUEVO' where id = '{A1}'", "ok"), aporte(A1, 1),
         ("SA", "select total || '|' || aporte_total from tienda_ordenes", ("val", "2124.00|360.00")),
         ("SA", "select sku || '|' || nombre || '|' || precio_unitario || '|' || descuento_pct || '|' || aporte from tienda_orden_lineas", ("val", "CAM-001|Camiseta|1000.00|10.00|360.00")),
         ("SA", f"delete from tienda_articulos where id = '{A1}'", ("err", "violates foreign key")),     # no se borra físicamente lo vendido

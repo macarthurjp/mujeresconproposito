@@ -83,9 +83,9 @@ def _():
 @test("P2-5  Financiero: varios artículos, porcentajes distintos y consistencia dashboard = reporte = líneas")
 def _():
     odd = ART.replace("22222222-2222-2222-2222-222222222222", "44444444-4444-4444-4444-444444444444").replace("CAM-001", "ODD-001").replace("'Camiseta'", "'Raro'") \
-             .replace("1000, 10, 18, 20", "333.33, 12.5, 7, 15")
+             .replace("1000, 10, 18, ", "333.33, 12.5, 7, ")
     return run_scenario(SHOP + [
-        ("SA", odd, "ok"), ("SA", img(0, "44444444-4444-4444-4444-444444444444"), "ok"),
+        ("SA", odd, "ok"), aporte("44444444-4444-4444-4444-444444444444", 15), ("SA", img(0, "44444444-4444-4444-4444-444444444444"), "ok"),
         ("SA", vrow("55555555-5555-5555-5555-000000000004", "44444444-4444-4444-4444-444444444444", "", "", 20), "ok"),
         ("SA", "update tienda_articulos set estado = 'publicado' where sku = 'ODD-001'", "ok"),
         crear("clave-p2-fin1", PH(7), items((V1, 2), ("55555555-5555-5555-5555-000000000004", 3), (V3, 1))),
@@ -104,7 +104,8 @@ def _():
         ("SA", "select (select sum((r ->> 'total')::numeric) from jsonb_array_elements(tienda_reporte()) r) = (select sum(total) from tienda_ordenes)", ("val", "t")),
         ("SA", "select (select sum((r ->> 'aporte')::numeric) from jsonb_array_elements(tienda_reporte()) r) = (select sum(aporte_total) from tienda_ordenes)", ("val", "t")),
         # Un cambio de precio/porcentajes no altera nada de lo vendido.
-        ("SA", "update tienda_articulos set precio = 1, descuento_pct = 0, itbis_pct = 0, aporte_pct = 99", "ok"),
+        ("SA", "update tienda_articulos set precio = 1, descuento_pct = 0, itbis_pct = 0", "ok"),
+        aporte(A1, 99), aporte(A2, 99), aporte("44444444-4444-4444-4444-444444444444", 99),
         ("SA", "select (tienda_dashboard() ->> 'ventas_pagadas')::numeric + (tienda_dashboard() ->> 'ventas_pendientes_pago')::numeric = (select sum(total) from tienda_ordenes)", ("val", "t")),
         ("SA", "select sum(total) from tienda_ordenes", ("val", "6896.81")),
     ])

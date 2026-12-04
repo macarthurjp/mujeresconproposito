@@ -13,14 +13,14 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Manrope:wght@400;500;600;700&display=swap" />
-  <link rel="stylesheet" href="assets/css/tienda.css?v=20261205-1" />
+  <link rel="stylesheet" href="assets/css/tienda.css?v=20261204-premium-notes-2" />
   <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
 </head>
 <body class="tienda">
   <header class="t-header">
     <a class="t-back" href="index.html#donar" aria-label="Volver al inicio">
-      <img src="assets/images/logo.png" alt="" width="40" height="40" />
-      <span class="t-brand"><strong>Tienda Solidaria</strong><small>Mujeres con Propósito</small></span>
+      <img src="brand/logo/mcp-logo-vino-600.png" alt="Mujeres con Propósito · MCP930" width="56" height="56" />
+      <span class="t-brand"><strong>Tienda Solidaria</strong><small>Mujeres con Propósito · MCP930</small></span>
     </a>
     <button class="t-cart-btn" id="openCart" type="button" aria-label="Abrir carrito">
       <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M6 6h15l-1.6 8.2a2 2 0 0 1-2 1.6H8.4a2 2 0 0 1-2-1.5L4 3H2M9 20.5a.5.5 0 1 0 0 .01M18 20.5a.5.5 0 1 0 0 .01"/></svg>
@@ -30,7 +30,8 @@
 
   <main class="t-main">
     <section class="t-hero">
-      <h1>Compra con propósito</h1>
+      <p class="t-kicker">MUJERES CON PROPÓSITO · MCP930</p>
+      <h1>Una compra que acompaña</h1>
       <p>Cada compra destina un aporte al crecimiento de nuestra comunidad. Haz tu pedido y nuestro equipo te contactará para coordinar el pago y la entrega.</p>
     </section>
 
@@ -78,7 +79,9 @@
 
   <script src="assets/js/script-loader.js"></script>
   <script src="assets/js/supabase.js"></script>
-  <script src="assets/js/tienda-core.js?v=20261205-1"></script>
-  <script src="assets/js/tienda.js?v=20261205-1"></script>
+  <script src="assets/vendor/libphonenumber-js-1.13.18.min.js"></script>
+  <script src="assets/js/tienda-core.js?v=20261204-premium-notes-2"></script>
+  <script src="assets/js/tienda-ui.js?v=20261204-premium-notes-2"></script>
+  <script src="assets/js/tienda.js?v=20261204-premium-notes-2"></script>
 </body>
 </html>

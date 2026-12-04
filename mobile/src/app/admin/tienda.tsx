@@ -9,21 +9,23 @@ import { accionesOperacion, accionesOrden, money, restante, shareOrderPdf, whats
 import { disponible, esAgotado, filtrarArticulos } from '@/lib/tienda-articulos';
 import { useAdmin } from '@/lib/use-admin';
 import { abrirWhatsapp, Avisos, Categorias, Finanzas, Vendedores, useReembolsoMovil } from '@/components/tienda-gestion';
+import { Segmentado } from '@/components/tienda-form';
+import { formatoTelefono, pct } from '@/lib/tienda-form';
 import { whatsappVendedor } from '@/lib/tienda-gestion';
 import { useFocusEffect, useRouter } from 'expo-router';
 import type { TiendaConfigPublica, TiendaOrdenPublica } from '@/lib/api';
 
 type Cfg = Pick<TiendaConfigPublica, 'simbolo' | 'contacto_email' | 'contacto_telefono' | 'mensaje_confirmacion'> & TiendaConfigPublica;
 type Orden = { id: string; numero: string; nombre: string; apellido: string; telefono: string; whatsapp: boolean; email: string | null; estado: string; estado_pago: string; total: number; aporte_total: number; created_at: string; reserva_vence_at: string | null; expirada_at: string | null; tienda_orden_lineas: { nombre: string; cantidad: number }[]; tienda_orden_vendedores?: { vendedor_nombre: string | null }[] };
-// RC6: cada vendedor del pedido es una operación con pago, entrega y cancelación propios.
+// RC6: cada colaborador del pedido es una operación con pago, entrega y cancelación propios.
 type Operacion = { id: string; referencia: string; vendedor_id: string | null; vendedor_nombre: string | null; legado: boolean; estado: string; estado_pago: string; total: number; aporte: number; exigible?: number; pago_referencia?: string | null;
   liquidacion?: { numero: string; estado: string } | null; liquidada_rc5?: boolean; reembolsos?: { id: string; fecha: string; total: number; ejecutado_at?: string | null; estado_ejecucion?: string }[];
   vendedor_contacto?: { telefono: string | null; tiene_email: boolean } | null };
 type OrdenDetalle = Omit<TiendaOrdenPublica, 'lineas' | 'operaciones'> & { id: string; aporte_total: number; expirada_at?: string | null; prorrogas?: { anterior: string; nueva: string; motivo: string; fecha: string }[];
   lineas: (TiendaOrdenPublica['lineas'][number] & { aporte?: number; orden_vendedor_id?: string; reemb_total?: number })[]; operaciones?: Operacion[] };
-type Articulo = { id: string; sku: string; nombre: string; precio: number; aporte_pct: number; estado: string; categoria_id: string | null; tienda_variantes: { cantidad: number; reservada: number }[]; tienda_imagenes: { id: string }[] };
+type Articulo = { id: string; sku: string; nombre: string; precio: number; aporte_pct: number | null; estado: string; categoria_id: string | null; revision_estado?: string; aprobado_at?: string | null; creado_por_colaborador?: boolean; contenido_pendiente?: Record<string, unknown> | null; tienda_variantes: { cantidad: number; reservada: number }[]; tienda_imagenes: { id: string }[] };
 type Dash = { ordenes: Record<string, number>; ventas_pagadas: number; ventas_pendientes_pago: number; total_descuentos: number; total_itbis: number; reembolsos?: number;
-  aportes: Partial<Record<'estimado' | 'confirmado' | 'pendiente_entrega' | 'entregado' | 'ajustes_por_reembolso' | 'devengado' | 'exigible' | 'pendiente_liquidacion' | 'en_liquidacion' | 'liquidado' | 'saldo_favor_vendedores', number>> };
+  aportes: Partial<Record<'estimado' | 'confirmado' | 'pendiente_entrega' | 'entregado' | 'ajustes_por_reembolso' | 'devengado' | 'exigible' | 'pendiente_liquidacion' | 'en_liquidacion' | 'liquidado' | 'saldo_favor_vendedores' | 'recibido', number>> };
 
 const ESTADO: Record<string, string> = { recibida: 'Recibida', en_proceso: 'En proceso', completada: 'Completada', entregada: 'Entregada', cancelada: 'Cancelada', expirada: 'Expirada' };
 const PAGO: Record<string, string> = { pendiente: 'Pago pendiente', parcial: 'Pago parcial', pagado: 'Pagado', reembolsado_parcial: 'Reembolso parcial', reembolsado: 'Reembolsado' };
@@ -75,6 +77,7 @@ export default function TiendaAdmin() {
     can('store_settings', 'params') && 'categorias', (can('store_orders', 'view') || can('store_finance', 'view')) && 'avisos',
   ].filter(Boolean) as Tab[], [can]);
   const [tab, setTab] = useState<Tab>('ordenes');
+  const [vistaAportes, setVistaAportes] = useState<'resumen' | 'liquidaciones' | 'saldos'>('resumen');
   const [cfg, setCfg] = useState<Cfg | null>(null);
   const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -97,7 +100,10 @@ export default function TiendaAdmin() {
       </ScrollView>
       <ScrollView contentContainerStyle={s.page} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={C.wine} />} keyboardShouldPersistTaps="handled">
         {active === 'ordenes' ? <Ordenes key={`o${version}`} cfg={cfg} can={can} ask={ask} guard={guard} must={must} /> : null}
-        {active === 'aportes' ? <View style={{ gap: 14 }}><Aportes key={`a${version}`} cfg={cfg} can={can} ask={ask} guard={guard} must={must} /><Finanzas key={`f${version}`} cfg={cfg} can={can} ask={ask} guard={guard} must={must} s={s} /></View> : null}
+        {active === 'aportes' ? <View style={{ gap: 14 }}>
+          <Segmentado opciones={[['resumen', 'Resumen'], ['liquidaciones', 'Liquidaciones'], ['saldos', 'Saldos']]} value={vistaAportes} onChange={(v) => setVistaAportes(v as 'resumen' | 'liquidaciones' | 'saldos')} />
+          {vistaAportes === 'resumen' ? <Aportes key={`a${version}`} cfg={cfg} can={can} ask={ask} guard={guard} must={must} /> : <Finanzas key={`f${version}${vistaAportes}`} vista={vistaAportes} cfg={cfg} can={can} ask={ask} guard={guard} must={must} s={s} />}
+        </View> : null}
         {active === 'articulos' ? <Articulos key={`r${version}`} can={can} ask={ask} guard={guard} must={must} /> : null}
         {active === 'vendedores' ? <Vendedores key={`v${version}`} cfg={cfg} can={can} ask={ask} guard={guard} must={must} s={s} /> : null}
         {active === 'categorias' ? <Categorias key={`c${version}`} cfg={cfg} can={can} ask={ask} guard={guard} must={must} s={s} /> : null}
@@ -109,7 +115,7 @@ export default function TiendaAdmin() {
 }
 
 type Tab = 'ordenes' | 'aportes' | 'articulos' | 'vendedores' | 'categorias' | 'avisos';
-const TAB_LABEL: Record<Tab, string> = { ordenes: 'Órdenes', aportes: 'Finanzas', articulos: 'Artículos', vendedores: 'Vendedores', categorias: 'Categorías', avisos: 'Avisos' };
+const TAB_LABEL: Record<Tab, string> = { ordenes: 'Órdenes', aportes: 'Aportes', articulos: 'Artículos', vendedores: 'Colaboradores', categorias: 'Categorías', avisos: 'Avisos' };
 type Ctx = { can: (m: string, a: string) => boolean; ask: ReturnType<typeof useAsk>['ask']; guard: (fn: () => Promise<void>) => Promise<void>; must: <T>(p: PromiseLike<{ data: T; error: { message: string } | null }>) => Promise<T> };
 
 // ---------------- Órdenes ----------------
@@ -156,13 +162,13 @@ function Ordenes({ cfg, can, ask, guard, must }: Ctx & { cfg: Cfg | null }) {
       {rows?.map((o) => (
         <Pressable key={o.id} accessibilityRole="button" onPress={() => void open(o.id)} style={s.card}>
           <Text style={s.h3}>{o.numero}</Text>
-          <Text style={s.muted}>{o.nombre} {o.apellido} · {o.telefono}{o.whatsapp ? ' · WhatsApp' : ''}{o.email ? ` · ${o.email}` : ''}</Text>
+          <Text style={s.muted}>{o.nombre} {o.apellido} · {formatoTelefono(o.telefono)}{o.whatsapp ? ' · WhatsApp' : ''}{o.email ? ` · ${o.email}` : ''}</Text>
           <Text style={s.muted} numberOfLines={2}>{o.tienda_orden_lineas.map((l) => `${l.cantidad}× ${l.nombre}`).join(', ')}</Text>
           {(o.tienda_orden_vendedores ?? []).length > 1 ? <Text style={s.muted} numberOfLines={1}>{o.tienda_orden_vendedores!.length} vendedores: {o.tienda_orden_vendedores!.map((v) => v.vendedor_nombre || 'sin asignar').join(', ')}</Text> : null}
-          <Text style={s.muted}>{new Date(o.created_at).toLocaleDateString('es-DO')} · {money(o.total, cfg)} · aporte {money(o.aporte_total, cfg)}</Text>
+          <Text style={s.muted}>{new Date(o.created_at).toLocaleDateString('es-DO')} · {money(o.total, cfg)} · aporte solidario {money(o.aporte_total, cfg)}</Text>
           {o.estado_pago === 'pendiente' && ['recibida', 'en_proceso'].includes(o.estado) && o.reserva_vence_at ? <Text style={s.muted}>Reserva vence {new Date(o.reserva_vence_at).toLocaleString('es-DO')} · restan {restante(o.reserva_vence_at)}</Text> : null}
           {o.estado === 'expirada' && o.expirada_at ? <Text style={s.muted}>Expiró {new Date(o.expirada_at).toLocaleString('es-DO')} · inventario liberado</Text> : null}
-          <View style={s.pills}><Text style={s.pill}>{ESTADO[o.estado]}</Text><Text style={[s.pill, o.estado_pago === 'pagado' && s.pillOk, (o.estado_pago === 'reembolsado' || o.estado === 'expirada') && s.pillBad]}>{PAGO[o.estado_pago] ?? o.estado_pago}</Text></View>
+          <View style={s.pills}><Text style={[s.pill, ['entregada', 'completada'].includes(o.estado) && s.pillOk, ['cancelada', 'expirada'].includes(o.estado) && s.pillBad]}>{ESTADO[o.estado]}</Text><Text style={[s.pill, o.estado_pago === 'pagado' && s.pillOk, (o.estado_pago === 'reembolsado' || o.estado === 'expirada') && s.pillBad]}>{PAGO[o.estado_pago] ?? o.estado_pago}</Text></View>
         </Pressable>))}
 
       <Modal visible={!!detail} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setDetail(null)}>
@@ -171,7 +177,7 @@ function Ordenes({ cfg, can, ask, guard, must }: Ctx & { cfg: Cfg | null }) {
             <Text style={s.h2}>Orden {detail.numero}</Text>
             <View style={s.pills}><Text style={s.pill}>{ESTADO[detail.estado]}</Text><Text style={s.pill}>{PAGO[detail.estado_pago]}</Text></View>
             <Text style={s.h3}>{detail.comprador.nombre} {detail.comprador.apellido}</Text>
-            <Text style={s.link} onPress={() => void Linking.openURL(`tel:${detail.comprador.telefono}`)}>{detail.comprador.telefono}</Text>
+            <Text style={s.link} onPress={() => void Linking.openURL(`tel:${detail.comprador.telefono}`)}>{formatoTelefono(detail.comprador.telefono)}</Text>
             {detail.comprador.whatsapp ? (whatsappUrl(detail.comprador.nombre, detail.numero, detail.comprador.telefono) ? <Button label="Contactar por WhatsApp" icon="logo-whatsapp" onPress={() => void Linking.openURL(whatsappUrl(detail.comprador.nombre, detail.numero, detail.comprador.telefono) as string)} /> : <Text style={s.muted}>El teléfono no tiene un formato válido para WhatsApp.</Text>) : null}
             {detail.comprador.email ? <Text style={s.link} onPress={() => void Linking.openURL(`mailto:${detail.comprador.email}`)}>{detail.comprador.email}</Text> : null}
             {detail.observaciones ? <Text style={s.muted}>Observaciones: {detail.observaciones}</Text> : null}
@@ -180,19 +186,19 @@ function Ordenes({ cfg, can, ask, guard, must }: Ctx & { cfg: Cfg | null }) {
             {(detail.prorrogas ?? []).map((p, i) => <Text key={i} style={s.muted}>Prórroga {new Date(p.fecha).toLocaleDateString('es-DO')}: {new Date(p.anterior).toLocaleString('es-DO')} → {new Date(p.nueva).toLocaleString('es-DO')} · {p.motivo}</Text>)}
             {ops.length ? ops.map((op) => {
               const a = accionesOperacion(op, (x) => can('store_orders', x));
-              const nombre = op.vendedor_nombre || 'Sin vendedor (pedido anterior)';
+              const nombre = op.vendedor_nombre || 'Sin colaborador (pedido anterior)';
               return (
                 <View key={op.id} style={[s.card, { gap: 6 }]} accessibilityLabel={`Operación ${op.referencia}`}>
                   <Text style={s.h3}>{nombre}</Text><Text style={s.muted}>{op.referencia}</Text>
-                  <View style={s.pills}><Text style={s.pill}>{ESTADO[op.estado]}</Text><Text style={[s.pill, op.estado_pago === 'pagado' && s.pillOk]}>{PAGO[op.estado_pago] ?? op.estado_pago}</Text></View>
+                  <View style={s.pills}><Text style={[s.pill, ['entregada', 'completada'].includes(op.estado) && s.pillOk, op.estado === 'cancelada' && s.pillBad]}>{ESTADO[op.estado]}</Text><Text style={[s.pill, op.estado_pago === 'pagado' && s.pillOk]}>{PAGO[op.estado_pago] ?? op.estado_pago}</Text></View>
                   {detail.lineas.filter((l) => l.orden_vendedor_id === op.id).map((l, i) => <Text key={i} style={s.muted}>{l.cantidad}× {l.nombre}{[l.talla, l.color].filter(Boolean).length ? ` (${[l.talla, l.color].filter(Boolean).join(' · ')})` : ''} · {money(l.total, cfg)}{Number(l.reemb_total) > 0 ? ` · reembolsado ${money(Number(l.reemb_total), cfg)}` : ''}</Text>)}
                   <Text style={s.muted}>Total {money(op.total, cfg)} · Aporte {money(op.aporte, cfg)}{op.liquidacion ? ` · ${op.liquidacion.numero} (${op.liquidacion.estado})` : op.liquidada_rc5 ? ' · aporte entregado (anterior)' : ''}</Text>
                   {(op.reembolsos ?? []).map((re) => <View key={re.id} style={{ gap: 4 }}>
-                    <Text style={s.muted}>Reembolso {re.fecha} · {money(re.total, cfg)} · {re.ejecutado_at ? 'declarado ejecutado (no verificado)' : 'pendiente de ejecutar por el vendedor'}</Text>
+                    <Text style={s.muted}>Reembolso {re.fecha} · {money(re.total, cfg)} · {re.ejecutado_at ? 'declarado ejecutado (no verificado)' : 'pendiente de ejecutar por el colaborador'}</Text>
                     {can('store_finance', 'refund') && !re.ejecutado_at ? <Button label="Declarar ejecutado" variant="ghost" onPress={() => void declarar(re)} /> : null}
                   </View>)}
                   {can('store_finance', 'refund') && ['pagado', 'reembolsado_parcial'].includes(op.estado_pago) ? <Button label="Reembolso total" variant="ghost" onPress={() => void reembolsar(op)} /> : null}
-                  {whatsappVendedor(op.vendedor_contacto?.telefono, op.referencia) ? <Button label="WhatsApp al vendedor" icon="logo-whatsapp" variant="ghost" onPress={() => abrirWhatsapp(whatsappVendedor(op.vendedor_contacto?.telefono, op.referencia))} /> : null}
+                  {whatsappVendedor(op.vendedor_contacto?.telefono, op.referencia) ? <Button label="WhatsApp al colaborador" icon="logo-whatsapp" variant="ghost" onPress={() => abrirWhatsapp(whatsappVendedor(op.vendedor_contacto?.telefono, op.referencia))} /> : null}
                   {a.enProceso ? <Button label="Marcar en proceso" variant="ghost" onPress={() => void call('tienda_op_cambiar_estado', { p_operacion: op.id, p_estado: 'en_proceso' })} /> : null}
                   {a.confirmarPago ? <Button label={`Confirmar pago de ${money(op.total, cfg)}`} onPress={() => void (async () => {
                     const r = await ask({ title: 'Confirmar pago', text: `Confirmas que ${nombre} recibió ${money(op.total, cfg)} (${op.referencia}). El inventario reservado de esta parte queda descontado.`, confirm: 'Confirmar pago', fields: [{ key: 'ref', label: 'Referencia del pago (opcional)' }] });
@@ -249,35 +255,60 @@ function Aportes({ cfg, can, must }: Ctx & { cfg: Cfg | null }) {
     } catch (e) { setFail(msg(e)); }
   }, [can, must]);
   useEffect(() => { const t = setTimeout(() => { void load(); }, 0); return () => clearTimeout(t); }, [load]);
-  const stat = (l: string, v: number | undefined) => (v === undefined ? null : <View key={l} style={s.stat}><Text style={s.muted}>{l}</Text><Text style={s.h3}>{money(v, cfg)}</Text></View>);
   const ap = dash?.aportes ?? {};
+  const kpi = (l: string, v: number | undefined, nota?: string) => (v === undefined ? null : <View key={l} style={k.kpi} accessible accessibilityLabel={`${l}: ${money(v, cfg)}`}><Text style={k.kLabel}>{l}</Text><Text style={k.kValue} numberOfLines={1} adjustsFontSizeToFit>{money(v, cfg)}</Text>{nota ? <Text style={k.kNote}>{nota}</Text> : null}</View>);
 
   return (
-    <View style={{ gap: 10 }}>
+    <View style={{ gap: 12 }}>
       {fail ? <Text style={s.err}>{fail}</Text> : null}
-      {dash ? (
-        <View style={s.grid}>
-          <View style={s.stat}><Text style={s.muted}>Órdenes</Text><Text style={s.h3}>{dash.ordenes.total}</Text></View>
-          {stat('Ventas pagadas', dash.ventas_pagadas)}{stat('Pendientes de pago', dash.ventas_pendientes_pago)}{stat('Reembolsos', dash.reembolsos)}
-          {stat('Aporte estimado', ap.estimado)}
-          {ap.devengado !== undefined ? stat('Devengado (sin entregar)', ap.devengado) : stat('Aporte confirmado', ap.confirmado)}
-          {stat('Exigible', ap.exigible)}
-          {ap.pendiente_liquidacion !== undefined ? stat('Pendiente de liquidar', ap.pendiente_liquidacion) : stat('Por entregar', ap.pendiente_entrega)}
-          {stat('En liquidación', ap.en_liquidacion)}
-          {ap.liquidado !== undefined ? stat('Liquidado', ap.liquidado) : stat('Entregado', ap.entregado)}
-          {stat('Saldo a favor de vendedores', ap.saldo_favor_vendedores)}
-        </View>) : null}
-      <Text style={s.h2}>Aportes exigibles por liquidar</Text>
-      <Text style={s.muted}>Solo cuentan las partes pagadas y entregadas. Las exportaciones y la administración de permisos se hacen desde la web.</Text>
+      {dash ? <>
+        <View style={k.hero} accessible accessibilityLabel={`Aportes exigibles: ${money(ap.exigible ?? 0, cfg)}`}>
+          <Text style={k.heroLabel}>Aportes exigibles</Text><Text style={k.heroValue} numberOfLines={1} adjustsFontSizeToFit>{money(ap.exigible ?? 0, cfg)}</Text>
+          <Text style={k.heroNote}>Operaciones pagadas y entregadas: se liquidan por colaborador con doble validación.</Text>
+        </View>
+        <View style={k.grid}>
+          {kpi('Pendientes de liquidar', ap.pendiente_liquidacion, 'Sin liquidación todavía')}{kpi('En liquidación', ap.en_liquidacion, 'En validación o cobro')}
+          {kpi('Liquidados', ap.liquidado, 'Liquidaciones cerradas')}{kpi('Recibidos', ap.recibido, 'Cobros validados')}
+          {kpi('Créditos disponibles', ap.saldo_favor_vendedores, 'A favor de colaboradores')}
+        </View>
+        <Text style={k.section}>Aún no exigibles</Text>
+        <View style={k.flow}>
+          <View style={k.step}><Text style={k.kLabel}>Estimado</Text><Text style={k.stepValue}>{money(ap.estimado ?? 0, cfg)}</Text><Text style={k.kNote}>Pedidos sin pagar</Text></View>
+          <View style={[k.step, k.stepSep]}><Text style={k.kLabel}>Devengado</Text><Text style={k.stepValue}>{money(ap.devengado ?? ap.confirmado ?? 0, cfg)}</Text><Text style={k.kNote}>Pagados, sin entregar</Text></View>
+        </View>
+      </> : null}
+      <Text style={k.section}>Por liquidar</Text>
       {!pend && !fail ? <ActivityIndicator color={C.wine} /> : null}
       {pend?.length === 0 ? <Text style={s.muted}>No hay aportes exigibles pendientes de liquidar.</Text> : null}
-      {pend?.map((p) => (
-        <View key={p.orden_id} style={s.card}>
-          <Text style={s.h3}>{p.numero} · {p.comprador}</Text><Text style={s.muted}>Total {money(p.total, cfg)} · Aporte exigible {money(p.aporte, cfg)}</Text>
-        </View>))}
+      {pend?.length ? <View style={k.list}>{pend.map((p, i) => (
+        <View key={p.orden_id} style={[k.item, i > 0 && k.itemSep]} accessible accessibilityLabel={`${p.numero}, ${p.comprador}, aporte exigible ${money(p.aporte, cfg)}`}>
+          <View style={{ flex: 1 }}><Text style={k.itemTitle}>{p.numero}</Text><Text style={k.kNote}>{p.comprador} · total {money(p.total, cfg)}</Text></View>
+          <Text style={k.itemValue}>{money(p.aporte, cfg)}</Text>
+        </View>))}</View> : null}
     </View>
   );
 }
+
+const k = StyleSheet.create({
+  hero: { backgroundColor: C.ink, borderRadius: 18, padding: 18, gap: 4 },
+  heroLabel: { fontFamily: sans, fontSize: 13, fontWeight: '600', color: 'rgba(255,255,255,0.72)' },
+  heroValue: { fontFamily: sans, fontSize: 30, fontWeight: '700', color: '#fff', fontVariant: ['tabular-nums'] },
+  heroNote: { fontFamily: sans, fontSize: 13, color: 'rgba(255,255,255,0.72)', lineHeight: 18 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  kpi: { flexGrow: 1, flexBasis: '45%', backgroundColor: '#fff', borderRadius: 14, padding: 14, gap: 2 },
+  kLabel: { fontFamily: sans, fontSize: 12, fontWeight: '600', color: C.muted },
+  kValue: { fontFamily: sans, fontSize: 18, fontWeight: '700', color: C.ink, fontVariant: ['tabular-nums'] },
+  kNote: { fontFamily: sans, fontSize: 12, color: C.muted },
+  section: { fontFamily: sans, fontSize: 13, fontWeight: '700', color: C.muted, textTransform: 'uppercase', letterSpacing: 0.5, marginTop: 6 },
+  flow: { flexDirection: 'row', backgroundColor: '#fff', borderRadius: 14 },
+  step: { flex: 1, padding: 14, gap: 2 }, stepSep: { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: C.separator },
+  stepValue: { fontFamily: sans, fontSize: 16, fontWeight: '700', color: C.ink, fontVariant: ['tabular-nums'] },
+  list: { backgroundColor: '#fff', borderRadius: 14, overflow: 'hidden' },
+  item: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 12, minHeight: 56 },
+  itemSep: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.separator },
+  itemTitle: { fontFamily: sans, fontSize: 15, fontWeight: '600', color: C.ink },
+  itemValue: { fontFamily: sans, fontSize: 15, fontWeight: '700', color: C.wine, fontVariant: ['tabular-nums'] },
+});
 
 // ---------------- Artículos (listado, filtros, alta/edición, publicar / retirar / desactivar / reactivar) ----------------
 function Articulos({ can, ask, guard, must }: Ctx) {
@@ -291,7 +322,7 @@ function Articulos({ can, ask, guard, must }: Ctx) {
   const [agotados, setAgotados] = useState(false);
   const load = useCallback(async () => {
     try {
-      setRows(await must(supabase.from('tienda_articulos').select('id,sku,nombre,precio,aporte_pct,estado,categoria_id,tienda_variantes(cantidad,reservada),tienda_imagenes(id)').order('created_at', { ascending: false })) as Articulo[]);
+      setRows(await must(supabase.from('tienda_articulos').select('id,sku,nombre,precio,aporte_pct,estado,categoria_id,revision_estado,aprobado_at,creado_por_colaborador,contenido_pendiente,tienda_variantes(cantidad,reservada),tienda_imagenes(id)').order('created_at', { ascending: false })) as Articulo[]);
       setCats(await must(supabase.from('tienda_categorias').select('id,nombre').order('orden').order('nombre')) as { id: string; nombre: string }[]); setFail('');
     } catch (e) { setFail(msg(e)); }
   }, [must]);
@@ -300,7 +331,24 @@ function Articulos({ can, ask, guard, must }: Ctx) {
     if (confirm) { const r = await ask({ title: 'Desactivar artículo', text: `«${a.nombre}» dejará de mostrarse en la tienda. Las órdenes anteriores se conservan.`, confirm: 'Desactivar', danger: true }); if (!r) return; }
     await must(supabase.from('tienda_articulos').update({ estado }).eq('id', a.id)); await load();
   });
+  // DR-UX03: revisión de artículos de colaboradores (publicación inicial con aporte fijado, o cambios de contenido).
+  const revisar = (a: Articulo) => guard(async () => {
+    const inicial = !a.aprobado_at; const sinAporte = inicial && a.aporte_pct == null;
+    const cambios = Object.keys(a.contenido_pendiente ?? {}).map((k) => ({ nombre: 'nombre', descripcion: 'descripción', categoria_id: 'categoría', imagenes: 'imágenes' } as Record<string, string>)[k] ?? k).join(', ');
+    const r = await ask({ title: `Revisar · ${a.nombre}`, text: inicial ? 'Publicación inicial solicitada por el colaborador.' : `Cambios propuestos: ${cambios}. La versión aprobada sigue publicada mientras decides.`, confirm: 'Aprobar',
+      fields: sinAporte ? [{ key: 'pct', label: can('store_agreements', 'manage') ? 'Aporte solidario (%) · obligatorio' : 'Falta fijar el aporte (permiso de acuerdos)', required: true }] : [] });
+    if (!r) return;
+    if (sinAporte) await must(supabase.rpc('tienda_articulo_aporte_fijar', { p_articulo: a.id, p_pct: Number(String(r.pct).replace(',', '.')), p_motivo: 'Aporte fijado al aprobar la publicación inicial' }));
+    await must(supabase.rpc('tienda_articulo_revisar', { p_id: a.id, p_aprobar: true, p_motivo: null })); await load();
+  });
+  const rechazar = (a: Articulo) => guard(async () => {
+    const r = await ask({ title: `Rechazar · ${a.nombre}`, text: a.aprobado_at ? 'Se descartan los cambios; la versión aprobada sigue publicada.' : 'El artículo vuelve al colaborador para corregirlo.', confirm: 'Rechazar', danger: true,
+      fields: [{ key: 'm', label: 'Motivo (lo recibe el colaborador, mínimo 10 caracteres)', required: true, multiline: true }] });
+    if (!r) return;
+    await must(supabase.rpc('tienda_articulo_revisar', { p_id: a.id, p_aprobar: false, p_motivo: String(r.m) })); await load();
+  });
   const visibles = rows ? filtrarArticulos(rows, { texto, categoria, estado, soloAgotados: agotados }) : [];
+  const pendientes = (rows ?? []).filter((a) => a.revision_estado === 'pendiente').length;
   return (
     <View style={{ gap: 10 }}>
       {can('store_articles', 'create') ? <Button label="Nuevo artículo" icon="add-circle-outline" onPress={() => router.push('/admin/tienda-articulo')} /> : null}
@@ -313,6 +361,7 @@ function Articulos({ can, ask, guard, must }: Ctx) {
         <Pressable accessibilityRole="button" accessibilityState={{ selected: agotados }} onPress={() => setAgotados((v) => !v)} style={[s.chip, agotados && s.chipOn]}><Text style={[s.chipText, agotados && { color: '#fff' }]}>Solo agotados</Text></Pressable>
       </ScrollView>
       {fail ? <Text style={s.err}>{fail}</Text> : null}
+      {pendientes && can('store_articles', 'review') ? <Text style={[s.muted, { color: '#8a5a00' }]}>{pendientes} {pendientes === 1 ? 'artículo de colaborador espera' : 'artículos de colaboradores esperan'} tu revisión.</Text> : null}
       {!rows && !fail ? <ActivityIndicator color={C.wine} /> : null}
       {rows && visibles.length === 0 ? <Text style={s.muted}>No hay artículos con este filtro.</Text> : null}
       {visibles.map((a) => {
@@ -320,12 +369,15 @@ function Articulos({ can, ask, guard, must }: Ctx) {
         return (
           <View key={a.id} style={s.card}>
             <Text style={s.h3}>{a.nombre}</Text>
-            <Text style={s.muted}>{a.sku} · aporte {Number(a.aporte_pct)}% · {a.tienda_imagenes.length} imágenes</Text>
+            <Text style={s.muted}>{a.sku} · {a.aporte_pct != null ? `aporte solidario ${pct(a.aporte_pct)}` : 'aporte sin fijar'} · {a.tienda_imagenes.length} {a.tienda_imagenes.length === 1 ? 'imagen' : 'imágenes'}</Text>
             <Text style={s.muted}>Existencias {stock}{res ? ` (${res} reservadas)` : ''} · disponibles {disponible(a)}</Text>
-            <View style={s.pills}><Text style={s.pill}>{ART[a.estado]}</Text>{esAgotado(a) ? <Text style={[s.pill, s.pillBad]}>Agotado</Text> : null}</View>
+            <View style={s.pills}><Text style={s.pill}>{ART[a.estado]}</Text>{esAgotado(a) ? <Text style={[s.pill, s.pillBad]}>Agotado</Text> : null}
+              {a.revision_estado === 'pendiente' ? <Text style={s.pill}>{a.aprobado_at ? 'Cambios en revisión' : 'Pendiente de aprobación'}</Text> : null}{a.creado_por_colaborador ? <Text style={s.pill}>Creado por el colaborador</Text> : null}</View>
             <View style={s.rowEnd}>
-              {can('store_articles', 'edit') || can('store_articles', 'view') ? <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/admin/tienda-articulo', params: { id: a.id } })} style={s.btnGhost}><Text style={s.btnGhostText}>{can('store_articles', 'edit') ? 'Editar' : 'Ver'}</Text></Pressable> : null}
-              {can('store_articles', 'publish') && a.estado === 'borrador' ? <Pressable accessibilityRole="button" onPress={() => void setEstado(a, 'publicado')} style={s.btn}><Text style={s.btnText}>Publicar</Text></Pressable> : null}
+              {can('store_articles', 'edit') || can('store_articles', 'view') ? <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/admin/tienda-articulo', params: { id: a.id } })} style={s.btnGhost}><Text style={s.btnGhostText}>Ver detalle</Text></Pressable> : null}
+              {a.revision_estado === 'pendiente' && can('store_articles', 'review') ? <Pressable accessibilityRole="button" onPress={() => void revisar(a)} style={s.btn}><Text style={s.btnText}>Aprobar</Text></Pressable> : null}
+              {a.revision_estado === 'pendiente' && can('store_articles', 'review') ? <Pressable accessibilityRole="button" onPress={() => void rechazar(a)} style={s.btnGhost}><Text style={s.btnGhostText}>Rechazar</Text></Pressable> : null}
+              {can('store_articles', 'publish') && a.estado === 'borrador' && !(a.creado_por_colaborador && !a.aprobado_at) && a.aporte_pct != null ? <Pressable accessibilityRole="button" onPress={() => void setEstado(a, 'publicado')} style={s.btn}><Text style={s.btnText}>Publicar</Text></Pressable> : null}
               {can('store_articles', 'publish') && ['publicado', 'agotado'].includes(a.estado) ? <Pressable accessibilityRole="button" onPress={() => void setEstado(a, 'borrador')} style={s.btnGhost}><Text style={s.btnGhostText}>Retirar</Text></Pressable> : null}
               {can('store_articles', 'delete') && a.estado !== 'desactivado' ? <Pressable accessibilityRole="button" onPress={() => void setEstado(a, 'desactivado', true)} style={s.btnGhost}><Text style={s.btnGhostText}>Desactivar</Text></Pressable> : null}
               {can('store_articles', 'delete') && a.estado === 'desactivado' ? <Pressable accessibilityRole="button" onPress={() => void setEstado(a, 'borrador')} style={s.btnGhost}><Text style={s.btnGhostText}>Reactivar</Text></Pressable> : null}
@@ -346,8 +398,8 @@ const s = StyleSheet.create({
   h2: { fontFamily: sans, fontSize: 20, fontWeight: '700', color: C.ink }, h3: { fontFamily: sans, fontSize: 15, fontWeight: '700', color: C.ink },
   muted: { fontFamily: sans, fontSize: 13, color: C.muted }, label: { fontFamily: sans, fontSize: 12, fontWeight: '700', color: C.muted, marginTop: 8, marginBottom: 4 },
   err: { fontFamily: sans, color: C.live, fontSize: 13 }, link: { fontFamily: sans, color: C.wine, fontSize: 15, textDecorationLine: 'underline' },
-  pills: { flexDirection: 'row', gap: 6, marginTop: 4 }, pill: { fontFamily: sans, fontSize: 12, fontWeight: '700', color: C.wine, backgroundColor: C.blush, paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999, overflow: 'hidden' },
-  pillOk: { backgroundColor: '#dff3e6', color: '#2f7d4f' }, pillBad: { backgroundColor: '#fbe0e0', color: C.live },
+  pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 }, pill: { fontFamily: sans, fontSize: 12.5, fontWeight: '600', color: C.muted, backgroundColor: '#faf9f9', borderWidth: 1, borderColor: 'rgba(42,29,27,0.14)', paddingHorizontal: 11, paddingVertical: 4, borderRadius: 999, overflow: 'hidden' },
+  pillOk: { backgroundColor: '#f2faf5', color: '#1f7a4a', borderColor: 'rgba(31,122,74,0.25)' }, pillBad: { backgroundColor: '#fdf3f2', color: '#b3261e', borderColor: 'rgba(179,38,30,0.25)' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, stat: { width: '48%', flexGrow: 1, backgroundColor: '#fff', borderRadius: 14, padding: 12, gap: 2 },
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'center', padding: 20 }, sheet: { backgroundColor: '#fff', borderRadius: 20, padding: 18, gap: 8 },
   input: { minHeight: 44, borderRadius: 12, backgroundColor: C.bg, paddingHorizontal: 12, fontFamily: sans, fontSize: 16, color: C.ink },

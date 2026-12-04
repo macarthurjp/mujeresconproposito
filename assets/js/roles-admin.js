@@ -12,11 +12,13 @@
     { key: "content", label: "Contenidos y publicaciones", perms: [["view", "Visualizar"], ["create", "Crear"], ["edit", "Editar"], ["delete", "Eliminar"], ["publish", "Publicar"]] },
     { key: "notices", label: "Enviar aviso", perms: [["view", "Acceder al módulo"], ["send", "Enviar avisos"]] },
     { key: "dashboard", label: "Dashboard", perms: [["view", "Visualizar"], ["contacts", "Ver contactos y exportar"], ["followup", "Seguimiento y estadísticas"]] },
-    { key: "store_articles", label: "Tienda Solidaria · Artículos", perms: [["view", "Ver artículos"], ["create", "Crear artículos"], ["edit", "Modificar artículos"], ["delete", "Eliminar o desactivar"], ["publish", "Publicar y retirar"]] },
+    { key: "store_articles", label: "Tienda Solidaria · Artículos", perms: [["view", "Ver artículos"], ["create", "Crear artículos"], ["edit", "Modificar artículos"], ["delete", "Eliminar o desactivar"], ["publish", "Publicar y retirar"], ["review", "Revisar artículos de colaboradores"]] },
     { key: "store_orders", label: "Tienda Solidaria · Órdenes", perms: [["view", "Consultar órdenes"], ["status", "Actualizar estados"], ["confirm_payment", "Confirmar pagos"], ["cancel", "Cancelar órdenes"], ["deliver", "Confirmar entregas"]] },
-    { key: "store_vendors", label: "Tienda Solidaria · Vendedores", perms: [["view", "Consultar vendedores"], ["manage", "Crear, editar y activar vendedores"]] },
+    { key: "store_vendors", label: "Tienda Solidaria · Colaboradores", perms: [["view", "Consultar colaboradores"], ["manage", "Crear, editar y activar colaboradores"]] },
+    { key: "store_agreements", label: "Tienda Solidaria · Acuerdos solidarios", perms: [["manage", "Gestionar acuerdos solidarios"]] },
+    { key: "store_portal", label: "Tienda Solidaria · Mi Tienda Solidaria", perms: [["access", "Acceder al portal del colaborador"]] },
     { key: "store_finance", label: "Tienda Solidaria · Finanzas", perms: [["view", "Consultar reportes y aportes"], ["contributions", "Consultar aportes"], ["refund", "Registrar reembolsos"], ["prepare", "Preparar liquidaciones"],
-      ["settle", "Confirmar liquidaciones y registrar conciliaciones"], ["adjust", "Consultar ajustes y saldos de vendedores"], ["receipts", "Consultar justificantes"], ["export", "Exportar reportes"]] },
+      ["settle", "Confirmar liquidaciones y registrar conciliaciones"], ["adjust", "Consultar ajustes y saldos de colaboradores"], ["receipts", "Consultar justificantes"], ["export", "Exportar reportes"]] },
     { key: "store_settings", label: "Tienda Solidaria · Configuración", perms: [["recipients", "Destinatarios de notificaciones"], ["params", "Parámetros de la tienda"]] },
     { key: "roles_audit", label: "Auditoría de permisos", perms: [["view", "Consultar historial de permisos"]] },
   ];
@@ -53,20 +55,23 @@
     "store_articles.edit": "Modifica artículos, precios, variantes, imágenes e inventario.",
     "store_articles.delete": "Desactiva o elimina artículos que nunca se vendieron.",
     "store_articles.publish": "Publica artículos en el catálogo público y los retira.",
+    "store_articles.review": "Aprueba o rechaza (con motivo) los artículos y cambios de contenido enviados por los colaboradores.",
     "store_orders.view": "Consulta las órdenes y los datos de contacto de los compradores.",
     "store_orders.status": "Cambia el estado de las órdenes y reintenta notificaciones.",
-    "store_orders.confirm_payment": "Confirma pagos de cada vendedor del pedido.",
-    "store_orders.cancel": "Cancela órdenes (o la parte de un vendedor) sin pagar.",
+    "store_orders.confirm_payment": "Confirma pagos de cada colaborador del pedido.",
+    "store_orders.cancel": "Cancela órdenes (o la parte de un colaborador) sin pagar.",
     "store_orders.deliver": "Confirma que una orden pagada fue entregada.",
     "store_finance.view": "Consulta el dashboard, los reportes y los aportes de la tienda.",
     "store_finance.contributions": "Consulta los aportes pendientes de entregar.",
-    "store_vendors.view": "Consulta los vendedores y sus datos de contacto y acuerdo.",
-    "store_vendors.manage": "Da de alta, modifica, activa y desactiva vendedores (nunca se borran) y asigna vendedor a pedidos anteriores.",
+    "store_vendors.view": "Consulta los colaboradores y sus datos de contacto y acuerdo.",
+    "store_vendors.manage": "Da de alta, modifica, activa y desactiva colaboradores (nunca se borran) y asigna colaborador a pedidos anteriores.",
+    "store_agreements.manage": "Cambia el porcentaje de aporte solidario (acuerdo general o por artículo) con justificación obligatoria; se aplica a pedidos nuevos y se notifica al colaborador.",
+    "store_portal.access": "Acceso de un colaborador a Mi Tienda Solidaria, limitado a sus propios artículos, pedidos, aportes y perfil. Se asigna al aceptar la invitación.",
     "store_finance.refund": "Registra reembolsos totales o parciales y adjunta sus justificantes.",
     "store_finance.prepare": "Prepara liquidaciones, registra cobros y propone ajustes.",
     "store_finance.settle": "Valida y cierra lo que preparó OTRA persona: liquidaciones, cobros y ajustes.",
     "roles_audit.view": "Consulta el historial de asignaciones, revocaciones y autorizaciones de permisos.",
-    "store_finance.adjust": "Consulta los ajustes por reembolso y el saldo a favor de cada vendedor.",
+    "store_finance.adjust": "Consulta los ajustes por reembolso y el saldo a favor de cada colaborador.",
     "store_finance.receipts": "Abre los justificantes privados (cada consulta queda auditada).",
     "store_finance.export": "Exporta los reportes de la tienda a PDF y Excel (sin teléfonos de compradores).",
     "store_settings.recipients": "Gestiona quién recibe los correos de nuevas órdenes.",
@@ -83,7 +88,7 @@
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
   const actionOf = (key) => key.split(".")[1];
 
-  const state = { users: [], superadmins: [], roles: [], perms: {}, assignments: [], overrideCounts: {}, picked: [], ready: false };
+  const state = { users: [], superadmins: [], roles: [], perms: {}, assignments: [], overrideCounts: {}, picked: [], vinculos: {}, ready: false };
   let sheet = null; // { kind: 'assign' | 'role' | 'overrides', ... }
 
   async function rpc(name, args) {
@@ -108,6 +113,8 @@
     state.perms = {};
     (rp.data || []).forEach((row) => { (state.perms[row.role_id] ||= []).push(row.permission_key); });
     state.assignments = asg.data || [];
+    try { state.vinculos = Object.fromEntries(((await rpc("tienda_admin_vinculos_usuarios")) || []).map((x) => [x.user_id, x])); }
+    catch (_) { state.vinculos = {}; } // Sin permiso para ver colaboradores: no se expone el vínculo.
     state.overrideCounts = {};
     overrides.forEach((row) => { state.overrideCounts[row.user_id] = (state.overrideCounts[row.user_id] || 0) + 1; });
     state.ready = true;
@@ -198,10 +205,11 @@
     $("rpWithRoleCount").textContent = withRole.length;
     $("rpWithRole").innerHTML = withRole.length ? withRole.map((u) => {
       const r = roleOf(u.userId);
+      const vinculo = state.vinculos[u.userId];
       return `<div class="rp-assigned">
         <span class="rp-avatar">${esc((u.nombre || u.email).charAt(0).toUpperCase())}</span>
         <span class="rp-person-text"><strong>${esc(u.nombre || "Sin nombre")}</strong><span>${esc(u.email)}</span></span>
-        <span class="rp-role-badges"><span class="rp-role-pill${r.view_only ? " is-read" : ""}">${esc(r.name)}</span>${state.overrideCounts[u.userId] ? `<span class="rp-exception-badge">Excepción (${state.overrideCounts[u.userId]})</span>` : ""}</span>
+        <span class="rp-role-badges"><span class="rp-role-pill${r.view_only ? " is-read" : ""}">${esc(r.name)}</span>${state.overrideCounts[u.userId] ? `<span class="rp-exception-badge">Excepción (${state.overrideCounts[u.userId]})</span>` : ""}${vinculo ? `<a class="rp-store-link" href="tienda-admin.html?vendedor=${encodeURIComponent(vinculo.vendedor_id)}">Colaborador · ${esc(vinculo.nombre)}</a>` : ""}</span>
         <span class="rp-actions">
           <button type="button" data-rp-change="${esc(u.userId)}"><i class="fa-solid fa-right-left"></i> Cambiar rol</button>
           <button type="button" data-rp-overrides="${esc(u.userId)}"><i class="fa-solid fa-sliders"></i> Excepciones${state.overrideCounts[u.userId] ? ` (${state.overrideCounts[u.userId]})` : ""}</button>

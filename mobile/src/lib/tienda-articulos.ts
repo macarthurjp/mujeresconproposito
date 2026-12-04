@@ -16,18 +16,19 @@ export function num(value: string): number {
   return t === '' ? NaN : Number(t);
 }
 
-export function validarArticulo(f: ArticuloForm, variantes: VarianteForm[], imagenes: ImagenForm[]): string[] {
+/** `aporteOpcional`: quien no tiene el permiso de acuerdos guarda sin aporte (lo fija después quien sí lo tiene). */
+export function validarArticulo(f: ArticuloForm, variantes: VarianteForm[], imagenes: ImagenForm[], o: { aporteOpcional?: boolean } = {}): string[] {
   const p: string[] = [];
   if (!f.nombre.trim()) p.push('Escribe el nombre del artículo.');
   if (!f.sku.trim()) p.push('Escribe el SKU.');
   if (!f.descripcion.trim()) p.push('Escribe una descripción.');
   if (!f.categoria_id) p.push('Elige una categoría.');
-  if (!f.vendedor_id) p.push('Elige el vendedor del artículo.');   // RC6 §8: sin vendedor activo no se publica
+  if (!f.vendedor_id) p.push('Elige el colaborador del artículo.');   // RC6 §8: sin colaborador activo no se publica
   if (!(num(f.precio) >= 0)) p.push('El precio debe ser un número igual o mayor que 0.');
   const d = num(f.descuento_pct), i = num(f.itbis_pct), a = num(f.aporte_pct);
-  if (!(d >= 0 && d <= 100)) p.push('El descuento debe estar entre 0 y 100.');
-  if (!(i >= 0 && i <= 100)) p.push('El ITBIS debe estar entre 0 y 100.');
-  if (!(a > 0 && a <= 100)) p.push('El aporte debe ser mayor que 0 y no exceder 100.');
+  if (!(d >= 0 && d <= 100)) p.push('El descuento debe estar entre 0 % y 100 %.');
+  if (!(i >= 0 && i <= 100)) p.push('El ITBIS debe estar entre 0 % y 100 %.');
+  if (!(o.aporteOpcional && !String(f.aporte_pct).trim()) && !(a > 0 && a <= 100)) p.push('El aporte solidario debe ser mayor que 0 % y no superar el 100 %.');
   const vistos = new Set<string>();
   if (!variantes.length) p.push('Agrega al menos una cantidad en inventario.');
   for (const v of variantes) {
@@ -85,8 +86,12 @@ export function filtrarArticulos<T extends FilaArticulo>(rows: T[], o: { texto?:
 export const snapshot = (f: ArticuloForm, v: VarianteForm[], i: ImagenForm[]) => JSON.stringify([f, v.map(({ key: _k, ...r }) => r), i.map(({ key: _k, ...r }) => r)]);
 
 /** Fila que se envía a la tabla: el dinero se manda como número y la base de datos redondea/valida. */
-export function filaArticulo(f: ArticuloForm) {
-  return { sku: f.sku.trim(), nombre: f.nombre.trim(), descripcion: f.descripcion.trim(), categoria_id: f.categoria_id, precio: num(f.precio), descuento_pct: num(f.descuento_pct), itbis_pct: num(f.itbis_pct), aporte_pct: num(f.aporte_pct), usa_variantes: f.usa_variantes, vendedor_id: f.vendedor_id || null };
+// DR-UX04: el aporte NO viaja en la fila salvo que lo imponga el acuerdo general del colaborador (`conAporte`);
+// en los demás casos lo fija la función protegida tienda_articulo_aporte_fijar (permiso de acuerdos + justificación).
+export function filaArticulo(f: ArticuloForm, o: { conAporte?: boolean } = {}) {
+  const fila: Record<string, unknown> = { sku: f.sku.trim(), nombre: f.nombre.trim(), descripcion: f.descripcion.trim(), categoria_id: f.categoria_id, precio: num(f.precio), descuento_pct: num(f.descuento_pct), itbis_pct: num(f.itbis_pct), usa_variantes: f.usa_variantes, vendedor_id: f.vendedor_id || null };
+  if (o.conAporte) fila.aporte_pct = num(f.aporte_pct);
+  return fila;
 }
 export function filaVariante(v: VarianteForm, usa: boolean) { return { talla: usa ? v.talla.trim() : '', color: usa ? v.color.trim() : '', cantidad: num(v.cantidad) }; }
 

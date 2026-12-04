@@ -90,7 +90,7 @@
     return new Date(iso).toLocaleString("es-DO", { dateStyle: "long", timeStyle: "short" });
   }
 
-  /** Operaciones (una por vendedor) con sus líneas. Admite la forma pública (línea.operacion = referencia) y la administrativa
+  /** Operaciones (una por colaborador) con sus líneas. Admite la forma pública (línea.operacion = referencia) y la administrativa
    *  (línea.orden_vendedor_id = operación.id). Sin operaciones → un único grupo con todas las líneas. */
   function vendorGroups(orden) {
     const ops = (orden.operaciones || []).slice().sort((a, b) => String(a.referencia).localeCompare(String(b.referencia)));
@@ -151,7 +151,7 @@
       });
       y = doc.lastAutoTable.finalY + 16;
     };
-    // RC6 (DR-47): un pedido con varios vendedores se presenta por operación, cada una con su importe y forma de pago.
+    // RC6 (DR-47): un pedido con varios colaboradores se presenta por operación, cada una con su importe y forma de pago.
     const grupos = vendorGroups(orden);
     const porVendedor = grupos.length > 1 || (grupos.length === 1 && grupos[0].op && grupos[0].op.vendedor);
     if (!porVendedor) table(orden.lineas || []);
@@ -162,10 +162,10 @@
       table(lineas);
       if (op) {
         doc.setFont("helvetica", "bold"); doc.setFontSize(10);
-        doc.text(`Importe de este vendedor: ${m(op.total)}`, 40, y); y += 14;
+        doc.text(`Importe de este colaborador: ${m(op.total)}`, 40, y); y += 14;
         doc.setFont("helvetica", "normal"); doc.setFontSize(9);
         if (!interno && op.instrucciones_pago) { const t = doc.splitTextToSize(`Cómo pagar: ${op.instrucciones_pago}`, width - 80); room(12 * t.length); doc.text(t, 40, y); y += 12 * t.length; }
-        if (!interno && op.telefono) { doc.text(`Contacto del vendedor: ${op.telefono}`, 40, y); y += 12; }
+        if (!interno && op.telefono) { doc.text(`Contacto del colaborador: ${op.telefono}`, 40, y); y += 12; }
         if (interno && op.aporte !== undefined) { doc.text(`Aporte de la operación: ${m(op.aporte)}`, 40, y); y += 12; }
         y += 12;
       }
@@ -189,7 +189,7 @@
     doc.text("Este documento no constituye una factura fiscal ni un comprobante de pago.", 40, pageH - 100);
     doc.setFont("helvetica", "normal"); doc.setTextColor(122, 96, 93);
     const contacto = [config && config.contacto_email, config && config.contacto_telefono].filter(Boolean).join("  ·  ") || SITE_FALLBACK_CONTACT;
-    doc.text(porVendedor && grupos.length > 1 ? "Cada vendedor coordinará contigo el pago y la entrega de su parte por separado." : "Nuestro equipo se pondrá en contacto contigo para coordinar el pago y la entrega.", 40, pageH - 84);
+    doc.text(porVendedor && grupos.length > 1 ? "Cada colaborador coordinará contigo el pago y la entrega de su parte por separado." : "Nuestro equipo se pondrá en contacto contigo para coordinar el pago y la entrega.", 40, pageH - 84);
     doc.text(`Contacto: ${contacto}  ·  mcp930.org`, 40, pageH - 70);
     return doc;
   }

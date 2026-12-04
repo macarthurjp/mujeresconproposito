@@ -87,12 +87,15 @@ RESET_TABLES = ("truncate tienda_vendedores, tienda_notificaciones, tienda_ajust
                 "tienda_ordenes, tienda_variantes, tienda_imagenes, tienda_articulos, tienda_categorias restart identity cascade;"
                 "update tienda_config set activa = false, reserva_horas = 72; truncate tienda_auditoria; delete from notification_recipients;"
                 # RC6 (DR-44): todo artículo publicable necesita un vendedor activo. Vendedor sintético de prueba.
-                f"insert into public.tienda_vendedores (id, codigo, nombre_comercial, telefono_publico) values ('{VENDEDOR}', 'V0001', 'Vendedor de prueba', '+1 809 000 0000');")
+                f"insert into public.tienda_vendedores (id, codigo, nombre_comercial, contacto_email, contacto_telefono, telefono_publico) values "
+                f"('{VENDEDOR}', 'V0001', 'Vendedor de prueba', 'vendedor@test.local', '+18090000000', '+1 809 000 0000');")
 
 
 def setup():
     """Reinicia los datos de prueba (usuarios, roles, tablas de la tienda) como superusuario del Postgres local."""
-    sql = [RESET_TABLES, "truncate auth.users cascade;", "delete from public.admin_roles;", "delete from public.admin_role_permissions;"]
+    # DR-UX08 (migr. 20261211): tienda_vendedores.user_id referencia auth.users, así que «truncate auth.users cascade» vaciaría
+    # también al vendedor de prueba. Primero se vacían los usuarios y después se recrean las tablas de la tienda.
+    sql = ["truncate auth.users cascade;", RESET_TABLES, "delete from public.admin_roles;", "delete from public.admin_role_permissions;"]
     for key, uid in U.items():
         sql.append(f"insert into auth.users (id, email) values ({lit(uid)}, {lit(key.lower() + '@test.local')});")  # columnas explícitas: en Supabase real auth.users no empieza por id
         sql.append(f"insert into public.user_roles (user_id, email, is_super_admin, is_revoked) values "
@@ -119,7 +122,9 @@ def run_scenario(steps):
     """
     lines = ["\\set ON_ERROR_STOP 0", "begin;"]
     for i, (who, sql, _) in enumerate(steps):
-        if who == "anon":
+        if who == "db":   # solo FIXTURES: superusuario local sin credenciales (p. ej., simular datos anteriores a una migración)
+            claims, role = {}, None
+        elif who == "anon":
             claims, role = {"role": "anon"}, "anon"
         elif who == "service":
             claims, role = {"role": "service_role"}, "service_role"
@@ -128,7 +133,7 @@ def run_scenario(steps):
         lines += [
             "reset role;", "savepoint sp;", "\\o /dev/null",
             f"select set_config('request.jwt.claims', {lit(json.dumps(claims))}, true);", "\\o",
-            f"set local role {role};", f"\\echo @@OUT {i}", sql.rstrip().rstrip(";") + ";",
+            (f"set local role {role};" if role else "select 1 \\g /dev/null"), f"\\echo @@OUT {i}", sql.rstrip().rstrip(";") + ";",
             "\\if :ERROR", f"\\echo @@ERR {i} :LAST_ERROR_MESSAGE", "rollback to sp;", "\\else", f"\\echo @@DONE {i}", "release sp;", "\\endif",
         ]
     lines += ["reset role;", "rollback;"]
@@ -164,9 +169,25 @@ def test(name):
 
 # --- Datos de ayuda ---------------------------------------------------------------------------
 CAT = "insert into tienda_categorias (id, nombre) values ('11111111-1111-1111-1111-111111111111', 'Ropa')"
-ART = ("insert into tienda_articulos (id, sku, nombre, descripcion, categoria_id, precio, descuento_pct, itbis_pct, aporte_pct, vendedor_id) values "
-       "('22222222-2222-2222-2222-222222222222', 'CAM-001', 'Camiseta', 'Camiseta de algodón', '11111111-1111-1111-1111-111111111111', 1000, 10, 18, 20, "
+# DR-UX04 (migr. 20261210/20261211): el aporte de un artículo ya no se escribe en el INSERT/UPDATE de una cuenta; lo fija quien tiene
+# store_agreements.manage mediante tienda_articulo_aporte_fijar (con justificación y auditoría). El fixture usa esa vía aprobada.
+ART = ("insert into tienda_articulos (id, sku, nombre, descripcion, categoria_id, precio, descuento_pct, itbis_pct, vendedor_id) values "
+       "('22222222-2222-2222-2222-222222222222', 'CAM-001', 'Camiseta', 'Camiseta de algodón', '11111111-1111-1111-1111-111111111111', 1000, 10, 18, "
        "'b0b0b0b0-0000-0000-0000-000000000001')")
+# Alta directa CON aporte (vía anterior a DR-UX04): solo para comprobar que una cuenta no puede fijarlo así.
+ART_CON_APORTE = ART.replace("itbis_pct, vendedor_id", "itbis_pct, aporte_pct, vendedor_id").replace("1000, 10, 18, ", "1000, 10, 18, 20, ")
+
+
+def aporte(art, pct, who="SA"):
+    """Fija el aporte por la vía aprobada (DR-UX04): permiso de acuerdos + justificación, actuando SIEMPRE como `who`.
+
+    Es un único bloque DO que fija las credenciales de `who`, llama a la RPC y restaura las anteriores: así funciona igual
+    en run_scenario y en las preparaciones de concurrencia, que ejecutan las sentencias sin credenciales de usuario."""
+    claims = json.dumps({"sub": U[who], "role": "authenticated"})
+    return (who, "do $f$ declare prev text := current_setting('request.jwt.claims', true); begin "
+                 f"perform set_config('request.jwt.claims', {lit(claims)}, true); "
+                 f"perform public.tienda_articulo_aporte_fijar('{art}', {pct}, 'Fixture sintética del harness (DR-UX04)'); "
+                 "perform set_config('request.jwt.claims', coalesce(nullif(prev, ''), '{}'), true); end $f$", "ok")
 
 
 def img(n, art="22222222-2222-2222-2222-222222222222"):
@@ -177,12 +198,12 @@ def var(talla, color, cant, art="22222222-2222-2222-2222-222222222222"):
     return f"insert into tienda_variantes (articulo_id, talla, color, cantidad) values ('{art}', '{talla}', '{color}', {cant})"
 
 
-BASE = [("SA", CAT, "ok"), ("SA", ART, "ok")]
+BASE = [("SA", CAT, "ok"), ("SA", ART, "ok"), aporte("22222222-2222-2222-2222-222222222222", 20)]
 
 
 def load_extra_tests():
     ns = dict(globals())   # un único espacio de nombres: las pruebas de finanzas reutilizan los datos de órdenes
-    for name in ("store_audit_orders", "store_audit_finance", "store_audit_phase2", "store_audit_phase3", "store_audit_phase4a", "store_audit_rc6", "store_audit_rc7", "store_audit_rc81"):
+    for name in ("store_audit_orders", "store_audit_finance", "store_audit_phase2", "store_audit_phase3", "store_audit_phase4a", "store_audit_rc6", "store_audit_rc7", "store_audit_rc81", "store_audit_cierre"):
         path = os.path.join(os.path.dirname(__file__), name + ".py")
         if os.path.exists(path):
             exec(compile(open(path).read(), path, "exec"), ns)
@@ -229,8 +250,10 @@ def _():
     dup = ART.replace("'22222222-2222-2222-2222-222222222222'", "gen_random_uuid()").replace("CAM-001", "cam-001")
     return run_scenario(BASE + [
         ("SA", dup, ("err", "tienda_articulos_sku_idx")),
-        ("SA", ART.replace("22222222-2222-2222-2222-222222222222", "33333333-3333-3333-3333-333333333333").replace("CAM-001", "X1").replace(", 18, 20, ", ", 18, 0, "), ("err", "aporte_pct")),
-        ("SA", ART.replace("22222222-2222-2222-2222-222222222222", "33333333-3333-3333-3333-333333333333").replace("CAM-001", "X2").replace(", 18, 20, ", ", 18, 101, "), ("err", "aporte_pct")),
+        ("SA", "select tienda_articulo_aporte_fijar('22222222-2222-2222-2222-222222222222', 0, 'Fixture sintética del harness (DR-UX04)')", ("err", "mayor que 0")),
+        ("SA", "select tienda_articulo_aporte_fijar('22222222-2222-2222-2222-222222222222', 101, 'Fixture sintética del harness (DR-UX04)')", ("err", "no superar el 100")),
+        ("service", "update tienda_articulos set aporte_pct = 0 where sku = 'CAM-001'", ("err", "aporte_pct")),
+        ("service", "update tienda_articulos set aporte_pct = 101 where sku = 'CAM-001'", ("err", "aporte_pct")),
         ("SA", ART.replace("22222222-2222-2222-2222-222222222222", "33333333-3333-3333-3333-333333333333").replace("CAM-001", "X3").replace(", 10, 18", ", 101, 18"), ("err", "descuento_pct")),
         ("SA", ART.replace("22222222-2222-2222-2222-222222222222", "33333333-3333-3333-3333-333333333333").replace("CAM-001", "X4").replace(", 10, 18", ", 10, 101"), ("err", "itbis_pct")),
         ("SA", ART.replace("22222222-2222-2222-2222-222222222222", "33333333-3333-3333-3333-333333333333").replace("CAM-001", "X5").replace(", 1000, 10", ", -5, 10"), ("err", "precio")),
@@ -249,6 +272,8 @@ def _():
         ("VWR", ART.replace("CAM-001", "VW1").replace("22222222-2222-2222-2222-222222222222", "44444444-4444-4444-4444-444444444444"), ("err", "row-level security")),
         ("VWR", "with x as (delete from tienda_articulos where sku = 'CAM-001' returning 1) select count(*) from x", ("val", "0")),
         ("EDT", ART.replace("CAM-001", "ED1").replace("22222222-2222-2222-2222-222222222222", "44444444-4444-4444-4444-444444444444"), "ok"),
+        ("EDT", ART_CON_APORTE.replace("CAM-001", "ED2").replace("22222222-2222-2222-2222-222222222222", "45454545-4545-4545-4545-454545454545"), ("err", "permiso de acuerdos")),
+        ("EDT", "select tienda_articulo_aporte_fijar('44444444-4444-4444-4444-444444444444', 20, 'Intento sin permiso de acuerdos')", ("err", "permiso para modificar acuerdos")),
         ("NOROLE", "select count(*) from tienda_articulos", ("val", "0")),
         ("REV", "select count(*) from tienda_articulos", ("val", "0")),
     ])

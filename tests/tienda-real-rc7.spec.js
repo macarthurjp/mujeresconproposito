@@ -5,7 +5,7 @@
 const { test, expect } = require("@playwright/test");
 const { REAL, API, ANON, http, svc, token, rpcComo, crearUsuario, prepararPagina, conAviso, tarjeta, xlsxText, PNG } = require("./real-comun");
 
-test.describe.configure({ mode: "serial", timeout: 180000 });
+test.describe.configure({ mode: "serial", timeout: 60000 });
 test.skip(!REAL, "Solo con MCP_E2E_REAL=1 contra Supabase local real");
 
 const RUN = Date.now().toString(36);
@@ -32,6 +32,12 @@ const PARCIAL = 950000, DIFERENCIA = LA.apo - PARCIAL;  // cobro de RD$ 9 500 y 
 const dop = (cent) => (cent / 100).toFixed(2);
 const ctx = { uid: {}, tok: {} };
 
+test.afterAll(async () => {
+  if (ctx.tiendaActivaOriginal !== undefined) {
+    await svc("PATCH", "/rest/v1/tienda_config?id=not.is.null", { activa: ctx.tiendaActivaOriginal });
+  }
+});
+
 // ---------- interfaz ----------
 async function login(page, u) {
   await page.goto("/tienda-admin.html");
@@ -56,8 +62,18 @@ async function nueva(browser, k) {
   const cx = await browser.newContext({ baseURL: test.info().project.use.baseURL, acceptDownloads: true });
   const p = await cx.newPage(); await prepararPagina(p); await login(p, U[k]); return p;
 }
-const filaLiq = (page, numero) => page.locator(`[aria-label="Liquidación ${numero}"]`);
-async function finanzas(page) { await pestana(page, "Órdenes"); await pestana(page, "Aportes y reportes"); }
+const filaLiq = (page, numero) => page.getByRole("row").filter({ hasText: numero });
+async function finanzas(page) {
+  await pestana(page, "Órdenes"); await pestana(page, "Aportes y reportes");
+  await page.getByRole("tab", { name: "Liquidaciones" }).click();
+  await expect(page.locator("#panel")).not.toContainText("Cargando…", { timeout: 20000 });
+}
+async function abrirLiq(page, numero) {
+  await filaLiq(page, numero).getByRole("button", { name: "Ver" }).click();
+  const dlg = page.getByRole("dialog", { name: `Liquidación ${numero}` });
+  await expect(dlg).toBeVisible({ timeout: 15000 });
+  return dlg;
+}
 async function adjuntar(page, boton, contenedor, archivo, aviso) {
   await conAviso(page, async () => {
     await contenedor.getByRole("button", { name: boton }).first().click();
@@ -110,10 +126,15 @@ test("pasos 1-3: roles centrales con permisos financieros (sin autoconcesión; a
   expect(resumen.filter((r) => r.email.endsWith(`${RUN}@test.local`)).map((r) => r.permiso).sort()).toEqual(
     ["store_finance.export", "store_finance.prepare", "store_finance.receipts", "store_finance.receipts", "store_finance.settle", "store_orders.confirm_payment"]);
   // Vendedores (Responsable de tienda) y artículos.
+  const [configInicial] = await svc("GET", "/rest/v1/tienda_config?select=activa");
+  ctx.tiendaActivaOriginal = configInicial.activa;
   await svc("PATCH", "/rest/v1/tienda_config?id=not.is.null", { activa: true });
-  const vend = async (nombre, extra) => (await rpcComo(ctx.tok.TIE, "tienda_vendedor_guardar", { p_id: null, p_datos: { nombre_comercial: nombre, telefono_publico: "+1 809 555 0101", instrucciones_pago: "Transferencia a la cuenta ficticia", ...extra } })).data;
-  ctx.vA = await vend(`Taller A RC7 ${RUN}`, { contacto_email: `taller-a-${RUN}@test.local`, contacto_telefono: "+1 809 555 0101" });
-  ctx.vB = await vend(`Taller B RC7 ${RUN}`, {});                                                 // sin correo: aviso omitido
+  const vend = async (nombre, suffix) => (await rpcComo(ctx.tok.TIE, "tienda_vendedor_guardar", { p_id: null, p_datos: {
+    nombre_comercial: nombre, telefono_publico: "+1 809 555 0101", instrucciones_pago: "Transferencia a la cuenta ficticia",
+    contacto_email: `taller-${suffix}-${RUN}@test.local`, contacto_telefono: `+1809555010${suffix === "a" ? "1" : "2"}`,
+  } })).data;
+  ctx.vA = await vend(`Taller A RC7 ${RUN}`, "a");
+  ctx.vB = await vend(`Taller B RC7 ${RUN}`, "b");
   expect(ctx.vA && ctx.vB).toBeTruthy();
   const [cat] = await svc("POST", "/rest/v1/tienda_categorias", { nombre: `RC7 E2E ${RUN}` });
   for (const [k, x, v] of [["A", A, ctx.vA], ["B", B, ctx.vB]]) {
@@ -121,7 +142,9 @@ test("pasos 1-3: roles centrales con permisos financieros (sin autoconcesión; a
       precio: x.precio / 100, descuento_pct: 0, itbis_pct: x.itbis, aporte_pct: x.aporte, vendedor_id: v });
     await svc("POST", "/rest/v1/tienda_imagenes", { articulo_id: art.id, url: `https://example.org/rc7-${k}.jpg`, orden: 0, principal: true });
     const [vr] = await svc("POST", "/rest/v1/tienda_variantes", { articulo_id: art.id, talla: "", color: "", cantidad: 10 });
-    await svc("PATCH", `/rest/v1/tienda_articulos?id=eq.${art.id}`, { estado: "publicado" });
+    const pub = await http("PATCH", `/rest/v1/tienda_articulos?id=eq.${art.id}`, { estado: "publicado" },
+      { apikey: ANON, Authorization: `Bearer ${ctx.tok.TIE}`, Prefer: "return=representation" });
+    expect(pub.ok, pub.txt).toBe(true);
     ctx[`var${k}`] = vr.id;
   }
 });
@@ -151,7 +174,9 @@ test("pasos 4-5: pedido multivendedor y avisos independientes por vendedor (sin 
   expect(aA.destinatario).toBe(`taller-a-${RUN}@test.local`);
   expect(aA.estado).toBe("fallida");                                     // bloqueado por la lista de Staging: NO se envió
   expect(aA.ultimo_error).toContain("EMAIL_ALLOWLIST");
-  expect(aB.estado).toBe("omitida");                                     // sin correo: contacto manual
+  expect(aB.destinatario).toBe(`taller-b-${RUN}@test.local`);
+  expect(aB.estado).toBe("fallida");                                     // correo local bloqueado por EMAIL_ALLOWLIST
+  expect(aB.ultimo_error).toContain("EMAIL_ALLOWLIST");
   expect(JSON.stringify(aA.datos)).toContain(`RC7A-${RUN}`); expect(JSON.stringify(aA.datos)).not.toContain(`RC7B-${RUN}`);
   expect(JSON.stringify(aB.datos)).toContain(`RC7B-${RUN}`); expect(JSON.stringify(aB.datos)).not.toContain(`RC7A-${RUN}`);
   expect(JSON.stringify(aA.datos)).not.toMatch(/token|@test\.local|privacidad/);
@@ -176,17 +201,20 @@ test("pasos 6-9: pago y entrega; TP prepara; TP no puede validar ni cerrar (inte
   expect((await svc("GET", `/rest/v1/tienda_orden_vendedores?id=eq.${ctx.opA.id}&select=estado,estado_pago`))[0]).toEqual({ estado: "entregada", estado_pago: "pagado" });
   // TP prepara la liquidación de A.
   const ptp = await nueva(browser, "TP");
-  await pestana(ptp, "Aportes y reportes");
-  await ptp.getByLabel("Vendedor a liquidar").selectOption(ctx.vA);
-  await ptp.getByRole("checkbox", { name: `Incluir ${ctx.opA.referencia}` }).check();
+  await finanzas(ptp);
   await conAviso(ptp, async () => {
     await ptp.getByRole("button", { name: "Preparar liquidación" }).click();
-    await ptp.getByRole("dialog", { name: "Preparar liquidación" }).getByRole("button", { name: "Preparar" }).click();
+    const d = ptp.getByRole("dialog", { name: "Preparar liquidación" });
+    await d.getByRole("combobox", { name: "Colaborador a liquidar" }).click();
+    await d.getByRole("option", { name: new RegExp(`Taller A RC7 ${RUN}`) }).click();
+    await d.getByRole("checkbox", { name: `Incluir ${ctx.opA.referencia}` }).check();
+    await d.getByRole("button", { name: "Preparar liquidación" }).click();
   }, "pendiente de validación");
   ctx.liq = await liqDe(ctx.vA);
   expect([ctx.liq.estado, c(ctx.liq.aporte_neto)]).toEqual(["preparada", LA.apo]);
-  await expect(filaLiq(ptp, ctx.liq.numero).getByRole("button", { name: "Validar", exact: true })).toHaveCount(0);
-  await expect(filaLiq(ptp, ctx.liq.numero)).toContainText("debe validarla otra persona");
+  const dLiq = await abrirLiq(ptp, ctx.liq.numero);
+  await expect(dLiq.getByRole("button", { name: "Validar", exact: true })).toHaveCount(0);
+  await ptp.keyboard.press("Escape");
   const intento = await rpcComo(ctx.tok.TP, "tienda_liquidacion_confirmar", { p_liquidacion: ctx.liq.id, p_fecha: null, p_excepcion: null });
   expect(intento.ok).toBe(false);
   // TP no tiene settle; el control DEC-2 se prueba además dándole settle temporalmente por el procedimiento (sigue rechazado).
@@ -195,29 +223,37 @@ test("pasos 6-9: pago y entrega; TP prepara; TP no puede validar ni cerrar (inte
 
 test("pasos 10-14: TV valida; TP registra cobro parcial con justificante; TV lo valida; pendiente RD$ 500 y cierre rechazado", async ({ browser }) => {
   const ptv = await nueva(browser, "TV");
-  await pestana(ptv, "Aportes y reportes");
+  await finanzas(ptv);
+  let dLiq = await abrirLiq(ptv, ctx.liq.numero);
   await conAviso(ptv, async () => {
-    await filaLiq(ptv, ctx.liq.numero).getByRole("button", { name: "Validar", exact: true }).click();
+    await dLiq.getByRole("button", { name: "Validar", exact: true }).click();
     await ptv.getByRole("dialog", { name: `Validar ${ctx.liq.numero}` }).getByRole("button", { name: "Validar" }).click();
   }, "Liquidación validada");
   const ptp = await nueva(browser, "TP");
-  await pestana(ptp, "Aportes y reportes");
+  await finanzas(ptp);
+  dLiq = await abrirLiq(ptp, ctx.liq.numero);
   await conAviso(ptp, async () => {
-    await filaLiq(ptp, ctx.liq.numero).getByRole("button", { name: "Registrar cobro" }).click();
+    await dLiq.getByRole("button", { name: "Registrar cobro" }).click();
     const d = ptp.getByRole("dialog", { name: `Registrar cobro · ${ctx.liq.numero}` });
     await d.getByLabel("Importe recibido").fill(dop(PARCIAL));
     await d.getByLabel("Referencia bancaria (opcional)").fill(`TRF-RC7-${RUN}-1`);
     await d.getByRole("button", { name: "Registrar cobro" }).click();
   }, "Cobro registrado");
-  await adjuntar(ptp, "Adjuntar justificante", filaLiq(ptp, ctx.liq.numero), { name: "cobro-1.png", mimeType: "image/png", buffer: PNG }, "Justificante adjuntado");
-  await expect(filaLiq(ptp, ctx.liq.numero).getByRole("button", { name: "Validar cobro" })).toHaveCount(0);   // TP no valida (ni tiene settle)
+  dLiq = await abrirLiq(ptp, ctx.liq.numero);
+  await adjuntar(ptp, "Adjuntar justificante", dLiq, { name: "cobro-1.png", mimeType: "image/png", buffer: PNG }, "Justificante adjuntado");
+  dLiq = await abrirLiq(ptp, ctx.liq.numero);
+  await expect(dLiq.getByRole("button", { name: "Validar cobro" })).toHaveCount(0);   // TP no valida (ni tiene settle)
+  await ptp.keyboard.press("Escape");
   await finanzas(ptv);
-  await conAviso(ptv, () => filaLiq(ptv, ctx.liq.numero).getByRole("button", { name: "Validar cobro" }).click(), "Cobro validado");
+  dLiq = await abrirLiq(ptv, ctx.liq.numero);
+  await conAviso(ptv, () => dLiq.getByRole("button", { name: "Validar cobro" }).click(), "Cobro validado");
   await finanzas(ptv);
-  await expect(filaLiq(ptv, ctx.liq.numero)).toContainText(`pendiente RD$ ${Number(dop(DIFERENCIA)).toLocaleString("es-DO", { minimumFractionDigits: 2 })}`);
+  // La tabla muestra el saldo como columna monetaria; el literal "pendiente RD$" solo aparece en el detalle/alerta.
+  await expect(filaLiq(ptv, ctx.liq.numero)).toContainText(`RD$ ${Number(dop(DIFERENCIA)).toLocaleString("es-DO", { minimumFractionDigits: 2 })}`);
   expect((await liqDe(ctx.vA)).estado).toBe("conciliada_parcial");
   await conAviso(ptv, async () => {
-    await filaLiq(ptv, ctx.liq.numero).getByRole("button", { name: "Cerrar liquidación" }).click();
+    dLiq = await abrirLiq(ptv, ctx.liq.numero);
+    await dLiq.getByRole("button", { name: "Cerrar liquidación" }).click();
     await ptv.getByRole("dialog", { name: `Cerrar ${ctx.liq.numero}` }).getByRole("button", { name: "Cerrar liquidación" }).click();
   }, "saldo pendiente");
   expect((await liqDe(ctx.vA)).estado).toBe("conciliada_parcial");
@@ -225,24 +261,30 @@ test("pasos 10-14: TV valida; TP registra cobro parcial con justificante; TV lo 
 
 test("pasos 15-17: regularización autorizada (propone TP con evidencia, aprueba TV) y cierre por la segunda persona", async ({ browser }) => {
   const ptp = await nueva(browser, "TP");
-  await pestana(ptp, "Aportes y reportes");
+  await finanzas(ptp);
+  let dLiq = await abrirLiq(ptp, ctx.liq.numero);
   await conAviso(ptp, async () => {
-    await filaLiq(ptp, ctx.liq.numero).getByRole("button", { name: "Proponer regularización" }).click();
+    await dLiq.getByRole("button", { name: "Proponer regularización" }).click();
     const d = ptp.getByRole("dialog", { name: `Regularización · ${ctx.liq.numero}` });
     await d.getByLabel("Tipo").selectOption("diferencia");
     await d.getByLabel("Importe (DOP)").fill(dop(DIFERENCIA));
     await d.getByLabel("Justificación (mínimo 15 caracteres)").fill("Comisión bancaria asumida según el acuerdo firmado");
     await d.getByRole("button", { name: "Proponer" }).click();
   }, "Regularización propuesta");
-  await adjuntar(ptp, "Adjuntar evidencia", filaLiq(ptp, ctx.liq.numero), { name: "acuerdo.pdf", mimeType: "application/pdf", buffer: Buffer.from(`%PDF-1.4\n% acuerdo sintético ${RUN}\n%%EOF\n`) }, "Evidencia adjuntada");
-  await expect(filaLiq(ptp, ctx.liq.numero).getByRole("button", { name: "Aprobar" })).toHaveCount(0);
+  dLiq = await abrirLiq(ptp, ctx.liq.numero);
+  await adjuntar(ptp, "Adjuntar evidencia", dLiq, { name: "acuerdo.pdf", mimeType: "application/pdf", buffer: Buffer.from(`%PDF-1.4\n% acuerdo sintético ${RUN}\n%%EOF\n`) }, "Evidencia adjuntada");
+  dLiq = await abrirLiq(ptp, ctx.liq.numero);
+  await expect(dLiq.getByRole("button", { name: "Aprobar" })).toHaveCount(0);
+  await ptp.keyboard.press("Escape");
   const ptv = await nueva(browser, "TV");
-  await pestana(ptv, "Aportes y reportes");
-  await conAviso(ptv, () => filaLiq(ptv, ctx.liq.numero).getByRole("button", { name: "Aprobar" }).click(), "Regularización aprobada");
   await finanzas(ptv);
-  await expect(filaLiq(ptv, ctx.liq.numero)).toContainText("lista para cerrar");
+  dLiq = await abrirLiq(ptv, ctx.liq.numero);
+  await conAviso(ptv, () => dLiq.getByRole("button", { name: "Aprobar" }).click(), "Regularización aprobada");
+  await finanzas(ptv);
+  await expect(filaLiq(ptv, ctx.liq.numero)).toContainText("Lista para cerrar");
   await conAviso(ptv, async () => {
-    await filaLiq(ptv, ctx.liq.numero).getByRole("button", { name: "Cerrar liquidación" }).click();
+    dLiq = await abrirLiq(ptv, ctx.liq.numero);
+    await dLiq.getByRole("button", { name: "Cerrar liquidación" }).click();
     await ptv.getByRole("dialog", { name: `Cerrar ${ctx.liq.numero}` }).getByRole("button", { name: "Cerrar liquidación" }).click();
   }, "Liquidación cerrada");
   const l = await liqDe(ctx.vA);
@@ -259,7 +301,9 @@ test("pasos 18-20: auditoría completa, exportación del auditor (sin teléfonos
   expect([cierre.detalle.preparada_por, cierre.detalle.validada_por, cierre.detalle.confirmada_por]).toEqual([ctx.uid.TP, ctx.uid.TV, ctx.uid.TV]);
   // Exportación del auditor (autorización «export»): liquidaciones con preparador y validador; pedidos sin teléfono.
   const pa = await nueva(browser, "AUD");
-  await pestana(pa, "Aportes y reportes");
+  await pestana(pa, "Órdenes"); await pestana(pa, "Aportes y reportes");
+  await pa.getByRole("tab", { name: "Informes" }).click();
+  await expect(pa.locator("#panel")).not.toContainText("Cargando…", { timeout: 20000 });
   for (const [tipo, comprobar] of [["liquidaciones", (x) => { expect(x).toContain(NOMBRE.TP); expect(x).toContain(NOMBRE.TV); expect(x).toContain(ctx.liq.numero); }],
     ["pedidos", (x) => { expect(x).toContain(ctx.numero); expect(x).not.toContain(DIG.slice(3)); }]]) {
     await pa.getByLabel("Tipo de informe").selectOption(tipo);
@@ -292,6 +336,6 @@ test("negativos: revocación inmediata con sesión abierta, tienda inactiva rech
   expect(res.status).not.toBe(200);
   const directo = await http("POST", "/rest/v1/rpc/tienda_crear_orden", { p_idempotency_key: `rc7-${RUN}-directo`, p_comprador: {}, p_items: [] }, { apikey: ANON, Authorization: `Bearer ${ANON}` });
   expect(directo.ok).toBe(false);
-  // Ningún aviso quedó «enviada» (Brevo no se contactó: EMAIL_ALLOWLIST bloquea todo destinatario en esta prueba).
-  expect((await svc("GET", `/rest/v1/tienda_notificaciones?created_at=gte.${encodeURIComponent(INICIO)}&estado=eq.enviada&select=id`)).length).toBe(0);
+  // Los avisos internos aparecen como "enviada" al entrar en la bandeja. Los tipos de correo deben seguir bloqueados.
+  expect((await svc("GET", `/rest/v1/tienda_notificaciones?created_at=gte.${encodeURIComponent(INICIO)}&tipo=neq.interno&estado=eq.enviada&select=id`)).length).toBe(0);
 });

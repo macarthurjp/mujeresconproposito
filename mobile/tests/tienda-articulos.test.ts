@@ -12,7 +12,7 @@ test('validación: artículo correcto no produce errores', () => {
 });
 test('validación: campos obligatorios y rangos', () => {
   const e = validarArticulo({ ...F, nombre: ' ', sku: '', descripcion: '', categoria_id: '', precio: '-1', descuento_pct: '101', itbis_pct: 'x', aporte_pct: '0' }, [V('M', '', '1')], []);
-  assert.ok(validarArticulo({ ...F, vendedor_id: '' }, [V('M', '', '1')], []).some((m) => m.includes('vendedor')), 'RC6: vendedor obligatorio');
+  assert.ok(validarArticulo({ ...F, vendedor_id: '' }, [V('M', '', '1')], []).some((m) => m.includes('colaborador')), 'RC6: colaborador obligatorio');
   for (const frag of ['nombre', 'SKU', 'descripción', 'categoría', 'precio', 'descuento', 'ITBIS', 'aporte']) assert.ok(e.some((m) => m.toLowerCase().includes(frag.toLowerCase())), frag);
 });
 test('validación: precio con coma decimal y aporte obligatorio mayor que 0', () => {
@@ -134,4 +134,21 @@ test('descartar: borra únicamente las subidas que no llegaron a la base', async
   const f = fake();
   const n = await descartarSubidas(f.deps, [I('a', { url: 'https://x/n1.webp', localUri: null }), I('b', { id: 'db', url: 'https://x/n2.webp', localUri: null }), I('c')]);
   assert.equal(n, 1); assert.deepEqual(f.log, ['file-removed n1.webp']);
+});
+
+// ---------- DR-UX04: el aporte nunca viaja en la fila salvo acuerdo general; si no, función protegida con motivo ----------
+test('DR-UX04: aporte por artículo → fila sin aporte_pct y tienda_articulo_aporte_fijar con motivo', async () => {
+  const filas: Record<string, unknown>[] = []; const rpcs: { fn: string; args: Record<string, unknown> }[] = [];
+  const deps: Deps = { db: { insert: async (t, r) => { if (t === 'tienda_articulos') filas.push(r); }, update: async (t, r) => { if (t === 'tienda_articulos') filas.push(r); }, remove: async () => {},
+    rpc: async (fn, args) => { rpcs.push({ fn, args }); } }, upload: async () => 'u', removeFile: async () => {} };
+  await guardarArticulo(deps, { id: 'a', esNuevo: false, form: { ...F, aporte_pct: '25' }, variantes: [V('M', 'B', '1')], imagenes: [], original: { variantes: [], imagenes: [] }, aporte: { modo: 'fijar', motivo: '  Renegociado en diciembre ' } });
+  assert.ok(!('aporte_pct' in filas[0]));
+  assert.deepEqual(rpcs, [{ fn: 'tienda_articulo_aporte_fijar', args: { p_articulo: 'a', p_pct: 25, p_motivo: 'Renegociado en diciembre' } }]);
+  filas.length = 0; rpcs.length = 0;
+  await guardarArticulo(deps, { id: 'b', esNuevo: true, form: { ...F, aporte_pct: '12.5' }, variantes: [V('M', 'B', '1')], imagenes: [], original: { variantes: [], imagenes: [] }, aporte: { modo: 'acuerdo' } });
+  assert.equal(filas[0].aporte_pct, 12.5); assert.equal(rpcs.length, 0);   // acuerdo general: lo copia la fila (la base lo admite)
+  filas.length = 0;
+  await guardarArticulo(deps, { id: 'c', esNuevo: true, form: F, variantes: [V('M', 'B', '1')], imagenes: [], original: { variantes: [], imagenes: [] } });
+  assert.ok(!('aporte_pct' in filas[0])); assert.equal(rpcs.length, 0);   // sin permiso: queda sin fijar
+  assert.deepEqual(validarArticulo({ ...F, aporte_pct: '' }, [V('M', 'B', '1')], [], { aporteOpcional: true }), []);
 });

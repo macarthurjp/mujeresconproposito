@@ -68,7 +68,7 @@ export default function Tienda() {
                       </View>
                       <Text style={s.name} numberOfLines={2}>{a.nombre}</Text>
                       <Text style={s.price}>{money(final, data.config)}{Number(a.descuento_pct) > 0 ? <Text style={s.old}>  {money(a.precio, data.config)}</Text> : null}</Text>
-                      <Text style={s.tax}>+ ITBIS</Text>
+                      <Text style={s.tax}>{Number(a.itbis_pct) > 0 ? '+ ITBIS' : 'Exento de ITBIS'}</Text>
                     </Pressable>);
                 })}
               </View>

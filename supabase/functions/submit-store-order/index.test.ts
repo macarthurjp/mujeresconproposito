@@ -98,7 +98,7 @@ Deno.test("fallback: token de un solo uso para store-order; segundo uso rechazad
   const wrongAction = await post(submit, { ...good(), turnstileToken: wrong.token }); assertEquals(wrongAction.status, 403); await wrongAction.body?.cancel();
 });
 
-Deno.test("RC6: la respuesta incluye las operaciones por vendedor sin campos extra (nunca el aporte)", async () => {
+Deno.test("RC6: la respuesta incluye las operaciones por colaborador sin campos extra (nunca el aporte)", async () => {
   rpc = { status: 200, body: { id: "o3", numero: "T-3", token: "t3", total: 30, moneda: "DOP", duplicada: false,
     operaciones: [{ referencia: "T-3-V0001", vendedor: "Taller A", total: 10, aporte: 3 }, { referencia: "T-3-V0002", vendedor: "Taller B", total: 20, aporte: 6 }] } };
   turnstile = { success: true, action: "store-order", hostname: "mcp930.org" };

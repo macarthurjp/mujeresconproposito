@@ -11,6 +11,7 @@ export const realDeps: Deps = {
     insert: async (table, row) => fail((await supabase.from(table).insert(row)).error),
     update: async (table, row, m) => fail((await supabase.from(table).update(row).eq(m.col, m.val)).error),
     remove: async (table, m) => fail((await supabase.from(table).delete().eq(m.col, m.val)).error),
+    rpc: async (fn, args) => fail((await supabase.rpc(fn, args)).error),
   },
   upload: (uri, width, height) => uploadImage(uri, { width, height }, 'tienda'),
   removeFile: async (url) => {

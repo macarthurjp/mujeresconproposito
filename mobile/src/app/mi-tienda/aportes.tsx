@@ -1,0 +1,101 @@
+import * as ImagePicker from 'expo-image-picker';
+import { File, Paths } from 'expo-file-system';
+import { useFocusEffect } from 'expo-router';
+import * as Sharing from 'expo-sharing';
+import { useCallback, useState } from 'react';
+import { ActivityIndicator, Alert, RefreshControl, ScrollView, Text, View } from 'react-native';
+
+import { Kpi, m, Mini, Nota, Pill } from '@/components/mi-tienda-ui';
+import { Campo, Entrada, EntradaConUnidad } from '@/components/tienda-form';
+import { Button } from '@/components/ui';
+import { C } from '@/constants/theme';
+import { ESTADO_DECL, ESTADO_LIQ, informePortalCsv, type LiquidacionPortal, type OperacionPortal } from '@/lib/mi-tienda';
+import { supabase } from '@/lib/supabase';
+import { money } from '@/lib/tienda-pure';
+
+const TONO: Record<string, string> = { preparada: 'warn', devuelta: 'warn', validada: 'info', conciliada_parcial: 'warn', confirmada: 'ok', presentado: 'info', procesado: 'ok', rechazado: 'bad' };
+const hoy = () => new Date().toISOString().slice(0, 10);
+const uuid = () => globalThis.crypto?.randomUUID?.() ?? 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => { const r = (Math.random() * 16) | 0; return (c === 'x' ? r : (r & 3) | 8).toString(16); });
+
+export default function Aportes() {
+  const [res, setRes] = useState<Record<string, number> | null>(null);
+  const [liqs, setLiqs] = useState<LiquidacionPortal[]>([]);
+  const [perfilId, setPerfilId] = useState('');
+  const [pago, setPago] = useState<{ l: LiquidacionPortal; importe: string; fecha: string; ref: string; img: ImagePicker.ImagePickerAsset | null } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [exportando, setExportando] = useState(false);
+  const cargar = useCallback(async () => {
+    const [r, l, p] = await Promise.all([supabase.rpc('tienda_portal_resumen', { p_desde: null, p_hasta: null }), supabase.rpc('tienda_portal_liquidaciones'), supabase.rpc('tienda_portal_perfil')]);
+    setRes((r.data as Record<string, number>) ?? {}); setLiqs((l.data as LiquidacionPortal[]) ?? []); setPerfilId((p.data as { id?: string } | null)?.id ?? '');
+  }, []);
+  useFocusEffect(useCallback(() => { void cargar(); }, [cargar]));
+
+  const descargarInforme = async () => {
+    if (exportando) return;
+    setExportando(true);
+    try {
+      const { data, error } = await supabase.rpc('tienda_portal_pedidos', { p_desde: null, p_hasta: null });
+      if (error) throw new Error(error.message);
+      const ops = (data ?? []) as OperacionPortal[];
+      const contenido = informePortalCsv(ops, liqs);
+      const archivo = new File(Paths.cache, `mi-tienda-solidaria-${Date.now()}.csv`);
+      archivo.create();
+      await archivo.write(contenido);
+      if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(archivo.uri, { mimeType: 'text/csv', dialogTitle: 'Informe de Mi Tienda Solidaria' });
+      else Alert.alert('Informe preparado', `CSV guardado temporalmente: ${archivo.uri}`);
+    } catch (e) {
+      Alert.alert('No se pudo exportar', e instanceof Error ? e.message : 'Inténtalo de nuevo.');
+    } finally { setExportando(false); }
+  };
+
+  const elegir = async () => {
+    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.8 });
+    if (r.canceled || !pago) return;
+    const a = r.assets[0]; if ((a.fileSize ?? 0) > 10 * 1024 * 1024) return Alert.alert('Archivo demasiado grande', 'El justificante supera los 10 MB.');
+    setPago({ ...pago, img: a });
+  };
+  const enviar = async () => {
+    if (!pago || busy) return;
+    const importe = Number(pago.importe.replace(',', '.'));
+    if (!(importe > 0)) return Alert.alert('Falta el importe', 'Indica el importe pagado.');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(pago.fecha)) return Alert.alert('Fecha no válida', 'Usa el formato AAAA-MM-DD.');
+    if (!pago.img) return Alert.alert('Falta el justificante', 'Adjunta una foto del justificante (los PDF se envían desde la web).');
+    setBusy(true);
+    try {
+      const tipo = pago.img.mimeType === 'image/png' ? 'png' : pago.img.mimeType === 'image/webp' ? 'webp' : 'jpg';
+      const ruta = `aportes/${perfilId}/${uuid()}.${tipo}`;
+      const bytes = await (await fetch(pago.img.uri)).arrayBuffer();
+      const up = await supabase.storage.from('tienda-justificantes').upload(ruta, bytes, { contentType: tipo === 'jpg' ? 'image/jpeg' : `image/${tipo}`, upsert: false });
+      if (up.error) throw new Error(up.error.message);
+      const r = await supabase.rpc('tienda_portal_aporte_declarar', { p_liquidacion: pago.l.id, p_importe: importe, p_fecha: pago.fecha, p_referencia: pago.ref.trim() || null, p_ruta: ruta, p_nombre: pago.img.fileName ?? `justificante.${tipo}` });
+      if (r.error) throw new Error(r.error.message);
+      setPago(null); Alert.alert('Justificante enviado', 'MCP930 lo registrará como cobro con su doble validación.'); void cargar();
+    } catch (e) { Alert.alert('No se pudo enviar', (e as Error).message); }
+    finally { setBusy(false); }
+  };
+
+  if (!res) return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={C.wine} /></View>;
+  return (
+    <ScrollView contentContainerStyle={m.page} refreshControl={<RefreshControl refreshing={false} onRefresh={() => void cargar()} tintColor={C.wine} />} keyboardShouldPersistTaps="handled">
+      <Nota>El aporte solidario se calcula sobre la venta neta (sin ITBIS) y es exigible con el pedido pagado y entregado.</Nota>
+      <View style={m.kpis}><Kpi label="Generado" value={money(res.aporte_generado ?? 0)} /><Kpi label="Exigible" value={money(res.aporte_exigible ?? 0)} /><Kpi label="Recibido" value={money(res.aporte_recibido ?? 0)} /><Kpi label="Pendiente" value={money(res.aporte_pendiente ?? 0)} fuerte /></View>
+      <Text style={m.h3}>Liquidaciones</Text>
+      <Button label={exportando ? 'Preparando informe…' : 'Descargar informe propio (CSV)'} icon="download-outline" onPress={() => { if (!exportando) void descargarInforme(); }} />
+      {liqs.length ? liqs.map((l) => <View key={l.id} style={m.card}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Text style={[m.filaTit, { flex: 1 }]}>{l.numero}</Text><Pill label={ESTADO_LIQ[l.estado] ?? l.estado} tono={TONO[l.estado]} /></View>
+        <Text style={m.muted}>Aporte neto {money(l.aporte_neto)}{l.saldo?.pendiente != null ? ` · pendiente ${money(l.saldo.pendiente)}` : ''} · {(l.operaciones ?? []).length} operaciones</Text>
+        {(l.declarados ?? []).map((d) => <View key={d.id} style={{ gap: 4 }}><Text style={m.muted}>Pago informado {money(d.importe)} · {d.fecha}</Text><Pill label={ESTADO_DECL[d.estado] ?? d.estado} tono={TONO[d.estado]} />{d.motivo ? <Text style={m.muted}>Motivo: {d.motivo}</Text> : null}</View>)}
+        {['validada', 'conciliada_parcial'].includes(l.estado) && pago?.l.id !== l.id ? <Mini label="Informar pago del aporte" onPress={() => setPago({ l, importe: l.saldo?.pendiente ? String(l.saldo.pendiente) : '', fecha: hoy(), ref: '', img: null })} /> : null}
+        {pago?.l.id === l.id ? <View style={{ gap: 10 }}>
+          <Campo label="Importe pagado" required><EntradaConUnidad prefijo="RD$" value={pago.importe} onChangeText={(x) => setPago({ ...pago, importe: x })} accessibilityLabel="Importe pagado" /></Campo>
+          <Campo label="Fecha del pago" required hint="AAAA-MM-DD"><Entrada value={pago.fecha} onChangeText={(x) => setPago({ ...pago, fecha: x })} maxLength={10} accessibilityLabel="Fecha del pago" /></Campo>
+          <Campo label="Referencia" optional><Entrada value={pago.ref} onChangeText={(x) => setPago({ ...pago, ref: x })} maxLength={200} accessibilityLabel="Referencia" /></Campo>
+          <Mini label={pago.img ? 'Cambiar foto del justificante' : 'Adjuntar foto del justificante'} onPress={() => void elegir()} />
+          {pago.img ? <Text style={m.muted}>Justificante listo: {pago.img.fileName ?? 'foto'}</Text> : null}
+          <Button label={busy ? 'Enviando…' : 'Enviar a MCP930'} icon="paper-plane-outline" onPress={() => void enviar()} />
+          <Mini label="Cancelar" onPress={() => setPago(null)} />
+        </View> : null}
+      </View>) : <View style={m.vacio}><Text style={m.vacioTit}>Sin liquidaciones</Text><Text style={[m.muted, { textAlign: 'center' }]}>MCP930 las prepara según la frecuencia de tu acuerdo.</Text></View>}
+    </ScrollView>
+  );
+}

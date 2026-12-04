@@ -40,7 +40,7 @@ test('ajuste: el crédito aplicado no exige evidencia; el resto sí; quien propo
   assert.equal(accionesAjuste(l, { ...credito, tipo: 'diferencia' }, 'B', todo).aprobar, false);
 });
 
-test('importes y WhatsApp al vendedor (sin importes en el mensaje)', () => {
+test('importes y WhatsApp al colaborador (sin importes en el mensaje)', () => {
   assert.equal(importeValido('12,50'), 12.5);
   assert.equal(importeValido('0'), null);
   assert.equal(importeValido('1.005'), null);

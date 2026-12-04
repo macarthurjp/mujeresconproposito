@@ -14,8 +14,9 @@ R7_EMAIL = lambda k: f"{k.lower()}@test.local"
 R7_X9 = "e1000000-0000-4000-8000-000000000009"       # artículo de 50 000 DOP, aporte 20 % → 10 000 DOP exactos (casos A-E)
 R7_V9 = "e2000000-0000-4000-8000-000000000009"
 R7_BASE = R6_MV + [
-    ("SA", f"insert into tienda_articulos (id, sku, nombre, descripcion, categoria_id, precio, descuento_pct, itbis_pct, aporte_pct, vendedor_id) "
-           f"values ('{R7_X9}', 'RC7-X9', 'Artículo X9', 'Sintético RC7', '11111111-1111-1111-1111-111111111111', 50000, 0, 18, 20, '{R6_VA}')", "ok"),
+    ("SA", f"insert into tienda_articulos (id, sku, nombre, descripcion, categoria_id, precio, descuento_pct, itbis_pct, vendedor_id) "
+           f"values ('{R7_X9}', 'RC7-X9', 'Artículo X9', 'Sintético RC7', '11111111-1111-1111-1111-111111111111', 50000, 0, 18, '{R6_VA}')", "ok"),
+    aporte(R7_X9, 20),
     ("SA", img(0, R7_X9), "ok"), ("SA", vrow(R7_V9, R7_X9, "", "", 100), "ok"),
     ("SA", "update tienda_articulos set estado = 'publicado' where sku = 'RC7-X9'", "ok"),
 ]
@@ -472,6 +473,9 @@ def _():
 def _():
     datos = lambda cod: f"(select datos::text from tienda_notificaciones where evento = 'pedido_nuevo' and vendedor_id = {(chr(39) + R6_VA + chr(39)) if cod == 'A' else R6_VB})"
     return r6_run(R6_MV + [
+        # Corrección aprobada n.º 2 (migr. 20261213): las fichas NUEVAS exigen correo; las anteriores pueden no tenerlo (74 en RC8).
+        # El vendedor A se deja como ficha anterior sin correo (dato heredado, no alcanzable ya por la API) para cubrir esa rama.
+        ("db", f"set local session_replication_role = replica; update tienda_vendedores set contacto_email = null where id = '{R6_VA}'; set local session_replication_role = origin", "ok"),
         r6_pedido("n01", ("X1", 2), ("X3", 1)), R7_INMEDIATO,
         check("FINX", "select count(*) from tienda_notificaciones where tipo = 'vendedor' and evento = 'pedido_nuevo'", "2"),
         check("FINX", f"select estado || '|' || destinatario from tienda_notificaciones where evento = 'pedido_nuevo' and vendedor_id = {R6_VB}", "pendiente|privado-b@example.org"),
@@ -604,17 +608,19 @@ def _():
     nuevas = ("'admin_permiso_solicitudes','admin_permisos_financieros','admin_permisos_historial','tienda_regularizaciones'")
     internas = ("'admin_historial','admin_permiso_financiero_vigente','admin_origen','admin_permisos_de_rol','tienda_liquidacion_saldo','tienda_liquidacion_actualizar_estado','tienda_moneda_pendientes',"
                 "'tienda_liq_exigir_otra_persona','tienda_notif_encolar','tienda_notif_operacion','tienda_notif_liquidacion','tienda_notificacion_exigir','admin_nombre',"
-                "'tienda_exigir_financiero','tienda_notificaciones_vendedor_por_enviar','tienda_puede_procesar_notificaciones'")
+                "'tienda_exigir_financiero','tienda_notificaciones_vendedor_por_enviar','tienda_puede_procesar_notificaciones',"
+                # OBS-3 (migr. 20261216): solo la usan tienda_orden_admin y tienda_reporte (SECURITY DEFINER); sin ejecución directa.
+                "'tienda_reembolso_estado'")
     # RC8: sin el circuito admin_fin_* ni las plantillas; nuevas tienda_monedas_resumen y admin_permisos_financieros_resumen.
     publicas = ("'admin_permisos_financieros_resumen','tienda_monedas_resumen','admin_guardar_permisos_rol','admin_guardar_excepciones',"
                 "'tienda_liquidacion_validar','tienda_liquidacion_devolver','tienda_liquidacion_reenviar','tienda_cobro_validar',"
-                "'tienda_regularizacion_proponer','tienda_regularizacion_resolver','tienda_liquidaciones_admin','tienda_notificacion_reintentar','tienda_notificacion_reenviar','tienda_reembolso_estado'")
+                "'tienda_regularizacion_proponer','tienda_regularizacion_resolver','tienda_liquidaciones_admin','tienda_notificacion_reintentar','tienda_notificacion_reenviar'")
     return r6_run([
         check("service", "select count(*) from pg_proc where pronamespace = 'public'::regnamespace and prosecdef and (proconfig is null or not exists "
                          "(select 1 from unnest(proconfig) c where c like 'search_path=%'))", "0"),
         check("service", f"select count(*) from pg_proc where pronamespace = 'public'::regnamespace and proname in ({publicas}, {internas}) and has_function_privilege('anon', oid, 'execute')", "0"),
         check("service", f"select count(*) from pg_proc where pronamespace = 'public'::regnamespace and proname in ({internas}) and has_function_privilege('authenticated', oid, 'execute')", "0"),
-        check("service", f"select count(*) from pg_proc where pronamespace = 'public'::regnamespace and proname in ({publicas}) and has_function_privilege('authenticated', oid, 'execute')", "14"),
+        check("service", f"select count(*) from pg_proc where pronamespace = 'public'::regnamespace and proname in ({publicas}) and has_function_privilege('authenticated', oid, 'execute')", "13"),
         check("service", f"select count(*) from pg_class where relnamespace = 'public'::regnamespace and relname in ({nuevas}) and relrowsecurity", "4"),
         check("service", f"select count(*) from information_schema.role_table_grants where table_schema = 'public' and table_name in ({nuevas}) "
                          "and grantee in ('anon', 'authenticated') and privilege_type in ('INSERT', 'UPDATE', 'DELETE', 'TRUNCATE')", "0"),
