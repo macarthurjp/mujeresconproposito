@@ -405,17 +405,73 @@
   // ====================================================================================
   // AVISOS (misma cola de la tienda: avisos internos de esta cuenta)
   // ====================================================================================
+  // ---- Avisos con el mismo formato que la app: icono por evento, hora relativa, referencia, detalle en líneas, importe destacado y acción ----
+  const KIND_AVISO = { nuevo_pedido: ["receipt", "#2f5f9e"], pago_confirmado: ["card", "#2f7a4f"], pedido_entregado: ["cube", "#2f7a4f"], aporte_pendiente: ["heart", "#9a6a00"],
+    cancelacion: ["x", "#b3261e"], perfil_actualizado: ["user", "#57534e"] };
+  const kindAviso = (n) => KIND_AVISO[n.evento] || (n.liquidacion_id ? ["wallet", "#a44840"] : ["bag", "#a44840"]);
+  const dos = (x) => String(x).padStart(2, "0");
+  function horaAviso(iso) {
+    const t = new Date(iso).getTime(), ahora = Date.now(), diff = ahora - t;
+    if (diff < 60000) return "ahora";
+    if (diff < 3600000) return `hace ${Math.floor(diff / 60000)} min`;
+    const d = new Date(t), hm = `${dos(d.getHours())}:${dos(d.getMinutes())}`, hoy = new Date(); hoy.setHours(0, 0, 0, 0);
+    if (t >= hoy.getTime()) return hm;
+    if (t >= hoy.getTime() - 86400000) return `ayer ${hm}`;
+    return d.toLocaleDateString("es", { day: "numeric", month: "short" }).replace(".", "");
+  }
+  const RE_IMPORTE = /^(total|aporte solidario|importe|saldo)\s+([\d.,]+\s[A-Z]{3})\.?$/i, RE_CODIGO = /^(?:MCP|LIQ)-[\w-]+$/;
+  /** «Nuevo pedido · MCP-…» + «Colaborador · MCP-…-V0001 · total 2,017.80 DOP.» → título, referencia, detalle, importe y código (igual que la app). */
+  function estructurarAviso(titulo, cuerpo) {
+    const i = String(titulo || "").lastIndexOf(" · "), sufijo = i > 0 ? titulo.slice(i + 3) : "";
+    const out = { titulo: RE_CODIGO.test(sufijo) ? titulo.slice(0, i) : (titulo || "Aviso"), ref: RE_CODIGO.test(sufijo) ? sufijo : null, detalle: [], importe: null, codigo: null };
+    const texto = String(cuerpo || "").trim(); if (!texto) return out;
+    const partes = texto.split(" · ");
+    if (partes.length === 1 && !RE_IMPORTE.test(texto)) { out.detalle = [texto]; return out; }
+    partes.forEach((raw) => {
+      const x = raw.trim().replace(/\.$/, ""), m = RE_IMPORTE.exec(x);
+      if (m) { out.importe = { label: m[1][0].toUpperCase() + m[1].slice(1).toLowerCase(), valor: m[2] }; return; }
+      if (RE_CODIGO.test(x)) { out.codigo = x; if (!(out.ref && (x === out.ref || x.startsWith(`${out.ref}-`)))) out.detalle.push(x); return; }
+      if (x) out.detalle.push(x);
+    });
+    return out;
+  }
+  function destinoAviso(n, e) {
+    const ev = n.evento || "";
+    if (n.liquidacion_id || ev.startsWith("aporte") || ev.startsWith("liquidacion") || (e.codigo || "").startsWith("LIQ-")) return ["Ver aportes", () => selectTab("aportes")];
+    if (n.orden_id || (e.ref || "").startsWith("MCP-") || /pedido|pago|entrega|cancelacion|reembolso/.test(ev)) return ["Ver pedido", () => abrirPedidoDeAviso(e)];
+    if (ev.startsWith("articulo")) return ["Ver artículos", () => selectTab("articulos")];
+    if (ev.startsWith("acuerdo") || ev.startsWith("perfil")) return ["Ver acuerdo", () => selectTab("perfil")];
+    return null;
+  }
+  async function abrirPedidoDeAviso(e) {
+    selectTab("pedidos");
+    const ops = (await rpc("tienda_portal_pedidos", { p_desde: null, p_hasta: null })) || [];
+    const o = ops.find((x) => e.codigo && x.referencia === e.codigo) || ops.find((x) => e.ref && x.pedido === e.ref);
+    if (o) detallePedido(o, () => selectTab("pedidos")); else toast(`El pedido ${e.ref || ""} ya no aparece en tu portal.`);
+  }
   async function renderAvisos() {
     const turno = ++state.turno;
     const avisos = (await rpc("tienda_mis_avisos", { p_limite: 100 })) || [];
     state.noLeidos = avisos.filter((a) => !a.leida).length; showTabs();
-    const marcar = state.noLeidos ? el("button", { class: "ta-btn small soft", type: "button", text: "Marcar todo como leído", onclick: () => run(async () => { await rpc("tienda_mis_avisos_leer", { p_id: null }); await renderAvisos(); }) }) : null;
-    pintar(turno, head("Avisos", "Aprobaciones, pedidos, cambios de tu acuerdo y liquidaciones.", marcar ? [marcar] : null),
-      avisos.length ? el("ul", { class: "ta-notifs" }, avisos.map((n) => el("li", { class: `ta-notif${n.leida ? "" : " nuevo"}` }, [el("span", { class: "ico", "aria-hidden": "true", text: n.leida ? "🔔" : "✨" }),
-        el("div", { class: "tit" }, [n.titulo || "Aviso", el("small", { text: ` · ${fmtDate(n.fecha)}` })]), n.leida ? pill("Leído", "") : pill("Nuevo", "info"),
-        n.cuerpo ? el("div", { class: "dest", text: n.cuerpo }) : null,
-        n.leida ? null : el("div", { class: "acts" }, [el("button", { class: "ta-btn small ghost", type: "button", text: "Marcar como leído", onclick: () => run(async () => { await rpc("tienda_mis_avisos_leer", { p_id: n.id }); await renderAvisos(); }) })])])))
-        : el("div", { class: "t-empty" }, [el("h2", { text: "Sin avisos" }), el("p", { text: "Aquí verás las novedades de tus artículos, pedidos y aportes." })]));
+    const marcar = state.noLeidos ? el("button", { class: "ta-btn small soft", type: "button", text: "Marcar leídos", onclick: () => run(async () => { await rpc("tienda_mis_avisos_leer", { p_id: null }); await renderAvisos(); }) }) : null;
+    const fila = (n) => {
+      const [k, tinte] = kindAviso(n), e = estructurarAviso(n.titulo, n.cuerpo), dest = destinoAviso(n, e);
+      const abrir = () => run(async () => {
+        if (!n.leida) { n.leida = true; state.noLeidos = Math.max(0, state.noLeidos - 1); await rpc("tienda_mis_avisos_leer", { p_id: n.id }); }
+        if (dest) await dest[1](); else await renderAvisos();
+      });
+      const tile = el("span", { class: "mt-av-ico", style: `background:${tinte}` }, [ico(k, "mt-av-svg"), n.leida ? null : el("span", { class: "mt-av-dot", "aria-hidden": "true" })]);
+      return el("button", { class: `mt-av${n.leida ? "" : " nuevo"}`, type: "button", "aria-label": `${n.leida ? "" : "Nuevo. "}${n.titulo}. ${n.cuerpo || ""}. ${horaAviso(n.fecha)}`, onclick: abrir }, [tile,
+        el("span", { class: "mt-av-body" }, [
+          el("span", { class: "mt-av-top" }, [el("strong", { class: "mt-av-tit", text: e.titulo }), el("span", { class: "mt-av-hora", text: horaAviso(n.fecha) })]),
+          e.ref ? el("span", { class: "mt-av-ref", text: e.ref }) : null,
+          ...e.detalle.map((d) => el("span", { class: "mt-av-det", text: d })),
+          e.importe || dest ? el("span", { class: "mt-av-pie" }, [e.importe ? el("span", { class: "mt-av-imp" }, [el("span", { text: e.importe.label }), el("strong", { text: e.importe.valor })]) : el("span"),
+            dest ? el("span", { class: "mt-av-acc", text: `${dest[0]} ›` }) : null]) : null])]);
+    };
+    pintar(turno, head(state.noLeidos ? `Avisos · ${state.noLeidos} nuevos` : "Avisos", "Aprobaciones, pedidos, cambios de tu acuerdo y liquidaciones.", marcar ? [marcar] : null),
+      avisos.length ? el("div", { class: "mt-avisos" }, avisos.map(fila))
+        : el("div", { class: "t-empty" }, [el("h2", { text: "Sin avisos por ahora" }), el("p", { text: "Aquí verás aprobaciones, pedidos y cambios de tu acuerdo." })]));
   }
 
   // ====================================================================================
@@ -429,6 +485,8 @@
     card: "M3 6h18v12H3zM3 10h18", lock: "M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3", heart: "M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10",
     repeat: "M17 2l3 3-3 3M4 11V9a4 4 0 0 1 4-4h12M7 22l-3-3 3-3M20 13v2a4 4 0 0 1-4 4H4", cash: "M3 7h18v10H3zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6", key: "M15 7a4 4 0 1 1-3.9 5H3v3h3v2h3v-2h2.1A4 4 0 0 1 15 7z",
     building: "M5 21V4h10v17M15 9h4v12M8 8h2M8 12h2M8 16h2", flag: "M5 21V4M5 4h11l-2 4 2 4H5",
+    receipt: "M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6M9 16h4", cube: "M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5",
+    x: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M9 9l6 6M15 9l-6 6", bag: "M5 8h14l-1 13H6zM9 8V6a3 3 0 0 1 6 0v2", wallet: "M4 7h15a1 1 0 0 1 1 1v11H4zM4 7l12-3v3M16 13h2",
   };
   const ico = (k, cls = "mt-ico") => { const sp = document.createElement("span"); sp.className = cls; sp.setAttribute("aria-hidden", "true");
     sp.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18"><path d="${ICO[k]}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>`; return sp; };
