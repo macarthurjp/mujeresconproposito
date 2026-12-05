@@ -310,20 +310,50 @@
     const acceso = el("div", { class: "ta-profile-panel", hidden: true }, []);
     const hist = el("div", { class: "ta-profile-panel", hidden: true }, [el("p", { class: "muted", text: "Cargando historial…" })]);
     pintarExtrasColaborador(v, acceso, () => { dlg.close(); return renderVendedores(); }, detalle).catch((e) => acceso.replaceChildren(el("p", { class: "ui-field-error", text: e.message })));
-    must(client().rpc("tienda_vendedor_admin_historial", { p_vendedor: v.id })).then((rows) => hist.replaceChildren(...(rows || []).map((r) => {
-      const before = r.detalle?.antes || {}, after = r.detalle?.despues || {};
-      const entries = [...new Set([...Object.keys(before), ...Object.keys(after)])].map((k) => {
-        const label = CAMPO_PERFIL[k] || ({ nombre_comercial:"Nombre comercial", logo_url:"Logotipo", descripcion_comercial:"Descripción", direccion:"Dirección", contacto_email:"Correo de contacto", contacto_telefono:"Teléfono", telefono_publico:"Teléfono público", redes:"Redes sociales", moneda:"Moneda", aporte_pct:"Aporte solidario", aporte_modo:"Modalidad", frecuencia_liquidacion:"Frecuencia", activo:"Estado", acceso_estado:"Acceso", user_id:"Cuenta MCP930 vinculada", perfil_pendiente:"Solicitud sensible" }[k] || k);
-        return [label, `${JSON.stringify(before[k] ?? "—")} → ${JSON.stringify(after[k] ?? "—")}`];
-      });
-      return kvSec(`${fmtDate(r.fecha)} · ${r.usuario} · ${r.accion}`, entries.length ? entries : [["Detalle", "Solicitud revisada"]]);
-    }))).catch((e) => hist.replaceChildren(el("p", { class:"ui-field-error", text:e.message })));
+    // Como en la app: acciones y campos en lenguaje claro (sin códigos internos ni JSON); los datos protegidos, como «modificado».
+    must(client().rpc("tienda_vendedor_admin_historial", { p_vendedor: v.id })).then((rows) => hist.replaceChildren(...((rows || []).length ? (rows || []).map((r) => {
+      const filas = cambiosHistorial(r.detalle);
+      return el("div", { class: "ta-hist" }, [el("div", { class: "ta-hist-head" }, [el("strong", { text: ACCION_HIST[r.accion] || "Modificación" }), el("span", { class: "muted", text: fmtDate(r.fecha) })]),
+        el("span", { class: "muted", text: r.usuario }),
+        ...filas.map((x) => el("p", { class: "ta-hist-row" }, [el("strong", { text: `${x.campo}: ` }), x.texto]))]);
+    }) : [el("p", { class: "muted", text: "Sin modificaciones registradas." })]))).catch((e) => hist.replaceChildren(el("p", { class:"ui-field-error", text:e.message })));
     const panels = [perfil, acuerdo, acceso, hist];
     const tabs = el("div", { class:"ta-profile-tabs", role:"tablist", "aria-label":"Secciones de la ficha del colaborador" }, ["Perfil","Acuerdo solidario","Acceso y permisos","Historial"].map((label,i)=>el("button", { class:`ta-profile-tab${i===0?" active":""}`, type:"button", role:"tab", "aria-selected":String(i===0), text:label, onclick:()=>{panels.forEach((n,j)=>n.hidden=j!==i);tabs.querySelectorAll("button").forEach((b,j)=>{b.classList.toggle("active",i===j);b.setAttribute("aria-selected",String(i===j));});} })));
     dlg = openModal(v.nombre_comercial, el("div", {}, [tabs, ...panels, pieConsulta({ close: () => dlg.close() }, can("store_vendors", "manage"), () => openVendedor(v, false, arts))]), { wide: true });
     for (const dd of dlg.overlay.querySelectorAll(".ta-kv dd")) dd.style.whiteSpace = "pre-line";
     };
     abrir().catch((e) => toast(e.message || "No se pudo cargar la ficha."));
+  }
+  const ACCION_HIST = { "vendedor.creado": "Colaborador creado", "vendedor.modificado": "Datos modificados", "portal.perfil_modificado": "Cambio propuesto por el colaborador", "perfil.aprobado": "Cambios aprobados", "perfil.rechazado": "Cambios rechazados" };
+  const CAMPO_HIST = { nombre_comercial: "Nombre comercial", nombre_legal: "Nombre legal", descripcion_comercial: "Descripción", pais: "País", direccion: "Dirección", contacto_nombre: "Persona de contacto",
+    contacto_email: "Correo comercial", contacto_telefono: "Teléfono de contacto", telefono_publico: "Teléfono para compradores", redes: "Redes sociales", instrucciones_pago: "Instrucciones de pago", datos_bancarios: "Datos bancarios",
+    identificacion_fiscal: "Identificación fiscal", logo_url: "Logotipo", moneda: "Moneda", frecuencia_liquidacion: "Frecuencia de liquidación", condiciones_liquidacion: "Condiciones de liquidación", acuerdo_fecha: "Fecha del acuerdo",
+    acuerdo_referencia: "Referencia del acuerdo", acuerdo_notas: "Notas del acuerdo", aporte_modo: "Modalidad del aporte", aporte_pct: "Aporte solidario", acceso_estado: "Acceso", user_id: "Cuenta vinculada", activo: "Estado" };
+  /** Mismo criterio que la ficha de la app: tres formatos ({antes, despues} · {cambios} · {campo: "modificado"}) → filas legibles. */
+  function cambiosHistorial(detalle) {
+    if (!detalle || typeof detalle !== "object") return [];
+    const filas = [];
+    const valor = (k, x) => {
+      if (x === null || x === undefined || x === "" || (typeof x === "object" && !Array.isArray(x) && !Object.keys(x).length)) return "—";
+      if (k === "user_id") return "cuenta vinculada";
+      if (k === "acceso_estado") return ((ACCESO[x] || [String(x)])[0]).toLowerCase();
+      if (k === "aporte_pct") return UI.pct(x);
+      if (k === "activo") return x ? "activo" : "desactivado";
+      if (k === "frecuencia_liquidacion") return ({ a_demanda: "A demanda", semanal: "Semanal", quincenal: "Quincenal", mensual: "Mensual", trimestral: "Trimestral", otra: "Otra" })[x] || String(x);
+      if (k === "aporte_modo") return x === "general" ? "Porcentaje general" : "Por artículo";
+      if (typeof x === "object") return Object.entries(x).filter(([, y]) => y).map(([a, b]) => `${a}: ${b}`).join(" · ") || "—";
+      return String(x);
+    };
+    const add = (k, antes, despues) => {
+      if (!CAMPO_HIST[k]) return;
+      if (antes === "modificado" || despues === "modificado") { filas.push({ campo: CAMPO_HIST[k], texto: "modificado (dato protegido)" }); return; }
+      const a = valor(k, antes), d = valor(k, despues);
+      if (a !== d) filas.push({ campo: CAMPO_HIST[k], texto: a === "—" ? d : `${a} → ${d}` });
+    };
+    if (detalle.cambios && typeof detalle.cambios === "object") Object.entries(detalle.cambios).forEach(([k, x]) => { if (x && typeof x === "object" && "despues" in x) add(k, x.antes, x.despues); else add(k, null, x); });
+    else if (detalle.antes || detalle.despues) { const a = detalle.antes || {}, d = detalle.despues || {}; [...new Set([...Object.keys(a), ...Object.keys(d)])].forEach((k) => add(k, a[k], d[k])); }
+    else Object.entries(detalle).forEach(([k, x]) => add(k, null, x));
+    return filas;
   }
   const ACCESO = { sin_acceso: ["Sin acceso", ""], invitado: ["Invitación pendiente", "info"], activo: ["Acceso activo", "ok"], suspendido: ["Acceso suspendido", "bad"] };
   const ESTADO_INV = { pendiente: ["Pendiente", "info"], usada: ["Aceptada", "ok"], revocada: ["Revocada", ""], expirada: ["Caducada", "warn"], bloqueada: ["Bloqueada · decide el propietario", "bad"] };
@@ -406,7 +436,7 @@
     };
     if (!model.variantes.length) model.variantes.push({ id: null, talla: "", color: "", cantidad: 0, reservada: 0 });
     const simbolo = (state.config && state.config.simbolo) || "RD$";
-    const precio = UI.importe({ value: a.precio ?? "", simbolo, ariaLabel: "Precio unitario" });
+    const precio = UI.importe({ value: a.precio ?? "", simbolo, ariaLabel: "Precio sin ITBIS" });
     const descuento = UI.porcentaje({ value: a.descuento_pct ?? 0, ariaLabel: "Descuento" });
     const itbis = UI.porcentaje({ value: a.itbis_pct ?? 18, ariaLabel: "ITBIS" });
     const aporte = UI.porcentaje({ value: a.aporte_pct ?? "", min: 0.01, ariaLabel: "Aporte solidario" });
@@ -422,8 +452,8 @@
       nombre: UI.campo("Nombre", f.nombre, { required: true }), sku: UI.campo("Código SKU", f.sku, { required: true, hint: "Único por artículo." }),
       descripcion: UI.campo("Descripción", f.descripcion, { required: true, full: true }), categoria: UI.campo("Categoría", f.categoria, { required: true }),
       vendedor: UI.campo("Colaborador", f.vendedor, { required: true, hint: "Obligatorio para publicar." }),
-      precio: UI.campo(`Precio unitario sin ITBIS (${(state.config && state.config.moneda) || "DOP"})`, precio, { required: true }),
-      descuento: UI.campo("Descuento", descuento, { hint: "De 0 % a 100 %." }), itbis: UI.campo("ITBIS", itbis, { hint: "Se suma al precio con descuento." }),
+      precio: UI.campo("Precio sin ITBIS", precio, { required: true }),
+      descuento: UI.campo("Descuento", descuento), itbis: UI.campo("ITBIS", itbis),
       aporte: UI.campo("Aporte solidario", aporte, { required: true, hint: "Porcentaje de la venta neta (sin ITBIS) que el colaborador aporta a la comunidad. Mayor que 0 % y hasta 100 %." }),
     };
     // DR-UX04: el aporte por artículo solo lo fija quien tiene el permiso de acuerdos; un cambio exige justificación.
@@ -474,7 +504,9 @@
     const dlg = openModal(isNew ? "Nuevo artículo" : (readOnly ? a.nombre : "Editar artículo"), el("div", {}, [
       !isNew ? el("p", { class: "muted", style: "margin:0 0 8px" }, ["Estado: ", badge(ESTADO_ART, a.estado), " · se cambia con Publicar, Retirar o Desactivar en la lista."]) : el("p", { class: "ta-note", text: "Se guarda como borrador. Publícalo desde la lista cuando esté listo." }),
       UI.seccion("Información general", [C.nombre, C.sku, C.descripcion, C.categoria, C.vendedor]),
-      UI.seccion("Precio y aporte solidario", [C.precio, C.descuento, C.itbis, C.aporte, C.aporteMotivo, el("div", { class: "full" }, [calc])]),
+      (() => { // Como en la app: precio + descuento y ITBIS + aporte en dos filas alineadas; la explicación del aporte, debajo y a lo ancho.
+        const sec = UI.seccion("Precio y aporte solidario", [C.precio, C.descuento, C.itbis, C.aporte, el("div", { class: "full ta-precio-nota" }, aporteHint ? [aporteHint] : []), C.aporteMotivo, el("div", { class: "full" }, [calc])]);
+        sec.classList.add("ta-precios"); return sec; })(),
       el("section", { class: "ui-section" }, [el("h3", { class: "ui-section-title", text: "Imágenes" }), el("div", { style: "margin-top:12px" }, [imgBox])]),
       el("section", { class: "ui-section" }, [el("h3", { class: "ui-section-title", text: "Inventario" }), el("p", { class: "ui-section-desc", text: "Las existencias se llevan por combinación de talla y color." }), varBox]),
       err, readOnly ? null : el("div", { class: "ta-dialog-actions" }, [el("button", { class: "ta-btn ghost", type: "button", text: "Cancelar", onclick: () => dlg.close() }), save]),
@@ -630,11 +662,16 @@
       decl.forEach((d) => { const s = ops.find((x) => x.id === d.id); if (s) Object.assign(s, d); }); } catch (_) { /* sin columnas (base anterior): sin avisos del colaborador */ }
     const c = o.comprador || {};
     const waUrl = c.whatsapp ? T.whatsappUrl(c.nombre, o.numero, c.telefono) : null;
-    const contact = el("div", { class: "ta-contact" }, [
-      el("p", {}, [`${c.nombre} ${c.apellido} · ${UI.formatoTelefono(c.telefono)}`, c.whatsapp ? " · tiene WhatsApp" : ""]),
-      c.email ? el("p", {}, [el("a", { href: `mailto:${c.email}?subject=${encodeURIComponent(`Tu orden ${o.numero}`)}`, text: c.email })]) : el("p", { class: "muted", text: "No indicó correo." }),
-      waUrl ? el("a", { class: "ta-btn small", href: waUrl, target: "_blank", rel: "noopener noreferrer", text: "Contactar por WhatsApp" }) : (c.whatsapp ? el("p", { class: "muted", text: "El teléfono no tiene un formato válido para WhatsApp." }) : null)]);
-    const sums = el("div", { class: "ta-calc", style: "margin:12px 0" }, [el("div", {}, [el("span", { text: "Subtotal" }), el("span", { text: money(o.subtotal) })]), Number(o.descuento_total) > 0 ? el("div", {}, [el("span", { text: "Descuentos" }), el("span", { text: `− ${money(o.descuento_total)}` })]) : null,
+    // Como en la app: tarjeta «Comprador» con teléfono y correo en filas con icono.
+    const contact = el("div", { class: "ta-od-card" }, [
+      el("span", { class: "ta-od-cap", text: "Comprador" }),
+      el("strong", { class: "ta-od-name", text: `${c.nombre} ${c.apellido}` }),
+      el("a", { class: "ta-od-row", href: `tel:${c.telefono}` }, [el("span", { class: "ta-od-ico", "aria-hidden": "true", text: "☎" }), UI.formatoTelefono(c.telefono), c.whatsapp ? el("span", { class: "ta-od-tag", text: "WhatsApp" }) : null]),
+      c.email ? el("a", { class: "ta-od-row", href: `mailto:${c.email}?subject=${encodeURIComponent(`Tu orden ${o.numero}`)}` }, [el("span", { class: "ta-od-ico", "aria-hidden": "true", text: "✉" }), c.email])
+        : el("p", { class: "muted", text: "No indicó correo." }),
+      o.observaciones ? el("p", { class: "ta-od-note", text: o.observaciones }) : null,
+      waUrl ? el("a", { class: "ta-btn small soft", href: waUrl, target: "_blank", rel: "noopener noreferrer", text: "Contactar por WhatsApp" }) : (c.whatsapp ? el("p", { class: "muted", text: "El teléfono no tiene un formato válido para WhatsApp." }) : null)]);
+    const sums = el("div", { class: "ta-calc ta-od-sums" }, [el("div", {}, [el("span", { text: "Subtotal" }), el("span", { text: money(o.subtotal) })]), Number(o.descuento_total) > 0 ? el("div", {}, [el("span", { text: "Descuentos" }), el("span", { text: `− ${money(o.descuento_total)}` })]) : null,
       el("div", {}, [el("span", { text: "ITBIS" }), el("span", { text: money(o.itbis_total) })]), el("div", {}, [el("strong", { text: "Total del pedido" }), el("strong", { text: money(o.total) })]),
       el("div", { class: "hl" }, [el("span", { text: "Aporte solidario total" }), el("span", { text: money(o.aporte_total) })])]);
     const actions = el("div", { class: "ta-dialog-actions", style: "flex-wrap:wrap" });
@@ -701,13 +738,12 @@
         dlg.close(); await openOrder(id, onChange); toast("Reintento solicitado");
       }) }));
     }
-    const reservaBox = (reservaViva && o.reserva_vence_at) || o.estado === "expirada" || (o.prorrogas || []).length ? el("div", { class: "ta-contact" }, [
-      el("h3", { text: "Reserva de inventario" }),
-      reservaViva && o.reserva_vence_at ? el("p", { text: `Creada ${fmtDate(o.fecha)} · vence ${fmtDate(o.reserva_vence_at)} · tiempo restante: ${restante(o.reserva_vence_at)}` }) : null,
-      o.estado === "expirada" ? el("p", { text: `La reserva expiró el ${fmtDate(o.expirada_at)} y el inventario fue liberado. Si el comprador sigue interesado, debe generar una orden nueva.` }) : null,
+    const reservaBox = (reservaViva && o.reserva_vence_at) || o.estado === "expirada" || (o.prorrogas || []).length ? el("div", { class: "ta-od-reservas" }, [
+      reservaViva && o.reserva_vence_at ? el("div", { class: "ta-od-reserva" }, [el("span", { "aria-hidden": "true", text: "◷" }), `Reserva hasta ${fmtDate(o.reserva_vence_at)} · quedan ${restante(o.reserva_vence_at)}`]) : null,
+      o.estado === "expirada" ? el("div", { class: "ta-od-reserva bad" }, [el("span", { "aria-hidden": "true", text: "!" }), `Expiró ${fmtDate(o.expirada_at)}: inventario liberado. Si la persona sigue interesada, debe generar una orden nueva.`]) : null,
       ...(o.prorrogas || []).map((p) => el("p", { class: "muted", text: `Prórroga ${fmtDate(p.fecha)}: ${fmtDate(p.anterior)} → ${fmtDate(p.nueva)} · ${p.motivo}` }))]) : null;
-    dlg = openModal(`Orden ${o.numero}`, el("div", {}, [el("p", {}, [badge(ESTADO_ORD, o.estado), " ", badge(ESTADO_PAGO, o.estado_pago), ` · ${fmtDate(o.fecha)}`, ops.length > 1 ? ` · ${ops.length} colaboradores` : ""]), contact, reservaBox,
-      o.observaciones ? el("p", { class: "muted", text: `Observaciones: ${o.observaciones}` }) : null, body, sums, actions, nBox]), { wide: true });
+    dlg = openModal(`Orden ${o.numero}`, el("div", { class: "ta-od" }, [el("div", { class: "ta-od-head" }, [badge(ESTADO_ORD, o.estado), badge(ESTADO_PAGO, o.estado_pago), el("span", { class: "muted", text: fmtDate(o.fecha) })]), contact, reservaBox,
+      body, sums, actions, nBox]), { wide: true });
   }
 
   // Una operación (colaborador) del pedido: estado, importes, aporte, liquidación, reembolsos y sus acciones.

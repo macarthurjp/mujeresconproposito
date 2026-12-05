@@ -240,7 +240,7 @@ test("pasos 2-3: artículos con tasas distintas, vendedor obligatorio, y publica
     await d.getByLabel("Descripción").fill(`Artículo sintético RC6 (${k})`);
     await d.getByRole("combobox", { name: "Categoría", exact: true }).click();
     await d.getByRole("option", { name: ctx.catName, exact: true }).click();
-    await d.getByLabel("Precio unitario").fill(String(a.precio));
+    await d.getByLabel("Precio sin ITBIS").fill(String(a.precio));
     await d.getByLabel("Descuento").fill(String(a.descuento));
     await d.getByLabel("ITBIS").fill(String(a.itbis));
     await d.getByLabel("Aporte solidario").fill(String(a.aporte));

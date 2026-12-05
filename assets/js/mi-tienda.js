@@ -194,7 +194,7 @@
     if (["publicado", "agotado", "publicado_cambios"].includes(a.estado_visible)) acts.appendChild(el("button", { class: "ta-btn small soft", type: "button", text: "Retirar", onclick: () => run(() => cambiarVisible(a, false)) }));
     if (a.estado_visible === "retirado") acts.appendChild(el("button", { class: "ta-btn small soft", type: "button", text: "Volver a publicar", onclick: () => run(() => cambiarVisible(a, true)) }));
     return el("div", { class: "ta-row" }, [img ? el("img", { class: "thumb", src: img.url, alt: "" }) : el("div", { class: "thumb", "aria-hidden": "true" }),
-      el("div", {}, [el("h3", { text: a.nombre }), el("small", { text: `${a.sku} · ${money(T.precioConDescuento(a))}${Number(a.descuento_pct) > 0 ? ` (−${UI.pct(a.descuento_pct)})` : ""} sin ITBIS · ${stock} disponibles` }),
+      el("div", {}, [el("h3", { text: a.nombre }), el("small", { text: `Código ${a.sku} · ${money(T.precioConDescuento(a))}${Number(a.descuento_pct) > 0 ? ` (−${UI.pct(a.descuento_pct)})` : ""} sin ITBIS · ${stock} disponibles` }),
         a.revision_motivo && a.revision_estado === "rechazada" ? el("small", { class: "reserva", text: `Motivo de MCP930: ${a.revision_motivo}` }) : null,
         el("div", { class: "meta" }, [badge(ESTADO_ART, a.estado_visible), a.aporte_pct != null ? el("span", { class: "ta-tag accent", text: `Aporte solidario ${UI.pct(a.aporte_pct)}` }) : el("span", { class: "ta-tag", text: "Aporte: lo fija MCP930" })])]),
       acts]);
@@ -329,6 +329,13 @@
     pintar(turno, head("Pedidos y ventas", "Solo tu parte de cada pedido. Lo que informes aquí no cambia el estado oficial: MCP930 confirma pagos, entregas, cancelaciones y reembolsos."),
       el("div", { class: "ta-bar" }, [UI.campo("Situación", filtro), UI.campo("Desde", desde), UI.campo("Hasta", hasta)]), list);
   }
+  /** Recibo de SU parte del pedido para compartir con el comprador (igual que la app: sin aporte solidario). */
+  function ordenPdfDeOperacion(o) {
+    const lineas = (o.lineas || []).map((l) => ({ nombre: l.nombre, sku: l.sku, talla: l.talla, color: l.color, cantidad: l.cantidad,
+      precio_unitario: Number(l.precio_unitario || 0), descuento: Number(l.descuento || 0), itbis: Number(l.itbis || 0), total: Number(l.total) }));
+    return { numero: o.pedido, fecha: o.fecha, estado: o.estado, estado_pago: o.estado_pago, moneda: "DOP", comprador: Object.assign({}, o.comprador), observaciones: null,
+      subtotal: lineas.reduce((t, l) => t + l.precio_unitario * l.cantidad, 0), descuento_total: lineas.reduce((t, l) => t + l.descuento, 0), itbis_total: Number(o.itbis), total: Number(o.total), lineas };
+  }
   function detallePedido(o, recargar) {
     const c = o.comprador || {};
     const wa = T.whatsappUrl(c.nombre, o.pedido, c.telefono);
@@ -350,11 +357,12 @@
           c.email ? el("dt", { text: "Correo" }) : null, c.email ? el("dd", { text: c.email }) : null])]),
       el("section", { class: "ui-section" }, [el("h3", { class: "ui-section-title", text: "Artículos" }),
         el("div", { class: "ta-table-wrap" }, [el("table", { class: "ta-table" }, [el("thead", {}, [el("tr", {}, ["Artículo", "Cant.", "Total", "Aporte"].map((h, i) => el("th", { class: i ? "num" : null, text: h })))]),
-          el("tbody", {}, (o.lineas || []).map((l) => el("tr", {}, [el("td", {}, [l.nombre, el("span", { class: "sub", text: [l.talla && `Talla ${l.talla}`, l.color].filter(Boolean).join(" · ") })]), el("td", { class: "num", text: String(l.cantidad) }),
+          el("tbody", {}, (o.lineas || []).map((l) => el("tr", {}, [el("td", {}, [l.nombre, l.sku ? el("span", { class: "sub", text: `Código ${l.sku}` }) : null, el("span", { class: "sub", text: [l.talla && `Talla ${l.talla}`, l.color].filter(Boolean).join(" · ") })]), el("td", { class: "num", text: String(l.cantidad) }),
             el("td", { class: "num", text: money(l.total) }), el("td", { class: "num" }, [money(l.aporte), el("span", { class: "sub", text: UI.pct(l.aporte_pct) })])])))])])]),
       el("section", { class: "ui-section" }, [el("h3", { class: "ui-section-title", text: "Importes" }),
         el("dl", { class: "ta-kv" }, [el("dt", { text: "Venta neta" }), el("dd", { text: money(o.venta_neta) }), el("dt", { text: "ITBIS" }), el("dd", { text: money(o.itbis) }), el("dt", { text: "Total" }), el("dd", { text: money(o.total) }),
           el("dt", { text: "Aporte solidario" }), el("dd", { text: money(o.aporte) }), el("dt", { text: "Liquidación" }), el("dd", { text: o.liquidacion ? `${o.liquidacion.numero} · ${(ESTADO_LIQ[o.liquidacion.estado] || [o.liquidacion.estado])[0]}` : "Sin liquidar" })])]),
+      el("div", { class: "mt-acciones" }, [el("button", { class: "ta-btn small ghost", type: "button", text: "Descargar pedido (PDF)", onclick: () => run(async () => { await T.downloadOrderPdf(ordenPdfDeOperacion(o), null); }) })]),
       o.colab_nota ? el("p", { class: "ta-note", text: `Tu nota: ${o.colab_nota}` }) : null,
       acciones.children.length ? el("p", { class: "muted", text: "Avisos operativos para MCP930: no cambian el estado oficial ni los importes." }) : null, acciones.children.length ? acciones : null]), { wide: true });
   }
@@ -413,26 +421,66 @@
   // ====================================================================================
   // PERFIL (directo lo comercial; en revisión lo sensible; solo lectura el acuerdo)
   // ====================================================================================
+  // Iconos de línea (mismo estilo que la app) para el perfil.
+  const ICO = {
+    user: "M20 21a8 8 0 1 0-16 0M12 13a4 4 0 1 0 0-8 4 4 0 0 0 0 8", mail: "M4 6h16v12H4zM4 7l8 6 8-6", chat: "M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12",
+    phone: "M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2", pin: "M12 21s-7-6.1-7-11a7 7 0 1 1 14 0c0 4.9-7 11-7 11zM12 12a2 2 0 1 0 0-4 2 2 0 0 0 0 4",
+    globe: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18", camera: "M4 8h3l2-3h6l2 3h3v11H4zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8",
+    card: "M3 6h18v12H3zM3 10h18", lock: "M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3", heart: "M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10",
+    repeat: "M17 2l3 3-3 3M4 11V9a4 4 0 0 1 4-4h12M7 22l-3-3 3-3M20 13v2a4 4 0 0 1-4 4H4", cash: "M3 7h18v10H3zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6", key: "M15 7a4 4 0 1 1-3.9 5H3v3h3v2h3v-2h2.1A4 4 0 0 1 15 7z",
+    building: "M5 21V4h10v17M15 9h4v12M8 8h2M8 12h2M8 16h2", flag: "M5 21V4M5 4h11l-2 4 2 4H5",
+  };
+  const ico = (k, cls = "mt-ico") => { const sp = document.createElement("span"); sp.className = cls; sp.setAttribute("aria-hidden", "true");
+    sp.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18"><path d="${ICO[k]}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>`; return sp; };
+  const filaP = (k, label, valor, nota) => el("div", { class: "mt-fila" }, [ico(k), el("div", {}, [el("span", { class: "mt-fila-l", text: label }),
+    el("span", { class: `mt-fila-v${valor ? "" : " vacio"}`, text: valor || "Sin registrar" }), nota ? el("span", { class: "mt-fila-n", text: nota }) : null])]);
+  const grupoP = (titulo, filas) => el("div", { class: "mt-grupo" }, [el("span", { class: "mt-grupo-t", text: titulo }), el("div", { class: "mt-grupo-c" }, filas)]);
+  const iniciales = (n) => String(n || "").split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]).join("").toUpperCase();
+  const urlRed = (v, base) => (/^https?:\/\//i.test(v) ? v : base + String(v).replace(/^@/, "").replace(/^(www\.)?(instagram|facebook)\.com\//i, ""));
+
   async function renderPerfil() {
     const turno = ++state.turno;
     state.perfil = await rpc("tienda_portal_perfil"); pintarHero();
     const p = state.perfil; const pend = p.perfil_pendiente || {};
-    const kv = (pares) => el("dl", { class: "ta-kv" }, pares.filter(Boolean).flatMap(([k, v]) => [el("dt", { text: k }), el("dd", { text: v || "—" })]));
     const redes = p.redes || {};
+    const enRev = (k) => (k in pend ? "En revisión por MCP930" : null);
+    // Cabecera como en la app: portada, foto del negocio (se cambia aquí mismo), nombre, código, estado, descripción y contacto rápido.
+    const archivo = el("input", { type: "file", accept: "image/jpeg,image/png,image/webp", hidden: true, onchange: () => run(async () => {
+      const f = archivo.files && archivo.files[0]; if (!f) return;
+      if (f.size > 10 * 1024 * 1024) throw new Error("La imagen supera los 10 MB.");
+      const url = await S.uploadImageToSupabaseBucket(new File([f], nombreArchivo(f), { type: f.type }), "mcp930-images", `tienda/colaboradores/${p.id}`);
+      await rpc("tienda_portal_perfil_guardar", { p_datos: { logo_url: url } }); toast("Foto actualizada"); await renderPerfil();
+    }) });
+    const foto = el("button", { class: "mt-p-foto", type: "button", "aria-label": p.logo_url ? "Cambiar la foto del negocio" : "Añadir una foto del negocio", onclick: () => archivo.click() }, [
+      p.logo_url ? el("img", { src: p.logo_url, alt: "" }) : el("span", { class: "mt-p-ini", text: iniciales(p.nombre_comercial) }), ico("camera", "mt-p-cam")]);
+    const wa = T.whatsappNumber(p.contacto_telefono || "");
+    const acciones = [wa && ["chat", "WhatsApp", `https://wa.me/${wa}`], p.contacto_email && ["mail", "Correo", `mailto:${p.contacto_email}`],
+      redes.instagram && ["camera", "Instagram", urlRed(redes.instagram, "https://instagram.com/")], redes.facebook && ["user", "Facebook", urlRed(redes.facebook, "https://facebook.com/")],
+      redes.web && ["globe", "Web", urlRed(redes.web, "https://")]].filter(Boolean);
+    const cabecera = el("div", { class: "mt-p-cab" }, [el("div", { class: "mt-p-portada", "aria-hidden": "true" }), foto, archivo,
+      el("h2", { class: "mt-p-nombre", text: p.nombre_comercial }),
+      el("div", { class: "mt-p-meta" }, [p.codigo ? el("span", { class: "mt-p-cod", text: p.codigo }) : null, el("span", { class: `mt-p-estado${p.activo ? "" : " off"}`, text: p.activo ? "Colaborador activo" : "Inactivo en la tienda" })]),
+      p.descripcion_comercial ? el("p", { class: "mt-p-desc", text: p.descripcion_comercial }) : null,
+      acciones.length ? el("div", { class: "mt-p-acc" }, acciones.map(([k, l, u]) => el("a", { href: u, target: "_blank", rel: "noopener noreferrer" }, [ico(k, "mt-p-acc-i"), el("span", { text: l })]))) : null,
+      p.logo_url ? el("button", { class: "mt-p-quitar", type: "button", text: "Quitar foto", onclick: () => run(async () => { if (!(await ask({ title: "Quitar la foto", text: "Tu perfil mostrará tus iniciales.", confirmLabel: "Quitar" }))) return; await rpc("tienda_portal_perfil_guardar", { p_datos: { logo_url: "" } }); await renderPerfil(); }) }) : null]);
     pintar(turno, head("Perfil", "Tus datos comerciales se actualizan al momento. Los datos legales, de pago y bancarios los revisa MCP930.",
       [el("button", { class: "ta-btn", type: "button", text: "Editar perfil", onclick: () => editorPerfil() })]),
+      cabecera,
       Object.keys(pend).length ? el("p", { class: "ta-note", text: `En revisión por MCP930 desde ${fmtDate(p.perfil_pendiente_at)}: ${Object.keys(pend).map((k) => CAMPO_PERFIL[k] || k).join(", ")}. Hasta entonces se mantienen los datos aprobados.` }) : null,
       p.perfil_revision_motivo ? el("p", { class: "ta-alert", text: `MCP930 no aceptó tu último cambio de perfil: ${p.perfil_revision_motivo}` }) : null,
-      el("div", { class: "ta-card mt-sec" }, [el("h3", { text: "Datos comerciales" }), kv([["Nombre comercial", p.nombre_comercial], ["Descripción", p.descripcion_comercial], ["Dirección", p.direccion],
-        ["Teléfono para compradores", UI.formatoTelefono(p.telefono_publico)], ["Persona de contacto", p.contacto_nombre], ["Correo de contacto", p.contacto_email], ["Teléfono de contacto", UI.formatoTelefono(p.contacto_telefono)],
-        ["Redes", [redes.instagram && `Instagram ${redes.instagram}`, redes.facebook && `Facebook ${redes.facebook}`, redes.web].filter(Boolean).join(" · ")]])]),
-      el("div", { class: "ta-card mt-sec" }, [el("h3", { text: "Datos legales y de pago" }), el("p", { class: "muted", text: "Un cambio aquí lo revisa MCP930 antes de aplicarse." }),
-        kv([["Nombre legal", p.nombre_legal], ["País", UI.paisTexto(p.pais)], ["Instrucciones de pago", p.instrucciones_pago], ["Datos bancarios", p.datos_bancarios ? "Registrados" : ""]])]),
-      el("div", { class: "ta-card mt-sec" }, [el("h3", { text: "Acuerdo con MCP930 (solo lectura)" }),
-        kv([["Aporte solidario", p.aporte_modo === "general" ? `General del ${UI.pct(p.aporte_pct)}` : "Por artículo"], ["Frecuencia de liquidación", FRECUENCIA[p.frecuencia_liquidacion] || p.frecuencia_liquidacion], ["Moneda", p.moneda]])]),
-      el("div", { class: "ta-card mt-sec" }, [el("h3", { text: "Acceso" }), kv([["Correo de acceso", p.correo_acceso]]),
-        el("div", { class: "ta-dialog-actions mt-acciones" }, [el("button", { class: "ta-btn small ghost", type: "button", text: "Cambiar contraseña", onclick: () => run(cambiarClave) }),
-          el("button", { class: "ta-btn small ghost", type: "button", text: "Cambiar correo de acceso", onclick: () => run(cambiarCorreo) })])]));
+      el("div", { class: "mt-grupos" }, [
+        grupoP("Contacto", [filaP("user", "Persona de contacto", p.contacto_nombre), filaP("mail", "Correo de contacto", p.contacto_email),
+          filaP("chat", "Teléfono de contacto (WhatsApp)", p.contacto_telefono ? UI.formatoTelefono(p.contacto_telefono) : ""), filaP("phone", "Teléfono para compradores", p.telefono_publico ? UI.formatoTelefono(p.telefono_publico) : ""),
+          filaP("pin", "Dirección", p.direccion)]),
+        grupoP("Redes y sitio web", [filaP("camera", "Instagram", redes.instagram), filaP("user", "Facebook", redes.facebook), filaP("globe", "Sitio web", redes.web)]),
+        grupoP("Datos legales y de pago", [filaP("building", "Nombre legal", p.nombre_legal, enRev("nombre_legal")), filaP("flag", "País", p.pais ? UI.paisTexto(p.pais) : "", enRev("pais")),
+          filaP("card", "Instrucciones de pago", p.instrucciones_pago, enRev("instrucciones_pago")), filaP("lock", "Datos bancarios", p.datos_bancarios ? "Registrados (solo los ve MCP930)" : "", enRev("datos_bancarios"))]),
+        grupoP("Acuerdo con MCP930", [filaP("heart", "Aporte solidario", p.aporte_modo === "general" ? `General del ${UI.pct(p.aporte_pct)}` : "Por artículo"),
+          filaP("repeat", "Frecuencia de liquidación", FRECUENCIA[p.frecuencia_liquidacion] || p.frecuencia_liquidacion), filaP("cash", "Moneda", p.moneda)]),
+        grupoP("Acceso", [filaP("key", "Correo de acceso", p.correo_acceso), el("div", { class: "ta-dialog-actions mt-acciones", style: "padding:10px 14px" }, [
+          el("button", { class: "ta-btn small ghost", type: "button", text: "Cambiar contraseña", onclick: () => run(cambiarClave) }),
+          el("button", { class: "ta-btn small ghost", type: "button", text: "Cambiar correo de acceso", onclick: () => run(cambiarCorreo) })])]),
+      ]));
   }
   function editorPerfil() {
     const p = state.perfil; const pend = p.perfil_pendiente || {}; const redes = p.redes || {};

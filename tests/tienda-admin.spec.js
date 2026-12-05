@@ -138,7 +138,7 @@ test("crear artículo valida los campos y guarda como borrador", async ({ page }
   await dlg.getByLabel("Código SKU").fill("TAZ-1");
   await dlg.getByLabel("Descripción").fill("Taza solidaria");
   await elegir(page, dlg, "Categoría", "Ropa");
-  await dlg.getByLabel("Precio unitario").fill("500");
+  await dlg.getByLabel("Precio sin ITBIS").fill("500");
   await dlg.getByLabel("Aporte solidario").fill("10");
   await page.getByRole("button", { name: "Crear artículo" }).click();
   await expect(page.locator(".ui-field-error:visible", { hasText: "Elige el colaborador del artículo" })).toBeVisible();
@@ -164,7 +164,7 @@ test("DR-UX04: sin permiso de acuerdos el aporte del artículo no se edita y se 
   await dlg.getByLabel("Descripción").fill("Taza solidaria");
   await elegir(page, dlg, "Categoría", "Ropa");
   await elegir(page, dlg, "Colaborador", "Cerámica");
-  await dlg.getByLabel("Precio unitario").fill("500");
+  await dlg.getByLabel("Precio sin ITBIS").fill("500");
   await page.getByRole("button", { name: "Crear artículo" }).click();
   await expect(page.locator("#toast")).toContainText("Artículo creado");
   expect(log.rpc.tienda_articulo_aporte_fijar).toBeUndefined();
@@ -275,7 +275,9 @@ test("reservas: indicadores, tiempo restante y prórroga con motivo (llama a la 
   await expect(page.getByText("Expiradas: 2")).toBeVisible();
   await expect(page.locator(".reserva").first()).toContainText("restan 29 h");
   await page.getByRole("button", { name: "Ver detalle" }).click();
-  await expect(page.getByRole("heading", { name: "Reserva de inventario" })).toBeVisible();
+  // Detalle por secciones (paridad con la app): la reserva es una línea compacta con el vencimiento y el tiempo restante.
+  await expect(page.locator(".ta-od-reserva").first()).toContainText("Reserva hasta");
+  await expect(page.locator(".ta-od-reserva").first()).toContainText("quedan");
   await page.getByRole("button", { name: "Prorrogar reserva" }).click();
   await page.getByLabel("Horas a añadir (1 a 720)").fill("48");
   await page.getByLabel("Motivo de la prórroga").fill("La compradora confirmó que paga el viernes");
@@ -324,7 +326,7 @@ async function llenarArticuloConImagen(page) {
   await dlg.getByLabel("Código SKU").fill("TAZ-9");
   await dlg.getByLabel("Descripción").fill("Taza solidaria");
   await elegir(page, dlg, "Categoría", "Ropa");
-  await dlg.getByLabel("Precio unitario").fill("500");
+  await dlg.getByLabel("Precio sin ITBIS").fill("500");
   await dlg.getByLabel("Aporte solidario").fill("10");
   await elegir(page, dlg, "Colaborador", "Taller Ana");
   await page.locator("#imgFiles").setInputFiles({ name: "t.png", mimeType: "image/png", buffer: PNG });
@@ -369,7 +371,8 @@ async function abrirMulti(page, opts = {}) {
 
 test("RC6: pedido con dos colaboradores → una tarjeta por operación y el pago se confirma SOLO en la operación elegida", async ({ page }) => {
   const log = await abrirMulti(page);
-  await expect(page.getByText("2 colaboradores").first()).toBeVisible();
+  // Paridad con la app: la cabecera ya no cuenta colaboradores; cada uno tiene su propia tarjeta de operación.
+  await expect(page.locator(".ta-od-card").first()).toContainText("Comprador");
   await expect(opCard(page, OPA.referencia)).toContainText("Taller Ana");
   await expect(opCard(page, OPB.referencia)).toContainText("Cerámica Luz");
   // A está pagada y entregada: sin «Confirmar pago»; B pendiente: sí, y sin «Reembolsar».

@@ -117,7 +117,7 @@ test("administración: inicio de sesión real, crear artículo con imagen real e
   await dlg.getByLabel("Descripción").fill("Artículo sintético de la prueba integral");
   await dlg.getByRole("combobox", { name: "Categoría" }).click();
   await dlg.getByRole("option", { name: `Ropa E2E ${RUN}` }).click();
-  await dlg.getByRole("spinbutton", { name: /Precio unitario/ }).fill("1000");
+  await dlg.getByRole("spinbutton", { name: /Precio sin ITBIS/ }).fill("1000");
   await dlg.getByRole("spinbutton", { name: "Aporte solidario" }).fill("10");
   await dlg.getByRole("combobox", { name: "Colaborador" }).click();
   await dlg.getByRole("option", { name: new RegExp(`Vendedor E2E ${RUN}`) }).click();

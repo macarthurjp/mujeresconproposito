@@ -240,7 +240,9 @@ async function loadDashboardRole() {
     }
   }
   const metadata = user?.user_metadata || {};
-  const displayName = access.nombre || metadata.full_name || metadata.name || metadata.display_name || user?.email || "Usuario";
+  // Como en la app: sin aclaraciones entre paréntesis junto al nombre (el rol ya se muestra aparte).
+  const nombreLimpio = String(access.nombre || "").replace(/\s*\([^)]*\)\s*/g, " ").trim();
+  const displayName = nombreLimpio || metadata.full_name || metadata.name || metadata.display_name || user?.email || "Usuario";
   if (dashboardUserName) dashboardUserName.textContent = displayName;
   applyDashboardRole(access);
   return dashboardAccess;

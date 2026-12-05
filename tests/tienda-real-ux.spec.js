@@ -93,7 +93,7 @@ test("artículo: tallas y colores por selección (sin texto libre), existencias 
   await dlg.getByLabel("Descripción").fill("Polo de prueba del rediseño.");
   await elegir(p, dlg.getByRole("combobox", { name: "Categoría" }), `UX ${RUN}`);
   await elegir(p, dlg.getByRole("combobox", { name: "Colaborador" }), `Atelier UX ${RUN}`);
-  await dlg.getByLabel("Precio unitario").fill("1000"); await dlg.getByLabel("Descuento").fill("10"); await dlg.getByLabel("ITBIS").fill("18");
+  await dlg.getByLabel("Precio sin ITBIS").fill("1000"); await dlg.getByLabel("Descuento").fill("10"); await dlg.getByLabel("ITBIS").fill("18");
   await dlg.getByLabel("Aporte solidario").fill("150");
   await dlg.getByRole("button", { name: "Crear artículo" }).click();
   await expect(dlg.getByText(/El aporte solidario debe ser mayor que 0 % y no superar el 100 %/)).toBeVisible();
@@ -223,7 +223,7 @@ test("acuerdo del colaborador: porcentaje general fijo para todos sus artículos
   await elegir(p, nuevo.getByRole("combobox", { name: "Colaborador", exact: true }), `Atelier UX ${RUN}`);
   await expect(nuevo.getByLabel("Aporte solidario")).toBeDisabled();
   await expect(nuevo.getByLabel("Aporte solidario")).toHaveValue("12.5");
-  await nuevo.getByLabel("Precio unitario").fill("1000");
+  await nuevo.getByLabel("Precio sin ITBIS").fill("1000");
   await expect(nuevo.locator(".ta-calc")).toContainText("Aporte solidario 12.5 %");
   // Volver a «por artículo» libera el campo
   await nuevo.locator(".t-close").click();
