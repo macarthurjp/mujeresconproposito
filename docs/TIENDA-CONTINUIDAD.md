@@ -3,7 +3,24 @@
 > **Única fuente vigente: §1 (RC8.1).** Todo lo que aparece en §3 es **HISTÓRICO**: puede citar instancias, puertos, rutas de sandbox,
 > Staging, versiones o reglas ya sustituidas. **No lo ejecutes como instrucción vigente.**
 
-## 0. RETOMAR AQUÍ (actualizado el 2026-12-04)
+## 0. RETOMAR AQUÍ (actualizado el 2026-12-05)
+
+> **M5 · ACEPTACIÓN VISUAL DEFINITIVA DEL REDISEÑO MÓVIL (propietario, 2026-12-05): 31/31 criterios aprobados (100 %), ninguna pantalla rechazada, ninguna observación. Diseño CONGELADO: no rediseñar ni reinterpretar las decisiones visuales aprobadas.**
+> - **Alcance aprobado:** inicio y marca, navegación Liquid Glass, animaciones, colores y tipografía, login, perfil y configuración,
+>   notificaciones, eventos y reuniones, devocionales, galería, destacados, publicaciones, Apóyanos (donar + tienda), catálogo, detalle,
+>   variantes, carrito, checkout, confirmación, portal del colaborador, administración, aportes y liquidaciones, formularios y selectores.
+> - **Auditoría técnica independiente M5 (Claude, 2026-12-05), sin commit:**
+>   - corregidos: retroceso «atascado» en el teléfono de la app (`formatearMientras`, defecto previo de 8481de2; prueba M5 en
+>     `mobile/tests/tienda-form.test.ts`) y etiqueta de `Row` truncada en mensajes de acceso (`mobile/src/components/form.tsx`);
+>   - el mismo patrón del teléfono existe en la web (`assets/js/tienda-ui.js`): **pendiente**, la web está congelada;
+>   - migración `20261217100000_tienda_aviso_pedido_importe` auditada: M4-01 falla sin ella y pasa con ella; **no aplicada a la base
+>     validada RC8** (última: `20261216100000`), solo a la demostración y a clones desechables;
+>   - pruebas: tsc OK · lint 0 errores (16 avisos, ninguno defecto real) · Jest 21/21 · node 51/51 · harness tienda 107/107 en clon del
+>     esquema real (incluye 21 financieras) · RBAC central 107/107 en clon.
+> - **Liquid Glass:** nativo (`expo-glass-effect`) solo en iOS con el API disponible (verificado en tiempo de ejecución en Expo Go,
+>   **no** certificado en compilación nativa); desenfoque del sistema en iOS anterior; superficie opaca en Android y con «Reducir
+>   transparencia».
+> - **Pendiente:** commit/push del rediseño (autorización del propietario), validación nativa iOS y Android, DR-10. **Producción NO-GO.**
 
 > **TIENDA SOLIDARIA WEB — CERRADA TÉCNICAMENTE EN LOCAL (2026-12-04). Aceptación técnica definitiva del propietario: GO técnico web local. Desarrollo web CONGELADO.**
 > - **SHA funcional definitivo:** `8481de208a1a14c0f190a5c49108b9a4645413ef`
