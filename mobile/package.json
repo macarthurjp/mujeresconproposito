@@ -68,7 +68,8 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "test": "node --test --experimental-strip-types tests/*.test.ts",
-    "test:components": "jest"
+    "test:components": "jest",
+    "eas-build-pre-install": "node ./scripts/verificar-entorno-testflight.js"
   },
   "private": true,
   "jest": {

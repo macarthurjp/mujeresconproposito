@@ -1,16 +1,13 @@
-// In development, require the isolated local stack. Production builds may use
-// the hosted project unless explicit Expo public configuration is provided.
-const PRODUCTION_SUPABASE_URL = 'https://jkunywiyiyidhyodsbfh.supabase.co';
-const PRODUCTION_SUPABASE_KEY = 'sb_publishable_To7eDo0ZnOqm9AjlkJ7u6A_pNMFvRjX';
-const configuredUrl = process.env.EXPO_PUBLIC_SUPABASE_URL?.trim();
-const configuredKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY?.trim();
+import { esCompilacionPruebas, resolverBackend } from './entorno';
+
+// Development: only the isolated local stack. TestFlight test build: only the HTTPS demo backend (never production).
+// App Store build: explicit configuration or the hosted project. See src/lib/entorno.ts.
+const { url: SUPABASE_URL, key: SUPABASE_KEY } = resolverBackend();
 const isDevelopment = __DEV__;
-const SUPABASE_URL = isDevelopment ? (configuredUrl || '') : (configuredUrl || PRODUCTION_SUPABASE_URL);
-const SUPABASE_KEY = isDevelopment ? (configuredKey || '') : (configuredKey || PRODUCTION_SUPABASE_KEY);
 if (isDevelopment && SUPABASE_URL && !/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(SUPABASE_URL)) {
   throw new Error('En desarrollo, la app solo puede usar Supabase local (localhost o 127.0.0.1).');
 }
-const localUnconfigured = isDevelopment && (!SUPABASE_URL || !SUPABASE_KEY);
+const localUnconfigured = (isDevelopment || esCompilacionPruebas) && (!SUPABASE_URL || !SUPABASE_KEY);
 
 const headers = {
   apikey: SUPABASE_KEY,
@@ -19,7 +16,7 @@ const headers = {
 };
 
 function assertConfigured() {
-  if (localUnconfigured) throw new Error('Supabase local no está configurado. Define EXPO_PUBLIC_SUPABASE_URL y EXPO_PUBLIC_SUPABASE_ANON_KEY antes de iniciar la app.');
+  if (localUnconfigured) throw new Error(esCompilacionPruebas ? 'Compilación de pruebas sin servidor de demostración: no se puede conectar.' : 'Supabase local no está configurado. Define EXPO_PUBLIC_SUPABASE_URL y EXPO_PUBLIC_SUPABASE_ANON_KEY antes de iniciar la app.');
 }
 
 async function rest<T>(path: string): Promise<T> {

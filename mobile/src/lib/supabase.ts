@@ -5,16 +5,12 @@ import { createClient } from '@supabase/supabase-js';
 import { AppState, Platform } from 'react-native';
 
 import { ADMIN_REMEMBER_SESSION_KEY } from './app-preferences';
+import { resolverBackend } from './entorno';
 
-// Development builds must be explicitly pointed at the isolated local stack.
-// Release builds retain the hosted project configuration.
-const PRODUCTION_SUPABASE_URL = 'https://jkunywiyiyidhyodsbfh.supabase.co';
-const PRODUCTION_SUPABASE_KEY = 'sb_publishable_To7eDo0ZnOqm9AjlkJ7u6A_pNMFvRjX';
-const configuredUrl = process.env.EXPO_PUBLIC_SUPABASE_URL?.trim();
-const configuredKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY?.trim();
+// Development: only the isolated local stack. TestFlight test build: only the HTTPS demo backend (never production).
+// App Store build: explicit configuration or the hosted project. See src/lib/entorno.ts.
+const { url: SUPABASE_URL, key: SUPABASE_KEY } = resolverBackend();
 const isDevelopment = __DEV__;
-const SUPABASE_URL = isDevelopment ? (configuredUrl || '') : (configuredUrl || PRODUCTION_SUPABASE_URL);
-const SUPABASE_KEY = isDevelopment ? (configuredKey || '') : (configuredKey || PRODUCTION_SUPABASE_KEY);
 
 if (isDevelopment && (!SUPABASE_URL || !SUPABASE_KEY)) {
   console.error('Supabase local no está configurado. Define EXPO_PUBLIC_SUPABASE_URL y EXPO_PUBLIC_SUPABASE_ANON_KEY antes de iniciar la app.');
