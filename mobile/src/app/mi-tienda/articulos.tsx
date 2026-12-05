@@ -18,6 +18,7 @@ import { supabase } from '@/lib/supabase';
 import { COLORES, colorHex, combinar, ordenarTallas, pct, SISTEMAS_TALLA, sistemaDe } from '@/lib/tienda-form';
 import { validarImagen } from '@/lib/tienda-articulos';
 import { calcLine, money, precioConDescuento } from '@/lib/tienda-pure';
+import { sinCortes } from '@/lib/avisos-tienda';
 
 type Cat = { id: string; nombre: string; activa: boolean };
 type Var = { key: string; id: string | null; talla: string; color: string; cantidad: string; reservada: number };
@@ -63,6 +64,7 @@ export default function MisArticulos() {
               {img ? <Image source={{ uri: img.url }} style={l.thumb} contentFit="cover" accessibilityIgnoresInvertColors /> : <View style={[l.thumb, { backgroundColor: C.sand }]} />}
               <View style={{ flex: 1, gap: 4, minWidth: 0 }}>
                 <Text style={l.name}>{a.nombre}</Text>
+                {a.sku ? <Text style={l.sku} selectable>Código {sinCortes(a.sku)}</Text> : null}
                 <Text style={l.price}>{money(precioConDescuento(a))} <Text style={l.priceNote}>sin ITBIS</Text></Text>
                 <View style={l.metaRow}><Pill label={e.label} tono={e.tono} /><Text style={l.stock}>{stock} disponibles</Text></View>
               </View>
@@ -144,7 +146,7 @@ function Editor({ a, cats, perfil, itbis, onClose, onSaved }: { a: ArticuloPorta
         </View>
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <ScrollView contentContainerStyle={m.page} keyboardShouldPersistTaps="handled">
-            {e ? <Pill label={e.label} tono={e.tono} /> : <Nota>Se guarda como borrador. Con al menos una imagen y existencias, solicita la publicación: MCP930 lo revisa.</Nota>}
+            {e ? <View style={l.estadoRow}><Pill label={e.label} tono={e.tono} />{a?.sku ? <Text style={l.sku} selectable>Código {sinCortes(a.sku)}</Text> : null}</View> : <Nota>Se guarda como borrador. Con al menos una imagen y existencias, solicita la publicación: MCP930 lo revisa.</Nota>}
             {a?.contenido_pendiente ? <Nota>Hay cambios de contenido en revisión. La tienda muestra la versión aprobada; aquí ves tu propuesta.</Nota> : null}
             {a?.revision_estado === 'rechazada' && a.revision_motivo ? <Nota tono="alerta">MCP930 pidió cambios: {a.revision_motivo}</Nota> : null}
             {bloqueado ? <Nota tono="alerta">MCP930 desactivó este artículo: no se puede modificar.</Nota> : null}
@@ -206,6 +208,8 @@ const l = StyleSheet.create({
   card: { backgroundColor: T.white, borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, borderColor: T.line, overflow: 'hidden' },
   main: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 14 },
   thumb: { width: 72, height: 72, borderRadius: 12 },
+  sku: { fontSize: 12.5, fontWeight: '600', color: T.muted, letterSpacing: 0.3, fontVariant: ['tabular-nums'] },
+  estadoRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' },
   name: { fontSize: 17, lineHeight: 22, fontWeight: '600', color: T.charcoal, letterSpacing: -0.2 },
   price: { fontSize: 16, fontWeight: '700', color: T.charcoal, fontVariant: ['tabular-nums'] },
   priceNote: { fontSize: 13, fontWeight: '400', color: T.muted },

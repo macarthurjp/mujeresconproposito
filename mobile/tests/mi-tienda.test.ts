@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { accionesArticulo, cambiosPerfil, datosArticulo, declaracionesPosibles, enFiltro, informePortalCsv, validarArticuloPortal, type LiquidacionPortal, type OperacionPortal } from '../src/lib/mi-tienda.ts';
+import { accionesArticulo, cambiosPerfil, datosArticulo, declaracionesPosibles, enFiltro, informePortalCsv, ordenPdfDeOperacion, validarArticuloPortal, type LiquidacionPortal, type OperacionPortal } from '../src/lib/mi-tienda.ts';
 
 test('Mi Tienda: informe CSV incluye solo datos portal y neutraliza fórmulas', () => {
   const ops = [{ referencia: 'R-1', pedido: 'P-1', fecha: '2026-12-04', estado: 'entregada', estado_pago: 'pagado',
@@ -51,4 +51,23 @@ test('Mi Tienda: cambios de perfil (directos vs revisión, contra lo pendiente)'
   const actual = { nombre_comercial: 'Taller', contacto_email: 'a@b.do', nombre_legal: 'Ana SRL', pais: 'DO', perfil_pendiente: { pais: 'HT' } };
   assert.deepEqual(cambiosPerfil(actual, { nombre_comercial: 'Taller Ana', contacto_email: 'a@b.do', nombre_legal: 'Ana SRL', pais: 'HT' }), { nombre_comercial: 'Taller Ana' });
   assert.deepEqual(cambiosPerfil(actual, { pais: 'LU' }), { pais: 'LU' });
+});
+
+test('recibo PDF del colaborador: solo su parte, con códigos de producto y sin aporte solidario', async () => {
+  const { orderHtml } = await import('../src/lib/tienda-pure.ts');
+  const op = {
+    id: 'op1', referencia: 'MCP-2026-000021-V0001', pedido: 'MCP-2026-000021', fecha: '2026-12-04T20:00:00Z', estado: 'recibida', estado_pago: 'pendiente',
+    venta_neta: 1710, itbis: 307.8, total: 2017.8, aporte: 342, colab_pago_declarado_at: null, colab_entrega_declarada_at: null,
+    colab_cancelacion_solicitada_at: null, colab_reembolso_solicitado_at: null, colab_nota: null,
+    comprador: { nombre: 'Prueba', apellido: 'Aviso', telefono: '+18095579001', whatsapp: true, email: null }, liquidacion: null,
+    lineas: [{ nombre: 'Camiseta «Comunidad MCP930»', sku: 'C0001-2612041200', talla: 'M', color: 'Azul marino', cantidad: 2, precio_unitario: 950, descuento: 190, itbis: 307.8, total: 2017.8, aporte_pct: 20, aporte: 342 }],
+  } as OperacionPortal;
+  const pdf = ordenPdfDeOperacion(op);
+  assert.equal(pdf.numero, 'MCP-2026-000021');
+  assert.equal(pdf.subtotal, 1900); assert.equal(pdf.descuento_total, 190); assert.equal(pdf.total, 2017.8);
+  const html = orderHtml(pdf, null);
+  assert.match(html, /MCP-2026-000021/);
+  assert.match(html, /C0001-2612041200/);                       // código del producto
+  assert.match(html, /2,017\.80/);
+  assert.doesNotMatch(html, /[Aa]porte/);                        // el recibo para el comprador nunca muestra el aporte solidario
 });

@@ -1,6 +1,8 @@
 // Mi Tienda Solidaria (portal del colaborador) en la app: lógica pura (probada con node:test) y llamadas a las funciones
 // tienda_portal_* del servidor. El servidor resuelve el colaborador desde la sesión: la app nunca envía «de quién» son los datos.
 
+import type { OrdenPdf } from './tienda-pure.ts';
+
 export type EstadoArticulo = 'borrador' | 'pendiente' | 'rechazado' | 'publicado' | 'publicado_cambios' | 'retirado' | 'agotado' | 'desactivado';
 export type ArticuloPortal = {
   id: string; sku: string; nombre: string; descripcion: string; categoria_id: string; precio: number; descuento_pct: number; itbis_pct: number; aporte_pct: number | null;
@@ -111,3 +113,16 @@ export function cambiosPerfil(actual: Record<string, unknown>, nuevo: Record<str
 }
 
 export const cents = (n: number) => Math.round(Number(n) * 100);
+
+/** Operación del colaborador → forma del PDF de orden (solo su parte). */
+export function ordenPdfDeOperacion(o: OperacionPortal): OrdenPdf {
+  const lineas = (o.lineas ?? []).map((l) => ({ nombre: l.nombre, sku: l.sku, talla: l.talla, color: l.color, cantidad: l.cantidad,
+    precio_unitario: Number(l.precio_unitario ?? 0), descuento: Number(l.descuento ?? 0), itbis: Number(l.itbis ?? 0), total: Number(l.total) }));
+  return {
+    numero: o.pedido, fecha: o.fecha, estado: o.estado, estado_pago: o.estado_pago, moneda: 'DOP',
+    comprador: { nombre: o.comprador.nombre, apellido: o.comprador.apellido, email: o.comprador.email, telefono: o.comprador.telefono, whatsapp: o.comprador.whatsapp },
+    observaciones: null,
+    subtotal: lineas.reduce((t, l) => t + l.precio_unitario * l.cantidad, 0), descuento_total: lineas.reduce((t, l) => t + l.descuento, 0),
+    itbis_total: Number(o.itbis), total: Number(o.total), lineas,
+  };
+}

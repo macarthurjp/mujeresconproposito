@@ -9,10 +9,12 @@ import { Campo, Entrada, Selector } from '@/components/tienda-form';
 import { T } from '@/components/tienda-ds';
 import { Button } from '@/components/ui';
 import { C } from '@/constants/theme';
-import { declaracionesPosibles, enFiltro, ESTADO_LIQ, ESTADO_OP, ESTADO_PAGO, type FiltroPedido, type OperacionPortal } from '@/lib/mi-tienda';
+import { declaracionesPosibles, enFiltro, ordenPdfDeOperacion, ESTADO_LIQ, ESTADO_OP, ESTADO_PAGO, type FiltroPedido, type OperacionPortal } from '@/lib/mi-tienda';
 import { supabase } from '@/lib/supabase';
 import { formatoTelefono, pct } from '@/lib/tienda-form';
 import { money, whatsappUrl } from '@/lib/tienda-pure';
+import { shareOrderPdf } from '@/lib/tienda';
+import { api } from '@/lib/api';
 import { sinCortes } from '@/lib/avisos-tienda';
 
 const FILTROS: { value: FiltroPedido; label: string }[] = [{ value: '', label: 'Todos' }, { value: 'pago', label: 'Pendientes de pago' }, { value: 'entrega', label: 'Pendientes de entrega' }, { value: 'completados', label: 'Completados' }, { value: 'cancelados', label: 'Cancelados' }];
@@ -67,6 +69,15 @@ function Detalle({ o, onClose, onDone }: { o: OperacionPortal; onClose: () => vo
   const [tipo, setTipo] = useState<keyof typeof DECL | null>(null);
   const [texto, setTexto] = useState('');
   const [busy, setBusy] = useState(false);
+  const [pdf, setPdf] = useState(false);
+  // Recibo de SU parte del pedido (versión para el comprador: sin aporte solidario), compartible por WhatsApp, correo, etc.
+  const compartirPdf = async () => {
+    if (pdf) return; setPdf(true);
+    try {
+      const [cfg] = await Promise.all([api.tiendaConfig().catch(() => null)]);
+      await shareOrderPdf(ordenPdfDeOperacion(o), cfg);
+    } catch (e) { Alert.alert('No se pudo compartir', e instanceof Error ? e.message : 'Inténtalo de nuevo.'); } finally { setPdf(false); }
+  };
   const wa = o.comprador.telefono ? whatsappUrl(o.comprador.nombre, o.pedido, o.comprador.telefono) : null;
   const enviar = async () => {
     if (!tipo || busy) return;
@@ -101,6 +112,7 @@ function Detalle({ o, onClose, onDone }: { o: OperacionPortal; onClose: () => vo
             {(o.lineas ?? []).map((l, i) => <View key={i} style={[x.fila, i > 0 && x.filaSep]}>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={x.lineaNombre}>{l.cantidad}× {l.nombre}</Text>
+                {l.sku ? <Text style={x.sub}>Código {sinCortes(l.sku)}</Text> : null}
                 {l.talla || l.color ? <Text style={x.sub}>{[l.talla && `Talla ${l.talla}`, l.color].filter(Boolean).join(' · ')}</Text> : null}
                 <Text style={x.sub}>Aporte solidario {pct(l.aporte_pct)}</Text>
               </View>
@@ -116,6 +128,7 @@ function Detalle({ o, onClose, onDone }: { o: OperacionPortal; onClose: () => vo
             <Importe label="Aporte solidario" valor={money(o.aporte)} />
             <Importe label="Liquidación" valor={o.liquidacion ? `${sinCortes(o.liquidacion.numero)} · ${ESTADO_LIQ[o.liquidacion.estado] ?? o.liquidacion.estado}` : 'Sin liquidar'} />
           </View>
+          <Button label={pdf ? 'Preparando PDF…' : 'Compartir pedido (PDF)'} icon="document-outline" variant="ghost" onPress={() => void compartirPdf()} />
           {o.colab_nota ? <Nota>Tu nota: {o.colab_nota}</Nota> : null}
           {declaracionesPosibles(o).length ? <View style={m.card}>
             <Text style={m.h3}>Informar a MCP930</Text>
