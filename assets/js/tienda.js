@@ -397,6 +397,12 @@
   // ---------- carga ----------
   async function loadCatalog() { state.catalog = await T.rpc("tienda_catalogo", { p_busqueda: null, p_categoria: null }) || []; }
   async function init() {
+    // Acceso de colaboradoras (como el botón de cuenta de la app): con sesión iniciada, el icono se marca y lleva a Mi Tienda Solidaria.
+    try {
+      const sesion = Object.keys(localStorage).some((k) => /^sb-.+-auth-token$/.test(k) && (() => { try { const v = JSON.parse(localStorage.getItem(k)); return v && v.expires_at && v.expires_at * 1000 > Date.now(); } catch { return false; } })());
+      const acc = $("accountLink");
+      if (acc && sesion) { acc.classList.add("is-signed"); acc.setAttribute("aria-label", "Mi Tienda Solidaria, sesión iniciada"); acc.title = "Mi Tienda Solidaria"; }
+    } catch { /* almacenamiento no disponible */ }
     $("shareStore")?.addEventListener("click", () => compartir("Tienda Solidaria · Mujeres con Propósito", "Piezas hechas por colaboradoras de la comunidad. Cada compra apoya su crecimiento.", enlaceTienda()));
     window.addEventListener("hashchange", abrirArticuloEnlazado);
     $("openCart").addEventListener("click", () => { if (state.step === "done" && !state.ultima) state.step = "cart"; renderCart(); openOverlay("cartOverlay"); });

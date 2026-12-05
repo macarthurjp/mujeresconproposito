@@ -349,3 +349,8 @@ input[type=checkbox][role=switch]:focus-visible { outline:3px solid rgba(166,75,
 @media (max-width:600px) { .t-hero-logo { width:138px; } .t-hero::after { width:140px; height:225px; right:-40px; bottom:-60px; } }
 /* «Ampliar» abajo a la derecha de la foto: arriba lo tapaba la «×» de cerrar en móvil */
 .t-gallery-zoom { top:auto; bottom:10px; }
+
+/* Acceso de colaboradoras (paridad con el botón de cuenta de la app) */
+.t-account-btn { text-decoration:none; }
+.t-account-btn.is-signed { color:var(--wine); border-color:var(--wine); }
+.t-account-btn.is-signed circle:first-child { fill:color-mix(in srgb, var(--wine) 10%, transparent); }
