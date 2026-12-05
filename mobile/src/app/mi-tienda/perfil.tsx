@@ -20,6 +20,8 @@ import { analizarTelefono, errorEmail, formatoTelefono, normalizarEmail, paisTex
 
 type Perfil = Record<string, unknown> & { id: string; nombre_comercial: string; pais: string | null; perfil_pendiente: Record<string, string> | null; perfil_pendiente_at: string | null; perfil_revision_motivo: string | null;
   aporte_modo: string; aporte_pct: number | null; frecuencia_liquidacion: string; moneda: string; correo_acceso: string | null };
+const LOGO_BLANCO = require('@/assets/images/mcp-logo-blanco.png');
+const FLOR_BLANCA = require('@/assets/images/flor-blanca.png');
 const FRECUENCIA: Record<string, string> = { a_demanda: 'A demanda', semanal: 'Semanal', quincenal: 'Quincenal', mensual: 'Mensual', trimestral: 'Trimestral' };
 const s = (v: unknown) => (v == null ? '' : String(v));
 /** Enlace de red social: acepta usuario («@costura»), dominio o URL completa. */
@@ -137,7 +139,9 @@ export default function PerfilColaborador() {
     <ScrollView contentContainerStyle={[m.page, { paddingTop: 0 }]}>
       <View style={h.cabecera}>
         <LinearGradient colors={['#c2685d', '#a64b43', '#7f3530']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={h.portada}>
-          <View style={[h.brillo, { top: -60, right: -40 }]} /><View style={[h.brillo, { width: 120, height: 120, bottom: -50, left: -30 }]} />
+          {/* Marca de Mujeres con Propósito: logotipo blanco y flor de marca de agua (igual que la web) */}
+          <Image source={LOGO_BLANCO} style={h.logoMarca} contentFit="contain" accessible={false} />
+          <Image source={FLOR_BLANCA} style={h.flor} contentFit="contain" accessible={false} />
         </LinearGradient>
         <Pressable accessibilityRole="button" accessibilityLabel={p.logo_url ? 'Cambiar la foto del negocio' : 'Añadir una foto del negocio'} onPress={cambiarFoto} style={h.logoWrap}>
           {p.logo_url ? <Image source={{ uri: s(p.logo_url) }} contentFit="cover" style={h.logo} accessibilityIgnoresInvertColors />
@@ -195,6 +199,8 @@ export default function PerfilColaborador() {
 const h = StyleSheet.create({
   cabecera: { alignItems: 'center', marginHorizontal: -20, marginBottom: 4 },
   portada: { alignSelf: 'stretch', height: 128, overflow: 'hidden' },
+  logoMarca: { position: 'absolute', left: 18, top: 16, width: 112, height: 59, opacity: 0.95 },
+  flor: { position: 'absolute', top: -40, right: -26, width: 150, height: 241, opacity: 0.18, transform: [{ rotate: '-14deg' }] },
   brillo: { position: 'absolute', width: 200, height: 200, borderRadius: 100, backgroundColor: 'rgba(255,255,255,0.10)' },
   logoWrap: { marginTop: -56, borderRadius: 32, boxShadow: '0 10px 26px rgba(41,37,36,0.22)' },
   logo: { width: 112, height: 112, borderRadius: 32, borderWidth: 4, borderColor: '#fff', backgroundColor: '#F4ECE6' },

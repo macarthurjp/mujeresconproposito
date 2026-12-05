@@ -20,6 +20,8 @@ const PAYPAL_QR = 'https://mcp930.org/assets/images/paypal-qr.png';
 const AMOUNTS = [10, 20, 50, 100];
 
 /** Tienda Solidaria destacada: solo si la tienda está activa; con tres artículos reales del catálogo. */
+const FLOR_BLANCA = require('@/assets/images/flor-blanca.png');
+
 const cargarTienda = async () => {
   const [cfg, items] = await Promise.all([api.tiendaConfig(), api.tiendaCatalogo()]);
   if (!cfg?.activa) return null;
@@ -38,8 +40,8 @@ function TiendaDestacada() {
   return (
     <View style={s.store}>
       <LinearGradient colors={['#b85c52', '#93403a', '#5f2723']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-      <View style={[s.storeGlow, { top: -90, right: -60 }]} />
-      <View style={[s.storeGlow, { width: 160, height: 160, bottom: -70, left: -50, opacity: 0.6 }]} />
+      {/* Marca de Mujeres con Propósito: flor blanca de marca de agua (igual que la web) */}
+      <Image source={FLOR_BLANCA} style={s.storeFlor} contentFit="contain" accessible={false} />
       <View style={s.storeTop}>
         <View style={s.storeIcon}><Ionicons name="bag-handle" size={20} color="#fff" /></View>
         <Text style={s.storeEyebrow}>OTRA FORMA DE APOYAR</Text>
@@ -236,6 +238,7 @@ const s = StyleSheet.create({
   card: { marginTop: 22, borderRadius: 20, backgroundColor: '#fff', padding: 16, gap: 12, boxShadow: '0 1px 2px rgba(41,37,36,0.04), 0 8px 24px rgba(41,37,36,0.06)' },
   cardHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   store: { marginTop: 26, borderRadius: 28, overflow: 'hidden', paddingVertical: 20, gap: 8, boxShadow: '0 18px 40px rgba(95,39,35,0.30)' },
+  storeFlor: { position: 'absolute', top: -40, right: -34, width: 160, height: 257, opacity: 0.16, transform: [{ rotate: '-14deg' }] },
   storeGlow: { position: 'absolute', width: 230, height: 230, borderRadius: 115, backgroundColor: 'rgba(255,255,255,0.09)' },
   storeTop: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 20 },
   storeIcon: { width: 36, height: 36, borderRadius: 11, backgroundColor: 'rgba(255,255,255,0.18)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.35)', alignItems: 'center', justifyContent: 'center' },
