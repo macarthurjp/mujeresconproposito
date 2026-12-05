@@ -5,6 +5,18 @@
 
 ## 0. RETOMAR AQUÍ (actualizado el 2026-12-05)
 
+> **TESTFLIGHT INTERNO 1.1.0 (8) — SUBIDO a App Store Connect el 2026-12-05 (app existente `org.mcp930.app`, ASC 6835226346).**
+> - IPA local `~/MCP930-respaldos-tienda/20261205-testflight-preparacion/ipa/MCP930-1.1.0-testflight.ipa` (SHA-256 `44f891f5…401b`),
+>   compilado en local (`eas build --profile testflight --local`) desde `ef9f115`; firma iPhone Distribution (equipo NNM7Q86Q6F, credenciales EAS).
+> - Canal `testflight`, runtime 1.1.0: las OTA de producción (runtime 1.0.0) no le aplican. **No publicar OTA en el canal testflight.**
+> - Backend: SOLO la demostración `~/mcp930-demo` vía Tailscale Serve privado `https://mcs-macbook-pro.tail3b2c0f.ts.net` (tailnet only,
+>   Funnel desactivado) → 127.0.0.1:59321. `src/lib/entorno.ts` impide cualquier recurso a producción en la compilación de pruebas;
+>   el hook `eas-build-pre-install` bloquea compilaciones testflight sin backend HTTPS de demostración.
+> - Demo: 40 URLs de imágenes cambiadas de `http://127.0.0.1:59321` al host Tailscale (respaldo y `REVERTIR.sql` en
+>   `~/MCP930-respaldos-tienda/20261205-testflight-preparacion/demo-antes-tailscale/`). RC8 intacta (20261216100000).
+> - Web: enlace de la tienda en «Donar» oculto salvo `tienda_config.activa = true` (`7c8d000`); la tienda NO está en la web pública.
+> - Para probar: el Mac encendido con la demo y Tailscale; el iPhone con Tailscale conectado. Sin el Mac, la app muestra errores de conexión.
+
 > **M5 · ACEPTACIÓN VISUAL DEFINITIVA DEL REDISEÑO MÓVIL (propietario, 2026-12-05): 31/31 criterios aprobados (100 %), ninguna pantalla rechazada, ninguna observación. Diseño CONGELADO: no rediseñar ni reinterpretar las decisiones visuales aprobadas.**
 > - **Alcance aprobado:** inicio y marca, navegación Liquid Glass, animaciones, colores y tipografía, login, perfil y configuración,
 >   notificaciones, eventos y reuniones, devocionales, galería, destacados, publicaciones, Apóyanos (donar + tienda), catálogo, detalle,
