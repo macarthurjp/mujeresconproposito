@@ -355,13 +355,21 @@
       el("section", { class: "ui-section" }, [el("h3", { class: "ui-section-title", text: "Comprador" }),
         el("dl", { class: "ta-kv" }, [el("dt", { text: "Nombre" }), el("dd", { text: `${c.nombre} ${c.apellido}` }), el("dt", { text: "Teléfono" }), el("dd", {}, [UI.formatoTelefono(c.telefono), wa ? el("a", { href: wa, target: "_blank", rel: "noopener", class: "mt-wa", text: " · WhatsApp" }) : null]),
           c.email ? el("dt", { text: "Correo" }) : null, c.email ? el("dd", { text: c.email }) : null])]),
+      // Como la app: cada artículo en una fila (nombre, código, talla/color y aporte debajo; importe a la derecha) y los importes por filas.
       el("section", { class: "ui-section" }, [el("h3", { class: "ui-section-title", text: "Artículos" }),
-        el("div", { class: "ta-table-wrap" }, [el("table", { class: "ta-table" }, [el("thead", {}, [el("tr", {}, ["Artículo", "Cant.", "Total", "Aporte"].map((h, i) => el("th", { class: i ? "num" : null, text: h })))]),
-          el("tbody", {}, (o.lineas || []).map((l) => el("tr", {}, [el("td", {}, [l.nombre, l.sku ? el("span", { class: "sub", text: `Código ${l.sku}` }) : null, el("span", { class: "sub", text: [l.talla && `Talla ${l.talla}`, l.color].filter(Boolean).join(" · ") })]), el("td", { class: "num", text: String(l.cantidad) }),
-            el("td", { class: "num", text: money(l.total) }), el("td", { class: "num" }, [money(l.aporte), el("span", { class: "sub", text: UI.pct(l.aporte_pct) })])])))])])]),
-      el("section", { class: "ui-section" }, [el("h3", { class: "ui-section-title", text: "Importes" }),
-        el("dl", { class: "ta-kv" }, [el("dt", { text: "Venta neta" }), el("dd", { text: money(o.venta_neta) }), el("dt", { text: "ITBIS" }), el("dd", { text: money(o.itbis) }), el("dt", { text: "Total" }), el("dd", { text: money(o.total) }),
-          el("dt", { text: "Aporte solidario" }), el("dd", { text: money(o.aporte) }), el("dt", { text: "Liquidación" }), el("dd", { text: o.liquidacion ? `${o.liquidacion.numero} · ${(ESTADO_LIQ[o.liquidacion.estado] || [o.liquidacion.estado])[0]}` : "Sin liquidar" })])]),
+        el("div", { class: "mt-lineas" }, (o.lineas || []).map((l) => el("div", { class: "mt-linea" }, [
+          el("div", {}, [el("strong", { text: `${l.cantidad}× ${l.nombre}` }),
+            l.sku ? el("span", { text: `Código ${l.sku}` }) : null,
+            [l.talla && `Talla ${l.talla}`, l.color].filter(Boolean).length ? el("span", { text: [l.talla && `Talla ${l.talla}`, l.color].filter(Boolean).join(" · ") }) : null,
+            el("span", { text: `Aporte solidario ${UI.pct(l.aporte_pct)} · ${money(l.aporte)}` })]),
+          el("span", { class: "mt-linea-imp", text: money(l.total) })])))]),
+      el("section", { class: "ui-section" }, [el("h3", { class: "ui-section-title", text: "Importes de tu parte" }),
+        el("div", { class: "mt-importes" }, [
+          el("div", {}, [el("span", { text: "Venta neta (sin ITBIS)" }), el("span", { text: money(o.venta_neta) })]),
+          el("div", {}, [el("span", { text: "ITBIS" }), el("span", { text: money(o.itbis) })]),
+          el("div", { class: "total" }, [el("span", { text: "Total" }), el("span", { text: money(o.total) })]),
+          el("div", {}, [el("span", { text: "Aporte solidario" }), el("span", { text: money(o.aporte) })]),
+          el("div", {}, [el("span", { text: "Liquidación" }), el("span", { text: o.liquidacion ? `${o.liquidacion.numero} · ${(ESTADO_LIQ[o.liquidacion.estado] || [o.liquidacion.estado])[0]}` : "Sin liquidar" })])])]),
       el("div", { class: "mt-acciones" }, [el("button", { class: "ta-btn small ghost", type: "button", text: "Descargar pedido (PDF)", onclick: () => run(async () => { await T.downloadOrderPdf(ordenPdfDeOperacion(o), null); }) })]),
       o.colab_nota ? el("p", { class: "ta-note", text: `Tu nota: ${o.colab_nota}` }) : null,
       acciones.children.length ? el("p", { class: "muted", text: "Avisos operativos para MCP930: no cambian el estado oficial ni los importes." }) : null, acciones.children.length ? acciones : null]), { wide: true });

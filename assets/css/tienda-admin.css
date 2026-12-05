@@ -441,3 +441,15 @@ h3.ta-h3 { font-size:17px; font-weight:700; margin:28px 0 10px; }
 .mt-av-imp span { font-size:13px; color:var(--muted); }
 .mt-av-imp strong { font-size:15px; color:var(--ink); font-variant-numeric:tabular-nums; }
 .mt-av-acc { font-size:14px; font-weight:600; color:var(--wine); white-space:nowrap; }
+/* Detalle de pedido del portal: filas como la app (sin tabla que se salga de la pantalla) */
+.mt-lineas { display:flex; flex-direction:column; }
+.mt-linea { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; padding:10px 0; border-top:1px solid var(--line); }
+.mt-linea:first-child { border-top:0; padding-top:2px; }
+.mt-linea > div { display:flex; flex-direction:column; gap:2px; min-width:0; }
+.mt-linea strong { font-size:15px; font-weight:600; color:var(--ink); }
+.mt-linea span { font-size:13px; color:var(--muted); }
+.mt-linea-imp { font-size:15px !important; color:var(--ink) !important; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.mt-importes { display:flex; flex-direction:column; gap:8px; }
+.mt-importes > div { display:flex; justify-content:space-between; align-items:baseline; gap:12px; font-size:14.5px; color:#57534e; }
+.mt-importes > div span:last-child { color:var(--ink); font-variant-numeric:tabular-nums; text-align:right; }
+.mt-importes > .total { border-top:1px solid var(--line); padding-top:10px; font-weight:700; font-size:16px; color:var(--ink); }

@@ -88,3 +88,16 @@ def _():
         ("SA", "select count(*) from tienda_notificaciones where tipo = 'interno' and evento = 'nuevo_pedido'", ("val", "1")),
         ("SA", "select total from tienda_orden_vendedores", ("val", "2124.00")),     # el importe financiero no cambia
     ])
+
+
+@test("M5-02  Avisos de aporte: el porcentaje se escribe sin punto final («18 %», nunca «18. %»)")
+def _():
+    # En el harness el colaborador no tiene cuenta vinculada (no se emite aviso): se comprueba la causa raíz en las funciones
+    # que redactan esos avisos y el formateador que usan.
+    return run_scenario(BASE + [
+        ("db", "select count(*) from pg_proc where pronamespace = 'public'::regnamespace and proname like 'tienda\\_%' and proname <> 'tienda_pct_texto' and prosrc like '%trim(to_char(%FM990.99%'", ("val", "0")),
+        ("SA", f"select tienda_articulo_aporte_fijar('{ART_ID}', 18, 'Prueba del formato del porcentaje')", "ok"),
+        ("db", "select count(*) from tienda_notificaciones where titulo ~ '[0-9]\\. %' or cuerpo ~ '[0-9]\\. %'", ("val", "0")),
+        ("db", "select public.tienda_pct_texto(18) || '|' || public.tienda_pct_texto(18.5) || '|' || public.tienda_pct_texto(12.25) || '|' || public.tienda_pct_texto(0.5)", ("val", "18|18.5|12.25|0.5")),
+        ("SA", f"select aporte_pct from tienda_articulos where id = '{ART_ID}'", ("val", "18.00")),     # el porcentaje guardado no cambia de valor
+    ])
