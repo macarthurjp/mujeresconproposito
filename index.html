@@ -621,7 +621,7 @@
       }
     }
   </style>
-  <link rel="stylesheet" href="assets/css/app-parity.css?v=20261210-1" />
+  <link rel="stylesheet" href="assets/css/app-parity.css?v=20261205-tienda-oculta-1" />
 </head>
 <body id="top" class="theme-premium">
 
@@ -1247,7 +1247,7 @@
         </blockquote>
       </div>
 
-      <a class="donate-store-link" href="tienda.html"><i class="fa-solid fa-bag-shopping" aria-hidden="true"></i> <span>Visita nuestra Tienda Solidaria <small>Cada compra apoya a la comunidad</small></span></a>
+      <a class="donate-store-link" href="tienda.html" hidden><i class="fa-solid fa-bag-shopping" aria-hidden="true"></i> <span>Visita nuestra Tienda Solidaria <small>Cada compra apoya a la comunidad</small></span></a>
 
       <p class="donate-subtitle">Elige un monto para continuar</p>
 
@@ -1616,6 +1616,16 @@
   <script src="https://cdn.jsdelivr.net/npm/intl-tel-input@24.8.2/build/js/intlTelInputWithUtils.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="assets/js/supabase.js?v=20261122-sin-lista-1"></script>
+  <script>
+    // Tienda Solidaria: el acceso desde «Donar» solo aparece si la tienda está ACTIVA en el backend (tienda_config.activa,
+    // false por defecto). Sin la tienda desplegada o con error, permanece oculto. Los pedidos los rechaza además el servidor.
+    (function mostrarAccesoTienda() {
+      var link = document.querySelector(".donate-store-link");
+      var client = window.McpSupabase && window.McpSupabase.getSupabaseBrowserClient();
+      if (!link || !client) return;
+      client.rpc("tienda_publica_config").then(function (r) { if (r && !r.error && r.data && r.data.activa === true) link.hidden = false; }, function () {});
+    })();
+  </script>
   <script src="assets/js/schedule.js?v=20261114-1"></script>
   <script src="assets/js/meetings.js?v=20261116-ci-1"></script>
   <script src="assets/js/event-signup.js?v=20261120-maps-1"></script>
