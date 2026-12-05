@@ -397,7 +397,7 @@
   // ---------- carga ----------
   async function loadCatalog() { state.catalog = await T.rpc("tienda_catalogo", { p_busqueda: null, p_categoria: null }) || []; }
   async function init() {
-    $("shareStore")?.addEventListener("click", () => compartir("Tienda Solidaria · Mujeres con Propósito", "Piezas hechas por colaboradores de la comunidad. Cada compra apoya su crecimiento.", enlaceTienda()));
+    $("shareStore")?.addEventListener("click", () => compartir("Tienda Solidaria · Mujeres con Propósito", "Piezas hechas por colaboradoras de la comunidad. Cada compra apoya su crecimiento.", enlaceTienda()));
     window.addEventListener("hashchange", abrirArticuloEnlazado);
     $("openCart").addEventListener("click", () => { if (state.step === "done" && !state.ultima) state.step = "cart"; renderCart(); openOverlay("cartOverlay"); });
     $("closeCart").addEventListener("click", () => closeOverlay("cartOverlay"));

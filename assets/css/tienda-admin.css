@@ -319,7 +319,7 @@ h3.ta-h3 { font-size:17px; font-weight:700; margin:28px 0 10px; }
 
 /* ---------- Mi Tienda Solidaria (portal del colaborador): mismas piezas de la administración ---------- */
 .mitienda .mt-hero { display:flex; align-items:center; gap:16px; margin:4px 0 20px; }
-.mitienda .mt-hero h1 { margin:0; font-family:"Cormorant Garamond", Georgia, serif; font-size:clamp(26px,3vw,34px); font-weight:600; color:var(--ink); line-height:1.1; }
+.mitienda .mt-hero h1 { margin:0; font-family:Georgia, "Times New Roman", serif; font-size:clamp(24px,3vw,31px); font-weight:400; color:var(--ink); line-height:1.1; }
 .mitienda .mt-hero p { margin:6px 0 0; display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
 .mt-logo { width:56px; height:56px; border-radius:16px; object-fit:cover; background:var(--band); border:1px solid var(--line); flex:none; }
 .mt-logo.ph { display:grid; place-items:center; font-weight:700; font-size:22px; color:var(--wine); background:var(--blush); }
@@ -388,7 +388,7 @@ h3.ta-h3 { font-size:17px; font-weight:700; margin:28px 0 10px; }
 .mt-p-cab { position:relative; display:flex; flex-direction:column; align-items:center; text-align:center; background:#fff; border:1px solid var(--line); border-radius:24px; overflow:hidden; padding:0 20px 22px; margin:0 0 18px; }
 .mt-p-portada { align-self:stretch; height:128px; margin:0 -20px; background:linear-gradient(135deg,#c2685d 0%,#a64b43 55%,#7f3530 100%); position:relative; overflow:hidden; }
 .mt-p-portada::before, .mt-p-portada::after { content:""; position:absolute; border-radius:50%; background:rgba(255,255,255,.10); }
-.mt-p-portada::before { width:200px; height:200px; top:-60px; right:-40px; } .mt-p-portada::after { width:120px; height:120px; bottom:-50px; left:-30px; }
+.mt-p-portada::before { width:150px; height:240px; top:-40px; right:-26px; border-radius:0; background:url("../../brand/icono/flor-blanca.svg") center/contain no-repeat; opacity:.18; transform:rotate(-14deg); } .mt-p-portada::after { width:120px; height:120px; bottom:-50px; left:-30px; }
 .mt-p-foto { position:relative; margin-top:-56px; width:112px; height:112px; border-radius:32px; border:4px solid #fff; background:#F4ECE6; padding:0; cursor:pointer; box-shadow:0 10px 26px rgba(41,37,36,.22); overflow:visible; }
 .mt-p-foto img { width:100%; height:100%; object-fit:cover; border-radius:28px; display:block; }
 .mt-p-ini { width:100%; height:100%; border-radius:28px; display:grid; place-items:center; background:var(--wine); color:#fff; font-size:38px; font-weight:700; }
@@ -453,3 +453,7 @@ h3.ta-h3 { font-size:17px; font-weight:700; margin:28px 0 10px; }
 .mt-importes > div { display:flex; justify-content:space-between; align-items:baseline; gap:12px; font-size:14.5px; color:#57534e; }
 .mt-importes > div span:last-child { color:var(--ink); font-variant-numeric:tabular-nums; text-align:right; }
 .mt-importes > .total { border-top:1px solid var(--line); padding-top:10px; font-weight:700; font-size:16px; color:var(--ink); }
+.mt-p-logo { position:absolute; left:18px; top:16px; width:112px; height:auto; opacity:.95; z-index:1; }
+/* Ficha del colaborador (administración): flor de marca de agua en la cabecera con color */
+.ta-vendor-profile-hero { position:relative; overflow:hidden; isolation:isolate; }
+.ta-vendor-profile-hero::after { content:""; position:absolute; z-index:-1; right:-30px; bottom:-56px; width:150px; height:240px; background:url("../../brand/icono/flor-vino.svg") center/contain no-repeat; opacity:.08; transform:rotate(-14deg); pointer-events:none; }

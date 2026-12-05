@@ -523,7 +523,7 @@
     const acciones = [wa && ["chat", "WhatsApp", `https://wa.me/${wa}`], p.contacto_email && ["mail", "Correo", `mailto:${p.contacto_email}`],
       redes.instagram && ["camera", "Instagram", urlRed(redes.instagram, "https://instagram.com/")], redes.facebook && ["user", "Facebook", urlRed(redes.facebook, "https://facebook.com/")],
       redes.web && ["globe", "Web", urlRed(redes.web, "https://")]].filter(Boolean);
-    const cabecera = el("div", { class: "mt-p-cab" }, [el("div", { class: "mt-p-portada", "aria-hidden": "true" }), foto, archivo,
+    const cabecera = el("div", { class: "mt-p-cab" }, [el("div", { class: "mt-p-portada", "aria-hidden": "true" }, [el("img", { class: "mt-p-logo", src: "brand/logo/mcp-logo-blanco.svg", alt: "" })]), foto, archivo,
       el("h2", { class: "mt-p-nombre", text: p.nombre_comercial }),
       el("div", { class: "mt-p-meta" }, [p.codigo ? el("span", { class: "mt-p-cod", text: p.codigo }) : null, el("span", { class: `mt-p-estado${p.activo ? "" : " off"}`, text: p.activo ? "Colaborador activo" : "Inactivo en la tienda" })]),
       p.descripcion_comercial ? el("p", { class: "mt-p-desc", text: p.descripcion_comercial }) : null,

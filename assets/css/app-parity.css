@@ -784,7 +784,7 @@ html body.theme-premium[class] .invitee-details i { font-size: 11px; }
 #donateModal .donate-store[hidden] { display: none; }
 #donateModal .donate-store { position: relative; overflow: hidden; margin: 0 0 18px; padding: 20px 0; border-radius: 28px; color: #fff; background: linear-gradient(135deg, #b85c52 0%, #93403a 55%, #5f2723 100%); box-shadow: 0 18px 40px rgba(95, 39, 35, .30); }
 #donateModal .donate-store::before, #donateModal .donate-store::after { content: ""; position: absolute; border-radius: 50%; background: rgba(255,255,255,.09); pointer-events: none; }
-#donateModal .donate-store::before { width: 230px; height: 230px; top: -90px; right: -60px; }
+#donateModal .donate-store::before { width: 170px; height: 272px; top: -46px; right: -38px; border-radius: 0; background: url("../../brand/icono/flor-blanca.svg") center/contain no-repeat; opacity: .16; transform: rotate(-14deg); }
 #donateModal .donate-store::after { width: 160px; height: 160px; bottom: -70px; left: -50px; opacity: .6; }
 #donateModal .donate-store-top { display: flex; align-items: center; gap: 10px; padding: 0 20px; }
 #donateModal .donate-store-icon { width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; background: rgba(255,255,255,.18); border: 1px solid rgba(255,255,255,.35); }
