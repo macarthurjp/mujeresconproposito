@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { GiveHeader } from '@/components/prayer-card';
+import { StoreImage } from '@/components/tienda-ds';
 import { Screen, tapFeedback, useAsync } from '@/components/ui';
 import { C, sans, serif } from '@/constants/theme';
 import { api, type CuentaAporte } from '@/lib/api';
@@ -51,7 +52,7 @@ function TiendaDestacada() {
           {destacados.map((p) => (
             <Pressable key={p.id} accessibilityRole="button" accessibilityLabel={`${p.nombre}, ${p.precio}`} onPress={() => abrir(`/tienda/${p.id}`)}
               style={({ pressed }) => [s.prod, pressed && { transform: [{ scale: 0.97 }] }]}>
-              <Image source={{ uri: p.foto }} style={s.prodFoto} contentFit="cover" accessibilityIgnoresInvertColors />
+              <StoreImage uri={p.foto} style={s.prodFoto} iconSize={22} />
               {p.oferta ? <View style={s.prodOferta}><Text style={s.prodOfertaText}>Oferta</Text></View> : null}
               <View style={s.prodInfo}>
                 <Text style={s.prodNombre}>{p.nombre}</Text>

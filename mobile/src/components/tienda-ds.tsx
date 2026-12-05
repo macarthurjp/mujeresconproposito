@@ -50,7 +50,11 @@ export function StoreImage({ uri, style, label, iconSize = 30 }: { uri?: string 
   const ok = !!uri && !failed;
   return (
     <View style={[{ backgroundColor: T.sand, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }, style]} accessible={!!label} accessibilityLabel={label} accessibilityRole={label ? 'image' : undefined}>
-      {ok ? <Image source={{ uri: uri! }} style={StyleSheet.absoluteFill} contentFit="cover" transition={180} onError={() => setFailed(true)} />
+      {ok ? <>
+        {/* La foto completa, sin recortes; detrás, la misma foto ampliada y difuminada para que el espacio libre tome sus colores. */}
+        <Image source={{ uri: uri! }} style={[StyleSheet.absoluteFill, { transform: [{ scale: 1.35 }], opacity: 0.85 }]} contentFit="cover" blurRadius={28} accessible={false} />
+        <Image source={{ uri: uri! }} style={StyleSheet.absoluteFill} contentFit="contain" transition={180} onError={() => setFailed(true)} />
+      </>
         : <Image source={MARK} style={{ width: iconSize * 1.6, height: iconSize * 1.6, opacity: 0.35, borderRadius: iconSize / 2 }} contentFit="cover" />}
     </View>
   );

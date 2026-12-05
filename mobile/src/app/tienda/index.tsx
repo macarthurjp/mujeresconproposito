@@ -91,7 +91,7 @@ export default function Tienda() {
 
   return (
     <>
-      <Stack.Screen options={{ headerTitle: () => <BrandTitle title="Tienda Solidaria" subtitle="MCP930" compact={width < 390} />,
+      <Stack.Screen options={{ headerTitle: () => <BrandTitle title="Tienda Solidaria" subtitle="MCP930" compact={width < 430} />,
         headerLeft: () => <HomeButton onPress={() => router.navigate('/(tabs)')} />, headerRight: () => (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
           <ShareButton label="Compartir la tienda" onPress={() => void compartirTienda()} />
