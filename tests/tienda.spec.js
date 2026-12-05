@@ -126,13 +126,16 @@ test("orden: valida datos, no envía importes y no se duplica con varios clics",
   await page.locator("#openCart").click();
   await page.getByRole("button", { name: "Procesar orden" }).click();
   await expect(page.getByText("no constituye una confirmación de pago")).toBeVisible();
-  await page.getByRole("button", { name: /Confirmar orden/ }).click();
-  // Rediseño UX: cada error aparece junto a su campo (nombre, apellido y teléfono obligatorios).
-  await expect(page.locator(".ui-field-error", { hasText: "Este campo es obligatorio." })).toHaveCount(3);
-  await expect(page.getByText("Debes aceptar la política de privacidad.")).toBeVisible();
+  // Como en la app (revisión del propietario): «Confirmar orden» queda desactivado hasta completar los datos y se indica qué falta.
+  await expect(page.getByRole("button", { name: /Confirmar orden/ })).toBeDisabled();
+  await expect(page.locator("#faltaOrden")).toHaveText("Falta: nombre, apellido, teléfono, privacidad");
   expect(calls.orders).toHaveLength(0);
   await page.locator("#f_nombre").fill("Ana");
   await page.locator("#f_apellido").fill("Pérez");
+  // Número completo pero no válido para República Dominicana: se explica en el campo y la barra pide revisarlo.
+  await page.locator("#f_telefono").fill("(258) 465-4828");
+  await expect(page.locator(".ui-field-error", { hasText: "809, 829 u 849" })).toBeVisible();
+  await expect(page.locator("#faltaOrden")).toContainText("Revisa: teléfono");
   await page.locator("#f_telefono").fill("+1 809 555 0100");
   await page.locator("#f_whatsapp").check();
   await page.locator("#f_priv").check();
@@ -243,22 +246,25 @@ test("RC6: el colaborador se ve en el catálogo y en el detalle", async ({ page 
   await expect(page.getByText("Ofrecido por Cerámica Luz")).toBeVisible();
 });
 
-test("RC6: un carrito con dos colaboradores se agrupa, avisa y la confirmación lista una referencia por colaborador; el PDF se genera", async ({ page }) => {
+test("RC6: un carrito con dos colaboradores se agrupa, avisa de una sola orden y la confirmación muestra próximos pasos y total; el PDF se genera", async ({ page }) => {
   const calls = await setup(page, { multi: true });
   await page.goto("/tienda.html");
   await addCamiseta(page);
   await page.getByRole("button", { name: /^Taza solidaria/ }).click();
   await page.getByRole("button", { name: "Agregar al carrito" }).click();
   await page.locator("#openCart").click();
-  await expect(page.locator("#multiVendedor")).toContainText("2 colaboradores");
+  await expect(page.locator("#multiVendedor")).toContainText("Una sola orden");            // simplificado como en la app
+  await expect(page.locator("#multiVendedor")).toContainText("Te contactaremos");
   await expect(page.locator(".t-vendor-head")).toHaveText([/Cerámica Luz/, /Taller Ana/]);
   await page.getByRole("button", { name: "Procesar orden" }).click();
   await page.locator("#f_nombre").fill("Ana"); await page.locator("#f_apellido").fill("Pérez"); await page.locator("#f_telefono").fill("+1 809 555 0100");
   await page.locator("#f_priv").check();
   await page.waitForFunction(() => !!window.__tsCb);
   await page.locator("#submitOrder").click();
-  await expect(page.locator("#operacionesOrden")).toContainText("Taller Ana");
-  await expect(page.locator("#operacionesOrden")).toContainText("MCP-2026-000124-V0002");
+  // Confirmación simplificada (el comprador no necesita la lista de colaboradores): próximos pasos y total del pedido.
+  await expect(page.locator(".t-next")).toContainText("Te contactaremos");
+  await expect(page.locator(".t-done-total")).toContainText("Total del pedido");
+  await expect(page.locator("#operacionesOrden")).toHaveCount(0);
   // Un solo pedido con todas las líneas; el servidor lo divide por colaborador.
   expect(calls.orders).toHaveLength(1);
   expect(calls.orders[0].items).toHaveLength(2);

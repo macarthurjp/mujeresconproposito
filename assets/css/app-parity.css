@@ -779,9 +779,31 @@ html body.theme-premium[class] .invitee-details i { font-size: 11px; }
 .es-facts .es-map-link:hover span { text-decoration: underline; }
 
 /* Tienda Solidaria: acceso desde el modal de donación */
-#donateModal .donate-store-link { display: flex; align-items: center; gap: 12px; margin: 0 0 16px; padding: 12px 16px; border: 1px solid #e8c9c4; border-radius: 14px; background: #fdf3f1; color: #a64b43; font-weight: 700; text-decoration: none; }
-#donateModal .donate-store-link:hover, #donateModal .donate-store-link:focus-visible { background: #f8e4e0; outline: 2px solid #a64b43; outline-offset: 2px; }
-#donateModal .donate-store-link[hidden] { display: none; } /* oculto mientras la tienda no esté activa */
-#donateModal .donate-store-link small { display: block; font-weight: 500; color: #6b4a46; }
-#donateModal .donate-store-link > span { flex: 1; }
-#donateModal .donate-store-link::after { content: ""; flex: 0 0 auto; width: 8px; height: 8px; border-right: 2px solid #a64b43; border-top: 2px solid #a64b43; transform: rotate(45deg); margin-right: 4px; } /* lleva a otra página */
+
+/* Tienda Solidaria en «Donar»: misma tarjeta que «Apóyanos» en la app (solo visible si la tienda está activa) */
+#donateModal .donate-store[hidden] { display: none; }
+#donateModal .donate-store { position: relative; overflow: hidden; margin: 0 0 18px; padding: 20px 0; border-radius: 28px; color: #fff; background: linear-gradient(135deg, #b85c52 0%, #93403a 55%, #5f2723 100%); box-shadow: 0 18px 40px rgba(95, 39, 35, .30); }
+#donateModal .donate-store::before, #donateModal .donate-store::after { content: ""; position: absolute; border-radius: 50%; background: rgba(255,255,255,.09); pointer-events: none; }
+#donateModal .donate-store::before { width: 230px; height: 230px; top: -90px; right: -60px; }
+#donateModal .donate-store::after { width: 160px; height: 160px; bottom: -70px; left: -50px; opacity: .6; }
+#donateModal .donate-store-top { display: flex; align-items: center; gap: 10px; padding: 0 20px; }
+#donateModal .donate-store-icon { width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; background: rgba(255,255,255,.18); border: 1px solid rgba(255,255,255,.35); }
+#donateModal .donate-store-eyebrow { flex: 1; font-size: 11.5px; font-weight: 700; letter-spacing: 1.1px; text-transform: uppercase; color: rgba(255,255,255,.85); }
+#donateModal .donate-store-count { padding: 4px 10px; border-radius: 13px; font-size: 12.5px; font-weight: 600; background: rgba(255,255,255,.16); border: 1px solid rgba(255,255,255,.3); }
+#donateModal .donate-store-title { margin: 14px 20px 6px; font-family: "Playfair Display", Georgia, serif !important; font-weight: 500; font-size: 30px; line-height: 1.15; color: #fff; }
+#donateModal .donate-store-copy { margin: 0 20px; font-size: 15px; line-height: 1.4; color: rgba(255,255,255,.88); }
+#donateModal .donate-store-rail { display: flex; gap: 10px; overflow-x: auto; padding: 14px 20px 6px; scroll-padding-inline: 20px; scroll-snap-type: x mandatory; scrollbar-width: none; }
+#donateModal .donate-store-rail::-webkit-scrollbar { display: none; }
+#donateModal .donate-store-prod { flex: 0 0 138px; scroll-snap-align: start; display: flex; flex-direction: column; background: #fff; border-radius: 18px; overflow: hidden; text-decoration: none; color: #292524; box-shadow: 0 8px 20px rgba(40,12,10,.25); }
+#donateModal .donate-store-photo { position: relative; display: block; aspect-ratio: 1/1; overflow: hidden; background: #F4ECE6; }
+#donateModal .donate-store-photo img { position: relative; width: 100%; height: 100%; object-fit: contain; display: block; }
+#donateModal .donate-store-photo img.bg { position: absolute; inset: 0; object-fit: cover; filter: blur(22px) saturate(1.25); transform: scale(1.35); opacity: .85; }
+#donateModal .donate-store-offer { position: absolute; top: 8px; left: 8px; padding: 3px 8px; border-radius: 11px; font-size: 11.5px; font-weight: 700; background: #a64b43; color: #fff; }
+#donateModal .donate-store-name { padding: 10px 10px 2px; font-size: 13.5px; line-height: 1.25; font-weight: 600; min-height: 34px; }
+#donateModal .donate-store-price { padding: 0 10px 10px; font-size: 14px; font-weight: 700; color: #a64b43; }
+#donateModal .donate-store-more { flex: 0 0 104px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; border-radius: 18px; color: #fff; text-decoration: none; font-weight: 600; font-size: 14px; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.35); }
+#donateModal .donate-store-more span { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,.2); }
+#donateModal .donate-store-values { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 20px 0; }
+#donateModal .donate-store-values span { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 14px; font-size: 12.5px; font-weight: 600; background: rgba(255,255,255,.13); }
+#donateModal .donate-store-link { position: relative; display: flex; align-items: center; justify-content: center; gap: 8px; height: 50px; margin: 16px 20px 0; border-radius: 25px; background: #fff; color: #93403a; font-weight: 700; font-size: 16px; text-decoration: none; }
+#donateModal .donate-store-link:focus-visible, #donateModal .donate-store-prod:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }

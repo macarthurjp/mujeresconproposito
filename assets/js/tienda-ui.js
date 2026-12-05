@@ -193,6 +193,7 @@
     input.addEventListener("input", (e) => { if (e.inputType && e.inputType.startsWith("delete")) return; reformat(); });
     wrap.append(prefijo, input); shortLabel();
     wrap.analizar = () => { const v = input.value.trim(); return analizarTelefono(v.startsWith("+") ? v : (v ? `${dial()} ${v}` : ""), cc); };
+    wrap.pais = () => cc;                                   // país elegido (para mensajes de ayuda)
     wrap.input = input; wrap.id = ""; input.id = nextId("tel");
     return wrap;
   }

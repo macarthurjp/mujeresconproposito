@@ -621,7 +621,7 @@
       }
     }
   </style>
-  <link rel="stylesheet" href="assets/css/app-parity.css?v=20261205-tienda-oculta-1" />
+  <link rel="stylesheet" href="assets/css/app-parity.css?v=20261205-tienda-tarjeta-1" />
 </head>
 <body id="top" class="theme-premium">
 
@@ -1247,7 +1247,14 @@
         </blockquote>
       </div>
 
-      <a class="donate-store-link" href="tienda.html" hidden><i class="fa-solid fa-bag-shopping" aria-hidden="true"></i> <span>Visita nuestra Tienda Solidaria <small>Cada compra apoya a la comunidad</small></span></a>
+      <div class="donate-store" id="donateStore" hidden role="region" aria-labelledby="donateStoreTitle">
+        <div class="donate-store-top"><span class="donate-store-icon" aria-hidden="true"><i class="fa-solid fa-bag-shopping"></i></span><span class="donate-store-eyebrow">Otra forma de apoyar</span><span class="donate-store-count" id="donateStoreCount" hidden></span></div>
+        <div class="donate-store-title" id="donateStoreTitle" role="heading" aria-level="3">Tienda Solidaria</div>
+        <div class="donate-store-copy">Piezas hechas por colaboradores de la comunidad. Cada compra impulsa su crecimiento.</div>
+        <div class="donate-store-rail" id="donateStoreRail" role="list" aria-label="Algunas piezas de la tienda"></div>
+        <div class="donate-store-values"><span><i class="fa-solid fa-heart" aria-hidden="true"></i> Aporte solidario en cada compra</span><span><i class="fa-solid fa-people-group" aria-hidden="true"></i> Hecho por la comunidad</span></div>
+        <a class="donate-store-link" href="tienda.html">Visitar la tienda <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+      </div>
 
       <p class="donate-subtitle">Elige un monto para continuar</p>
 
@@ -1620,10 +1627,36 @@
     // Tienda Solidaria: el acceso desde «Donar» solo aparece si la tienda está ACTIVA en el backend (tienda_config.activa,
     // false por defecto). Sin la tienda desplegada o con error, permanece oculto. Los pedidos los rechaza además el servidor.
     (function mostrarAccesoTienda() {
-      var link = document.querySelector(".donate-store-link");
+      // Igual que la tarjeta de «Apóyanos» en la app: solo si el backend declara la tienda ACTIVA; con piezas reales del catálogo.
+      var card = document.getElementById("donateStore");
       var client = window.McpSupabase && window.McpSupabase.getSupabaseBrowserClient();
-      if (!link || !client) return;
-      client.rpc("tienda_publica_config").then(function (r) { if (r && !r.error && r.data && r.data.activa === true) link.hidden = false; }, function () {});
+      if (!card || !client) return;
+      var dinero = function (n) { return "RD$ " + Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+      client.rpc("tienda_publica_config").then(function (r) {
+        if (!r || r.error || !r.data || r.data.activa !== true) return;
+        card.hidden = false;
+        return client.rpc("tienda_catalogo", { p_busqueda: null, p_categoria: null }).then(function (c) {
+          var items = (c && !c.error && Array.isArray(c.data)) ? c.data : [];
+          var count = document.getElementById("donateStoreCount");
+          if (items.length) { count.textContent = items.length + " piezas"; count.hidden = false; }
+          var rail = document.getElementById("donateStoreRail");
+          items.filter(function (a) { return !a.agotado && a.imagenes && a.imagenes.length; }).slice(0, 6).forEach(function (a) {
+            var img = (a.imagenes.find(function (i) { return i.principal; }) || a.imagenes[0]).url;
+            var precio = Math.round(Number(a.precio) * (1 - Number(a.descuento_pct || 0) / 100) * 100) / 100;
+            var item = document.createElement("a"); item.className = "donate-store-prod"; item.href = "tienda.html#articulo=" + encodeURIComponent(a.id); item.setAttribute("role", "listitem");
+            var foto = document.createElement("span"); foto.className = "donate-store-photo";
+            var bg = document.createElement("img"); bg.src = img; bg.alt = ""; bg.setAttribute("aria-hidden", "true"); bg.className = "bg"; bg.loading = "lazy";
+            var im = document.createElement("img"); im.src = img; im.alt = ""; im.loading = "lazy";
+            foto.append(bg, im);
+            if (Number(a.descuento_pct) > 0) { var of = document.createElement("span"); of.className = "donate-store-offer"; of.textContent = "Oferta"; foto.append(of); }
+            var nom = document.createElement("span"); nom.className = "donate-store-name"; nom.textContent = a.nombre;
+            var pr = document.createElement("span"); pr.className = "donate-store-price"; pr.textContent = dinero(precio);
+            item.append(foto, nom, pr); rail.append(item);
+          });
+          if (rail.children.length) { var mas = document.createElement("a"); mas.className = "donate-store-more"; mas.href = "tienda.html"; mas.setAttribute("role", "listitem"); mas.innerHTML = '<span aria-hidden="true"><i class="fa-solid fa-arrow-right"></i></span>Ver todo'; rail.append(mas); }
+          else rail.remove();
+        });
+      }, function () {});
     })();
   </script>
   <script src="assets/js/schedule.js?v=20261114-1"></script>

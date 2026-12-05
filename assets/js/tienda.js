@@ -23,13 +23,18 @@
   const variantOf = (a, vid) => a.variantes.find((v) => v.id === vid);
   function mainImage(a) { return (a.imagenes && a.imagenes[0] && a.imagenes[0].url) || ""; }
   function productImage(url, alt, cls, loading = "lazy") {
-    if (!url) return el("div", { class: `${cls} t-image-empty`, role: "img", "aria-label": alt ? `${alt}: imagen no disponible` : "Imagen no disponible", text: "Imagen no disponible" });
+    const vacio = () => el("div", { class: `${cls} t-image-empty`, role: "img", "aria-label": alt ? `${alt}: imagen no disponible` : "Imagen no disponible", text: "Imagen no disponible" });
+    if (!url) return vacio();
     const img = el("img", { class: cls, src: url, alt, loading, decoding: "async" });
-    img.addEventListener("error", () => { const blank = el("div", { class: `${cls} t-image-empty`, role: "img", "aria-label": `${alt || "Artículo"}: imagen no disponible`, text: "Imagen no disponible" }); img.replaceWith(blank); }, { once: true });
+    // Fotos que no llenan el marco cuadrado (tarjeta y foto principal): detrás, la misma imagen ampliada y difuminada,
+    // para que el espacio libre tome los colores de la propia foto.
+    const conFondo = cls === "t-card-img" || cls === "t-gallery-main";
+    const nodo = conFondo ? el("div", { class: `t-imgfill t-imgfill-${cls}` }, [el("img", { class: "t-imgfill-bg", src: url, alt: "", "aria-hidden": "true", loading, decoding: "async" }), img]) : img;
+    img.addEventListener("error", () => nodo.replaceWith(vacio()), { once: true });
     // Los datos sintéticos de QA pueden contener un GIF de 1×1 que carga sin error,
     // pero no es una fotografía. Trátalo igual que una imagen ausente.
     img.addEventListener("load", () => { if (img.naturalWidth <= 1 || img.naturalHeight <= 1) img.dispatchEvent(new Event("error")); }, { once: true });
-    return img;
+    return nodo;
   }
   function toast(message) {
     const node = $("toast"); node.textContent = message; node.hidden = false;
@@ -93,6 +98,24 @@
     });
   }
 
+  // ---------- compartir (tienda y artículo) ----------
+  const SHARE_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 15V3m0 0L8 7m4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>';
+  function botonCompartir(label, onclick) {
+    const b = el("button", { class: "t-icon-btn", type: "button", "aria-label": label, title: label, onclick });
+    b.innerHTML = SHARE_ICON; return b;
+  }
+  const enlaceTienda = () => `${location.origin}${location.pathname}`;
+  const enlaceArticulo = (id) => `${enlaceTienda()}#articulo=${encodeURIComponent(id)}`;
+  async function compartir(title, text, url) {
+    if (navigator.share) { try { await navigator.share({ title, text, url }); return; } catch (e) { if (e && e.name === "AbortError") return; } }
+    try { await navigator.clipboard.writeText(url); toast("Enlace copiado"); } catch (_) { window.prompt("Copia este enlace:", url); }
+  }
+  /** Abre el artículo enlazado (tienda.html#articulo=<id>) si existe en el catálogo publicado. */
+  function abrirArticuloEnlazado() {
+    const m = /^#articulo=([\w-]+)$/.exec(location.hash || "");
+    if (m && byId(decodeURIComponent(m[1]))) openProduct(decodeURIComponent(m[1]));
+  }
+
   // ---------- detalle ----------
   function openProduct(id) {
     const a = byId(id); if (!a) return;
@@ -137,7 +160,8 @@
           imgs.length > 1 ? el("div", { class: "t-thumbs", role:"group", "aria-label":"Elegir fotografía" }, imgs.map((im, i) => el("button", { class: "t-thumb", type: "button", "aria-label": `Foto ${i + 1}`, "aria-current": String(i === sel.img), onclick: () => { sel.img = i; draw(); } }, [productImage(im.url, "", "t-thumb-img")]))) : null,
         ]),
         el("div", {}, [
-          el("h2", { id: "productTitle", text: a.nombre }),
+          el("div", { class: "t-detail-head" }, [el("h2", { id: "productTitle", text: a.nombre }),
+            botonCompartir("Compartir este artículo", () => compartir(`${a.nombre} · ${T.money(T.precioConDescuento(a), state.config)}`, "Tienda Solidaria · Mujeres con Propósito", enlaceArticulo(a.id)))]),
           a.vendedor && a.vendedor.nombre ? el("p", { class: "t-vendor", text: `Ofrecido por ${a.vendedor.nombre}` }) : null,
           el("div", { class: "t-price" }, [el("strong", { style: "font-size:24px", text: T.money(T.precioConDescuento(a), state.config) }),
             Number(a.descuento_pct) > 0 ? el("s", { text: T.money(a.precio, state.config) }) : null,
@@ -146,12 +170,14 @@
           el("p", { class: "desc", text: a.descripcion }),
           tallas.length ? optionGroup("Talla", "talla", tallas) : null,
           colores.length ? optionGroup("Color", "color", colores) : null,
-          a.agotado ? null : el("div", { class: "t-field" }, [el("span", { class: "lbl", text: "Cantidad" }),
+          a.agotado ? null : el("div", { class: "t-field t-qty-block" }, [el("span", { class: "lbl", text: "Cantidad" }),
             el("div", { class: "t-qty" }, [
               el("button", { type: "button", "aria-label": "Menos", disabled: sel.qty <= 1, text: "−", onclick: () => { sel.qty--; draw(); } }),
               el("span", { "aria-live": "polite", text: String(sel.qty) }),
-              el("button", { type: "button", "aria-label": "Más", disabled: sel.qty >= max, text: "+", onclick: () => { sel.qty++; draw(); } })])]),
-          status ? el("p", { class: "t-hint", role: "status", text: status }) : null,
+              el("button", { type: "button", "aria-label": "Más", disabled: sel.qty >= max, text: "+", onclick: () => { sel.qty++; draw(); } })]),
+            v && max > 0 && !status ? el("p", { class: "t-qty-left", text: `${max} disponibles` }) : null,
+            status ? el("p", { class: "t-hint t-qty-left", role: "status", text: status }) : null]),
+          a.agotado && status ? el("p", { class: "t-hint", role: "status", text: status }) : null,
           el("div", { style: "margin-top:16px" }, [el("button", { class: "t-btn", type: "button", disabled: a.agotado || !v || max < 1, text: a.agotado ? "Agotado" : "Agregar al carrito",
             onclick: () => { addToCart(a, v, sel.qty); closeOverlay("productOverlay"); } })]),
         ]),
@@ -191,7 +217,8 @@
     if (state.step === "form") return renderForm(box);
     // RC6 (DR-47): un solo carrito; los artículos se agrupan por colaborador porque cada uno cobra y entrega por separado.
     const grupos = cartGroups();
-    if (grupos.length > 1) box.appendChild(el("div", { class: "t-notice", role: "note", id: "multiVendedor" }, [el("strong", { text: `Tu compra incluye ${grupos.length} colaboradores. ` }), "Harás una sola orden, pero cada colaborador coordinará contigo su pago y su entrega por separado."]));
+    if (grupos.length > 1) box.appendChild(el("div", { class: "t-notice t-notice-one", role: "note", id: "multiVendedor" }, [el("span", { class: "t-notice-icon", "aria-hidden": "true", text: "✓" }),
+      el("div", {}, [el("strong", { text: "Una sola orden" }), el("span", { text: "Te contactaremos para coordinar el pago y la entrega." })])]));
     grupos.forEach((g) => {
       if (grupos.length > 1) box.appendChild(el("h3", { class: "t-vendor-head" }, [g.nombre, el("span", { text: T.money(g.total, state.config) })]));
       g.lineas.forEach((l) => drawLine(box, l));
@@ -245,6 +272,7 @@
     const fail = el("p", { class: "t-error", id: "formError", role: "alert", hidden: true });
     const submit = el("button", { class: "t-btn", type: "submit", id: "submitOrder", text: `Confirmar orden · ${T.money(t.total, state.config)}` });
     const turn = el("div", { id: "orderTurnstile" });
+    const falta = el("p", { class: "t-falta", id: "faltaOrden", "aria-live": "polite" });
     const C = { nombre: UI.campo("Nombre", nombre, { required: true }), apellido: UI.campo("Apellido", apellido, { required: true }),
       email: UI.campo("Correo electrónico", email, { optional: true, hint: "Te enviaremos una copia de la orden." }),
       tel: UI.campo("Teléfono", telBox, { required: true, hint: "Elige el país del número. Para otro país también puedes escribirlo con «+»." }),
@@ -258,11 +286,26 @@
       C.nombre, C.apellido, C.tel, el("label", { class: "t-check" }, [wa, "Este número tiene WhatsApp"]), C.email, C.obs,
       el("label", { class: "t-check" }, [priv, el("span", {}, ["He leído y acepto la ", el("a", { href: "privacidad.html", target: "_blank", rel: "noopener", text: "política de privacidad" }), "."])]),
       el("span", { class: "t-error", id: "e_priv", hidden: true }),
-      turn, fail, submit,
+      turn, fail, falta, submit,
       el("button", { class: "t-btn secondary", type: "button", text: "← Volver al carrito", onclick: () => { state.step = "cart"; renderCart(); } }),
       el("p", { class: "t-hint", text: "No te pedimos datos bancarios ni de tarjeta." }),
     ]);
     email.addEventListener("blur", () => { email.value = UI.normalizarEmail(email.value); if (email.value) C.email.setError(UI.errorEmail(email.value)); });
+    // Lo que falta para poder enviar (mismas reglas que validate): el botón queda desactivado hasta completarlo, como en la app.
+    const revisar = () => {
+      const tel = telBox.analizar();
+      const faltan = [!nombre.value.trim() && "nombre", !apellido.value.trim() && "apellido", tel.empty && "teléfono", !priv.checked && "privacidad"].filter(Boolean);
+      const revisa = [!tel.empty && tel.error && "teléfono", email.value.trim() && UI.errorEmail(UI.normalizarEmail(email.value), false) && "correo"].filter(Boolean);
+      falta.textContent = [faltan.length ? `Falta: ${faltan.join(", ")}` : "", revisa.length ? `Revisa: ${revisa.join(", ")}` : ""].filter(Boolean).join(" · ");
+      falta.hidden = !falta.textContent;
+      if (!state.submitting) submit.disabled = faltan.length + revisa.length > 0;
+      // Teléfono: se explica en cuanto el número está completo (sin esperar a enviar).
+      const dig = telBox.input.value.replace(/\D/g, "").length, intl = telBox.input.value.trim().startsWith("+");
+      if (!tel.empty && tel.error && (dig >= 10 || (intl && dig >= 8))) C.tel.setError(`${tel.error}${telBox.pais && telBox.pais() === "DO" && !intl ? " En la República Dominicana empieza por 809, 829 u 849." : ""}`);
+      else if (!tel.error) C.tel.setError("");
+    };
+    form.addEventListener("input", revisar); form.addEventListener("change", revisar);
+    revisar();
 
     box.appendChild(form);
     mountTurnstile();
@@ -322,6 +365,8 @@
   }
 
   /** RC6: una referencia por colaborador, con su importe (el detalle de pago llega por correo y en el PDF). */
+  const paso = (icono, titulo, texto) => el("div", { class: "t-next-step" }, [el("span", { class: "t-next-icon", "aria-hidden": "true", text: icono }), el("div", {}, [el("strong", { text: titulo }), el("span", { text: texto })])]);
+  const totalOrden = (u) => (u && Array.isArray(u.operaciones) && u.operaciones.length ? u.operaciones.reduce((t, o) => t + Number(o.total || 0), 0) : (u && Number(u.total)) || 0);
   function opsList(ops) {
     if (!ops || ops.length < 2) return null;
     return el("div", { class: "t-ops", id: "operacionesOrden" }, [el("p", { class: "t-hint", text: `Tu orden incluye ${ops.length} colaboradores. Cada uno te contactará para su pago y entrega:` }),
@@ -339,15 +384,21 @@
     });
     box.appendChild(el("div", { class: "t-done" }, [el("div", { class: "tick", "aria-hidden": "true", text: "✓" }), el("h3", { text: paragraphs[0] || "¡Gracias por comprar con propósito!" }),
       el("div", { class: "num", text: `Orden ${state.ultima.numero}` }), el("p", { text: paragraphs.slice(1).join("\n\n") }),
-      opsList(state.ultima.operaciones),
-      el("p", { class: "t-hint", id: "reservaAviso", text: `Tus artículos quedan reservados por ${state.config.reserva_horas || 72} horas. Si no se coordina el pago en ese plazo, la reserva se libera y deberás hacer una nueva orden.` }), dl, err,
+      el("div", { class: "t-next", "aria-label": "Próximos pasos" }, [
+        paso("☎", "Te contactaremos", "Para coordinar el pago y la entrega."),
+        el("div", { id: "reservaAviso" }, [paso("◷", `Reservado por ${state.config.reserva_horas || 72} horas`, "Si el pago no se coordina en ese plazo, la reserva se libera.")]),
+        paso("▤", "No es un comprobante de pago", "Esta orden no es una factura ni procesa pagos.")]),
+      totalOrden(state.ultima) ? el("div", { class: "t-done-total" }, [el("span", { text: "Total del pedido" }), el("strong", { text: T.money(totalOrden(state.ultima), state.config) })]) : null,
+      dl, err,
       el("div", { style: "margin-top:10px" }, [el("button", { class: "t-btn secondary", type: "button", text: "Seguir en la tienda", onclick: () => { state.step = "cart"; closeOverlay("cartOverlay"); } })]),
-      el("p", { class: "t-hint", text: "Esta orden no es una factura fiscal ni un comprobante de pago." })]));
+      ]));
   }
 
   // ---------- carga ----------
   async function loadCatalog() { state.catalog = await T.rpc("tienda_catalogo", { p_busqueda: null, p_categoria: null }) || []; }
   async function init() {
+    $("shareStore")?.addEventListener("click", () => compartir("Tienda Solidaria · Mujeres con Propósito", "Piezas hechas por colaboradores de la comunidad. Cada compra apoya su crecimiento.", enlaceTienda()));
+    window.addEventListener("hashchange", abrirArticuloEnlazado);
     $("openCart").addEventListener("click", () => { if (state.step === "done" && !state.ultima) state.step = "cart"; renderCart(); openOverlay("cartOverlay"); });
     $("closeCart").addEventListener("click", () => closeOverlay("cartOverlay"));
     $("closeProduct").addEventListener("click", () => closeOverlay("productOverlay"));
@@ -362,7 +413,7 @@
       if (!state.config || !state.config.activa) { $("storeBody").hidden = true; $("storeClosed").hidden = false; return; }
       await loadCatalog();
       state.cart = loadCart(); reconcileCart(); updateCartBadge();
-      renderChips(); renderGrid();
+      renderChips(); renderGrid(); abrirArticuloEnlazado();
     } catch (error) {
       $("storeBody").hidden = true; $("storeClosed").hidden = false;
       $("storeClosed").querySelector("h2").textContent = "No pudimos cargar la tienda";

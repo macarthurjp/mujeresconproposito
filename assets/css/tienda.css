@@ -305,3 +305,36 @@ input[type=checkbox][role=switch]:focus-visible { outline:3px solid rgba(166,75,
 /* Desplegable solo en su fila: tan ancho como su opción más larga */
 .ui-field.ajustada > select { width:auto; min-width:168px; max-width:440px; align-self:flex-start; }
 .ui-field.ajustada > .ui-field-hint, .ui-field.ajustada > .ui-field-error { max-width:440px; }
+
+/* ---- Revisión del propietario (TestFlight 2026-12-05): paridad con la app ---- */
+/* Fondo con los colores de la propia foto cuando no llena el marco */
+.t-imgfill { position:relative; overflow:hidden; aspect-ratio:1/1; background:var(--band); isolation:isolate; }
+.t-imgfill-t-gallery-main { border-radius:18px; }
+.t-imgfill-bg { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; filter:blur(26px) saturate(1.25); transform:scale(1.35); opacity:.85; z-index:0; pointer-events:none; }
+.t-imgfill > .t-card-img, .t-imgfill > .t-gallery-main { position:relative; z-index:1; background:transparent !important; mix-blend-mode:normal !important; padding:0 !important; width:100%; height:100%; aspect-ratio:auto; border-radius:0; }
+.t-card.is-soldout .t-imgfill { filter:grayscale(.6); opacity:.7; }
+/* Cabecera: compartir + carrito */
+.t-header-actions { display:flex; align-items:center; gap:8px; }
+.t-icon-btn { width:44px; height:44px; border-radius:50%; border:1px solid var(--line); background:#fff; color:var(--ink, #292524); display:grid; place-items:center; cursor:pointer; flex:0 0 auto; }
+.t-icon-btn:hover, .t-icon-btn:focus-visible { background:var(--blush); outline:2px solid var(--wine); outline-offset:2px; }
+.t-detail-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
+.t-detail-head h2 { padding-right:0 !important; }
+/* Cantidad centrada con disponibles debajo */
+.t-qty-block { text-align:center; }
+.t-qty-block .lbl { display:block; text-align:center; }
+.t-qty-left { margin:8px 0 0; font-size:13px; color:var(--soft); text-align:center; }
+/* Aviso de una sola orden */
+.t-notice-one { display:flex; align-items:center; gap:12px; background:#fff; border:1px solid var(--line); color:var(--ink, #292524); }
+.t-notice-one strong { display:block; }
+.t-notice-icon { width:34px; height:34px; border-radius:10px; background:#e8eff8; color:#2f5f9e; display:grid; place-items:center; font-weight:700; flex:0 0 auto; }
+/* Confirmación: próximos pasos y total */
+.t-next { text-align:left; background:#fff; border:1px solid var(--line); border-radius:18px; margin:16px 0; overflow:hidden; }
+.t-next-step { display:flex; align-items:center; gap:12px; padding:14px 16px; }
+.t-next-step + .t-next-step, #reservaAviso + .t-next-step, .t-next-step + #reservaAviso { border-top:1px solid var(--line); }
+.t-next-step strong { display:block; font-size:15px; }
+.t-next-step span:not(.t-next-icon) { display:block; font-size:13px; color:var(--soft); }
+.t-next-icon { width:34px; height:34px; border-radius:10px; background:var(--blush); color:var(--wine); display:grid; place-items:center; flex:0 0 auto; }
+.t-done-total { display:flex; justify-content:space-between; align-items:baseline; gap:12px; background:#fff; border:1px solid var(--line); border-radius:18px; padding:16px; margin:0 0 16px; text-align:left; }
+.t-done-total strong { font-size:20px; }
+/* Checkout: qué falta antes de enviar */
+.t-falta { margin:10px 0 0; font-size:13.5px; font-weight:600; color:var(--wine); }
