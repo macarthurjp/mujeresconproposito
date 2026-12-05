@@ -5,6 +5,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 
+import { FichaColaborador } from '@/components/colaborador-ficha';
 import { SheetModal } from '@/components/sheet-modal';
 import { Campo, Entrada, EntradaConUnidad, EntradaCorreo, opcionesMoneda, opcionesPais, Segmentado, Selector, t, Telefono, type Opcion } from '@/components/tienda-form';
 import { Button } from '@/components/ui';
@@ -226,7 +227,6 @@ function VendedorSheet({ v, cfg, visible, onClose, onSaved, must, canEdit = true
   const [err, setErr] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [lectura, setLectura] = useState(!!v);   // un colaborador existente se abre en modo consulta
-  const [detailTab, setDetailTab] = useState('Perfil');
   const [adminDetail, setAdminDetail] = useState<Record<string, any> | null>(null);
   const [history, setHistory] = useState<Record<string, any>[]>([]);
   useEffect(() => {
@@ -279,15 +279,7 @@ function VendedorSheet({ v, cfg, visible, onClose, onSaved, must, canEdit = true
         </View>
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <ScrollView contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
-            {ro && v ? <View style={{ flexDirection:'row', gap:6, paddingBottom:4 }} accessibilityRole="tablist">{['Perfil','Acuerdo solidario','Acceso y permisos','Historial'].map((x)=><Pressable key={x} accessibilityRole="tab" accessibilityState={{selected:detailTab===x}} onPress={()=>setDetailTab(x)} style={{paddingVertical:9,paddingHorizontal:11,borderRadius:18,backgroundColor:detailTab===x?C.wine:C.blush}}><Text style={{fontSize:12,fontWeight:'700',color:detailTab===x?'#fff':C.ink}}>{x}</Text></Pressable>)}</View> : null}
-            {ro && detailTab === 'Perfil' && v ? <View style={t.section}>
-              <Text style={t.sectionTitle}>Datos del colaborador</Text>
-              {[['Nombre comercial',v.nombre_comercial],['Nombre legal',v.nombre_legal],['Descripción',v.descripcion_comercial],['País',pais(v.pais)?.name],['Dirección',v.direccion],['Persona de contacto',v.contacto_nombre],['Correo comercial',v.contacto_email],['Teléfono',formatoTelefono(v.contacto_telefono)],['WhatsApp',formatoTelefono(v.contacto_telefono)],['Redes sociales',Object.entries(v.redes||{}).filter(([,y])=>y).map(([x,y])=>`${x}: ${y}`).join(' · ')],['Instrucciones de pago',v.instrucciones_pago],['Datos bancarios',adminDetail?.puede_ver_banco?(adminDetail.perfil?.datos_bancarios||'—'):'Restringidos · requiere permiso financiero']].map(([k,x])=><View key={String(k)} style={{gap:2,marginBottom:8}}><Text style={t.hint}>{k}</Text><Text style={{color:C.ink,fontSize:14}}>{x||'—'}</Text></View>)}
-              {v.logo_url ? <Text style={t.hint}>Logotipo registrado: {v.logo_url}</Text> : null}
-            </View> : null}
-            {ro && detailTab === 'Acuerdo solidario' && v ? <View style={t.section}><Text style={t.sectionTitle}>Acuerdo solidario</Text><Text style={t.hint}>Modalidad · {v.aporte_modo==='general'?'Porcentaje general':'Por artículo'}</Text><Text style={{color:C.ink,fontSize:15}}>{v.aporte_modo==='general'?pct(v.aporte_pct||0):'Se define en cada artículo'}</Text><Text style={t.hint}>Frecuencia de liquidación · {FRECUENCIAS.find(x=>x.value===v.frecuencia_liquidacion)?.label||v.frecuencia_liquidacion}</Text><Text style={{color:C.ink,fontSize:15}}>Moneda operativa · {v.moneda}</Text></View> : null}
-            {ro && detailTab === 'Acceso y permisos' && v ? <View style={t.section}><Text style={t.sectionTitle}>Cuenta MCP930 vinculada</Text><Text style={t.hint}>Estado del acceso · {adminDetail?.acceso?.acceso_estado||v.acceso_estado||'Sin acceso'}</Text><Text style={{color:C.ink,fontSize:15}}>Cuenta · {adminDetail?.cuenta?.email||'Sin cuenta vinculada'}</Text><Text style={{color:C.ink,fontSize:15}}>Rol central · {adminDetail?.cuenta?.rol||'—'}</Text><Text style={t.hint}>Permisos efectivos · {(adminDetail?.cuenta?.permisos||[]).join(' · ')||'Sin permisos adicionales'}</Text><Text style={t.hint}>Las invitaciones se gestionan desde Mi Tienda Solidaria en la web.</Text></View> : null}
-            {ro && detailTab === 'Historial' ? <View style={t.section}><Text style={t.sectionTitle}>Historial de modificaciones</Text>{history.length?history.map((h)=><View key={String(h.id)} style={{paddingVertical:8,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:C.separator}}><Text style={{fontWeight:'700',color:C.ink}}>{h.accion} · {h.usuario}</Text><Text style={t.hint}>{new Date(h.fecha).toLocaleString('es')}</Text><Text style={t.hint}>{JSON.stringify(h.detalle?.despues||h.detalle||{})}</Text></View>):<Text style={t.hint}>Sin modificaciones registradas.</Text>}</View> : null}
+            {ro && v ? <FichaColaborador v={v} detalle={adminDetail} historial={history} frecuencia={FRECUENCIAS.find((x) => x.value === v.frecuencia_liquidacion)?.label || v.frecuencia_liquidacion} /> : null}
             {ro ? null : <>
             {v ? <Text style={t.hint}>Código {v.codigo} · se asigna automáticamente y no cambia.</Text> : null}
             <View style={t.section}>

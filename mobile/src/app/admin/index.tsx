@@ -78,7 +78,8 @@ export default function AdminHome() {
   if (!ready) return <View style={a.center}><ActivityIndicator color={C.wine} /></View>;
   if (!access) return <AdminLogin />;
 
-  const name = access.nombre || access.email;
+  // El rol ya aparece debajo: sin aclaraciones entre paréntesis junto al nombre («Ana (superadministradora)» → «Ana»).
+  const name = (access.nombre || '').replace(/\s*\([^)]*\)\s*/g, ' ').trim() || access.email;
   const roleLabel = access.isRevoked ? 'Acceso revocado' : access.isSuperAdmin ? 'Super Admin' : access.roleName || 'Sin rol asignado';
   const canEvents = canAdmin(access,'events','view');
   const canGallery = canAdmin(access,'gallery','view');
@@ -99,7 +100,7 @@ export default function AdminHome() {
       <View style={a.profile}>
         <View style={a.avatar}><Text style={a.avatarText}>{name.charAt(0).toUpperCase()}</Text></View>
         <View style={{ flex: 1 }}>
-          <Text style={a.name} numberOfLines={1}>{name}</Text>
+          <Text style={a.name}>{name}</Text>
           <Text style={a.role}>{roleLabel}</Text>
         </View>
       </View>

@@ -72,10 +72,15 @@ export default function Carrito() {
   };
   // Lo que falta para poder enviar (mismas reglas que validate): el botón queda desactivado hasta completarlo.
   const faltan = [
-    !f.nombre.trim() && 'nombre', !f.apellido.trim() && 'apellido', (tel.empty || !!tel.error) && 'teléfono',
-    !!errorEmail(f.email) && 'correo', !f.privacidad && 'privacidad',
+    !f.nombre.trim() && 'nombre', !f.apellido.trim() && 'apellido', tel.empty && 'teléfono', !f.privacidad && 'privacidad',
   ].filter(Boolean) as string[];
-  const completo = faltan.length === 0;
+  // Escritos pero no válidos: se explican en el propio campo y en la barra («Revisa»), no como «Falta».
+  const revisar = [!tel.empty && !!tel.error && 'teléfono', !!errorEmail(f.email) && 'correo'].filter(Boolean) as string[];
+  const completo = faltan.length === 0 && revisar.length === 0;
+  // Error del teléfono visible en cuanto el número tiene su longitud (sin esperar a pulsar «Enviar»).
+  const digitosTel = f.telefono.replace(/\D/g, '').length;
+  const errTelVivo = !tel.empty && tel.error && (digitosTel >= 10 || (f.telefono.trim().startsWith('+') && digitosTel >= 8))
+    ? `${tel.error}${f.pais === 'DO' && !f.telefono.trim().startsWith('+') ? ' En la República Dominicana empieza por 809, 829 u 849.' : ''}` : '';
   const start = () => { setF((p) => ({ ...p, email: normalizarEmail(p.email) })); if (!validate()) return Alert.alert('Revisa tus datos', 'Corrige los campos marcados.'); setChecking(true); };
 
   async function submit(turnstileToken: string) {
@@ -208,7 +213,7 @@ export default function Carrito() {
               <Campo label="Nombre" required error={err.nombre}><Entrada value={f.nombre} error={err.nombre} onChangeText={(v) => set('nombre', v)} autoComplete="given-name" textContentType="givenName" autoCapitalize="words" maxLength={80} accessibilityLabel="Nombre" returnKeyType="next" /></Campo>
               <Campo label="Apellido" required error={err.apellido}><Entrada value={f.apellido} error={err.apellido} onChangeText={(v) => set('apellido', v)} autoComplete="family-name" textContentType="familyName" autoCapitalize="words" maxLength={80} accessibilityLabel="Apellido" returnKeyType="next" /></Campo>
               <Campo label="Teléfono" required error={err.telefono} hint="Elige el país del número. Para otro país también puedes escribirlo con «+».">
-                <Telefono pais={f.pais} numero={f.telefono} error={err.telefono} onChange={(v) => { setF((p) => ({ ...p, pais: v.pais, telefono: v.numero })); if (err.telefono) setErr((e) => ({ ...e, telefono: '' })); }} />
+                <Telefono pais={f.pais} numero={f.telefono} error={err.telefono || errTelVivo} onChange={(v) => { setF((p) => ({ ...p, pais: v.pais, telefono: v.numero })); if (err.telefono) setErr((e) => ({ ...e, telefono: '' })); }} />
               </Campo>
               <View style={s.switchRow}><Text style={[type.callout, { flex: 1, color: T.charcoal }]}>Puedo recibir WhatsApp en este número</Text><Switch value={f.whatsapp} onValueChange={(v) => set('whatsapp', v)} trackColor={{ true: T.terracotta }} accessibilityLabel="Puedo recibir WhatsApp en este número" /></View>
               <Campo label="Correo electrónico" optional error={err.email} hint="Te enviaremos una copia de la orden."><EntradaCorreo value={f.email} error={err.email} onChangeText={(v) => set('email', v)} onBlur={() => setF((p) => ({ ...p, email: normalizarEmail(p.email) }))} accessibilityLabel="Correo electrónico (opcional)" /></Campo>
@@ -226,7 +231,7 @@ export default function Carrito() {
       <Material variant="floating" radius={26} style={[s.bar, { bottom: Math.max(insets.bottom, 12) + 4 }]}>
         <View style={{ flex: 1 }}>
           {step === 'form' && !completo
-            ? <Text style={[type.footnote, { color: T.terracotta }]} numberOfLines={2} accessibilityLiveRegion="polite">Falta: {faltan.join(', ')}</Text>
+            ? <Text style={[type.footnote, { color: T.terracotta }]} accessibilityLiveRegion="polite">{[faltan.length ? `Falta: ${faltan.join(', ')}` : '', revisar.length ? `Revisa: ${revisar.join(', ')}` : ''].filter(Boolean).join(' · ')}</Text>
             : <Text style={type.footnote}>{lines.reduce((n, l) => n + l.qty, 0)} {lines.reduce((n, l) => n + l.qty, 0) === 1 ? 'artículo' : 'artículos'} · total</Text>}
           <Text style={s.barTotal}>{money(totals.tot, cfg)}</Text>
         </View>

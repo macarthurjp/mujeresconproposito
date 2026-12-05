@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated, { interpolate, LinearTransition, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, Extrapolation } from 'react-native-reanimated';
@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 
 import { FadeIn, Material, PressScale } from '@/components/glass';
-import { CartButton, StoreImage, EmptyState, R, S, StoreButton, T, type } from '@/components/tienda-ds';
+import { BackButton, CartButton, ShareButton, StoreImage, EmptyState, R, S, StoreButton, T, type } from '@/components/tienda-ds';
 import { Muestra } from '@/components/tienda-form';
 import { ErrorNote, Loading, tapFeedback, useAsync } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -15,6 +15,7 @@ import { cartStore, loadCart, money, precioConDescuento, useCart } from '@/lib/t
 import { ordenarTallas } from '@/lib/tienda-form';
 import { useA11yPrefs } from '@/lib/a11y-prefs';
 import { sinViuda } from '@/lib/texto';
+import { compartirArticulo } from '@/lib/compartir-tienda';
 
 /** Descripción breve (un solo párrafo, ≤ 60 caracteres): se muestra en una sola línea. */
 const corta = (t: string) => !t.trim().includes('\n') && t.trim().length <= 60;
@@ -23,6 +24,7 @@ const load = async () => ({ config: await api.tiendaConfig(), items: (await api.
 
 export default function Articulo() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const navigation = useNavigation();
   const { data, error, loading, reload } = useAsync(load);
   const cart = useCart();
   const insets = useSafeAreaInsets();
@@ -52,7 +54,15 @@ export default function Articulo() {
   const inCart = cart.find((l) => l.variante_id === variante?.id)?.cantidad ?? 0;
   const left = variante ? Math.max(0, variante.disponible - inCart) : 0;
   const count = cart.reduce((n, l) => n + l.cantidad, 0);
-  const cartBtn = { headerRight: () => <CartButton count={count} onPress={() => router.push('/tienda/carrito')} /> };
+  const primeraPantalla = navigation.getState()?.index === 0;   // abierto desde Apóyanos u otro módulo: el sistema no muestra «Atrás»
+  const cartBtn = {
+    headerLeft: primeraPantalla ? () => <BackButton onPress={() => (router.canGoBack() ? router.back() : router.replace('/tienda'))} /> : undefined,
+    headerRight: () => (
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
+        {a ? <ShareButton label="Compartir este artículo" onPress={() => void compartirArticulo(a, money(precioConDescuento(a), data?.config))} /> : null}
+        <CartButton count={count} onPress={() => router.push('/tienda/carrito')} />
+      </View>),
+  };
 
   if (loading && !data) return <View style={{ padding: S.xl }}><Loading rows={3} /></View>;
   if (error && !data) return <View style={{ padding: S.xl }}><ErrorNote message={error} onRetry={reload} /></View>;
@@ -139,8 +149,8 @@ export default function Articulo() {
                     })}
                   </View>
                 </View>) : null}
-              <View style={s.group}>
-                <Text style={type.caption}>Cantidad</Text>
+              <View style={[s.group, { alignItems: 'center' }]}>
+                <Text style={[type.caption, { textAlign: 'center' }]}>Cantidad</Text>
                 <View style={s.qtyRow}>
                   <View style={s.stepper}>
                     <PressScale accessibilityLabel="Quitar una unidad" disabled={qty <= 1} onPress={() => { tapFeedback(); setQty(qty - 1); }} style={s.stepBtn}><Ionicons name="remove" size={18} color={T.charcoal} /></PressScale>
@@ -192,7 +202,7 @@ const s = StyleSheet.create({
   color: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 46, paddingLeft: 10, paddingRight: 14, borderRadius: R.pill, backgroundColor: T.white, borderWidth: 1, borderColor: T.lineStrong },
   colorOn: { borderColor: T.charcoal, borderWidth: 2 },
   colorText: { fontSize: 14.5, color: T.charcoal },
-  qtyRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  qtyRow: { alignItems: 'center', gap: 8 },
   stepper: { flexDirection: 'row', alignItems: 'center', backgroundColor: T.white, borderRadius: R.pill, borderWidth: 1, borderColor: T.lineStrong, padding: 3 },
   stepBtn: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   qtyNum: { minWidth: 34, textAlign: 'center', fontSize: 16, fontWeight: '700', color: T.charcoal, fontVariant: ['tabular-nums'] },

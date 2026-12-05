@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { Image } from 'expo-image';
 import { useLocalSearchParams, usePreventRemove, useRouter } from 'expo-router';
@@ -182,17 +183,22 @@ export default function TiendaArticulo() {
 
         <View style={s.section}>
           <Text style={s.h3}>Precio y aporte solidario</Text>
-          <CampoF label="Precio unitario sin ITBIS" required><EntradaConUnidad prefijo="RD$" value={f.precio} onChangeText={(v) => set('precio', v)} editable={!ro} accessibilityLabel="Precio unitario sin ITBIS" /></CampoF>
-          <View style={s.row2}>
-            <View style={{ flex: 1 }}><CampoF label="Descuento"><EntradaConUnidad unidad="%" value={f.descuento_pct} onChangeText={(v) => set('descuento_pct', v)} editable={!ro} accessibilityLabel="Descuento en porcentaje" /></CampoF></View>
-            <View style={{ flex: 1 }}><CampoF label="ITBIS"><EntradaConUnidad unidad="%" value={f.itbis_pct} onChangeText={(v) => set('itbis_pct', v)} editable={!ro} accessibilityLabel="ITBIS en porcentaje" /></CampoF></View>
-          </View>
           {(() => { const acuerdo = acuerdoGeneral;
             const hint = acuerdo ? `Fijado por el acuerdo general con ${acuerdo.nombre}: ${pct(Number(acuerdo.aporte_pct))}. Se cambia en la ficha del colaborador.`
               : !puedeAcuerdo ? (aporteOriginal ? 'Lo modifica quien tiene el permiso «Gestionar acuerdos solidarios».' : 'Pendiente: lo fija quien tiene el permiso «Gestionar acuerdos solidarios» antes de publicar.')
               : 'Porcentaje de la venta neta (sin ITBIS) que el colaborador aporta a la comunidad. Mayor que 0 % y hasta 100 %.';
-            return <CampoF label="Aporte solidario" required={puedeAcuerdo} hint={hint}>
-              <EntradaConUnidad unidad="%" value={acuerdo ? String(Number(acuerdo.aporte_pct)) : f.aporte_pct} onChangeText={(v) => set('aporte_pct', v)} editable={!ro && !acuerdo && puedeAcuerdo} accessibilityLabel="Aporte solidario en porcentaje" /></CampoF>; })()}
+            return <>
+              <View style={s.row2}>
+                <View style={{ flex: 1.3 }}><CampoF label="Precio sin ITBIS" required><EntradaConUnidad prefijo="RD$" value={f.precio} onChangeText={(v) => set('precio', v)} editable={!ro} accessibilityLabel="Precio unitario sin ITBIS" /></CampoF></View>
+                <View style={{ flex: 1 }}><CampoF label="Descuento"><EntradaConUnidad unidad="%" value={f.descuento_pct} onChangeText={(v) => set('descuento_pct', v)} editable={!ro} accessibilityLabel="Descuento en porcentaje" /></CampoF></View>
+              </View>
+              <View style={s.row2}>
+                <View style={{ flex: 1 }}><CampoF label="ITBIS"><EntradaConUnidad unidad="%" value={f.itbis_pct} onChangeText={(v) => set('itbis_pct', v)} editable={!ro} accessibilityLabel="ITBIS en porcentaje" /></CampoF></View>
+                <View style={{ flex: 1 }}><CampoF label="Aporte solidario" required={puedeAcuerdo}>
+                  <EntradaConUnidad unidad="%" value={acuerdo ? String(Number(acuerdo.aporte_pct)) : f.aporte_pct} onChangeText={(v) => set('aporte_pct', v)} editable={!ro && !acuerdo && puedeAcuerdo} accessibilityLabel="Aporte solidario en porcentaje" /></CampoF></View>
+              </View>
+              <View style={s.hintRow}><Ionicons name="information-circle-outline" size={15} color="#8c817e" /><Text style={[s.hint, { flex: 1 }]}>{hint}</Text></View>
+            </>; })()}
           {!ro && !esNuevo && modoAporte === 'fijar' ? <CampoF label="Justificación del cambio de aporte" required hint="Se aplica a pedidos nuevos, queda en el historial del acuerdo y se notifica al colaborador.">
             <TextInput style={[s.input, { height: 72, textAlignVertical: 'top' }]} multiline value={motivoAporte} onChangeText={setMotivoAporte} maxLength={500} placeholder="Por qué cambia el aporte (mínimo 10 caracteres)" accessibilityLabel="Justificación del cambio de aporte" /></CampoF> : null}
           {(() => {
@@ -281,7 +287,7 @@ const s = StyleSheet.create({
   h2: { fontFamily: sans, fontSize: 22, fontWeight: '700', color: C.ink }, h3: { fontFamily: sans, fontSize: 16, fontWeight: '700', color: C.ink },
   label: { fontFamily: sans, fontSize: 12, fontWeight: '700', color: C.muted }, hint: { fontFamily: sans, fontSize: 12, color: C.muted }, muted: { fontFamily: sans, fontSize: 13, color: C.muted },
   input: { minHeight: 48, borderRadius: 12, backgroundColor: '#fff', borderWidth: StyleSheet.hairlineWidth * 2, borderColor: 'rgba(42,29,27,0.18)', paddingHorizontal: 12, fontFamily: sans, fontSize: 16, color: C.ink },
-  row2: { flexDirection: 'row', gap: 10 }, switchRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  row2: { flexDirection: 'row', gap: 10 }, hintRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 5, marginTop: -2 }, switchRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   varRow: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' }, x: { fontSize: 18, color: C.live, paddingHorizontal: 6 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, chip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, backgroundColor: C.fill }, chipOn: { backgroundColor: C.wine }, chipText: { fontFamily: sans, color: C.wine, fontWeight: '600', fontSize: 13 },
   imgRow: { flexDirection: 'row', gap: 10, alignItems: 'center' }, thumb: { width: 72, height: 72, borderRadius: 12, backgroundColor: C.blush },

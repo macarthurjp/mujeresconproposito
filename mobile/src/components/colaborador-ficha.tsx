@@ -1,0 +1,219 @@
+// Ficha de consulta de un colaborador en la administración (app): Perfil, Acuerdo solidario, Acceso y permisos, Historial.
+// Solo presentación: los datos llegan ya filtrados por el servidor (tienda_vendedor_admin_detalle / _historial).
+import { Ionicons } from '@expo/vector-icons';
+import { useEffect, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+
+import { sans } from '@/constants/theme';
+import { supabase } from '@/lib/supabase';
+import { formatoTelefono, pais, pct } from '@/lib/tienda-form';
+
+// Paleta de la tienda (mismos valores que tienda-ds; sin importar sus componentes animados).
+const T = { terracotta: '#A44840', charcoal: '#292524', ink2: '#57534E', muted: '#8A817C' };
+
+type Colab = {
+  nombre_comercial: string; nombre_legal?: string | null; descripcion_comercial?: string | null; pais: string | null; direccion?: string | null;
+  contacto_nombre: string | null; contacto_email: string | null; contacto_telefono: string | null; telefono_publico: string | null;
+  redes?: Record<string, string> | null; instrucciones_pago: string | null; logo_url?: string | null; moneda: string; frecuencia_liquidacion: string;
+  aporte_modo?: string; aporte_pct?: number | null; acceso_estado?: string; activo: boolean; codigo: string;
+};
+type Detalle = Record<string, any> | null;
+type Evento = Record<string, any>;
+
+const TABS = ['Perfil', 'Acuerdo solidario', 'Acceso y permisos', 'Historial'] as const;
+const ACCESO: Record<string, [string, string]> = {
+  sin_acceso: ['Sin acceso', T.muted], invitado: ['Invitación enviada', '#9a6a00'], activo: ['Acceso activo', '#2f7a4f'], suspendido: ['Acceso suspendido', '#b3261e'],
+};
+const ACCION: Record<string, string> = {
+  'vendedor.creado': 'Colaborador creado', 'vendedor.modificado': 'Datos modificados', 'portal.perfil_modificado': 'Cambio propuesto por el colaborador',
+  'perfil.aprobado': 'Cambios aprobados', 'perfil.rechazado': 'Cambios rechazados',
+};
+const CAMPO: Record<string, string> = {
+  nombre_comercial: 'Nombre comercial', nombre_legal: 'Nombre legal', descripcion_comercial: 'Descripción', pais: 'País', direccion: 'Dirección',
+  contacto_nombre: 'Persona de contacto', contacto_email: 'Correo comercial', contacto_telefono: 'Teléfono de contacto', telefono_publico: 'Teléfono para compradores',
+  redes: 'Redes sociales', instrucciones_pago: 'Instrucciones de pago', datos_bancarios: 'Datos bancarios', identificacion_fiscal: 'Identificación fiscal',
+  logo_url: 'Logotipo', moneda: 'Moneda', frecuencia_liquidacion: 'Frecuencia de liquidación', condiciones_liquidacion: 'Condiciones de liquidación',
+  acuerdo_fecha: 'Fecha del acuerdo', acuerdo_referencia: 'Referencia del acuerdo', acuerdo_notas: 'Notas del acuerdo', aporte_modo: 'Modalidad del aporte',
+  aporte_pct: 'Aporte solidario', acceso_estado: 'Acceso', user_id: 'Cuenta vinculada', activo: 'Estado', codigo: 'Código',
+};
+
+/** Normaliza los tres formatos del historial ({antes, despues} · {cambios} · {campo: "modificado"}) en filas legibles. */
+function cambiosDe(detalle: any): { campo: string; texto: string }[] {
+  if (!detalle || typeof detalle !== 'object') return [];
+  const filas: { campo: string; texto: string }[] = [];
+  const valor = (k: string, x: unknown): string => {
+    if (x === null || x === undefined || x === '' || (typeof x === 'object' && !Array.isArray(x) && !Object.keys(x as object).length)) return '—';
+    if (k === 'user_id') return 'cuenta vinculada';
+    if (k === 'acceso_estado') return (ACCESO[String(x)]?.[0] ?? String(x)).toLowerCase();
+    if (k === 'aporte_pct') return pct(Number(x));
+    if (k === 'activo') return x ? 'activo' : 'desactivado';
+    if (k === 'frecuencia_liquidacion') return ({ a_demanda: 'A demanda', semanal: 'Semanal', quincenal: 'Quincenal', mensual: 'Mensual', trimestral: 'Trimestral', otra: 'Otra' } as Record<string, string>)[String(x)] ?? String(x);
+    if (k === 'aporte_modo') return x === 'general' ? 'Porcentaje general' : 'Por artículo';
+    if (typeof x === 'object') return Object.entries(x as Record<string, unknown>).filter(([, y]) => y).map(([a, b]) => `${a}: ${b}`).join(' · ') || '—';
+    return String(x);
+  };
+  const add = (k: string, antes: unknown, despues: unknown) => {
+    if (!CAMPO[k]) return;
+    if (antes === 'modificado' || despues === 'modificado') return filas.push({ campo: CAMPO[k], texto: 'modificado (dato protegido)' });
+    const a = valor(k, antes), d = valor(k, despues);
+    if (a === d) return;
+    filas.push({ campo: CAMPO[k], texto: a === '—' ? d : `${a} → ${d}` });
+  };
+  if (detalle.cambios && typeof detalle.cambios === 'object') {
+    for (const [k, x] of Object.entries(detalle.cambios as Record<string, any>)) {
+      if (x && typeof x === 'object' && 'despues' in x) add(k, x.antes, x.despues); else add(k, null, x);
+    }
+  } else if (detalle.antes || detalle.despues) {
+    const a = detalle.antes ?? {}, d = detalle.despues ?? {};
+    for (const k of new Set([...Object.keys(a), ...Object.keys(d)])) add(k, a[k], d[k]);
+  } else {
+    for (const [k, x] of Object.entries(detalle)) add(k, null, x);
+  }
+  return filas;
+}
+
+function Fila({ icon, label, valor, last }: { icon: keyof typeof Ionicons.glyphMap; label: string; valor?: string | null; last?: boolean }) {
+  return (
+    <View style={[f.fila, !last && f.filaLinea]}>
+      <Ionicons name={icon} size={17} color={T.terracotta} style={{ marginTop: 1 }} />
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={f.label}>{label}</Text>
+        <Text style={[f.valor, !valor && f.vacio]} selectable>{valor || 'Sin registrar'}</Text>
+      </View>
+    </View>
+  );
+}
+function Grupo({ titulo, children }: { titulo: string; children: React.ReactNode }) {
+  return <View style={{ gap: 6 }}><Text style={f.cap}>{titulo}</Text><View style={f.card}>{children}</View></View>;
+}
+
+export function FichaColaborador({ v, detalle, historial, frecuencia }: { v: Colab; detalle: Detalle; historial: Evento[]; frecuencia: string }) {
+  const [tab, setTab] = useState<(typeof TABS)[number]>('Perfil');
+  const [etiquetas, setEtiquetas] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (tab !== 'Acceso y permisos' || Object.keys(etiquetas).length) return;
+    let vivo = true;
+    void supabase.from('admin_permission_catalog').select('permission_key,label').then(({ data }) => {
+      if (vivo && data) setEtiquetas(Object.fromEntries((data as { permission_key: string; label: string }[]).map((p) => [p.permission_key, p.label])));
+    });
+    return () => { vivo = false; };
+  }, [tab, etiquetas]);
+
+  const redes = Object.entries(v.redes || {}).filter(([, y]) => y).map(([x, y]) => `${x}: ${y}`).join(' · ');
+  const acceso = ACCESO[detalle?.acceso?.acceso_estado || v.acceso_estado || 'sin_acceso'] ?? ACCESO.sin_acceso;
+  const permisos: string[] = detalle?.cuenta?.permisos || [];
+
+  return (
+    <View style={{ gap: 16 }}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, marginHorizontal: -16 }} contentContainerStyle={f.tabs} accessibilityRole="tablist">
+        {TABS.map((x) => <Pressable key={x} accessibilityRole="tab" accessibilityState={{ selected: tab === x }} onPress={() => setTab(x)} style={[f.tab, tab === x && f.tabOn]}>
+          <Text style={[f.tabTxt, tab === x && f.tabTxtOn]}>{x}</Text></Pressable>)}
+      </ScrollView>
+
+      {tab === 'Perfil' ? <>
+        <View style={f.cabecera}>
+          <View style={f.avatar}><Text style={f.avatarTxt}>{v.nombre_comercial.split(/\s+/).slice(0, 2).map((p) => p[0]).join('').toUpperCase()}</Text></View>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={f.nombre}>{v.nombre_comercial}</Text>
+            <Text style={f.sub}>{v.codigo} · {v.activo ? 'Activo' : 'Desactivado'}</Text>
+          </View>
+        </View>
+        <Grupo titulo="Empresa">
+          <Fila icon="business-outline" label="Nombre legal" valor={v.nombre_legal} />
+          <Fila icon="document-text-outline" label="Descripción" valor={v.descripcion_comercial} />
+          <Fila icon="flag-outline" label="País" valor={pais(v.pais)?.name} />
+          <Fila icon="location-outline" label="Dirección" valor={v.direccion} last />
+        </Grupo>
+        <Grupo titulo="Contacto">
+          <Fila icon="person-outline" label="Persona de contacto" valor={v.contacto_nombre} />
+          <Fila icon="mail-outline" label="Correo comercial" valor={v.contacto_email} />
+          <Fila icon="logo-whatsapp" label="Teléfono de contacto (WhatsApp)" valor={v.contacto_telefono ? formatoTelefono(v.contacto_telefono) : null} />
+          <Fila icon="call-outline" label="Teléfono para compradores" valor={v.telefono_publico ? formatoTelefono(v.telefono_publico) : null} />
+          <Fila icon="share-social-outline" label="Redes sociales" valor={redes} last />
+        </Grupo>
+        <Grupo titulo="Pagos">
+          <Fila icon="card-outline" label="Instrucciones de pago" valor={v.instrucciones_pago} />
+          <Fila icon="lock-closed-outline" label="Datos bancarios" valor={detalle?.puede_ver_banco ? detalle.perfil?.datos_bancarios : 'Restringidos · requiere permiso financiero'} last />
+        </Grupo>
+      </> : null}
+
+      {tab === 'Acuerdo solidario' ? <>
+        <View style={f.destacado}>
+          <Text style={f.destLabel}>{v.aporte_modo === 'general' ? 'Aporte solidario general' : 'Aporte solidario'}</Text>
+          <Text style={f.destValor}>{v.aporte_modo === 'general' ? pct(v.aporte_pct || 0) : 'Por artículo'}</Text>
+          <Text style={f.destNota}>{v.aporte_modo === 'general' ? 'Sobre la venta neta (sin ITBIS) de todos sus artículos.' : 'MCP930 fija el porcentaje en cada artículo.'}</Text>
+        </View>
+        <Grupo titulo="Liquidación">
+          <Fila icon="repeat-outline" label="Frecuencia de liquidación" valor={frecuencia} />
+          <Fila icon="cash-outline" label="Moneda operativa" valor={v.moneda} last />
+        </Grupo>
+      </> : null}
+
+      {tab === 'Acceso y permisos' ? <>
+        <View style={f.card}>
+          <View style={[f.fila, f.filaLinea]}>
+            <Ionicons name="shield-checkmark-outline" size={17} color={T.terracotta} style={{ marginTop: 1 }} />
+            <View style={{ flex: 1 }}><Text style={f.label}>Estado del acceso</Text>
+              <View style={[f.estado, { backgroundColor: `${acceso[1]}1A` }]}><View style={[f.estadoPunto, { backgroundColor: acceso[1] }]} /><Text style={[f.estadoTxt, { color: acceso[1] }]}>{acceso[0]}</Text></View></View>
+          </View>
+          <Fila icon="person-circle-outline" label="Cuenta MCP930 vinculada" valor={detalle?.cuenta?.email || null} />
+          <Fila icon="ribbon-outline" label="Rol central" valor={detalle?.cuenta?.rol || null} last />
+        </View>
+        <Grupo titulo="Permisos efectivos">
+          {permisos.length ? permisos.map((p, i) => <View key={p} style={[f.fila, i < permisos.length - 1 && f.filaLinea]}>
+            <Ionicons name="checkmark-circle" size={17} color="#2f7a4f" style={{ marginTop: 1 }} />
+            <Text style={[f.valor, { flex: 1 }]}>{etiquetas[p] || p}</Text></View>)
+            : <Text style={[f.valor, f.vacio, { padding: 14 }]}>Sin permisos adicionales</Text>}
+        </Grupo>
+        <Text style={f.nota}>Las invitaciones se gestionan desde Mi Tienda Solidaria en la web.</Text>
+      </> : null}
+
+      {tab === 'Historial' ? (historial.length ? <View style={f.card}>
+        {historial.map((h, i) => {
+          const filas = cambiosDe(h.detalle);
+          return (
+            <View key={String(h.id)} style={[f.evento, i < historial.length - 1 && f.filaLinea]}>
+              <View style={f.eventoHead}>
+                <Text style={f.eventoTit}>{ACCION[h.accion] ?? 'Modificación'}</Text>
+                <Text style={f.eventoFecha}>{new Date(h.fecha).toLocaleDateString('es', { day: 'numeric', month: 'short', year: 'numeric' })}</Text>
+              </View>
+              <Text style={f.sub}>{h.usuario}</Text>
+              {filas.map((x, j) => <Text key={j} style={f.cambio}><Text style={f.cambioCampo}>{x.campo}: </Text>{x.texto}</Text>)}
+            </View>);
+        })}
+      </View> : <Text style={[f.valor, f.vacio]}>Sin modificaciones registradas.</Text>) : null}
+    </View>
+  );
+}
+
+const f = StyleSheet.create({
+  tabs: { flexDirection: 'row', gap: 8, paddingHorizontal: 16 },
+  tab: { height: 36, paddingHorizontal: 14, borderRadius: 18, justifyContent: 'center', backgroundColor: '#fff', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(41,37,36,0.14)' },
+  tabOn: { backgroundColor: T.charcoal, borderColor: T.charcoal },
+  tabTxt: { fontFamily: sans, fontSize: 14, fontWeight: '600', color: T.charcoal }, tabTxtOn: { color: '#fff' },
+  cabecera: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  avatar: { width: 52, height: 52, borderRadius: 16, backgroundColor: T.terracotta, alignItems: 'center', justifyContent: 'center' },
+  avatarTxt: { fontFamily: sans, fontSize: 19, fontWeight: '700', color: '#fff' },
+  nombre: { fontFamily: sans, fontSize: 19, fontWeight: '700', color: T.charcoal, letterSpacing: -0.3 },
+  sub: { fontFamily: sans, fontSize: 13, color: T.muted, marginTop: 1 },
+  cap: { fontFamily: sans, fontSize: 12, fontWeight: '700', letterSpacing: 0.8, color: T.muted, textTransform: 'uppercase', marginLeft: 4 },
+  card: { backgroundColor: '#fff', borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(41,37,36,0.08)', overflow: 'hidden' },
+  fila: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingHorizontal: 14, paddingVertical: 11 },
+  filaLinea: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(41,37,36,0.08)' },
+  label: { fontFamily: sans, fontSize: 12.5, color: T.muted },
+  valor: { fontFamily: sans, fontSize: 15, lineHeight: 20, color: T.charcoal, marginTop: 1 },
+  vacio: { color: '#a8a29e', fontStyle: 'italic' },
+  destacado: { backgroundColor: T.charcoal, borderRadius: 18, padding: 20, alignItems: 'center', gap: 4 },
+  destLabel: { fontFamily: sans, fontSize: 13, fontWeight: '600', color: 'rgba(255,255,255,0.72)' },
+  destValor: { fontFamily: sans, fontSize: 32, fontWeight: '700', color: '#fff', fontVariant: ['tabular-nums'] },
+  destNota: { fontFamily: sans, fontSize: 13, color: 'rgba(255,255,255,0.72)', textAlign: 'center' },
+  estado: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 6, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, marginTop: 4 },
+  estadoPunto: { width: 7, height: 7, borderRadius: 4 }, estadoTxt: { fontFamily: sans, fontSize: 13.5, fontWeight: '600' },
+  nota: { fontFamily: sans, fontSize: 13, color: T.muted, marginHorizontal: 4 },
+  evento: { paddingHorizontal: 14, paddingVertical: 12, gap: 3 },
+  eventoHead: { flexDirection: 'row', alignItems: 'baseline', gap: 10 },
+  eventoTit: { flex: 1, fontFamily: sans, fontSize: 15.5, fontWeight: '600', color: T.charcoal },
+  eventoFecha: { fontFamily: sans, fontSize: 12.5, color: T.muted },
+  cambio: { fontFamily: sans, fontSize: 14, lineHeight: 19, color: T.ink2 },
+  cambioCampo: { fontWeight: '600', color: T.charcoal },
+});

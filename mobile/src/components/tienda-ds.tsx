@@ -104,6 +104,27 @@ export function CartButton({ count, onPress }: { count: number; onPress: () => v
 }
 
 /** Volver a la pantalla de Inicio de la app (la tienda es una pila propia sin botón atrás en su portada). */
+/** Compartir (barra de navegación): hoja nativa de compartir. */
+export function ShareButton({ onPress, label = 'Compartir' }: { onPress: () => void; label?: string }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={10}
+      onPress={() => { tapFeedback(); onPress(); }} style={({ pressed }) => [ds.cartBtn, pressed && { opacity: 0.6 }]}>
+      <Ionicons name="share-outline" size={22} color={T.charcoal} />
+    </Pressable>
+  );
+}
+
+/** «‹ Atrás» genérico para la primera pantalla de una pila (cuando el sistema no muestra el botón). */
+export function BackButton({ onPress, label = 'Atrás' }: { onPress: () => void; label?: string }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={10}
+      onPress={() => { tapFeedback(); onPress(); }} style={({ pressed }) => [ds.homeBtn, pressed && { opacity: 0.6 }]}>
+      <Ionicons name="chevron-back" size={22} color={T.charcoal} />
+      <Text style={ds.homeBtnText}>{label}</Text>
+    </Pressable>
+  );
+}
+
 export function HomeButton({ onPress }: { onPress: () => void }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel="Volver al inicio de la aplicación" hitSlop={10}

@@ -3,11 +3,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AccountButton, BrandTitle, CartButton, HomeButton, StoreImage, EmptyState, PickerSheet, R, S, SearchField, SegmentRail, StoreButton, T, type, type Seg } from '@/components/tienda-ds';
+import { AccountButton, BrandTitle, ShareButton, CartButton, HomeButton, StoreImage, EmptyState, PickerSheet, R, S, SearchField, SegmentRail, StoreButton, T, type, type Seg } from '@/components/tienda-ds';
 import { ErrorNote, Loading, tapFeedback, useAsync } from '@/components/ui';
 import { api, type TiendaArticulo, type TiendaConfigPublica } from '@/lib/api';
 import { loadCart, money, precioConDescuento, useCart } from '@/lib/tienda';
 import { useAdmin } from '@/lib/use-admin';
+import { compartirTienda } from '@/lib/compartir-tienda';
 
 const load = async () => {
   const config = await api.tiendaConfig();
@@ -93,6 +94,7 @@ export default function Tienda() {
       <Stack.Screen options={{ headerTitle: () => <BrandTitle title="Tienda Solidaria" subtitle="MCP930" compact={width < 390} />,
         headerLeft: () => <HomeButton onPress={() => router.navigate('/(tabs)')} />, headerRight: () => (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
+          <ShareButton label="Compartir la tienda" onPress={() => void compartirTienda()} />
           <AccountButton signedIn={!!access} onPress={() => router.push('/mi-tienda')} />
           <CartButton count={count} onPress={() => router.push('/tienda/carrito')} />
         </View>) }} />

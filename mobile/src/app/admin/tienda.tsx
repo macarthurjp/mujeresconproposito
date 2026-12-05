@@ -100,9 +100,11 @@ export default function TiendaAdmin() {
 
   return (
     <View style={{ flex: 1 }}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={s.tabs}>
-        {tabs.map((t) => <Pressable key={t} accessibilityRole="tab" accessibilityState={{ selected: active === t }} onPress={() => setTab(t)} style={[s.tab, active === t && s.tabOn]}><Text style={[s.tabText, active === t && { color: '#fff' }]}>{TAB_LABEL[t]}</Text></Pressable>)}
-      </ScrollView>
+      <View style={s.tabBar}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={s.tabs}>
+          {tabs.map((t) => <Pressable key={t} accessibilityRole="tab" accessibilityState={{ selected: active === t }} onPress={() => setTab(t)} style={[s.tab, active === t && s.tabOn]}><Text style={[s.tabText, active === t && s.tabTextOn]}>{TAB_LABEL[t]}</Text></Pressable>)}
+        </ScrollView>
+      </View>
       <ScrollView contentContainerStyle={s.page} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={C.wine} />} keyboardShouldPersistTaps="handled">
         {active === 'ordenes' ? <Ordenes key={`o${version}`} cfg={cfg} can={can} ask={ask} guard={guard} must={must} /> : null}
         {active === 'aportes' ? <View style={{ gap: 14 }}>
@@ -229,73 +231,138 @@ function Ordenes({ cfg, can, ask, guard, must }: Ctx & { cfg: Cfg | null }) {
 
       <Modal visible={!!detail} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setDetail(null)}>
         {detail ? (
-          <ScrollView contentContainerStyle={s.page}>
-            <Text style={s.h2}>Orden {detail.numero}</Text>
-            <View style={s.pills}><Text style={s.pill}>{ESTADO[detail.estado]}</Text><Text style={s.pill}>{PAGO[detail.estado_pago]}</Text></View>
-            <Text style={s.h3}>{detail.comprador.nombre} {detail.comprador.apellido}</Text>
-            <Text style={s.link} onPress={() => void Linking.openURL(`tel:${detail.comprador.telefono}`)}>{formatoTelefono(detail.comprador.telefono)}</Text>
-            {detail.comprador.whatsapp ? (whatsappUrl(detail.comprador.nombre, detail.numero, detail.comprador.telefono) ? <Button label="Contactar por WhatsApp" icon="logo-whatsapp" onPress={() => void Linking.openURL(whatsappUrl(detail.comprador.nombre, detail.numero, detail.comprador.telefono) as string)} /> : <Text style={s.muted}>El teléfono no tiene un formato válido para WhatsApp.</Text>) : null}
-            {detail.comprador.email ? <Text style={s.link} onPress={() => void Linking.openURL(`mailto:${detail.comprador.email}`)}>{detail.comprador.email}</Text> : null}
-            {detail.observaciones ? <Text style={s.muted}>Observaciones: {detail.observaciones}</Text> : null}
-            {detail.reserva_vence_at && detail.estado_pago === 'pendiente' && ['recibida', 'en_proceso'].includes(detail.estado) ? <View style={s.card}><Text style={s.h3}>Reserva de inventario</Text><Text style={s.muted}>Creada {new Date(detail.fecha).toLocaleString('es-DO')}</Text><Text style={s.muted}>Vence {new Date(detail.reserva_vence_at).toLocaleString('es-DO')} · restan {restante(detail.reserva_vence_at)}</Text></View> : null}
-            {detail.estado === 'expirada' ? <View style={s.card}><Text style={s.h3}>Reserva expirada</Text><Text style={s.muted}>Expiró {detail.expirada_at ? new Date(detail.expirada_at).toLocaleString('es-DO') : ''} y el inventario fue liberado. Si la persona sigue interesada, debe generar una orden nueva.</Text></View> : null}
-            {(detail.prorrogas ?? []).map((p, i) => <Text key={i} style={s.muted}>Prórroga {new Date(p.fecha).toLocaleDateString('es-DO')}: {new Date(p.anterior).toLocaleString('es-DO')} → {new Date(p.nueva).toLocaleString('es-DO')} · {p.motivo}</Text>)}
-            {ops.length ? ops.map((op) => {
-              const a = accionesOperacion(op, (x) => can('store_orders', x));
-              const nombre = op.vendedor_nombre || 'Sin colaborador (pedido anterior)';
-              return (
-                <View key={op.id} style={[s.card, { gap: 6 }]} accessibilityLabel={`Operación ${op.referencia}`}>
-                  <Text style={s.h3}>{nombre}</Text><Text style={s.muted}>{sinCortes(op.referencia)}</Text>
-                  <View style={s.pills}><Text style={[s.pill, ['entregada', 'completada'].includes(op.estado) && s.pillOk, op.estado === 'cancelada' && s.pillBad]}>{ESTADO[op.estado]}</Text><Text style={[s.pill, op.estado_pago === 'pagado' && s.pillOk]}>{PAGO[op.estado_pago] ?? op.estado_pago}</Text></View>
-                  {detail.lineas.filter((l) => l.orden_vendedor_id === op.id).map((l, i) => <Text key={i} style={s.muted}>{l.cantidad}× {l.nombre}{[l.talla, l.color].filter(Boolean).length ? ` (${[l.talla, l.color].filter(Boolean).join(' · ')})` : ''} · {money(l.total, cfg)}{Number(l.reemb_total) > 0 ? ` · reembolsado ${money(Number(l.reemb_total), cfg)}` : ''}</Text>)}
-                  <Text style={s.muted}>Total {money(op.total, cfg)} · Aporte {money(op.aporte, cfg)}{op.liquidacion ? ` · ${op.liquidacion.numero} (${op.liquidacion.estado})` : op.liquidada_rc5 ? ' · aporte entregado (anterior)' : ''}</Text>
-                  {(op.reembolsos ?? []).map((re) => <View key={re.id} style={{ gap: 4 }}>
-                    <Text style={s.muted}>Reembolso {re.fecha} · {money(re.total, cfg)} · {re.ejecutado_at ? 'declarado ejecutado (no verificado)' : 'pendiente de ejecutar por el colaborador'}</Text>
-                    {can('store_finance', 'refund') && !re.ejecutado_at ? <Button label="Declarar ejecutado" variant="ghost" onPress={() => void declarar(re)} /> : null}
-                  </View>)}
-                  {can('store_finance', 'refund') && ['pagado', 'reembolsado_parcial'].includes(op.estado_pago) ? <Button label="Reembolso total" variant="ghost" onPress={() => void reembolsar(op)} /> : null}
-                  {whatsappVendedor(op.vendedor_contacto?.telefono, op.referencia) ? <Button label="WhatsApp al colaborador" icon="logo-whatsapp" variant="ghost" onPress={() => abrirWhatsapp(whatsappVendedor(op.vendedor_contacto?.telefono, op.referencia))} /> : null}
-                  {a.enProceso ? <Button label="Marcar en proceso" variant="ghost" onPress={() => void call('tienda_op_cambiar_estado', { p_operacion: op.id, p_estado: 'en_proceso' })} /> : null}
-                  {a.confirmarPago ? <Button label={`Confirmar pago de ${money(op.total, cfg)}`} onPress={() => void (async () => {
+          <View style={{ flex: 1, backgroundColor: T.ivory }}>
+            <View style={d.bar}>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={d.barTit}>Orden {sinCortes(detail.numero)}</Text>
+                <Text style={d.barSub}>{fechaHora(detail.fecha)}</Text>
+              </View>
+              <Pressable accessibilityRole="button" onPress={() => setDetail(null)} hitSlop={10}><Text style={d.cerrar}>Cerrar</Text></Pressable>
+            </View>
+            <ScrollView contentContainerStyle={d.page}>
+              <View style={o.badges}><StatusBadge label={ESTADO[detail.estado] ?? detail.estado} tone={TONO_ESTADO[detail.estado] ?? 'neutral'} /><StatusBadge label={PAGO[detail.estado_pago] ?? detail.estado_pago} tone={TONO_PAGO[detail.estado_pago] ?? 'neutral'} /></View>
+
+              <View style={d.card}>
+                <Text style={d.cap}>Comprador</Text>
+                <Text style={d.nombre}>{detail.comprador.nombre} {detail.comprador.apellido}</Text>
+                <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(`tel:${detail.comprador.telefono}`)} style={d.dato}><Ionicons name="call-outline" size={16} color={T.terracotta} /><Text style={d.enlace}>{formatoTelefono(detail.comprador.telefono)}</Text></Pressable>
+                {detail.comprador.email ? <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(`mailto:${detail.comprador.email}`)} style={d.dato}><Ionicons name="mail-outline" size={16} color={T.terracotta} /><Text style={d.enlace}>{detail.comprador.email}</Text></Pressable> : null}
+                {detail.observaciones ? <View style={d.nota}><Text style={d.notaTxt}>{detail.observaciones}</Text></View> : null}
+                {detail.comprador.whatsapp ? (whatsappUrl(detail.comprador.nombre, detail.numero, detail.comprador.telefono) ? <Button label="Contactar por WhatsApp" icon="logo-whatsapp" variant="ghost" onPress={() => void Linking.openURL(whatsappUrl(detail.comprador.nombre, detail.numero, detail.comprador.telefono) as string)} /> : <Text style={s.muted}>El teléfono no tiene un formato válido para WhatsApp.</Text>) : null}
+              </View>
+
+              {detail.reserva_vence_at && detail.estado_pago === 'pendiente' && ['recibida', 'en_proceso'].includes(detail.estado) ? <View style={o.reserva}><Ionicons name="time-outline" size={15} color={T.ink2} />
+                <Text style={o.reservaText}>Reserva hasta {fechaHora(detail.reserva_vence_at)} · quedan {restante(detail.reserva_vence_at)}</Text></View> : null}
+              {detail.estado === 'expirada' ? <View style={[o.reserva, o.reservaBad]}><Ionicons name="alert-circle-outline" size={15} color={T.bad} />
+                <Text style={[o.reservaText, { color: T.bad }]}>Expiró {detail.expirada_at ? fechaHora(detail.expirada_at) : ''}: inventario liberado. Si la persona sigue interesada, debe generar una orden nueva.</Text></View> : null}
+              {(detail.prorrogas ?? []).map((p, i) => <Text key={i} style={s.muted}>Prórroga {fechaCorta(p.fecha)}: {fechaHora(p.anterior)} → {fechaHora(p.nueva)} · {p.motivo}</Text>)}
+
+              {ops.length ? ops.map((op) => {
+                const a = accionesOperacion(op, (x) => can('store_orders', x));
+                const nombre = op.vendedor_nombre || 'Sin colaborador (pedido anterior)';
+                return (
+                  <View key={op.id} style={d.card} accessibilityLabel={`Operación ${op.referencia}`}>
+                    <View style={d.opHead}>
+                      <View style={{ flex: 1, minWidth: 0 }}><Text style={d.nombre}>{nombre}</Text><Text style={d.ref}>{sinCortes(op.referencia)}</Text></View>
+                    </View>
+                    <View style={o.badges}><StatusBadge label={ESTADO[op.estado] ?? op.estado} tone={TONO_ESTADO[op.estado] ?? 'neutral'} /><StatusBadge label={PAGO[op.estado_pago] ?? op.estado_pago} tone={TONO_PAGO[op.estado_pago] ?? 'neutral'} /></View>
+                    {detail.lineas.filter((l) => l.orden_vendedor_id === op.id).map((l, i) => <View key={i} style={[d.linea, i === 0 && { borderTopWidth: 0 }]}>
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text style={d.lineaNom}>{l.cantidad}× {l.nombre}</Text>
+                        {[l.talla, l.color].filter(Boolean).length ? <Text style={d.lineaSub}>{[l.talla, l.color].filter(Boolean).join(' · ')}</Text> : null}
+                        {Number(l.reemb_total) > 0 ? <Text style={[d.lineaSub, { color: T.bad }]}>Reembolsado {money(Number(l.reemb_total), cfg)}</Text> : null}
+                      </View>
+                      <Text style={d.valor}>{money(l.total, cfg)}</Text>
+                    </View>)}
+                    <View style={d.sep} />
+                    <Fila label="Total" valor={money(op.total, cfg)} fuerte />
+                    <Fila label="Aporte solidario" valor={money(op.aporte, cfg)} />
+                    {op.liquidacion ? <Fila label="Liquidación" valor={`${sinCortes(op.liquidacion.numero)} · ${op.liquidacion.estado}`} /> : op.liquidada_rc5 ? <Fila label="Liquidación" valor="Aporte entregado (anterior)" /> : null}
+                    {(op.reembolsos ?? []).map((re) => <View key={re.id} style={d.nota}>
+                      <Text style={d.notaTxt}>Reembolso {re.fecha} · {money(re.total, cfg)} · {re.ejecutado_at ? 'declarado ejecutado (no verificado)' : 'pendiente de ejecutar por el colaborador'}</Text>
+                      {can('store_finance', 'refund') && !re.ejecutado_at ? <Button label="Declarar ejecutado" variant="ghost" onPress={() => void declarar(re)} /> : null}
+                    </View>)}
+                    <View style={d.acciones}>
+                      {a.confirmarPago ? <Button label={`Confirmar pago de ${money(op.total, cfg)}`} onPress={() => void (async () => {
                     const r = await ask({ title: 'Confirmar pago', text: `Confirmas que ${nombre} recibió ${money(op.total, cfg)} (${op.referencia}). El inventario reservado de esta parte queda descontado.`, confirm: 'Confirmar pago', fields: [{ key: 'ref', label: 'Referencia del pago (opcional)' }] });
                     if (r) await call('tienda_op_confirmar_pago', { p_operacion: op.id, p_referencia: (r.ref as string) || null });
                   })()} /> : null}
-                  {a.completar ? <Button label="Marcar completada" variant="ghost" onPress={() => void call('tienda_op_cambiar_estado', { p_operacion: op.id, p_estado: 'completada' })} /> : null}
-                  {a.entregar ? <Button label="Marcar entregada" variant="ghost" onPress={() => void (async () => { const r = await ask({ title: 'Marcar entregada', text: `${op.referencia} (${nombre}) pasará a «Entregada». Desde ese momento su aporte es exigible.`, confirm: 'Entregada' }); if (r) await call('tienda_op_entregar', { p_operacion: op.id }); })()} /> : null}
-                  {a.cancelar ? <Button label="Cancelar esta parte" variant="ghost" onPress={() => void (async () => {
+                      {a.enProceso ? <Button label="Marcar en proceso" variant="ghost" onPress={() => void call('tienda_op_cambiar_estado', { p_operacion: op.id, p_estado: 'en_proceso' })} /> : null}
+                      {a.completar ? <Button label="Marcar completada" variant="ghost" onPress={() => void call('tienda_op_cambiar_estado', { p_operacion: op.id, p_estado: 'completada' })} /> : null}
+                      {a.entregar ? <Button label="Marcar entregada" variant="ghost" onPress={() => void (async () => { const r = await ask({ title: 'Marcar entregada', text: `${op.referencia} (${nombre}) pasará a «Entregada». Desde ese momento su aporte es exigible.`, confirm: 'Entregada' }); if (r) await call('tienda_op_entregar', { p_operacion: op.id }); })()} /> : null}
+                      {whatsappVendedor(op.vendedor_contacto?.telefono, op.referencia) ? <Button label="WhatsApp al colaborador" icon="logo-whatsapp" variant="ghost" onPress={() => abrirWhatsapp(whatsappVendedor(op.vendedor_contacto?.telefono, op.referencia))} /> : null}
+                      {can('store_finance', 'refund') && ['pagado', 'reembolsado_parcial'].includes(op.estado_pago) ? <Button label="Reembolso total" variant="ghost" onPress={() => void reembolsar(op)} /> : null}
+                      {a.cancelar ? <Button label="Cancelar esta parte" variant="ghost" onPress={() => void (async () => {
                     const r = await ask({ title: 'Cancelar operación', text: `Se liberan las existencias reservadas de ${nombre}. Las demás partes del pedido no cambian.`, confirm: 'Cancelar', danger: true, fields: [{ key: 'motivo', label: 'Motivo', required: true, multiline: true }] });
                     if (r) await call('tienda_op_cancelar', { p_operacion: op.id, p_motivo: r.motivo });
                   })()} /> : null}
-                </View>);
-            }) : detail.lineas.map((l, i) => <View key={i} style={s.card}><Text style={s.h3}>{l.nombre}</Text><Text style={s.muted}>{[l.talla, l.color].filter(Boolean).join(' · ') || 'Sin variante'} · x{l.cantidad}</Text><Text style={s.muted}>Total {money(l.total, cfg)} · Aporte {money(l.aporte ?? 0, cfg)}</Text></View>)}
-            <Text style={s.h3}>Total {money(detail.total, cfg)} · Aporte {money(detail.aporte_total, cfg)}</Text>
-            {ops.some((o) => o.estado_pago === 'pagado' || o.estado_pago === 'reembolsado_parcial') ? <Text style={s.muted} onPress={() => void Linking.openURL(`${SITE_URL}/tienda-admin.html`)}>Los reembolsos parciales por línea se registran desde la administración web.</Text> : null}
-            <View style={{ gap: 8, marginTop: 6 }}>
-              {acc?.prorrogar ? <Button label="Prorrogar reserva" variant="ghost" onPress={() => void (async () => {
+                    </View>
+                  </View>);
+              }) : detail.lineas.map((l, i) => <View key={i} style={d.card}>
+                <Text style={d.lineaNom}>{l.cantidad}× {l.nombre}</Text><Text style={d.lineaSub}>{[l.talla, l.color].filter(Boolean).join(' · ') || 'Sin variante'}</Text>
+                <Fila label="Total" valor={money(l.total, cfg)} /><Fila label="Aporte solidario" valor={money(l.aporte ?? 0, cfg)} />
+              </View>)}
+
+              <View style={d.card}>
+                <Fila label="Total del pedido" valor={money(detail.total, cfg)} fuerte />
+                <Fila label="Aporte solidario" valor={money(detail.aporte_total, cfg)} />
+              </View>
+              {ops.some((o) => o.estado_pago === 'pagado' || o.estado_pago === 'reembolsado_parcial') ? <Text style={s.muted} onPress={() => void Linking.openURL(`${SITE_URL}/tienda-admin.html`)}>Los reembolsos parciales por línea se registran desde la administración web.</Text> : null}
+              <View style={d.acciones}>
+                {!ops.length && acc?.confirmarPago ? <Button label="Confirmar pago" onPress={() => void (async () => {
+                const r = await ask({ title: 'Confirmar pago', text: `Confirmas que recibiste ${money(detail.total, cfg)}. El inventario reservado queda descontado.`, confirm: 'Confirmar pago', fields: [{ key: 'ref', label: 'Referencia del pago (opcional)' }] });
+                if (r) await call('tienda_confirmar_pago', { p_orden: detail.id, p_referencia: (r.ref as string) || null });
+              })()} /> : null}
+                {!ops.length && acc?.enProceso ? <Button label="Marcar en proceso" variant="ghost" onPress={() => void call('tienda_cambiar_estado', { p_orden: detail.id, p_estado: 'en_proceso' })} /> : null}
+                {!ops.length && acc?.completar ? <Button label="Marcar completada" variant="ghost" onPress={() => void call('tienda_cambiar_estado', { p_orden: detail.id, p_estado: 'completada' })} /> : null}
+                {!ops.length && acc?.entregar ? <Button label="Marcar entregada" variant="ghost" onPress={() => void (async () => { const r = await ask({ title: 'Marcar entregada', text: `La orden ${detail.numero} pasará a «Entregada».`, confirm: 'Entregada' }); if (r) await call('tienda_entregar_orden', { p_orden: detail.id }); })()} /> : null}
+                {acc?.prorrogar ? <Button label="Prorrogar reserva" variant="ghost" onPress={() => void (async () => {
                 const r = await ask({ title: 'Prorrogar reserva', text: `Orden ${detail.numero} · vence ${new Date(detail.reserva_vence_at as string).toLocaleString('es-DO')} (restan ${restante(detail.reserva_vence_at as string)}). Las horas se suman al vencimiento actual.`, confirm: 'Prorrogar', fields: [{ key: 'horas', label: 'Horas a añadir (1 a 720)', value: '24', required: true }, { key: 'motivo', label: 'Motivo de la prórroga', multiline: true, required: true }] });
                 if (!r) return; const h = Number(r.horas);
                 if (!Number.isInteger(h) || h < 1 || h > 720) return Alert.alert('Horas no válidas', 'Escribe un número entero entre 1 y 720.');
                 await call('tienda_prorrogar_reserva', { p_orden: detail.id, p_horas: h, p_motivo: r.motivo as string }, 'Reserva prorrogada');
               })()} /> : null}
-              {!ops.length && acc?.enProceso ? <Button label="Marcar en proceso" variant="ghost" onPress={() => void call('tienda_cambiar_estado', { p_orden: detail.id, p_estado: 'en_proceso' })} /> : null}
-              {!ops.length && acc?.confirmarPago ? <Button label="Confirmar pago" onPress={() => void (async () => {
-                const r = await ask({ title: 'Confirmar pago', text: `Confirmas que recibiste ${money(detail.total, cfg)}. El inventario reservado queda descontado.`, confirm: 'Confirmar pago', fields: [{ key: 'ref', label: 'Referencia del pago (opcional)' }] });
-                if (r) await call('tienda_confirmar_pago', { p_orden: detail.id, p_referencia: (r.ref as string) || null });
-              })()} /> : null}
-              {!ops.length && acc?.completar ? <Button label="Marcar completada" variant="ghost" onPress={() => void call('tienda_cambiar_estado', { p_orden: detail.id, p_estado: 'completada' })} /> : null}
-              {!ops.length && acc?.entregar ? <Button label="Marcar entregada" variant="ghost" onPress={() => void (async () => { const r = await ask({ title: 'Marcar entregada', text: `La orden ${detail.numero} pasará a «Entregada».`, confirm: 'Entregada' }); if (r) await call('tienda_entregar_orden', { p_orden: detail.id }); })()} /> : null}
-              {!ops.length && acc?.cancelar ? <Button label="Cancelar orden" variant="ghost" onPress={() => void (async () => {
+                <Button label="Compartir PDF" icon="document-outline" variant="ghost" onPress={() => void guard(async () => { await shareOrderPdf(detail, cfg, true); })} />
+                {!ops.length && acc?.cancelar ? <Button label="Cancelar orden" variant="ghost" onPress={() => void (async () => {
                 const r = await ask({ title: 'Cancelar orden', text: 'Se liberan las existencias reservadas. No se puede deshacer.', confirm: 'Cancelar orden', danger: true, fields: [{ key: 'motivo', label: 'Motivo', required: true, multiline: true }] });
                 if (r) await call('tienda_cancelar_orden', { p_orden: detail.id, p_motivo: r.motivo });
               })()} /> : null}
-              <Button label="Compartir PDF" icon="document-outline" variant="ghost" onPress={() => void guard(async () => { await shareOrderPdf(detail, cfg, true); })} />
-              <Button label="Cerrar" variant="ghost" onPress={() => setDetail(null)} />
-            </View>
-          </ScrollView>) : null}
+              </View>
+            </ScrollView>
+          </View>) : null}
       </Modal>
     </View>
   );
 }
+
+function Fila({ label, valor, fuerte }: { label: string; valor: string; fuerte?: boolean }) {
+  return <View style={d.fila}><Text style={[d.filaLabel, fuerte && d.fuerte]}>{label}</Text><Text style={[d.valor, fuerte && d.fuerte, { flexShrink: 1, textAlign: 'right' }]}>{valor}</Text></View>;
+}
+const d = StyleSheet.create({
+  bar: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 18, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(41,37,36,0.10)', backgroundColor: T.ivory },
+  barTit: { fontFamily: sans, fontSize: 18, fontWeight: '700', color: T.charcoal, letterSpacing: -0.2 },
+  barSub: { fontFamily: sans, fontSize: 13, color: T.muted, marginTop: 1 },
+  cerrar: { fontFamily: sans, fontSize: 17, fontWeight: '600', color: T.terracotta },
+  page: { padding: 16, gap: 12, paddingBottom: 48 },
+  card: { backgroundColor: '#fff', borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(41,37,36,0.08)', padding: 16, gap: 8 },
+  cap: { fontFamily: sans, fontSize: 12, fontWeight: '700', letterSpacing: 0.8, color: T.muted, textTransform: 'uppercase' },
+  nombre: { fontFamily: sans, fontSize: 17, fontWeight: '600', color: T.charcoal, letterSpacing: -0.2 },
+  ref: { fontFamily: sans, fontSize: 13, color: T.muted, marginTop: 1, fontVariant: ['tabular-nums'] },
+  opHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  dato: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 2 },
+  enlace: { fontFamily: sans, fontSize: 15.5, color: T.terracotta, fontWeight: '500' },
+  nota: { backgroundColor: '#f6f3f0', borderRadius: 12, padding: 10, gap: 6 },
+  notaTxt: { fontFamily: sans, fontSize: 14, lineHeight: 19, color: T.ink2 },
+  linea: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingTop: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(41,37,36,0.08)' },
+  lineaNom: { fontFamily: sans, fontSize: 15, fontWeight: '500', color: T.charcoal },
+  lineaSub: { fontFamily: sans, fontSize: 13, color: T.muted, marginTop: 1 },
+  sep: { height: StyleSheet.hairlineWidth, backgroundColor: 'rgba(41,37,36,0.10)', marginVertical: 2 },
+  fila: { flexDirection: 'row', alignItems: 'baseline', gap: 12 },
+  filaLabel: { flex: 1, fontFamily: sans, fontSize: 14.5, color: T.ink2 },
+  valor: { fontFamily: sans, fontSize: 15, color: T.charcoal, fontVariant: ['tabular-nums'] },
+  fuerte: { fontWeight: '700', fontSize: 16, color: T.charcoal },
+  acciones: { gap: 8, marginTop: 4 },
+});
 
 // ---------------- Aportes (solo consulta) ----------------
 // RC8-03: resumen del panel y aportes exigibles; la gestión de liquidaciones está debajo (componente Finanzas).
@@ -346,19 +413,19 @@ function Aportes({ cfg, can, must }: Ctx & { cfg: Cfg | null }) {
 }
 
 const k = StyleSheet.create({
-  hero: { backgroundColor: C.ink, borderRadius: 18, padding: 18, gap: 4 },
-  heroLabel: { fontFamily: sans, fontSize: 13, fontWeight: '600', color: 'rgba(255,255,255,0.72)' },
-  heroValue: { fontFamily: sans, fontSize: 30, fontWeight: '700', color: '#fff', fontVariant: ['tabular-nums'] },
-  heroNote: { fontFamily: sans, fontSize: 13, color: 'rgba(255,255,255,0.72)', lineHeight: 18 },
+  hero: { backgroundColor: C.ink, borderRadius: 18, padding: 20, gap: 4, alignItems: 'center' },
+  heroLabel: { fontFamily: sans, fontSize: 13, fontWeight: '600', color: 'rgba(255,255,255,0.72)', textAlign: 'center' },
+  heroValue: { fontFamily: sans, fontSize: 30, fontWeight: '700', color: '#fff', fontVariant: ['tabular-nums'], textAlign: 'center' },
+  heroNote: { fontFamily: sans, fontSize: 13, color: 'rgba(255,255,255,0.72)', lineHeight: 18, textAlign: 'center' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  kpi: { flexGrow: 1, flexBasis: '45%', backgroundColor: '#fff', borderRadius: 14, padding: 14, gap: 2, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(41,37,36,0.10)' },
-  kLabel: { fontFamily: sans, fontSize: 12, fontWeight: '600', color: C.muted },
-  kValue: { fontFamily: sans, fontSize: 18, fontWeight: '700', color: C.ink, fontVariant: ['tabular-nums'] },
-  kNote: { fontFamily: sans, fontSize: 12, color: C.muted },
+  kpi: { flexGrow: 1, flexBasis: '45%', backgroundColor: '#fff', borderRadius: 14, padding: 14, gap: 2, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(41,37,36,0.10)', alignItems: 'center' },
+  kLabel: { fontFamily: sans, fontSize: 12, fontWeight: '600', color: C.muted, textAlign: 'center' },
+  kValue: { fontFamily: sans, fontSize: 18, fontWeight: '700', color: C.ink, fontVariant: ['tabular-nums'], textAlign: 'center' },
+  kNote: { fontFamily: sans, fontSize: 12, color: C.muted, textAlign: 'center' },
   section: { fontFamily: sans, fontSize: 13, fontWeight: '700', color: C.muted, textTransform: 'uppercase', letterSpacing: 0.5, marginTop: 6 },
   flow: { flexDirection: 'row', backgroundColor: '#fff', borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(41,37,36,0.10)' },
-  step: { flex: 1, padding: 14, gap: 2 }, stepSep: { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: C.separator },
-  stepValue: { fontFamily: sans, fontSize: 16, fontWeight: '700', color: C.ink, fontVariant: ['tabular-nums'] },
+  step: { flex: 1, padding: 14, gap: 2, alignItems: 'center' }, stepSep: { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: C.separator },
+  stepValue: { fontFamily: sans, fontSize: 16, fontWeight: '700', color: C.ink, fontVariant: ['tabular-nums'], textAlign: 'center' },
   list: { backgroundColor: '#fff', borderRadius: 14, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(41,37,36,0.10)' },
   item: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 12, minHeight: 56 },
   itemSep: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.separator },
@@ -446,9 +513,10 @@ function Articulos({ can, ask, guard, must }: Ctx) {
 
 const s = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
-  page: { padding: 16, gap: 10, paddingBottom: 60 },
-  tabs: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingBottom: 8 },
-  tab: { paddingHorizontal: 16, height: 36, justifyContent: 'center', borderRadius: 999, backgroundColor: '#fff', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(41,37,36,0.14)' }, tabOn: { backgroundColor: C.ink, borderColor: C.ink }, tabText: { fontFamily: sans, color: C.ink, fontWeight: '600' },
+  page: { padding: 16, gap: 14, paddingBottom: 60 },
+  tabBar: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(41,37,36,0.12)' },
+  tabs: { flexDirection: 'row', gap: 22, paddingHorizontal: 18 },
+  tab: { height: 44, justifyContent: 'center', borderBottomWidth: 2.5, borderBottomColor: 'transparent' }, tabOn: { borderBottomColor: C.wine }, tabText: { fontFamily: sans, fontSize: 15.5, color: C.muted, fontWeight: '600' }, tabTextOn: { color: C.ink },
   chip: { paddingHorizontal: 12, height: 32, justifyContent: 'center', borderRadius: 999, backgroundColor: '#fff', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(41,37,36,0.14)' }, chipOn: { backgroundColor: C.ink, borderColor: C.ink }, chipText: { fontFamily: sans, color: C.ink, fontWeight: '500', fontSize: 13 },
   card: { backgroundColor: '#fff', borderRadius: 16, padding: 16, gap: 4, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(41,37,36,0.10)' },
   h2: { fontFamily: sans, fontSize: 20, fontWeight: '700', color: C.ink }, h3: { fontFamily: sans, fontSize: 15, fontWeight: '700', color: C.ink },

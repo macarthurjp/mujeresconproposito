@@ -5,12 +5,14 @@
 //   solo el backend de demostración HTTPS configurado. Sin URL válida, o si apunta a producción, NO hay backend
 //   (la app muestra errores de conexión): nunca se recurre a producción, ni al compilar ni en ejecución.
 // - Compilación de producción (App Store): la configuración explícita o, en su defecto, el proyecto alojado.
-import * as Updates from 'expo-updates';
-
 export const PRODUCTION_SUPABASE_URL = 'https://jkunywiyiyidhyodsbfh.supabase.co';
 export const PRODUCTION_SUPABASE_KEY = 'sb_publishable_To7eDo0ZnOqm9AjlkJ7u6A_pNMFvRjX';
 
-const canal = (() => { try { return Updates.channel ?? null; } catch { return null; } })();
+// Carga diferida: si el módulo nativo no existe (pruebas), no hay canal; EXPO_PUBLIC_APP_ENV sigue marcando la compilación de pruebas.
+const canal = (() => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  try { return (require('expo-updates') as typeof import('expo-updates')).channel ?? null; } catch { return null; }
+})();
 
 /** true en la compilación de pruebas (TestFlight interno). */
 export const esCompilacionPruebas = canal === 'testflight' || process.env.EXPO_PUBLIC_APP_ENV === 'testflight';
