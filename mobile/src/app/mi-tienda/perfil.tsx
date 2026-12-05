@@ -1,20 +1,29 @@
+import { Ionicons } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 
+import { Fila, Grupo, iniciales } from '@/components/colaborador-ficha';
 import { m, Nota } from '@/components/mi-tienda-ui';
+import { T } from '@/components/tienda-ds';
 import { Campo, Entrada, EntradaCorreo, opcionesPais, Selector, Telefono } from '@/components/tienda-form';
 import { Button } from '@/components/ui';
 import { C } from '@/constants/theme';
 import { cambiosPerfil, ETIQUETA_REVISION } from '@/lib/mi-tienda';
+import { uploadImage } from '@/lib/admin';
 import { supabase } from '@/lib/supabase';
+import { whatsappNumber } from '@/lib/tienda-pure';
 import { analizarTelefono, errorEmail, formatoTelefono, normalizarEmail, paisTexto, pct, telefonoParaEditar } from '@/lib/tienda-form';
 
 type Perfil = Record<string, unknown> & { id: string; nombre_comercial: string; pais: string | null; perfil_pendiente: Record<string, string> | null; perfil_pendiente_at: string | null; perfil_revision_motivo: string | null;
   aporte_modo: string; aporte_pct: number | null; frecuencia_liquidacion: string; moneda: string; correo_acceso: string | null };
 const FRECUENCIA: Record<string, string> = { a_demanda: 'A demanda', semanal: 'Semanal', quincenal: 'Quincenal', mensual: 'Mensual', trimestral: 'Trimestral' };
 const s = (v: unknown) => (v == null ? '' : String(v));
+/** Enlace de red social: acepta usuario («@costura»), dominio o URL completa. */
+const urlRed = (v: string, base: string) => (/^https?:\/\//i.test(v) ? v : base + v.replace(/^@/, '').replace(/^(www\.)?(instagram|facebook)\.com\//i, ''));
 
 export default function PerfilColaborador() {
   const [p, setP] = useState<Perfil | null>(null);
@@ -23,6 +32,7 @@ export default function PerfilColaborador() {
   const [tels, setTels] = useState({ tp: { pais: 'DO', numero: '' }, ct: { pais: 'DO', numero: '' } });
   const [err, setErr] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  const [subiendo, setSubiendo] = useState(false);
   const cargar = useCallback(async () => { const r = await supabase.rpc('tienda_portal_perfil'); setP((r.data as Perfil) ?? null); }, []);
   useFocusEffect(useCallback(() => { void cargar(); }, [cargar]));
 
@@ -84,17 +94,122 @@ export default function PerfilColaborador() {
       </ScrollView>
     </KeyboardAvoidingView>
   );
-  const fila = (k: string, v: string) => <View key={k} style={{ gap: 2 }}><Text style={[m.muted, { fontSize: 12.5 }]}>{k}</Text><Text style={{ color: C.ink, fontSize: 15 }}>{v || '—'}</Text></View>;
+  const redes = (p.redes as Record<string, string> | null) ?? {};
+  const enRevision = (k: string) => (k in pend ? 'En revisión por MCP930' : null);
+  const wa = whatsappNumber(s(p.contacto_telefono));
+  const acciones = [
+    wa ? { icon: 'logo-whatsapp' as const, label: 'WhatsApp', url: `https://wa.me/${wa}` } : null,
+    p.contacto_email ? { icon: 'mail-outline' as const, label: 'Correo', url: `mailto:${s(p.contacto_email)}` } : null,
+    redes.instagram ? { icon: 'logo-instagram' as const, label: 'Instagram', url: urlRed(redes.instagram, 'https://instagram.com/') } : null,
+    redes.facebook ? { icon: 'logo-facebook' as const, label: 'Facebook', url: urlRed(redes.facebook, 'https://facebook.com/') } : null,
+    redes.web ? { icon: 'globe-outline' as const, label: 'Web', url: urlRed(redes.web, 'https://') } : null,
+  ].filter(Boolean) as { icon: keyof typeof Ionicons.glyphMap; label: string; url: string }[];
+
+  // Foto del negocio: se sube a su carpeta (tienda/colaboradores/<id>) y se aplica al momento (campo directo, sin revisión).
+  const cambiarFoto = () => {
+    const elegir = async () => {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) return Alert.alert('Sin acceso a las fotos', 'Permite el acceso a tus fotos en Ajustes para elegir la imagen.');
+      const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 1 });
+      if (r.canceled || !r.assets?.[0]) return;
+      const img = r.assets[0];
+      setSubiendo(true);
+      try {
+        const url = await uploadImage(img.uri, { width: img.width, height: img.height }, 'tienda', `colaboradores/${p.id}`);
+        const g = await supabase.rpc('tienda_portal_perfil_guardar', { p_datos: { logo_url: url } });
+        if (g.error) throw new Error(g.error.message);
+        await cargar();
+      } catch (e) { Alert.alert('No se pudo cambiar la foto', e instanceof Error ? e.message : 'Inténtalo de nuevo.'); } finally { setSubiendo(false); }
+    };
+    const quitar = async () => {
+      const g = await supabase.rpc('tienda_portal_perfil_guardar', { p_datos: { logo_url: '' } });
+      if (g.error) return Alert.alert('No se pudo quitar la foto', g.error.message);
+      await cargar();
+    };
+    Alert.alert('Foto del negocio', 'Se muestra en tu perfil y junto a tus artículos.', [
+      { text: 'Elegir de la fototeca', onPress: () => void elegir() },
+      ...(p.logo_url ? [{ text: 'Quitar foto', style: 'destructive' as const, onPress: () => void quitar() }] : []),
+      { text: 'Cancelar', style: 'cancel' as const },
+    ]);
+  };
+
   return (
-    <ScrollView contentContainerStyle={m.page}>
+    <ScrollView contentContainerStyle={[m.page, { paddingTop: 0 }]}>
+      <View style={h.cabecera}>
+        <LinearGradient colors={['#c2685d', '#a64b43', '#7f3530']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={h.portada}>
+          <View style={[h.brillo, { top: -60, right: -40 }]} /><View style={[h.brillo, { width: 120, height: 120, bottom: -50, left: -30 }]} />
+        </LinearGradient>
+        <Pressable accessibilityRole="button" accessibilityLabel={p.logo_url ? 'Cambiar la foto del negocio' : 'Añadir una foto del negocio'} onPress={cambiarFoto} style={h.logoWrap}>
+          {p.logo_url ? <Image source={{ uri: s(p.logo_url) }} contentFit="cover" style={h.logo} accessibilityIgnoresInvertColors />
+            : <View style={[h.logo, h.logoVacio]}><Text style={h.iniciales}>{iniciales(p.nombre_comercial)}</Text></View>}
+          <View style={h.camara}>{subiendo ? <ActivityIndicator size="small" color="#fff" /> : <Ionicons name="camera" size={16} color="#fff" />}</View>
+        </Pressable>
+        <Text style={h.nombre}>{p.nombre_comercial}</Text>
+        <View style={h.metaFila}>
+          {p.codigo ? <Text style={h.codigo}>{s(p.codigo)}</Text> : null}
+          <View style={h.estado}><View style={h.estadoPunto} /><Text style={h.estadoTxt}>Colaborador activo</Text></View>
+        </View>
+        {p.descripcion_comercial ? <Text style={h.descripcion}>{s(p.descripcion_comercial)}</Text> : null}
+        {acciones.length ? <View style={h.acciones}>{acciones.map((x) => (
+          <Pressable key={x.label} accessibilityRole="link" accessibilityLabel={x.label} onPress={() => void Linking.openURL(x.url)} style={({ pressed }) => [h.accion, pressed && { opacity: 0.7 }]}>
+            <View style={h.accionIcono}><Ionicons name={x.icon} size={19} color={T.terracotta} /></View>
+            <Text style={h.accionTxt}>{x.label}</Text>
+          </Pressable>))}</View> : null}
+      </View>
+
       {Object.keys(pend).length ? <Nota>En revisión por MCP930: {Object.keys(pend).map((k) => ETIQUETA_REVISION[k] ?? k).join(', ')}. Hasta entonces se mantienen los datos aprobados.</Nota> : null}
       {p.perfil_revision_motivo ? <Nota tono="alerta">MCP930 no aceptó tu último cambio de perfil: {p.perfil_revision_motivo}</Nota> : null}
-      <View style={m.card}>{p.logo_url ? <Image source={{uri:s(p.logo_url)}} contentFit="contain" style={{width:96,height:96,alignSelf:'flex-start',marginBottom:8,borderRadius:16,backgroundColor:C.fill}} accessibilityLabel={`Logotipo de ${p.nombre_comercial}`} /> : null}<Text style={m.h3}>Datos comerciales</Text>{fila('Nombre comercial', p.nombre_comercial)}{fila('Descripción', s(p.descripcion_comercial))}{fila('Dirección', s(p.direccion))}
-        {fila('Persona de contacto', s(p.contacto_nombre))}{fila('Correo de contacto', s(p.contacto_email))}{fila('Teléfono de contacto', formatoTelefono(s(p.contacto_telefono)))}{fila('Teléfono para compradores', formatoTelefono(s(p.telefono_publico)))}{fila('Redes sociales', Object.entries((p.redes as Record<string,string>|null)||{}).filter(([,v])=>v).map(([k,v])=>`${k}: ${v}`).join(' · '))}</View>
-      <View style={m.card}><Text style={m.h3}>Datos legales y de pago</Text>{fila('Nombre legal', s(p.nombre_legal))}{fila('País', paisTexto(p.pais))}{fila('Instrucciones de pago', s(p.instrucciones_pago))}{fila('Datos bancarios', p.datos_bancarios ? 'Registrados' : '')}</View>
-      <View style={m.card}><Text style={m.h3}>Acuerdo con MCP930 (solo lectura)</Text>{fila('Aporte solidario', p.aporte_modo === 'general' ? `General del ${pct(p.aporte_pct ?? 0)}` : 'Por artículo')}{fila('Frecuencia de liquidación', FRECUENCIA[p.frecuencia_liquidacion] ?? p.frecuencia_liquidacion)}{fila('Moneda', p.moneda)}</View>
-      <View style={m.card}><Text style={m.h3}>Acceso</Text>{fila('Correo de acceso', s(p.correo_acceso))}<Text style={m.muted}>Para cambiar la contraseña o el correo de acceso usa Mi Tienda Solidaria en la web.</Text></View>
+
+      <Grupo titulo="Contacto">
+        <Fila icon="person-outline" label="Persona de contacto" valor={s(p.contacto_nombre)} />
+        <Fila icon="mail-outline" label="Correo de contacto" valor={s(p.contacto_email)} />
+        <Fila icon="logo-whatsapp" label="Teléfono de contacto (WhatsApp)" valor={p.contacto_telefono ? formatoTelefono(s(p.contacto_telefono)) : null} />
+        <Fila icon="call-outline" label="Teléfono para compradores" valor={p.telefono_publico ? formatoTelefono(s(p.telefono_publico)) : null} />
+        <Fila icon="location-outline" label="Dirección" valor={s(p.direccion)} last />
+      </Grupo>
+      <Grupo titulo="Redes y sitio web">
+        <Fila icon="logo-instagram" label="Instagram" valor={redes.instagram} />
+        <Fila icon="logo-facebook" label="Facebook" valor={redes.facebook} />
+        <Fila icon="globe-outline" label="Sitio web" valor={redes.web} last />
+      </Grupo>
+      <Grupo titulo="Datos legales y de pago">
+        <Fila icon="business-outline" label="Nombre legal" valor={s(p.nombre_legal)} nota={enRevision('nombre_legal')} />
+        <Fila icon="flag-outline" label="País" valor={p.pais ? paisTexto(p.pais) : null} nota={enRevision('pais')} />
+        <Fila icon="card-outline" label="Instrucciones de pago" valor={s(p.instrucciones_pago)} nota={enRevision('instrucciones_pago')} />
+        <Fila icon="lock-closed-outline" label="Datos bancarios" valor={p.datos_bancarios ? 'Registrados (solo los ve MCP930)' : null} nota={enRevision('datos_bancarios')} last />
+      </Grupo>
+      <Grupo titulo="Acuerdo con MCP930">
+        <Fila icon="heart-outline" label="Aporte solidario" valor={p.aporte_modo === 'general' ? `General del ${pct(p.aporte_pct ?? 0)}` : 'Por artículo'} />
+        <Fila icon="repeat-outline" label="Frecuencia de liquidación" valor={FRECUENCIA[p.frecuencia_liquidacion] ?? p.frecuencia_liquidacion} />
+        <Fila icon="cash-outline" label="Moneda" valor={p.moneda} last />
+      </Grupo>
+      <Grupo titulo="Acceso">
+        <Fila icon="key-outline" label="Correo de acceso" valor={s(p.correo_acceso)} last />
+      </Grupo>
+      <Text style={[m.muted, { marginHorizontal: 4 }]}>Para cambiar la contraseña o el correo de acceso usa Mi Tienda Solidaria en la web.</Text>
       <Button label="Editar perfil" icon="create-outline" onPress={editar} />
     </ScrollView>
   );
 }
+
+const h = StyleSheet.create({
+  cabecera: { alignItems: 'center', marginHorizontal: -20, marginBottom: 4 },
+  portada: { alignSelf: 'stretch', height: 128, overflow: 'hidden' },
+  brillo: { position: 'absolute', width: 200, height: 200, borderRadius: 100, backgroundColor: 'rgba(255,255,255,0.10)' },
+  logoWrap: { marginTop: -56, borderRadius: 32, boxShadow: '0 10px 26px rgba(41,37,36,0.22)' },
+  logo: { width: 112, height: 112, borderRadius: 32, borderWidth: 4, borderColor: '#fff', backgroundColor: '#F4ECE6' },
+  logoVacio: { alignItems: 'center', justifyContent: 'center', backgroundColor: T.terracotta },
+  iniciales: { fontSize: 38, fontWeight: '700', color: '#fff', letterSpacing: 0.5 },
+  camara: { position: 'absolute', right: -4, bottom: -4, width: 34, height: 34, borderRadius: 17, backgroundColor: T.charcoal, borderWidth: 3, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' },
+  nombre: { fontSize: 25, lineHeight: 30, fontWeight: '700', color: T.charcoal, letterSpacing: -0.5, textAlign: 'center', marginTop: 14, paddingHorizontal: 20 },
+  metaFila: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 },
+  codigo: { fontSize: 13, fontWeight: '600', color: T.muted, letterSpacing: 0.4 },
+  estado: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 9, paddingVertical: 3, borderRadius: 11, backgroundColor: 'rgba(47,122,79,0.10)' },
+  estadoPunto: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#2f7a4f' },
+  estadoTxt: { fontSize: 12.5, fontWeight: '600', color: '#2f7a4f' },
+  descripcion: { fontSize: 15, lineHeight: 21, color: T.ink2, textAlign: 'center', marginTop: 10, paddingHorizontal: 28 },
+  acciones: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 18, marginTop: 16, paddingHorizontal: 20 },
+  accion: { alignItems: 'center', gap: 5, minWidth: 60 },
+  accionIcono: { width: 48, height: 48, borderRadius: 24, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(41,37,36,0.10)', boxShadow: '0 2px 6px rgba(41,37,36,0.06)' },
+  accionTxt: { fontSize: 12, fontWeight: '600', color: T.ink2 },
+});

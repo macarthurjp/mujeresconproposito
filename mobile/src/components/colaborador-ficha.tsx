@@ -1,6 +1,7 @@
 // Ficha de consulta de un colaborador en la administración (app): Perfil, Acuerdo solidario, Acceso y permisos, Historial.
 // Solo presentación: los datos llegan ya filtrados por el servidor (tienda_vendedor_admin_detalle / _historial).
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -72,18 +73,22 @@ function cambiosDe(detalle: any): { campo: string; texto: string }[] {
   return filas;
 }
 
-function Fila({ icon, label, valor, last }: { icon: keyof typeof Ionicons.glyphMap; label: string; valor?: string | null; last?: boolean }) {
+/** Iniciales para el avatar cuando el colaborador no tiene logotipo. */
+export const iniciales = (nombre: string) => nombre.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]).join('').toUpperCase();
+
+export function Fila({ icon, label, valor, last, nota }: { icon: keyof typeof Ionicons.glyphMap; label: string; valor?: string | null; last?: boolean; nota?: string | null }) {
   return (
     <View style={[f.fila, !last && f.filaLinea]}>
       <Ionicons name={icon} size={17} color={T.terracotta} style={{ marginTop: 1 }} />
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text style={f.label}>{label}</Text>
         <Text style={[f.valor, !valor && f.vacio]} selectable>{valor || 'Sin registrar'}</Text>
+        {nota ? <Text style={f.notaFila}>{nota}</Text> : null}
       </View>
     </View>
   );
 }
-function Grupo({ titulo, children }: { titulo: string; children: React.ReactNode }) {
+export function Grupo({ titulo, children }: { titulo: string; children: React.ReactNode }) {
   return <View style={{ gap: 6 }}><Text style={f.cap}>{titulo}</Text><View style={f.card}>{children}</View></View>;
 }
 
@@ -112,7 +117,8 @@ export function FichaColaborador({ v, detalle, historial, frecuencia }: { v: Col
 
       {tab === 'Perfil' ? <>
         <View style={f.cabecera}>
-          <View style={f.avatar}><Text style={f.avatarTxt}>{v.nombre_comercial.split(/\s+/).slice(0, 2).map((p) => p[0]).join('').toUpperCase()}</Text></View>
+          {v.logo_url ? <Image source={{ uri: v.logo_url }} contentFit="cover" style={f.avatar} accessibilityLabel={`Logotipo de ${v.nombre_comercial}`} />
+            : <View style={f.avatar}><Text style={f.avatarTxt}>{iniciales(v.nombre_comercial)}</Text></View>}
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={f.nombre}>{v.nombre_comercial}</Text>
             <Text style={f.sub}>{v.codigo} · {v.activo ? 'Activo' : 'Desactivado'}</Text>
@@ -192,7 +198,7 @@ const f = StyleSheet.create({
   tabOn: { backgroundColor: T.charcoal, borderColor: T.charcoal },
   tabTxt: { fontFamily: sans, fontSize: 14, fontWeight: '600', color: T.charcoal }, tabTxtOn: { color: '#fff' },
   cabecera: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  avatar: { width: 52, height: 52, borderRadius: 16, backgroundColor: T.terracotta, alignItems: 'center', justifyContent: 'center' },
+  avatar: { width: 52, height: 52, borderRadius: 16, backgroundColor: T.terracotta, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   avatarTxt: { fontFamily: sans, fontSize: 19, fontWeight: '700', color: '#fff' },
   nombre: { fontFamily: sans, fontSize: 19, fontWeight: '700', color: T.charcoal, letterSpacing: -0.3 },
   sub: { fontFamily: sans, fontSize: 13, color: T.muted, marginTop: 1 },
@@ -202,6 +208,7 @@ const f = StyleSheet.create({
   filaLinea: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(41,37,36,0.08)' },
   label: { fontFamily: sans, fontSize: 12.5, color: T.muted },
   valor: { fontFamily: sans, fontSize: 15, lineHeight: 20, color: T.charcoal, marginTop: 1 },
+  notaFila: { fontFamily: sans, fontSize: 12.5, fontWeight: '600', color: '#9a6a00', marginTop: 2 },
   vacio: { color: '#a8a29e', fontStyle: 'italic' },
   destacado: { backgroundColor: T.charcoal, borderRadius: 18, padding: 20, alignItems: 'center', gap: 4 },
   destLabel: { fontFamily: sans, fontSize: 13, fontWeight: '600', color: 'rgba(255,255,255,0.72)' },
