@@ -71,3 +71,20 @@ def _():
               ("SA", f"select tienda_reembolso_estado('{z}')", ("err", "permission denied")),
               ("SA", "select count(*) from tienda_auditoria where accion like 'regularizacion.%' or accion = 'cobro.anulado'", ("val", "0"))]
     return run_scenario(BASE + pasos)
+
+
+@test("M4-01  Aviso interno «Nuevo pedido»: importe y moneda PERSISTIDOS de la operación (no 0), un aviso por destinatario")
+def _():
+    # Destinataria interna del evento con el permiso requerido (store_orders.view): la superadministradora de las pruebas.
+    dest = (f"insert into notification_recipients (form, email, active, evento, user_id) values "
+            f"('store', 'sa@test.local', true, 'nuevo_pedido', '{U['SA']}')")
+    aviso = "(select cuerpo from tienda_notificaciones where tipo = 'interno' and evento = 'nuevo_pedido' and user_id = '{0}')".format(U['SA'])
+    return run_scenario(SHOP + [
+        ("service", dest, "ok"),
+        crear("clave-m4-aviso", BUYER, items((V1, 2))),
+        ("service", "set constraints all immediate", "ok"),          # ejecuta los avisos diferidos dentro de la prueba
+        ("SA", f"select {aviso} like '%· total 2,124.00 DOP.'", ("val", "t")),       # 2 × (1000 − 10 %) + ITBIS 18 % = 2124.00
+        ("SA", f"select {aviso} like '%total 0.00%'", ("val", "f")),
+        ("SA", "select count(*) from tienda_notificaciones where tipo = 'interno' and evento = 'nuevo_pedido'", ("val", "1")),
+        ("SA", "select total from tienda_orden_vendedores", ("val", "2124.00")),     # el importe financiero no cambia
+    ])
