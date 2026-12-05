@@ -1,4 +1,5 @@
 import { Platform } from 'react-native';
+import { resolverSitio } from '@/lib/entorno';
 
 // Paleta de MCP930: superficies neutras (marfil/blanco), carbón para texto y terracota/salmón como identidad y acento.
 // (2026-12 rediseño premium móvil: se retiran los fondos rosados generalizados.)
@@ -36,9 +37,8 @@ export const TAB_BAR_SPACE = 96;
 export const FAB_SPACE = 64;
 export const space = (n: number) => n * 4;
 
-const PRODUCTION_SITE_URL = 'https://mcp930.org';
-const configuredSiteUrl = process.env.EXPO_PUBLIC_SITE_URL?.trim();
-export const SITE_URL = __DEV__ ? (configuredSiteUrl || '') : (configuredSiteUrl || PRODUCTION_SITE_URL);
+// Desarrollo: sitio local · TestFlight: solo el sitio privado de demostración · App Store: mcp930.org (src/lib/entorno.ts).
+export const SITE_URL = resolverSitio();
 if (__DEV__ && SITE_URL && !/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(SITE_URL)) {
   throw new Error('En desarrollo, los enlaces de la app deben apuntar al sitio local.');
 }

@@ -10,7 +10,7 @@ function cargar(canal: string | null, env: Record<string, string | undefined>, d
   (globalThis as unknown as { __DEV__: boolean }).__DEV__ = dev;
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const m = require('@/lib/entorno') as typeof import('@/lib/entorno');
-  const r = { pruebas: m.esCompilacionPruebas, ...m.resolverBackend() };
+  const r = { pruebas: m.esCompilacionPruebas, ...m.resolverBackend(), sitio: m.resolverSitio() };
   process.env = prev;
   return r;
 }
@@ -40,4 +40,11 @@ test('TestFlight con backend de demostración HTTPS: se usa ese backend', () => 
 
 test('desarrollo: solo lo configurado (sin producción)', () => {
   expect(cargar(null, {}, true)).toMatchObject({ url: '' });
+});
+
+test('sitio web: TestFlight solo el sitio privado de demostración; nunca mcp930.org', () => {
+  expect(cargar('testflight', DEMO).sitio).toBe('');
+  expect(cargar('testflight', { ...DEMO, EXPO_PUBLIC_SITE_URL: 'https://mcp930.org' }).sitio).toBe('');
+  expect(cargar('testflight', { ...DEMO, EXPO_PUBLIC_SITE_URL: 'https://mac-demo.tailnet-ejemplo.ts.net:8443' }).sitio).toBe('https://mac-demo.tailnet-ejemplo.ts.net:8443');
+  expect(cargar('production', {}).sitio).toBe('https://mcp930.org');
 });

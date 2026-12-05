@@ -28,3 +28,13 @@ export function resolverBackend(): { url: string; key: string } {
   if (esCompilacionPruebas) return esBackendPruebasValido(url, key) ? { url, key } : { url: '', key: '' };
   return { url: url || PRODUCTION_SUPABASE_URL, key: key || PRODUCTION_SUPABASE_KEY };
 }
+
+export const PRODUCTION_SITE_URL = 'https://mcp930.org';
+/** Sitio web que abre la app (verificación anti-robots, privacidad, compartir). En la compilación de pruebas SOLO el sitio privado
+ *  de demostración (HTTPS, nunca mcp930.org); sin él, la verificación falla de forma segura en lugar de recurrir a producción. */
+export function resolverSitio(): string {
+  const sitio = process.env.EXPO_PUBLIC_SITE_URL?.trim().replace(/\/+$/, '') ?? '';
+  if (__DEV__) return sitio;
+  if (esCompilacionPruebas) return /^https:\/\/[^/\s]+$/.test(sitio) && !/^https:\/\/([^/:]+\.)?mcp930\.org(:\d+)?$/i.test(sitio) ? sitio : '';
+  return sitio || PRODUCTION_SITE_URL;
+}
