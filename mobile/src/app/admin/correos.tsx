@@ -110,7 +110,7 @@ function FallbackRow({ email, note }: { email: string | null; note: string }) {
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text style={s.email} numberOfLines={1}>{email ?? 'Correo principal de la organización'}</Text>
-        <Text style={s.sub} numberOfLines={2}>{note}</Text>
+        <Text style={s.sub}>{note}</Text>
       </View>
       <View style={s.badge}><Text style={s.badgeText}>Principal</Text></View>
     </View>

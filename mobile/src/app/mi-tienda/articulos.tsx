@@ -2,11 +2,14 @@ import * as ImagePicker from 'expo-image-picker';
 import { Image } from 'expo-image';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { m, Mini, Nota, Pill } from '@/components/mi-tienda-ui';
 import { SheetModal } from '@/components/sheet-modal';
 import { Campo, Entrada, EntradaConUnidad, Fichas, Segmentado, Selector } from '@/components/tienda-form';
+import { PressScale } from '@/components/glass';
+import { T } from '@/components/tienda-ds';
 import { Button } from '@/components/ui';
 import { C } from '@/constants/theme';
 import { uploadImage } from '@/lib/admin';
@@ -48,23 +51,29 @@ export default function MisArticulos() {
   return (
     <>
       <ScrollView contentContainerStyle={m.page} refreshControl={<RefreshControl refreshing={false} onRefresh={() => void cargar()} tintColor={C.wine} />}>
-        <Nota>Precio, descuento, tallas, colores y existencias se aplican al momento. Nombre, descripción, categoría e imágenes pasan por la revisión de MCP930.</Nota>
+        <Nota>Precio, descuento y existencias se aplican al momento. Nombre, descripción, categoría e imágenes los revisa MCP930.</Nota>
         <Button label="Nuevo artículo" icon="add-circle-outline" onPress={() => setEdit({ a: null })} />
         {arts.length ? arts.map((a) => {
           const img = a.imagenes.find((i) => i.principal) ?? a.imagenes[0]; const e = ESTADO_ARTICULO[a.estado_visible];
           const stock = a.variantes.reduce((s, v) => s + v.cantidad - v.reservada, 0);
-          return <View key={a.id} style={[m.card, { flexDirection: 'row', gap: 12 }]}>
-            {img ? <Image source={{ uri: img.url }} style={{ width: 64, height: 64, borderRadius: 10 }} contentFit="cover" accessibilityIgnoresInvertColors /> : <View style={{ width: 64, height: 64, borderRadius: 10, backgroundColor: C.sand }} />}
-            <View style={{ flex: 1, gap: 6, minWidth: 0 }}>
-              <Text style={m.filaTit} numberOfLines={2}>{a.nombre}</Text>
-              <Text style={m.muted}>{money(precioConDescuento(a))} sin ITBIS · {stock} disponibles</Text>
-              <Pill label={e.label} tono={e.tono} />
-              {a.revision_estado === 'rechazada' && a.revision_motivo ? <Text style={[m.muted, { color: '#8a5a00' }]}>Motivo de MCP930: {a.revision_motivo}</Text> : null}
-              <View style={m.acciones}>
-                <Mini label="Ver y editar" onPress={() => setEdit({ a })} />
-                {accionesArticulo(a).map((t) => <Mini key={t} label={{ enviar: 'Solicitar publicación', retirar: 'Retirar', publicar: 'Volver a publicar' }[t]} onPress={() => accion(a, t)} />)}
+          const acciones = accionesArticulo(a);
+          return <View key={a.id} style={l.card}>
+            {/* Toda la tarjeta abre el artículo; la acción de publicación, si aplica, va en su propia fila. */}
+            <PressScale scale={0.99} accessibilityLabel={`${a.nombre}. ${money(precioConDescuento(a))} sin ITBIS, ${stock} disponibles, ${e.label}. Ver y editar`} onPress={() => setEdit({ a })} style={l.main}>
+              {img ? <Image source={{ uri: img.url }} style={l.thumb} contentFit="cover" accessibilityIgnoresInvertColors /> : <View style={[l.thumb, { backgroundColor: C.sand }]} />}
+              <View style={{ flex: 1, gap: 4, minWidth: 0 }}>
+                <Text style={l.name}>{a.nombre}</Text>
+                <Text style={l.price}>{money(precioConDescuento(a))} <Text style={l.priceNote}>sin ITBIS</Text></Text>
+                <View style={l.metaRow}><Pill label={e.label} tono={e.tono} /><Text style={l.stock}>{stock} disponibles</Text></View>
               </View>
-            </View>
+              <Ionicons name="chevron-forward" size={18} color={T.muted} />
+            </PressScale>
+            {a.revision_estado === 'rechazada' && a.revision_motivo ? <View style={l.motivo}><Ionicons name="alert-circle-outline" size={15} color={T.warn} /><Text style={l.motivoText}>MCP930 pidió cambios: {a.revision_motivo}</Text></View> : null}
+            {acciones.length ? <View style={l.actions}>{acciones.map((t) => (
+              <Pressable key={t} accessibilityRole="button" onPress={() => accion(a, t)} hitSlop={6} style={({ pressed }) => [l.action, pressed && { opacity: 0.6 }]}>
+                <Ionicons name={t === 'enviar' ? 'paper-plane-outline' : t === 'retirar' ? 'eye-off-outline' : 'eye-outline'} size={16} color={t === 'retirar' ? T.ink2 : T.terracotta} />
+                <Text style={[l.actionText, t === 'retirar' && { color: T.ink2 }]}>{{ enviar: 'Solicitar publicación', retirar: 'Retirar de la tienda', publicar: 'Volver a publicar' }[t]}</Text>
+              </Pressable>))}</View> : null}
           </View>;
         }) : <View style={m.vacio}><Text style={m.vacioTit}>Todavía no tienes artículos</Text><Text style={[m.muted, { textAlign: 'center' }]}>Crea el primero: MCP930 lo revisará antes de publicarlo.</Text></View>}
       </ScrollView>
@@ -147,9 +156,17 @@ function Editor({ a, cats, perfil, itbis, onClose, onSaved }: { a: ArticuloPorta
             </View>
             <View style={m.card}>
               <Text style={m.h3}>Precio</Text>
-              <Campo label="Precio unitario sin ITBIS" required error={err.precio} hint="Se aplica al momento."><EntradaConUnidad prefijo="RD$" editable={!bloqueado} value={f.precio} error={err.precio} onChangeText={(x) => set('precio', x)} accessibilityLabel="Precio unitario sin ITBIS" /></Campo>
-              <Campo label="Descuento" error={err.descuento_pct}><EntradaConUnidad unidad="%" editable={!bloqueado} value={f.descuento_pct} error={err.descuento_pct} onChangeText={(x) => set('descuento_pct', x)} accessibilityLabel="Descuento en porcentaje" /></Campo>
-              {calc ? <Text style={m.muted}>Precio al comprador {money(calc.total)} (ITBIS {pct(a?.itbis_pct ?? itbis)} lo fija MCP930) · Aporte solidario {aporte != null ? `${pct(aporte)} → ${money(Math.round(Math.round(calc.neta * 100) * Number(aporte) / 100) / 100)}` : 'lo fija MCP930'}</Text> : <Text style={m.muted}>Introduce el precio para ver el desglose.</Text>}
+              <View style={l.priceRow}>
+                <View style={{ flex: 3 }}><Campo label="Precio sin ITBIS" required error={err.precio}><EntradaConUnidad prefijo="RD$" editable={!bloqueado} value={f.precio} error={err.precio} onChangeText={(x) => set('precio', x)} accessibilityLabel="Precio unitario sin ITBIS" /></Campo></View>
+                <View style={{ flex: 2 }}><Campo label="Descuento" error={err.descuento_pct}><EntradaConUnidad unidad="%" editable={!bloqueado} value={f.descuento_pct} error={err.descuento_pct} onChangeText={(x) => set('descuento_pct', x)} accessibilityLabel="Descuento en porcentaje" /></Campo></View>
+              </View>
+              {calc ? <View style={l.breakdown} accessible accessibilityLabel={`Precio al comprador ${money(calc.total)}`}>
+                {calc.descuento > 0 ? <View style={l.bRow}><Text style={l.bLabel}>Precio con descuento</Text><Text style={l.bVal}>{money(calc.neta)}</Text></View> : null}
+                <View style={l.bRow}><Text style={l.bLabel}>ITBIS {pct(a?.itbis_pct ?? itbis)} <Text style={l.bNote}>· lo fija MCP930</Text></Text><Text style={l.bVal}>{money(calc.itbis)}</Text></View>
+                <View style={[l.bRow, l.bTotalRow]}><Text style={l.bTotalLabel}>Precio al comprador</Text><Text style={l.bTotal}>{money(calc.total)}</Text></View>
+                <View style={l.bRow}><Text style={l.bLabel}>Aporte solidario{aporte != null ? ` ${pct(aporte)}` : ''}</Text><Text style={l.bVal}>{aporte != null ? money(Math.round(Math.round(calc.neta * 100) * Number(aporte) / 100) / 100) : 'lo fija MCP930'}</Text></View>
+              </View> : <Text style={m.muted}>Introduce el precio para ver el desglose.</Text>}
+              <Text style={l.hint}>El precio y el descuento se aplican al momento.</Text>
             </View>
             <View style={m.card}>
               <Text style={m.h3}>Imágenes ({imgs.length}/10)</Text>
@@ -169,9 +186,9 @@ function Editor({ a, cats, perfil, itbis, onClose, onSaved }: { a: ArticuloPorta
                 : <View style={{ gap: 12 }}>
                   <Campo label="Tipo de talla"><Selector disabled={bloqueado} value={sis} title="Tipo de talla" searchable={false} options={[...Object.entries(SISTEMAS_TALLA).map(([k2, x]) => ({ value: k2, label: x.label })), { value: 'ninguna', label: 'Sin talla (solo color)' }]} onChange={setSistema} /></Campo>
                   {sis !== 'ninguna' ? <Campo label="Tallas"><Fichas disabled={bloqueado} opciones={cat?.tallas ?? []} extras={tallas} seleccion={tallas} bloqueadas={bloqT} onToggle={(x) => setVars((pv) => combinar(ordenarTallas(toggle(tallas, x)), colores, pv, nuevo))} /></Campo> : null}
-                  <Campo label="Colores"><Fichas disabled={bloqueado} conMuestra opciones={COLORES.map(([n]) => n)} extras={colores.filter((c) => !colorHex(c))} seleccion={colores} bloqueadas={bloqC} onToggle={(x) => setVars((pv) => combinar(tallas, toggle(colores, x), pv, nuevo))} /></Campo>
+                  <Campo label="Colores"><Fichas scroll disabled={bloqueado} conMuestra opciones={COLORES.map(([n]) => n)} extras={colores.filter((c) => !colorHex(c))} seleccion={colores} bloqueadas={bloqC} onToggle={(x) => setVars((pv) => combinar(tallas, toggle(colores, x), pv, nuevo))} /></Campo>
                   {vars.filter((v) => v.talla || v.color).map((v) => <View key={v.key} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                    <Text style={[m.muted, { flex: 1 }]} numberOfLines={1}>{[v.talla && `Talla ${v.talla}`, v.color].filter(Boolean).join(' · ')}{v.reservada ? ` (${v.reservada} reserv.)` : ''}</Text>
+                    <Text style={[m.muted, { flex: 1 }]}>{[v.talla && `Talla ${v.talla}`, v.color].filter(Boolean).join(' · ')}{v.reservada ? ` (${v.reservada} reserv.)` : ''}</Text>
                     <View style={{ width: 116 }}><EntradaConUnidad unidad="u." keyboardType="number-pad" editable={!bloqueado} value={v.cantidad} onChangeText={(t) => setVars((pv) => pv.map((z) => (z.key === v.key ? { ...z, cantidad: t.replace(/[^0-9]/g, '') } : z)))} accessibilityLabel={`Existencias de ${[v.talla, v.color].filter(Boolean).join(' ')}`} /></View>
                   </View>)}
                 </View>}
@@ -184,3 +201,29 @@ function Editor({ a, cats, perfil, itbis, onClose, onSaved }: { a: ArticuloPorta
     </SheetModal>
   );
 }
+
+const l = StyleSheet.create({
+  card: { backgroundColor: T.white, borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, borderColor: T.line, overflow: 'hidden' },
+  main: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 14 },
+  thumb: { width: 72, height: 72, borderRadius: 12 },
+  name: { fontSize: 17, lineHeight: 22, fontWeight: '600', color: T.charcoal, letterSpacing: -0.2 },
+  price: { fontSize: 16, fontWeight: '700', color: T.charcoal, fontVariant: ['tabular-nums'] },
+  priceNote: { fontSize: 13, fontWeight: '400', color: T.muted },
+  metaRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: 2 },
+  stock: { fontSize: 13, color: T.ink2, fontVariant: ['tabular-nums'] },
+  motivo: { flexDirection: 'row', gap: 6, alignItems: 'flex-start', marginHorizontal: 14, marginBottom: 10, padding: 10, borderRadius: 10, backgroundColor: T.warnSoft },
+  motivoText: { flex: 1, fontSize: 13.5, lineHeight: 19, color: T.warn },
+  actions: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: T.line, flexDirection: 'row', flexWrap: 'wrap' },
+  action: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 12, minHeight: 44 },
+  actionText: { fontSize: 15, fontWeight: '600', color: T.terracotta },
+  priceRow: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
+  breakdown: { backgroundColor: T.ivory, borderRadius: 12, padding: 12, gap: 8 },
+  bRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 10 },
+  bLabel: { flex: 1, fontSize: 14, color: T.ink2 },
+  bNote: { fontSize: 12.5, color: T.muted },
+  bVal: { fontSize: 14.5, color: T.charcoal, fontVariant: ['tabular-nums'] },
+  bTotalRow: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: T.lineStrong, paddingTop: 8 },
+  bTotalLabel: { flex: 1, fontSize: 15, fontWeight: '700', color: T.charcoal },
+  bTotal: { fontSize: 17, fontWeight: '700', color: T.charcoal, fontVariant: ['tabular-nums'] },
+  hint: { fontSize: 12.5, color: T.muted },
+});

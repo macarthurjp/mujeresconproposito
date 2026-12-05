@@ -1,19 +1,27 @@
+import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect, type Href } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { Fila, Kpi, m, Nota, Pill } from '@/components/mi-tienda-ui';
+import { CuentaAcceso } from '@/components/acceso-biometrico';
+import { FadeIn, PressScale } from '@/components/glass';
+import { Fila, m, Nota, Pill } from '@/components/mi-tienda-ui';
+import { EmptyState, Metric, R, SectionHeader, Surface, T, type } from '@/components/tienda-ds';
 import { Segmentado } from '@/components/tienda-form';
 import { Button } from '@/components/ui';
 import { C } from '@/constants/theme';
+import { AvisoContenido } from '@/components/aviso-tienda';
+import { destinoAviso, estructurarAviso, horaAviso, tiendaKind, type DestinoAviso } from '@/lib/avisos-tienda';
 import { supabase } from '@/lib/supabase';
 import { paisTexto, pct } from '@/lib/tienda-form';
+import { canAdmin } from '@/lib/admin';
+import { useAdmin } from '@/lib/use-admin';
 import { money } from '@/lib/tienda-pure';
 
 type Perfil = { id: string; codigo: string; nombre_comercial: string; pais: string | null; activo: boolean; aporte_modo: string; aporte_pct: number | null };
 type Resumen = Record<string, number> & { acuerdo?: { modo: string; pct: number | null } };
 type Invitacion = { id: string; colaborador: string; codigo: string; expira_at: string; vigente: boolean };
-type Aviso = { id: string; titulo: string; cuerpo: string; fecha: string; leida: boolean };
+type Aviso = { id: string; titulo: string; cuerpo: string; fecha: string; leida: boolean; evento?: string | null; orden_id?: string | null; liquidacion_id?: string | null };
 
 const PERIODOS: [string, string][] = [['mes', 'Mes'], ['trimestre', '3 meses'], ['anio', 'Año'], ['todo', 'Todo']];
 function desdeDe(p: string) {
@@ -33,6 +41,9 @@ export default function MiTienda() {
   const [periodo, setPeriodo] = useState('mes');
   const [cargando, setCargando] = useState(true);
   const [aceptando, setAceptando] = useState(false);
+  const { access } = useAdmin();
+  // Misma regla que el panel de administración para mostrar «Tienda Solidaria».
+  const esAdminTienda = !!access && (canAdmin(access, 'store_articles', 'view') || canAdmin(access, 'store_orders', 'view') || canAdmin(access, 'store_finance', 'view') || canAdmin(access, 'store_finance', 'contributions'));
 
   const cargar = useCallback(async (p = periodo) => {
     const pf = await supabase.rpc('tienda_portal_perfil');
@@ -46,6 +57,13 @@ export default function MiTienda() {
     setRes((r.data as Resumen) ?? null); setAvisos((a.data as Aviso[]) ?? []); setCargando(false);
   }, [periodo]);
   useFocusEffect(useCallback(() => { void cargar(); }, [cargar]));
+  const abrirAviso = (a: Aviso, dest: DestinoAviso | null) => {
+    if (!a.leida) {
+      setAvisos((xs) => xs.map((x) => (x.id === a.id ? { ...x, leida: true } : x)));
+      void supabase.rpc('tienda_mis_avisos_leer', { p_id: a.id });
+    }
+    if (dest) router.push(dest.href as Href);
+  };
 
   const aceptar = async () => {
     if (!inv || aceptando) return; setAceptando(true);
@@ -68,42 +86,106 @@ export default function MiTienda() {
         <Nota>Verás solo tus artículos, pedidos, ventas, aportes y perfil. El ITBIS y el aporte solidario los fija MCP930 en tu acuerdo.</Nota>
         {inv.vigente ? <Button label={aceptando ? 'Aceptando…' : 'Aceptar y entrar'} icon="checkmark-circle-outline" onPress={() => void aceptar()} /> : null}
       </View> : null}
-      {sinAcceso ? <View style={m.vacio}><Text style={m.vacioTit}>Sin acceso a Mi Tienda Solidaria</Text>
-        <Text style={[m.muted, { textAlign: 'center' }]}>Esta cuenta no está vinculada a ningún colaborador con acceso activo. Si MCP930 te invitó, entra con el correo invitado; si tu acceso fue suspendido, contacta con MCP930.</Text></View> : null}
+      {/* Sin perfil de colaborador: nunca un callejón sin salida. Cuentas de administración → su panel; resto → volver o cambiar de cuenta. */}
+      {sinAcceso ? (esAdminTienda ? <View style={m.vacio}>
+          <Text style={m.vacioTit}>Esta es una cuenta de administración</Text>
+          <Text style={[m.muted, { textAlign: 'center' }]}>Mi Tienda Solidaria es el espacio de los colaboradores. Tu cuenta gestiona la tienda desde la administración.</Text>
+        </View> : <View style={m.vacio}>
+          <Text style={m.vacioTit}>Sin acceso a Mi Tienda Solidaria</Text>
+          <Text style={[m.muted, { textAlign: 'center' }]}>Esta cuenta no está vinculada a ningún colaborador con acceso activo. Si MCP930 te invitó, entra con el correo invitado; si tu acceso fue suspendido, contacta con MCP930.</Text>
+        </View>) : null}
+      {sinAcceso ? <View style={{ gap: 10 }}>
+        {esAdminTienda ? <Button label="Abrir la administración de la tienda" icon="briefcase-outline" onPress={() => router.push('/admin/tienda' as Href)} /> : null}
+        <Button label="Volver a la tienda" icon="bag-handle-outline" variant={esAdminTienda ? 'ghost' : undefined} onPress={() => (router.canGoBack() ? router.back() : router.replace('/tienda' as Href))} />
+      </View> : null}
+      {access ? <CuentaAcceso email={access.email} conAcceso={!sinAcceso} /> : null}
     </ScrollView>
   );
 
   const r = res ?? {} as Resumen; const ac = r.acuerdo;
   const noLeidos = avisos.filter((a) => !a.leida).length;
+  const iniciales = perfil.nombre_comercial.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join('');
+  const pendPago = r.pendientes_pago ?? 0, pendEntrega = r.pendientes_entrega ?? 0;
   return (
-    <ScrollView contentContainerStyle={m.page} refreshControl={<RefreshControl refreshing={false} onRefresh={() => void cargar()} tintColor={C.wine} />}>
-      <View style={{ gap: 6 }}>
-        <Text style={m.h2}>{perfil.nombre_comercial}</Text>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}><Text style={m.muted}>{perfil.codigo} · {paisTexto(perfil.pais)}</Text><Pill label={perfil.activo ? 'Colaborador activo' : 'Inactivo en la tienda'} tono={perfil.activo ? 'ok' : ''} /></View>
-      </View>
+    <ScrollView style={{ backgroundColor: T.ivory }} contentContainerStyle={m.page} refreshControl={<RefreshControl refreshing={false} onRefresh={() => void cargar()} tintColor={T.terracotta} />}>
+      <FadeIn style={d.identity}>
+        <View style={d.avatar}><Text style={d.avatarText}>{iniciales || 'MT'}</Text></View>
+        <View style={{ flex: 1, gap: 4 }}>
+          <Text style={m.h2} accessibilityRole="header">{perfil.nombre_comercial}</Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+            <Text style={type.footnote}>{perfil.codigo} · {paisTexto(perfil.pais)}</Text>
+            <Pill label={perfil.activo ? 'Colaborador activo' : 'Inactivo en la tienda'} tono={perfil.activo ? 'ok' : ''} />
+          </View>
+        </View>
+      </FadeIn>
+
+      {pendPago || pendEntrega || noLeidos ? (
+        <View style={d.todo}>
+          {pendPago ? <PressScale style={d.todoCard} accessibilityLabel={`${pendPago} pedidos pendientes de pago`} onPress={() => router.push('/mi-tienda/pedidos' as Href)}><Text style={d.todoNum}>{pendPago}</Text><Text style={type.footnote}>Pendientes de pago</Text></PressScale> : null}
+          {pendEntrega ? <PressScale style={d.todoCard} accessibilityLabel={`${pendEntrega} pedidos pendientes de entrega`} onPress={() => router.push('/mi-tienda/pedidos' as Href)}><Text style={d.todoNum}>{pendEntrega}</Text><Text style={type.footnote}>Por entregar</Text></PressScale> : null}
+          {noLeidos ? <View style={d.todoCard}><Text style={d.todoNum}>{noLeidos}</Text><Text style={type.footnote}>Avisos nuevos</Text></View> : null}
+        </View>) : null}
+
+      <SectionHeader title="Actividad" />
       <Segmentado opciones={PERIODOS} value={periodo} onChange={(p) => { setPeriodo(p); void cargar(p); }} />
-      <Text style={m.h3}>Ventas</Text>
-      <View style={m.kpis}><Kpi label="Ventas pagadas" value={money(r.ventas_pagadas ?? 0)} /><Kpi label="Ventas completadas" value={money(r.ventas_completadas ?? 0)} hint="Pagadas y entregadas" /></View>
-      <Text style={m.h3}>Pedidos</Text>
-      <View style={m.kpis}><Kpi label="Recibidos" value={String(r.pedidos_recibidos ?? 0)} /><Kpi label="Pendientes de pago" value={String(r.pendientes_pago ?? 0)} /><Kpi label="Pendientes de entrega" value={String(r.pendientes_entrega ?? 0)} /><Kpi label="Artículos activos" value={String(r.articulos_activos ?? 0)} /></View>
-      <Text style={m.h3}>Aporte solidario</Text>
-      <View style={m.kpis}><Kpi label="Generado" value={money(r.aporte_generado ?? 0)} /><Kpi label="Recibido" value={money(r.aporte_recibido ?? 0)} /><Kpi label="Pendiente" value={money(r.aporte_pendiente ?? 0)} fuerte hint="Todas las fechas" /></View>
-      <Nota>{ac?.modo === 'general' ? `Tu acuerdo: aporte solidario general del ${pct(ac.pct ?? 0)} sobre la venta neta (sin ITBIS).` : 'Tu acuerdo: aporte solidario definido por MCP930 en cada artículo.'} Lo gestiona MCP930; cualquier cambio se te notifica y solo se aplica a pedidos nuevos.</Nota>
+      <View style={m.kpis}>
+        <Metric hero label="Ventas completadas" value={money(r.ventas_completadas ?? 0)} hint="Pagadas y entregadas en el período" />
+        <Metric label="Ventas pagadas" value={money(r.ventas_pagadas ?? 0)} />
+        <Metric label="Pedidos recibidos" value={String(r.pedidos_recibidos ?? 0)} />
+        <Metric label="Artículos activos" value={String(r.articulos_activos ?? 0)} />
+        <Metric label="Pendientes de entrega" value={String(pendEntrega)} tone={pendEntrega ? 'warn' : undefined} />
+      </View>
+
+      <SectionHeader title="Aporte solidario" action="Ver detalle" onAction={() => router.push('/mi-tienda/aportes' as Href)} />
+      <Surface style={{ gap: 12 }}>
+        <View style={d.apRow}>
+          <View style={{ flex: 1 }}><Text style={type.footnote}>Generado</Text><Text style={d.apVal}>{money(r.aporte_generado ?? 0)}</Text></View>
+          <View style={{ flex: 1 }}><Text style={type.footnote}>Recibido por MCP930</Text><Text style={[d.apVal, { color: T.ok }]}>{money(r.aporte_recibido ?? 0)}</Text></View>
+        </View>
+        <View style={d.apPend}><Text style={type.callout}>Pendiente (todas las fechas)</Text><Text style={[d.apVal, { fontSize: 20 }]}>{money(r.aporte_pendiente ?? 0)}</Text></View>
+        <Text style={type.footnote}>{ac?.modo === 'general' ? `Tu acuerdo: aporte solidario general del ${pct(ac.pct ?? 0)} sobre la venta neta (sin ITBIS) de todos tus artículos.` : 'Tu acuerdo: aporte solidario definido por MCP930 en cada artículo.'} Los cambios se notifican y solo afectan a pedidos nuevos.</Text>
+      </Surface>
+
+      <SectionHeader title="Gestión" />
       <View style={m.group}>
         <Fila icon="pricetags-outline" titulo="Mis artículos" sub="Crear, editar, existencias y publicación" onPress={() => router.push('/mi-tienda/articulos' as Href)} />
         <View style={m.sep} /><Fila icon="receipt-outline" titulo="Pedidos y ventas" sub="Tu parte de cada pedido" onPress={() => router.push('/mi-tienda/pedidos' as Href)} />
         <View style={m.sep} /><Fila icon="heart-outline" titulo="Aportes y liquidaciones" sub="Informa pagos con su justificante" onPress={() => router.push('/mi-tienda/aportes' as Href)} />
-        <View style={m.sep} /><Fila icon="person-circle-outline" titulo="Perfil" sub="Datos comerciales, de pago y acceso" onPress={() => router.push('/mi-tienda/perfil' as Href)} />
+        <View style={m.sep} /><Fila icon="person-circle-outline" titulo="Perfil y acuerdo" sub="Datos comerciales, de pago y acceso" onPress={() => router.push('/mi-tienda/perfil' as Href)} />
       </View>
-      <Text style={m.h3}>Avisos{noLeidos ? ` · ${noLeidos} nuevos` : ''}</Text>
-      {avisos.length ? <View style={m.group}>{avisos.slice(0, 6).map((a, i) => (
-        <View key={a.id}>{i > 0 ? <View style={m.sep} /> : null}
-          <View style={{ padding: 14, gap: 4 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Text style={[m.filaTit, { flex: 1, fontSize: 15 }]} numberOfLines={2}>{a.titulo}</Text>{!a.leida ? <Pill label="Nuevo" tono="info" /> : null}</View>
-            <Text style={m.muted}>{a.cuerpo}</Text>
-            <Text style={[m.muted, { fontSize: 12 }]}>{new Date(a.fecha).toLocaleString('es-DO', { dateStyle: 'medium', timeStyle: 'short' })}</Text>
-          </View></View>))}</View> : <Text style={m.muted}>Sin avisos por ahora.</Text>}
-      {noLeidos ? <Button label="Marcar todo como leído" variant="ghost" onPress={() => { void supabase.rpc('tienda_mis_avisos_leer', { p_id: null }).then(() => cargar()); }} /> : null}
+
+      <SectionHeader title={noLeidos ? `Avisos · ${noLeidos} nuevos` : 'Avisos'} action={noLeidos ? 'Marcar leídos' : undefined} onAction={noLeidos ? () => { void supabase.rpc('tienda_mis_avisos_leer', { p_id: null }).then(() => cargar()); } : undefined} />
+      {avisos.length ? <View style={m.group}>{avisos.slice(0, 6).map((a, i) => {
+        const k = tiendaKind(a); const e = estructurarAviso(a.titulo, a.cuerpo); const dest = destinoAviso(a, e);
+        return (
+          <View key={a.id}>{i > 0 ? <View style={[m.sep, { marginLeft: 64 }]} /> : null}
+            <Pressable accessibilityRole={dest ? 'button' : undefined} accessibilityLabel={`${a.leida ? '' : 'Nuevo. '}${a.titulo}. ${a.cuerpo}. ${horaAviso(a.fecha)}`}
+              accessibilityHint={dest ? dest.label : undefined} onPress={() => abrirAviso(a, dest)}
+              style={({ pressed }) => [d.aviso, pressed && { backgroundColor: T.ivory }]}>
+              <View style={[d.avisoIcon, { backgroundColor: k.tint }]}>
+                <Ionicons name={k.icon} size={18} color="#fff" />
+                {!a.leida ? <View style={d.unread} /> : null}
+              </View>
+              <AvisoContenido e={e} fecha={a.fecha} leida={a.leida} accion={dest?.label} />
+            </Pressable></View>);
+      })}</View> : <EmptyState icon="notifications-outline" title="Sin avisos por ahora" text="Aquí verás aprobaciones, pedidos y cambios de tu acuerdo." />}
+      <SectionHeader title="Cuenta" />
+      {access ? <CuentaAcceso email={access.email} /> : null}
     </ScrollView>
   );
 }
+
+const d = StyleSheet.create({
+  identity: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  avatar: { width: 56, height: 56, borderRadius: 18, backgroundColor: T.terracotta, alignItems: 'center', justifyContent: 'center' },
+  avatarText: { color: T.white, fontSize: 20, fontWeight: '700', letterSpacing: 0.5 },
+  todo: { flexDirection: 'row', gap: 10 },
+  todoCard: { flex: 1, backgroundColor: T.white, borderRadius: R.md, borderWidth: StyleSheet.hairlineWidth, borderColor: T.line, borderLeftWidth: 3, borderLeftColor: T.salmon, padding: 12, gap: 2 },
+  todoNum: { fontSize: 22, fontWeight: '700', color: T.charcoal, fontVariant: ['tabular-nums'] },
+  apRow: { flexDirection: 'row', gap: 12 },
+  apVal: { fontSize: 17, fontWeight: '700', color: T.charcoal, fontVariant: ['tabular-nums'], marginTop: 2 },
+  apPend: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: T.ivory, borderRadius: R.sm, padding: 12 },
+  aviso: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingHorizontal: 16, paddingVertical: 14 },
+  avisoIcon: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center', marginTop: 1 },
+  unread: { position: 'absolute', top: -3, right: -3, width: 11, height: 11, borderRadius: 6, backgroundColor: T.terracotta, borderWidth: 2, borderColor: T.white },
+});

@@ -14,10 +14,11 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSpring, withTiming } from 'react-native-reanimated';
+import { useA11yPrefs } from '@/lib/a11y-prefs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { C, radius, sans, serif, TAB_BAR_SPACE } from '@/constants/theme';
+import { C, FAB_SPACE, radius, sans, serif, TAB_BAR_SPACE } from '@/constants/theme';
 import { useLaunchRevealed } from '@/lib/launch';
 import { reportScroll } from '@/lib/scroll-activity';
 
@@ -96,7 +97,7 @@ export function Screen({
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: dark ? C.ink : C.bg }}
-      contentContainerStyle={{ paddingTop: (topInset ? insets.top : 0) + 16, paddingBottom: insets.bottom + TAB_BAR_SPACE }}
+      contentContainerStyle={{ paddingTop: (topInset ? insets.top : 0) + 16, paddingBottom: insets.bottom + TAB_BAR_SPACE + FAB_SPACE }}
       onScroll={reportScroll}
       scrollEventThrottle={100}
       // Forms: the scroll itself makes room for the keyboard (exactly its height, once).
@@ -159,20 +160,25 @@ export function Button({
   const palette = {
     primary: { bg: C.wine, fg: '#fff', border: C.wine },
     gold: { bg: C.gold, fg: C.ink, border: C.gold },
-    ghost: { bg: C.fill, fg: C.wine, border: 'transparent' },
-    light: { bg: 'rgba(255,255,255,0.18)', fg: '#fff', border: 'transparent' },
+    ghost: { bg: '#ffffff', fg: C.ink, border: 'rgba(41,37,36,0.16)' },
+    light: { bg: 'rgba(255,255,255,0.18)', fg: '#fff', border: 'rgba(255,255,255,0.35)' },
   }[variant];
+  const { reduceMotion } = useA11yPrefs();
+  const k = useSharedValue(1);
+  const anim = useAnimatedStyle(() => ({ transform: [{ scale: k.value }] }));
   return (
     <Pressable
       accessibilityRole="button"
+      onPressIn={() => { if (!reduceMotion) k.set(withSpring(0.965, { damping: 18, stiffness: 420 })); }}
+      onPressOut={() => { k.set(reduceMotion ? 1 : withSpring(1, { damping: 14, stiffness: 320 })); }}
       onPress={() => { tapFeedback(); onPress(); }}
-      style={({ pressed }) => [
-        styles.button,
-        { backgroundColor: palette.bg, borderColor: palette.border, opacity: pressed ? 0.88 : 1, transform: [{ scale: pressed ? 0.97 : 1 }] },
-        style,
-      ]}>
-      {icon ? <Ionicons name={icon} size={18} color={palette.fg} /> : null}
-      <Text style={[styles.buttonText, { color: palette.fg }]}>{label}</Text>
+      style={style}>
+      {({ pressed }) => (
+        <Animated.View style={[styles.button, { backgroundColor: palette.bg, borderColor: palette.border, opacity: pressed ? 0.9 : 1 }, anim]}>
+          {icon ? <Ionicons name={icon} size={18} color={palette.fg} /> : null}
+          <Text style={[styles.buttonText, { color: palette.fg }]}>{label}</Text>
+        </Animated.View>
+      )}
     </Pressable>
   );
 }
@@ -184,11 +190,13 @@ export function Button({
  */
 export function Reveal({ index = 0, children, style }: { index?: number; children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const revealed = useLaunchRevealed();
+  const { reduceMotion } = useA11yPrefs();
   const progress = useSharedValue(0);
   useEffect(() => {
     if (!revealed) return;
+    if (reduceMotion) { progress.set(1); return; }   // Reducir movimiento: sin desplazamiento ni escala
     progress.value = withDelay(Math.min(index, 6) * 85, withTiming(1, { duration: 720, easing: Easing.bezier(0.22, 1, 0.36, 1) }));
-  }, [revealed, index, progress]);
+  }, [revealed, index, progress, reduceMotion]);
   const animated = useAnimatedStyle(() => ({
     opacity: progress.value,
     transform: [{ translateY: (1 - progress.value) * 22 }, { scale: 0.985 + progress.value * 0.015 }],
@@ -220,8 +228,8 @@ export function Loading({ rows = 3 }: { rows?: number }) {
 
 const skeleton = StyleSheet.create({
   card: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 18, backgroundColor: C.card },
-  thumb: { width: 52, height: 52, borderRadius: 14, backgroundColor: '#f3e6e3' },
-  line: { height: 13, borderRadius: 7, backgroundColor: '#f3e6e3' },
+  thumb: { width: 52, height: 52, borderRadius: 14, backgroundColor: '#ece6e0' },
+  line: { height: 13, borderRadius: 7, backgroundColor: '#ece6e0' },
 });
 
 export function ErrorNote({ message, onRetry }: { message: string; onRetry: () => void }) {
@@ -237,9 +245,9 @@ export const styles = StyleSheet.create({
   plain: { paddingHorizontal: 20, paddingTop: 44, paddingBottom: 8 },
   band: {
     paddingHorizontal: 20, paddingTop: 36, paddingBottom: 36, marginTop: 40,
-    backgroundColor: '#f3e9e6',
+    backgroundColor: '#f1ece7',
     borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(166,75,67,0.10)',
+    borderColor: 'rgba(41,37,36,0.08)',
   },
   eyebrow: {
     color: C.wine,
@@ -256,7 +264,7 @@ export const styles = StyleSheet.create({
     backgroundColor: C.card,
     borderRadius: radius.md,
     padding: 18,
-    boxShadow: '0 1px 2px rgba(63,38,35,0.04), 0 8px 24px rgba(63,38,35,0.06)',
+    boxShadow: '0 1px 2px rgba(41,37,36,0.04), 0 8px 24px rgba(41,37,36,0.06)',
   },
   button: {
     minHeight: 50,
@@ -270,5 +278,5 @@ export const styles = StyleSheet.create({
   },
   buttonText: { fontFamily: sans, fontSize: 16, fontWeight: '600', letterSpacing: -0.2 },
   // Android clips the end of justified lines that use letterSpacing, so it is iOS only.
-  body: { fontFamily: sans, color: C.muted, fontSize: 16, lineHeight: 23, letterSpacing: Platform.OS === 'ios' ? -0.2 : 0, textAlign: 'justify' },
+  body: { fontFamily: sans, color: C.muted, fontSize: 16, lineHeight: 23, letterSpacing: Platform.OS === 'ios' ? -0.2 : 0, textAlign: 'left' },
 });

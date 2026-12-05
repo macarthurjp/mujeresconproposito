@@ -140,8 +140,8 @@ export function PosterCard({
         </View>
         <View style={[m.posterCaption, compact && m.posterCaptionCompact]}>
           {eyebrow ? <Text style={m.posterEyebrow} numberOfLines={1}>{eyebrow}</Text> : null}
-          <Text style={[m.posterName, compact && m.posterNameCompact]} numberOfLines={2}>{name}</Text>
-          {role ? <Text style={[m.posterRole, compact && m.posterRoleCompact]} numberOfLines={2}>{role}</Text> : null}
+          <Text style={[m.posterName, compact && m.posterNameCompact]}>{name}</Text>
+          {role ? <Text style={[m.posterRole, compact && m.posterRoleCompact]}>{role}</Text> : null}
         </View>
         <View style={m.posterExpand} pointerEvents="none">
           <Ionicons name="expand-outline" size={14} color="#fff" />
@@ -225,7 +225,7 @@ export function AlbumCard({
           </View>
         </View>
       </View>
-      <Text style={a.title} numberOfLines={2}>{title}</Text>
+      <Text style={a.title}>{title}</Text>
       <Text style={a.sub}>{count === 1 ? '1 foto' : `${count} fotos`}</Text>
     </Pressable>
   );

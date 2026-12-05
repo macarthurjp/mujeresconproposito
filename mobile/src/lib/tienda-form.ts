@@ -78,10 +78,15 @@ export function analizarTelefono(texto: string, paisPorDefecto = 'DO'): Telefono
   }
   return { empty: false, valid: true, e164: n.number, international: n.formatInternational(), country: n.country ?? cc, error: '' };
 }
-/** Formato mientras se escribe (número nacional del país elegido). */
-export function formatearMientras(texto: string, cc: string) {
+/** Formato mientras se escribe (número nacional del país elegido).
+ *  `anterior` = valor mostrado antes del cambio: si el usuario borra un separador («)», «-», espacio), los dígitos no cambian
+ *  y el formato lo volvería a poner (el borrado quedaría «atascado» en «(809)»); en ese caso se borra también el dígito previo. */
+export function formatearMientras(texto: string, cc: string, anterior = '') {
   if (!texto || texto.startsWith('+')) return texto;
-  try { return new AsYouType((pais(cc)?.code ?? 'DO') as CountryCode).input(texto.replace(/[^\d]/g, '')); } catch { return texto; }
+  let digitos = texto.replace(/[^\d]/g, '');
+  if (texto.length < anterior.length && digitos === anterior.replace(/[^\d]/g, '')) digitos = digitos.slice(0, -1);
+  if (!digitos) return '';
+  try { return new AsYouType((pais(cc)?.code ?? 'DO') as CountryCode).input(digitos); } catch { return texto; }
 }
 /** Separa un teléfono guardado (E.164 u otro) en país + número nacional para editarlo. */
 export function telefonoParaEditar(guardado: string | null | undefined, paisPorDefecto = 'DO') {

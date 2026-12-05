@@ -16,7 +16,7 @@ const openPrayerForm = () => {
 export function PrayerCard() {
   return (
     <View style={s.card}>
-      <LinearGradient colors={['#fffaf8', '#fbe9e4', '#f6dcd5']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+      <LinearGradient colors={['#ffffff', '#fbf9f7', '#f3eee9']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
       <View style={s.head}>
         <View style={s.icon}><MaterialCommunityIcons name="hands-pray" size={26} color="#fff" /></View>
         <View style={{ flex: 1 }}>
@@ -39,7 +39,7 @@ export function PrayerCard() {
         ].map((point) => (
           <View key={point.label} style={s.point}>
             <Ionicons name={point.icon as keyof typeof Ionicons.glyphMap} size={20} color={C.wine} />
-            <Text style={s.pointText} numberOfLines={2} maxFontSizeMultiplier={1.25}>{point.label}</Text>
+            <Text style={s.pointText} maxFontSizeMultiplier={1.25}>{point.label}</Text>
           </View>
         ))}
       </View>
@@ -56,7 +56,7 @@ export function PrayerCard() {
 export function GiveHeader() {
   return (
     <View style={[s.card, { gap: 14 }]}>
-      <LinearGradient colors={['#fffaf8', '#fbe9e4', '#f6dcd5']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+      <LinearGradient colors={['#ffffff', '#fbf9f7', '#f3eee9']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
       <View style={s.head}>
         <View style={s.icon}><Ionicons name="heart" size={24} color="#fff" /></View>
         <View style={{ flex: 1 }}>
@@ -74,12 +74,12 @@ export function GiveHeader() {
 }
 
 const s = StyleSheet.create({
-  card: { borderRadius: 24, overflow: 'hidden', padding: 20, gap: 18, borderWidth: 1, borderColor: 'rgba(201,164,107,0.35)', boxShadow: '0 14px 34px rgba(166,75,67,0.14)' },
+  card: { borderRadius: 24, overflow: 'hidden', padding: 20, gap: 18, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(41,37,36,0.10)', boxShadow: '0 1px 2px rgba(41,37,36,0.05), 0 10px 28px rgba(41,37,36,0.08)' },
   head: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  icon: { width: 52, height: 52, borderRadius: 16, backgroundColor: C.wine, alignItems: 'center', justifyContent: 'center', boxShadow: '0 8px 18px rgba(166,75,67,0.35)' },
+  icon: { width: 52, height: 52, borderRadius: 16, backgroundColor: C.wine, alignItems: 'center', justifyContent: 'center', boxShadow: '0 6px 14px rgba(164,72,64,0.22)' },
   title: { fontFamily: sans, fontSize: 19, fontWeight: '700', letterSpacing: -0.4, color: C.ink },
   copy: { fontFamily: sans, fontSize: 14, lineHeight: 20, color: C.muted, marginTop: 3 },
-  quote: { backgroundColor: 'rgba(255,255,255,0.7)', borderRadius: 16, paddingVertical: 14, paddingHorizontal: 16, borderLeftWidth: 3, borderLeftColor: C.gold },
+  quote: { backgroundColor: '#fff', borderRadius: 16, paddingVertical: 14, paddingHorizontal: 16, borderLeftWidth: 3, borderLeftColor: C.gold },
   quoteMark: { fontFamily: serif, fontSize: 40, lineHeight: 40, height: 22, color: C.gold },
   quoteText: { fontFamily: serif, fontStyle: 'italic', fontSize: 19, lineHeight: 26, color: C.ink },
   quoteRef: { fontFamily: sans, fontSize: 12, fontWeight: '700', letterSpacing: 0.8, textTransform: 'uppercase', color: C.wine, marginTop: 6 },

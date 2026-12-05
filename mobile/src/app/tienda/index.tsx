@@ -1,105 +1,141 @@
-import { Ionicons } from '@expo/vector-icons';
-import { Image } from 'expo-image';
 import { router, Stack } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { usePullToRefresh } from '@/components/pull-refresh';
-import { ErrorNote, Loading, Screen, tapFeedback, useAsync } from '@/components/ui';
-import { C, sans } from '@/constants/theme';
-import { api, type TiendaArticulo } from '@/lib/api';
+import { AccountButton, BrandTitle, CartButton, HomeButton, StoreImage, EmptyState, PickerSheet, R, S, SearchField, SegmentRail, StoreButton, T, type, type Seg } from '@/components/tienda-ds';
+import { ErrorNote, Loading, tapFeedback, useAsync } from '@/components/ui';
+import { api, type TiendaArticulo, type TiendaConfigPublica } from '@/lib/api';
 import { loadCart, money, precioConDescuento, useCart } from '@/lib/tienda';
+import { useAdmin } from '@/lib/use-admin';
 
 const load = async () => {
   const config = await api.tiendaConfig();
   if (!config || !config.activa) return { config, items: [] as TiendaArticulo[] };
   return { config, items: (await api.tiendaCatalogo()) ?? [] };
 };
+const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
+function ProductCard({ a, config, width }: { a: TiendaArticulo; config: TiendaConfigPublica; width: number }) {
+  const img = a.imagenes.find((i) => i.principal) ?? a.imagenes[0];
+  const final = precioConDescuento(a);
+  const desc = Number(a.descuento_pct) > 0;
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={`${a.nombre}${a.vendedor?.nombre ? `, de ${a.vendedor.nombre}` : ''}, ${money(final, config)}${desc ? `, antes ${money(a.precio, config)}` : ''}${a.agotado ? ', agotado' : ''}`}
+      onPress={() => { tapFeedback(); router.push({ pathname: '/tienda/[id]', params: { id: a.id } }); }} style={({ pressed }) => [{ width }, pressed && { opacity: 0.86 }]}>
+      <View style={s.imgBox}>
+        <StoreImage uri={img?.url} style={StyleSheet.absoluteFill} />
+        {desc && !a.agotado ? <View style={s.tag}><Text style={s.tagText}>−{Number(a.descuento_pct)} %</Text></View> : null}
+        {a.agotado ? <View style={[s.tag, s.tagSold]}><Text style={s.tagText}>Agotado</Text></View> : null}
+      </View>
+      <View style={s.info}>
+        {a.vendedor?.nombre ? <Text style={s.vendor}>{a.vendedor.nombre}</Text> : null}
+        <Text style={s.name}>{a.nombre}</Text>
+        <View style={s.priceRow}>
+          <Text style={[s.price, desc && { color: T.terracotta }]}>{money(final, config)}</Text>
+          {desc ? <Text style={s.old}>{money(a.precio, config)}</Text> : null}
+        </View>
+      </View>
+    </Pressable>
+  );
+}
 
 export default function Tienda() {
   const { data, error, loading, reload } = useAsync(load);
-  const pull = usePullToRefresh(reload);
   const cart = useCart();
+  const { access } = useAdmin();
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
   const [q, setQ] = useState('');
   const [cat, setCat] = useState<string | null>(null);
+  const [sheet, setSheet] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   useEffect(() => { void loadCart(); }, []);
 
   const items = useMemo(() => {
-    const text = q.trim().toLowerCase();
-    return (data?.items ?? []).filter((a) => (!cat || a.categoria_id === cat) && (!text || a.nombre.toLowerCase().includes(text) || a.descripcion.toLowerCase().includes(text)));
+    const text = norm(q.trim());
+    return (data?.items ?? []).filter((a) => (!cat || a.categoria_id === cat) && (!text || norm(`${a.nombre} ${a.descripcion} ${a.vendedor?.nombre ?? ''}`).includes(text)));
   }, [data, q, cat]);
+  // Categorías con su número real de artículos: la fila muestra las que tienen artículos (las más pobladas primero) y
+  // «Ver todas» abre la lista completa con búsqueda. Escala igual con 5, 50 o 200 categorías.
+  const cats = useMemo<Seg[]>(() => {
+    const n = new Map<string, number>();
+    (data?.items ?? []).forEach((a) => { if (a.categoria_id) n.set(a.categoria_id, (n.get(a.categoria_id) ?? 0) + 1); });
+    return (data?.config?.categorias ?? []).map((c) => ({ id: c.id, label: c.nombre, count: n.get(c.id) ?? 0 }));
+  }, [data]);
+  const railCats = useMemo<Seg[]>(() => [{ id: null, label: 'Todo' }, ...[...cats].filter((c) => (c.count ?? 0) > 0).sort((x, y) => (y.count ?? 0) - (x.count ?? 0))], [cats]);
   const count = cart.reduce((n, l) => n + l.cantidad, 0);
+  const gap = 12, pad = S.xl;
+  const colW = Math.floor((width - pad * 2 - gap) / 2);
+  const catName = cats.find((c) => c.id === cat)?.label;
+  const activa = !!data?.config?.activa;
+
+  const header = (
+    <View style={{ gap: S.md, paddingBottom: S.md }}>
+      <View style={{ paddingHorizontal: pad, paddingTop: S.xs, gap: 2 }}>
+        <Text style={type.display}>Compra con propósito</Text>
+        <Text style={type.callout}>Piezas hechas por colaboradoras de la comunidad. Cada compra impulsa su crecimiento.</Text>
+      </View>
+      <View style={{ paddingHorizontal: pad }}>
+        <SearchField value={q} onChangeText={setQ} placeholder="Buscar artículos o colaboradoras" onFilters={() => setSheet(true)} filtersActive={!!cat} />
+      </View>
+      {railCats.length > 1 ? <SegmentRail items={railCats} value={cat} onChange={setCat} max={8} onSeeAll={() => setSheet(true)} /> : null}
+      {activa ? (
+        <View style={s.resultRow}>
+          <Text style={type.footnote}>{items.length} {items.length === 1 ? 'artículo' : 'artículos'}{catName ? ` en ${catName}` : ''}{q.trim() ? ` para «${q.trim()}»` : ''}</Text>
+          {cat || q ? <Pressable hitSlop={8} accessibilityRole="button" onPress={() => { setCat(null); setQ(''); }}><Text style={s.clear}>Limpiar</Text></Pressable> : null}
+        </View>) : null}
+    </View>
+  );
 
   return (
     <>
-      <Stack.Screen options={{ headerRight: () => (
-        <Pressable accessibilityRole="button" accessibilityLabel={`Carrito, ${count} artículos`} onPress={() => { tapFeedback(); router.push('/tienda/carrito'); }} hitSlop={8}>
-          <Ionicons name="bag-outline" size={24} color={C.wine} />
-          {count > 0 ? <View style={s.badge}><Text style={s.badgeText}>{count}</Text></View> : null}
-        </Pressable>) }} />
-      <Screen topInset={false} onRefresh={pull.onRefresh} refreshing={pull.refreshing}>
-        <View style={s.page}>
-          {loading && !data ? <Loading rows={4} /> : null}
-          {error && !data ? <ErrorNote message={error} onRetry={reload} /> : null}
-          {data && (!data.config || !data.config.activa) ? (
-            <View style={s.empty}><Ionicons name="storefront-outline" size={40} color={C.muted} /><Text style={s.emptyTitle}>La tienda no está disponible por ahora</Text><Text style={s.emptyText}>Vuelve pronto: cada compra apoya a la comunidad.</Text></View>
-          ) : null}
-          {data?.config?.activa ? (
-            <>
-              <Text style={s.intro}>Cada compra contribuye al crecimiento de nuestra comunidad.</Text>
-              <TextInput value={q} onChangeText={setQ} placeholder="Buscar artículos" placeholderTextColor="#a58e88" style={s.search} accessibilityLabel="Buscar artículos" returnKeyType="search" />
-              {data.config.categorias.length ? (
-                <View style={s.chips}>
-                  {[{ id: null as string | null, nombre: 'Todo' }, ...data.config.categorias].map((c) => (
-                    <Pressable key={c.id ?? 'all'} accessibilityRole="button" accessibilityState={{ selected: cat === c.id }} onPress={() => { tapFeedback(); setCat(c.id); }} style={[s.chip, cat === c.id && s.chipOn]}>
-                      <Text style={[s.chipText, cat === c.id && { color: '#fff' }]}>{c.nombre}</Text>
-                    </Pressable>))}
-                </View>) : null}
-              {!items.length ? <View style={s.empty}><Text style={s.emptyTitle}>{data.items.length ? 'Sin resultados' : 'Pronto tendremos artículos'}</Text></View> : null}
-              <View style={s.grid}>
-                {items.map((a) => {
-                  const img = a.imagenes.find((i) => i.principal) ?? a.imagenes[0];
-                  const final = precioConDescuento(a);
-                  return (
-                    <Pressable key={a.id} accessibilityRole="button" accessibilityLabel={`${a.nombre}, ${money(final, data.config)}${a.agotado ? ', agotado' : ''}`} onPress={() => { tapFeedback(); router.push({ pathname: '/tienda/[id]', params: { id: a.id } }); }} style={({ pressed }) => [s.card, pressed && { opacity: 0.85 }]}>
-                      <View style={s.imgBox}>
-                        {img ? <Image source={{ uri: img.url }} style={s.img} contentFit="cover" accessibilityLabel={a.nombre} /> : null}
-                        {a.agotado ? <View style={s.sold}><Text style={s.soldText}>Agotado</Text></View> : null}
-                      </View>
-                      <Text style={s.name} numberOfLines={2}>{a.nombre}</Text>
-                      <Text style={s.price}>{money(final, data.config)}{Number(a.descuento_pct) > 0 ? <Text style={s.old}>  {money(a.precio, data.config)}</Text> : null}</Text>
-                      <Text style={s.tax}>{Number(a.itbis_pct) > 0 ? '+ ITBIS' : 'Exento de ITBIS'}</Text>
-                    </Pressable>);
-                })}
-              </View>
-            </>) : null}
-        </View>
-      </Screen>
+      <Stack.Screen options={{ headerTitle: () => <BrandTitle title="Tienda Solidaria" subtitle="MCP930" compact={width < 390} />,
+        headerLeft: () => <HomeButton onPress={() => router.navigate('/(tabs)')} />, headerRight: () => (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
+          <AccountButton signedIn={!!access} onPress={() => router.push('/mi-tienda')} />
+          <CartButton count={count} onPress={() => router.push('/tienda/carrito')} />
+        </View>) }} />
+      {loading && !data ? <View style={{ padding: pad }}><Loading rows={4} /></View> : null}
+      {error && !data ? <View style={{ padding: pad }}><ErrorNote message={error} onRetry={reload} /></View> : null}
+      {data && !activa ? <EmptyState icon="storefront-outline" title="La tienda no está disponible por ahora" text="Vuelve pronto: cada compra apoya a la comunidad." /> : null}
+      {data && activa ? (
+        <FlatList
+          data={items}
+          keyExtractor={(a) => a.id}
+          numColumns={2}
+          columnWrapperStyle={{ gap, paddingHorizontal: pad, marginBottom: 22 }}
+          // Separación solo entre filas de artículos (no entre la cabecera y la primera fila).
+          contentContainerStyle={{ paddingBottom: insets.bottom + 18 }}
+          ListHeaderComponent={header}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          initialNumToRender={6}
+          windowSize={7}
+          refreshControl={<RefreshControl refreshing={refreshing} tintColor={T.terracotta} onRefresh={async () => { setRefreshing(true); await reload(); setRefreshing(false); }} />}
+          renderItem={({ item }) => <ProductCard a={item} config={data.config!} width={colW} />}
+          ListEmptyComponent={<EmptyState icon={data.items.length ? 'search-outline' : 'bag-outline'} title={data.items.length ? 'Sin resultados' : 'Pronto tendremos artículos'}
+            text={data.items.length ? 'Prueba con otra palabra o elige otra categoría.' : undefined}
+            action={data.items.length ? <StoreButton variant="secondary" label="Ver todo el catálogo" onPress={() => { setCat(null); setQ(''); }} /> : undefined} />}
+        />) : null}
+      <PickerSheet visible={sheet} title="Categorías" items={[{ id: null, label: 'Todo el catálogo', count: data?.items.length }, ...cats]} value={cat} onChange={setCat} onClose={() => setSheet(false)} />
     </>
   );
 }
 
 const s = StyleSheet.create({
-  page: { paddingHorizontal: 16, gap: 12 },
-  intro: { fontFamily: sans, color: C.muted, fontSize: 14, marginHorizontal: 4 },
-  search: { height: 46, borderRadius: 14, backgroundColor: '#fff', paddingHorizontal: 14, fontFamily: sans, fontSize: 16, color: C.ink, borderWidth: 1, borderColor: 'rgba(63,38,35,0.08)' },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, backgroundColor: C.fill },
-  chipOn: { backgroundColor: C.wine },
-  chipText: { fontFamily: sans, color: C.wine, fontWeight: '600', fontSize: 14 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-  card: { width: '48%', flexGrow: 1, backgroundColor: '#fff', borderRadius: 18, padding: 10, gap: 4, boxShadow: '0 1px 2px rgba(63,38,35,0.04), 0 8px 24px rgba(63,38,35,0.06)' },
-  imgBox: { aspectRatio: 1, borderRadius: 12, overflow: 'hidden', backgroundColor: C.sand },
+  resultRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: S.xl },
+  clear: { fontSize: 14, fontWeight: '600', color: T.terracotta },
+  imgBox: { aspectRatio: 4 / 5, borderRadius: R.sm, overflow: 'hidden', backgroundColor: T.sand },
   img: { width: '100%', height: '100%' },
-  sold: { position: 'absolute', top: 8, left: 8, backgroundColor: C.ink, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
-  soldText: { color: '#fff', fontFamily: sans, fontSize: 12, fontWeight: '700' },
-  name: { fontFamily: sans, fontSize: 15, fontWeight: '600', color: C.ink, marginTop: 4 },
-  price: { fontFamily: sans, fontSize: 15, fontWeight: '700', color: C.wine },
-  old: { fontWeight: '400', color: C.muted, textDecorationLine: 'line-through', fontSize: 12 },
-  tax: { fontFamily: sans, fontSize: 11, color: C.muted },
-  empty: { alignItems: 'center', gap: 8, paddingVertical: 40 },
-  emptyTitle: { fontFamily: sans, fontSize: 17, fontWeight: '600', color: C.ink, textAlign: 'center' },
-  emptyText: { fontFamily: sans, color: C.muted, textAlign: 'center' },
-  badge: { position: 'absolute', top: -6, right: -8, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: C.wine, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
-  badgeText: { color: '#fff', fontSize: 11, fontWeight: '700' },
+  noImg: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  tag: { position: 'absolute', top: 8, left: 8, backgroundColor: T.terracotta, borderRadius: 6, paddingHorizontal: 7, paddingVertical: 3 },
+  tagSold: { backgroundColor: T.charcoal },
+  tagText: { color: T.white, fontSize: 11.5, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  info: { paddingTop: 8, gap: 2 },
+  vendor: { ...type.caption, fontSize: 10.5 },
+  name: { ...type.body, fontSize: 14.5, lineHeight: 19 },
+  priceRow: { flexDirection: 'row', alignItems: 'baseline', gap: 6, flexWrap: 'wrap', marginTop: 2 },
+  price: { ...type.money, fontSize: 15 },
+  old: { fontSize: 12.5, color: T.muted, textDecorationLine: 'line-through', fontVariant: ['tabular-nums'] },
 });

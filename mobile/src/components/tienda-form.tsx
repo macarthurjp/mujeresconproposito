@@ -3,7 +3,7 @@
 // porcentaje con sufijo fijo y fichas de talla/color con muestra. Los catálogos y validaciones viven en lib/tienda-form.
 import { Ionicons } from '@expo/vector-icons';
 import { useMemo, useState, type ReactNode } from 'react';
-import { FlatList, Platform, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
+import { FlatList, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 
 import { SheetModal } from '@/components/sheet-modal';
 import { tapFeedback } from '@/components/ui';
@@ -94,7 +94,7 @@ export function Telefono({ pais: cc, numero, onChange, error, accessibilityLabel
   return (
     <View style={{ flexDirection: 'row', gap: 8 }}>
       <View style={{ width: 112 }}><Selector compact disabled={disabled} value={p?.code ?? 'DO'} options={opciones} title="Prefijo del país" accessibilityLabel="Prefijo telefónico" onChange={(v) => onChange({ pais: v, numero: formatearMientras(numero, v) })} /></View>
-      <View style={{ flex: 1 }}><Entrada editable={!disabled} value={numero} error={error} onChangeText={(v) => onChange({ pais: cc, numero: formatearMientras(v, cc) })} keyboardType="phone-pad" inputMode="tel" autoComplete="tel" textContentType="telephoneNumber" maxLength={24} accessibilityLabel={accessibilityLabel ?? 'Número de teléfono'} placeholder="Número" /></View>
+      <View style={{ flex: 1 }}><Entrada editable={!disabled} value={numero} error={error} onChangeText={(v) => onChange({ pais: cc, numero: formatearMientras(v, cc, numero) })} keyboardType="phone-pad" inputMode="tel" autoComplete="tel" textContentType="telephoneNumber" maxLength={24} accessibilityLabel={accessibilityLabel ?? 'Número de teléfono'} placeholder="Número" /></View>
     </View>
   );
 }
@@ -106,9 +106,9 @@ export function Muestra({ color, size = 18 }: { color: string; size?: number }) 
 }
 
 /** Fichas de selección múltiple (tallas, colores). `bloqueadas` no se pueden quitar (unidades reservadas). */
-export function Fichas({ opciones, seleccion, onToggle, conMuestra, bloqueadas = [], extras = [], disabled }: { opciones: string[]; seleccion: string[]; onToggle: (v: string) => void; conMuestra?: boolean; bloqueadas?: string[]; extras?: string[]; disabled?: boolean }) {
-  return (
-    <View style={t.chips}>
+/** `scroll`: una sola fila con desplazamiento horizontal (p. ej. colores) y, debajo, el resumen de lo elegido para que nada quede oculto. */
+export function Fichas({ opciones, seleccion, onToggle, conMuestra, bloqueadas = [], extras = [], disabled, scroll }: { opciones: string[]; seleccion: string[]; onToggle: (v: string) => void; conMuestra?: boolean; bloqueadas?: string[]; extras?: string[]; disabled?: boolean; scroll?: boolean }) {
+  const fichas = (<>
       {[...opciones, ...extras.filter((e) => !opciones.includes(e))].map((o) => {
         const on = seleccion.includes(o); const lock = on && bloqueadas.includes(o); const extra = extras.includes(o) && !opciones.includes(o);
         return (
@@ -119,6 +119,12 @@ export function Fichas({ opciones, seleccion, onToggle, conMuestra, bloqueadas =
             {on ? <Ionicons name={lock ? 'lock-closed' : 'checkmark'} size={14} color={C.wine} /> : null}
           </Pressable>);
       })}
+  </>);
+  if (!scroll) return <View style={t.chips}>{fichas}</View>;
+  return (
+    <View style={{ gap: 8 }}>
+      <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingRight: 8 }} keyboardShouldPersistTaps="handled">{fichas}</ScrollView>
+      <Text style={t.chipResumen} accessibilityLiveRegion="polite">{seleccion.length ? `Seleccionados: ${seleccion.join(' · ')}` : 'Desliza para ver todos los colores.'}</Text>
     </View>
   );
 }
@@ -163,6 +169,7 @@ export const t = StyleSheet.create({
   lead: { width: 28, textAlign: 'center', fontSize: 20 },
   optText: { fontFamily: sans, fontSize: 16, color: C.ink },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chipResumen: { fontFamily: sans, fontSize: 13, lineHeight: 18, color: C.muted },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 40, paddingHorizontal: 14, borderRadius: 20, backgroundColor: '#fff', borderWidth: StyleSheet.hairlineWidth * 2, borderColor: 'rgba(42,29,27,0.18)' },
   chipOn: { borderColor: C.wine, backgroundColor: C.blush },
   chipExtra: { borderStyle: 'dashed' },

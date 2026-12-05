@@ -257,7 +257,7 @@ export default function AdminGaleria() {
                     <Pressable accessibilityRole="button" onPress={() => { tapFeedback(); setOpenAlbum(group.title); }} style={({ pressed }) => [s.albumCard, pressed && { opacity: 0.85 }]}>
                       <Image source={{ uri: coverPhoto?.foto_url }} style={s.albumCover} contentFit="cover" />
                       <View style={{ flex: 1, minWidth: 0 }}>
-                        <Text style={s.albumTitle} numberOfLines={2}>{group.title}</Text>
+                        <Text style={s.albumTitle}>{group.title}</Text>
                         <Text style={s.albumMeta}>{group.photos.length} {group.photos.length === 1 ? 'foto' : 'fotos'}{hidden ? ` · ${hidden} ${hidden === 1 ? 'oculta' : 'ocultas'}` : ''}</Text>
                       </View>
                       <Ionicons name="chevron-forward" size={18} color="rgba(60,40,38,0.3)" />

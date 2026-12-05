@@ -290,7 +290,7 @@ export default function AdminContenido() {
                       <Ionicons name={item.activa ? 'eye' : 'eye-off'} size={13} color={item.activa ? C.wine : '#fff'} />
                     </Pressable>
                   </View>
-                  <View style={{ flex: 1 }}><Text numberOfLines={2} style={s.itemTitle}>{item.titulo || item.nombre}</Text><Text numberOfLines={1} style={s.itemMeta}>{item.activa ? 'Visible' : 'Oculto'}{item.inscripcion_abierta ? ' · Inscripciones abiertas' : ''}</Text>{item.modificado_at || item.creado_at ? <Text numberOfLines={1} style={s.itemAudit}>{item.modificado_at ? 'Modificado' : 'Agregado'} {fmtDateTime(item.modificado_at || item.creado_at)}{(item.modificado_por_nombre || item.creado_por_nombre) ? ` · ${item.modificado_por_nombre || item.creado_por_nombre}` : ''}</Text> : null}</View>
+                  <View style={{ flex: 1 }}><Text style={s.itemTitle}>{item.titulo || item.nombre}</Text><Text numberOfLines={1} style={s.itemMeta}>{item.activa ? 'Visible' : 'Oculto'}{item.inscripcion_abierta ? ' · Inscripciones abiertas' : ''}</Text>{item.modificado_at || item.creado_at ? <Text numberOfLines={1} style={s.itemAudit}>{item.modificado_at ? 'Modificado' : 'Agregado'} {fmtDateTime(item.modificado_at || item.creado_at)}{(item.modificado_por_nombre || item.creado_por_nombre) ? ` · ${item.modificado_por_nombre || item.creado_por_nombre}` : ''}</Text> : null}</View>
                   <Ionicons name="chevron-forward" size={18} color="#ab9693" />
                 </Pressable>
               </View>

@@ -90,6 +90,8 @@ export default function AdminHome() {
   const canSignups = canAdmin(access,'content','edit');
   const canFollowup = canAdmin(access,'dashboard','followup');
   const canStore = canAdmin(access,'store_articles','view') || canAdmin(access,'store_orders','view') || canAdmin(access,'store_finance','view') || canAdmin(access,'store_finance','contributions');
+  // Cuenta solo de colaboradora (rol central «Colaborador · Tienda Solidaria»): su espacio es Mi Tienda Solidaria, no el panel.
+  const soloPortal = canAdmin(access,'store_portal','access');
   const hasAnyModule = access.isSuperAdmin || canEvents || canGallery || canContent || canNotices || canDevotionals || canReadDashboard || canFollowup || canStore;
 
   return (
@@ -133,7 +135,9 @@ export default function AdminHome() {
           </Group> : null}
           {hasAnyModule ? <Group>
             <Row icon="share-outline" label="Compartir formulario para unirse" onPress={shareJoin} />
-          </Group> : <Group footer="Pide al Super Admin que te asigne un rol para acceder a los módulos."><Row icon="lock-closed" label="Todavía no tienes un rol asignado" chevron={false} /></Group>}
+          </Group> : soloPortal
+            ? <Group header="Tu espacio" footer="Tu cuenta es de colaboradora de la Tienda Solidaria: gestiona tus artículos, pedidos, aportes y perfil desde Mi Tienda Solidaria."><Row icon="storefront" tint="#a44840" label="Ir a Mi Tienda Solidaria" sub="Portal de colaboradoras" onPress={() => router.push('/mi-tienda' as Href)} /></Group>
+            : <Group footer="Pide al Super Admin que te asigne un rol para acceder a los módulos."><Row icon="lock-closed" label="Todavía no tienes un rol asignado" chevron={false} /></Group>}
           {bioSupported ? <Group header="Seguridad" footer={bioOn ? `Entrarás al panel con ${bioLabel}, sin escribir tu contraseña. Solo en este iPhone.` : `Actívalo para entrar al panel con ${bioLabel} en este dispositivo.`}>
             <SwitchRow icon="finger-print" tint="#34a853" label={`Entrar con ${bioLabel}`} value={bioOn} disabled={busy} onValueChange={toggleBiometrics} />
           </Group> : null}
@@ -175,14 +179,14 @@ const a = StyleSheet.create({
   sheetCopy: { fontFamily: sans, fontSize: 14, lineHeight: 20, color: C.muted, textAlign: 'center', marginTop: 6 },
   input: { marginTop: 16, height: 48, borderRadius: 12, borderWidth: 1, borderColor: C.line, paddingHorizontal: 14, fontFamily: sans, fontSize: 16, color: C.ink, backgroundColor: C.bg },
   sheetActions: { flexDirection: 'row', gap: 10, marginTop: 16 },
-  sheetBtn: { flex: 1, height: 46, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: C.fill },
+  sheetBtn: { flex: 1, height: 46, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: C.sand },
   sheetPrimary: { backgroundColor: C.wine },
-  sheetCancel: { fontFamily: sans, fontSize: 16, fontWeight: '600', color: C.wine },
+  sheetCancel: { fontFamily: sans, fontSize: 16, fontWeight: '600', color: C.ink },
   sheetOk: { fontFamily: sans, fontSize: 16, fontWeight: '700', color: '#fff' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: C.bg },
   page: { padding: 16, paddingBottom: 60 },
   profile: { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: C.card, borderRadius: 14, padding: 16, marginTop: 8 },
-  avatar: { width: 52, height: 52, borderRadius: 26, backgroundColor: C.wine, alignItems: 'center', justifyContent: 'center' },
+  avatar: { width: 52, height: 52, borderRadius: 26, backgroundColor: C.ink, alignItems: 'center', justifyContent: 'center' },
   avatarText: { fontFamily: sans, fontSize: 22, fontWeight: '700', color: '#fff' },
   name: { fontFamily: sans, fontSize: 18, fontWeight: '600', color: C.ink, letterSpacing: -0.3 },
   role: { fontFamily: sans, fontSize: 14, color: C.muted, marginTop: 2 },

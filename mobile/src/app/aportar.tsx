@@ -1,20 +1,80 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { GiveHeader } from '@/components/prayer-card';
 import { Screen, tapFeedback, useAsync } from '@/components/ui';
-import { C, sans } from '@/constants/theme';
+import { C, sans, serif } from '@/constants/theme';
 import { api, type CuentaAporte } from '@/lib/api';
+import { money, precioConDescuento } from '@/lib/tienda';
 import { usePullToRefresh } from '@/components/pull-refresh';
 
 // Same PayPal donate button the website uses.
 const PAYPAL_DONATE = 'https://www.paypal.com/donate/?hosted_button_id=ZVN8VQZ622B7W';
 const PAYPAL_QR = 'https://mcp930.org/assets/images/paypal-qr.png';
 const AMOUNTS = [10, 20, 50, 100];
+
+/** Tienda Solidaria destacada: solo si la tienda está activa; con tres artículos reales del catálogo. */
+const cargarTienda = async () => {
+  const [cfg, items] = await Promise.all([api.tiendaConfig(), api.tiendaCatalogo()]);
+  if (!cfg?.activa) return null;
+  const lista = items ?? [];
+  const destacados = lista.filter((a) => !a.agotado && a.imagenes.length).slice(0, 6).map((a) => ({
+    id: a.id, nombre: a.nombre, precio: money(precioConDescuento(a), cfg), oferta: Number(a.descuento_pct) > 0,
+    foto: (a.imagenes.find((i) => i.principal) ?? a.imagenes[0]).url,
+  }));
+  return { destacados, total: lista.length };
+};
+function TiendaDestacada() {
+  const { data } = useAsync(cargarTienda);
+  if (!data) return null;
+  const { destacados, total } = data;
+  const abrir = (ruta: string) => { tapFeedback(); router.push(ruta as never); };
+  return (
+    <View style={s.store}>
+      <LinearGradient colors={['#b85c52', '#93403a', '#5f2723']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+      <View style={[s.storeGlow, { top: -90, right: -60 }]} />
+      <View style={[s.storeGlow, { width: 160, height: 160, bottom: -70, left: -50, opacity: 0.6 }]} />
+      <View style={s.storeTop}>
+        <View style={s.storeIcon}><Ionicons name="bag-handle" size={20} color="#fff" /></View>
+        <Text style={s.storeEyebrow}>OTRA FORMA DE APOYAR</Text>
+        <View style={s.storeCount}><Text style={s.storeCountText}>{total} piezas</Text></View>
+      </View>
+      <Text style={s.storeTitle}>Tienda Solidaria</Text>
+      <Text style={s.storeCopy}>Piezas hechas por colaboradoras de la comunidad. Cada compra impulsa su crecimiento.</Text>
+      {destacados.length ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.storeRail} contentContainerStyle={s.storeRailIn}>
+          {destacados.map((p) => (
+            <Pressable key={p.id} accessibilityRole="button" accessibilityLabel={`${p.nombre}, ${p.precio}`} onPress={() => abrir(`/tienda/${p.id}`)}
+              style={({ pressed }) => [s.prod, pressed && { transform: [{ scale: 0.97 }] }]}>
+              <Image source={{ uri: p.foto }} style={s.prodFoto} contentFit="cover" accessibilityIgnoresInvertColors />
+              {p.oferta ? <View style={s.prodOferta}><Text style={s.prodOfertaText}>Oferta</Text></View> : null}
+              <View style={s.prodInfo}>
+                <Text style={s.prodNombre}>{p.nombre}</Text>
+                <Text style={s.prodPrecio}>{p.precio}</Text>
+              </View>
+            </Pressable>
+          ))}
+          <Pressable accessibilityRole="button" accessibilityLabel="Ver toda la tienda" onPress={() => abrir('/tienda')} style={({ pressed }) => [s.prodMas, pressed && { opacity: 0.8 }]}>
+            <View style={s.prodMasIcon}><Ionicons name="arrow-forward" size={20} color="#fff" /></View>
+            <Text style={s.prodMasText}>Ver todo</Text>
+          </Pressable>
+        </ScrollView>
+      ) : null}
+      <View style={s.storeValores}>
+        <View style={s.valor}><Ionicons name="heart" size={14} color="#fff" /><Text style={s.valorText}>Aporte solidario en cada compra</Text></View>
+        <View style={s.valor}><Ionicons name="people" size={14} color="#fff" /><Text style={s.valorText}>Hecho por la comunidad</Text></View>
+      </View>
+      <Pressable accessibilityRole="button" accessibilityLabel="Visitar la Tienda Solidaria" onPress={() => abrir('/tienda')} style={({ pressed }) => [s.storeCta, pressed && { opacity: 0.9 }]}>
+        <Text style={s.storeCtaText}>Visitar la tienda</Text><Ionicons name="arrow-forward" size={17} color="#93403a" />
+      </Pressable>
+    </View>
+  );
+}
 
 const isPayPal = (c: CuentaAporte) => /paypal/i.test(`${c.metodo} ${c.link ?? ''}`);
 
@@ -115,7 +175,7 @@ export default function Aportar() {
             value={custom}
             onChangeText={(v) => setCustom(v.replace(/[^\d.,]/g, ''))}
             placeholder="Otro monto"
-            placeholderTextColor="#a58e88"
+            placeholderTextColor="#8a817c"
             keyboardType="decimal-pad"
             inputMode="decimal"
             style={s.customInput}
@@ -151,16 +211,7 @@ export default function Aportar() {
 
         {others.map((cuenta) => <OtherMethod key={cuenta.id} cuenta={cuenta} />)}
 
-        <Pressable accessibilityRole="button" onPress={() => { tapFeedback(); router.push('/tienda'); }} style={({ pressed }) => [s.card, s.storeCard, pressed && { opacity: 0.85 }]}>
-          <View style={s.cardHead}>
-            <View style={s.methodIcon}><Ionicons name="bag-handle-outline" size={18} color={C.wine} /></View>
-            <View style={{ flex: 1 }}>
-              <Text style={s.cardTitle}>Tienda Solidaria</Text>
-              <Text style={s.cardSub}>Cada compra apoya a la comunidad</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color={C.muted} />
-          </View>
-        </Pressable>
+        <TiendaDestacada />
       </View>
     </Screen>
   );
@@ -170,25 +221,50 @@ const s = StyleSheet.create({
   page: { paddingHorizontal: 20, paddingTop: 4, gap: 0 },
   sectionLabel: { fontFamily: sans, fontSize: 13, fontWeight: '600', color: C.muted, textTransform: 'uppercase', letterSpacing: 0.4, marginTop: 26, marginBottom: 10, marginLeft: 4 },
   amounts: { flexDirection: 'row', gap: 10 },
-  amount: { flex: 1, height: 56, borderRadius: 16, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(63,38,35,0.08)', boxShadow: '0 1px 2px rgba(63,38,35,0.04)' },
-  amountOn: { backgroundColor: C.wine, borderColor: C.wine, boxShadow: '0 8px 18px rgba(166,75,67,0.28)' },
+  amount: { flex: 1, height: 56, borderRadius: 16, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(41,37,36,0.08)', boxShadow: '0 1px 2px rgba(41,37,36,0.04)' },
+  amountOn: { backgroundColor: C.ink, borderColor: C.ink, boxShadow: '0 8px 18px rgba(41,37,36,0.22)' },
   amountText: { fontFamily: sans, fontSize: 18, fontWeight: '700', color: C.ink, letterSpacing: -0.3 },
-  customWrap: { marginTop: 10, height: 54, borderRadius: 16, backgroundColor: '#fff', flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, borderWidth: 1, borderColor: 'rgba(63,38,35,0.08)' },
-  customOn: { borderColor: C.wine, borderWidth: 1.5 },
+  customWrap: { marginTop: 10, height: 54, borderRadius: 16, backgroundColor: '#fff', flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, borderWidth: 1, borderColor: 'rgba(41,37,36,0.08)' },
+  customOn: { borderColor: C.ink, borderWidth: 1.5 },
   euro: { fontFamily: sans, fontSize: 18, fontWeight: '600', color: C.muted, marginRight: 6 },
   customInput: { flex: 1, fontFamily: sans, fontSize: 18, color: C.ink, paddingVertical: 0, outlineStyle: 'none' } as object,
-  donateBtn: { marginTop: 22, minHeight: 56, borderRadius: 16, backgroundColor: C.wine, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, boxShadow: '0 12px 26px rgba(166,75,67,0.3)' },
+  donateBtn: { marginTop: 22, minHeight: 56, borderRadius: 16, backgroundColor: C.wine, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, boxShadow: '0 10px 22px rgba(164,72,64,0.24)' },
   donateText: { fontFamily: sans, fontSize: 17, fontWeight: '700', color: '#fff', letterSpacing: -0.2 },
   secureRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 10 },
   secure: { fontFamily: sans, fontSize: 13, color: C.muted },
-  card: { marginTop: 22, borderRadius: 20, backgroundColor: '#fff', padding: 16, gap: 12, boxShadow: '0 1px 2px rgba(63,38,35,0.04), 0 8px 24px rgba(63,38,35,0.06)' },
+  card: { marginTop: 22, borderRadius: 20, backgroundColor: '#fff', padding: 16, gap: 12, boxShadow: '0 1px 2px rgba(41,37,36,0.04), 0 8px 24px rgba(41,37,36,0.06)' },
   cardHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  storeCard: { borderWidth: 1, borderColor: 'rgba(166,75,67,0.25)' },
+  store: { marginTop: 26, borderRadius: 28, overflow: 'hidden', paddingVertical: 20, gap: 8, boxShadow: '0 18px 40px rgba(95,39,35,0.30)' },
+  storeGlow: { position: 'absolute', width: 230, height: 230, borderRadius: 115, backgroundColor: 'rgba(255,255,255,0.09)' },
+  storeTop: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 20 },
+  storeIcon: { width: 36, height: 36, borderRadius: 11, backgroundColor: 'rgba(255,255,255,0.18)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.35)', alignItems: 'center', justifyContent: 'center' },
+  storeEyebrow: { flex: 1, fontFamily: sans, fontSize: 11.5, fontWeight: '700', letterSpacing: 1.1, color: 'rgba(255,255,255,0.85)' },
+  storeCount: { paddingHorizontal: 10, height: 26, borderRadius: 13, justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.16)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.3)' },
+  storeCountText: { fontFamily: sans, fontSize: 12.5, fontWeight: '600', color: '#fff' },
+  storeTitle: { fontFamily: serif, fontSize: 30, lineHeight: 35, color: '#fff', letterSpacing: -0.4, marginTop: 8, paddingHorizontal: 20 },
+  storeCopy: { fontFamily: sans, fontSize: 15, lineHeight: 21, color: 'rgba(255,255,255,0.88)', paddingHorizontal: 20 },
+  storeRail: { flexGrow: 0, marginTop: 8 },
+  storeRailIn: { paddingHorizontal: 20, gap: 10 },
+  prod: { width: 138, borderRadius: 18, backgroundColor: '#fff', overflow: 'hidden', boxShadow: '0 8px 20px rgba(40,12,10,0.25)' },
+  prodFoto: { width: '100%', aspectRatio: 1, backgroundColor: '#F4ECE6' },
+  prodOferta: { position: 'absolute', top: 8, left: 8, paddingHorizontal: 8, height: 22, borderRadius: 11, justifyContent: 'center', backgroundColor: C.wine },
+  prodOfertaText: { fontFamily: sans, fontSize: 11.5, fontWeight: '700', color: '#fff' },
+  prodInfo: { padding: 10, gap: 3, flex: 1 },
+  prodNombre: { fontFamily: sans, fontSize: 13.5, lineHeight: 17, fontWeight: '600', color: C.ink, minHeight: 34 },
+  prodPrecio: { fontFamily: sans, fontSize: 14, fontWeight: '700', color: C.wine, fontVariant: ['tabular-nums'] },
+  prodMas: { width: 104, borderRadius: 18, alignItems: 'center', justifyContent: 'center', gap: 10, backgroundColor: 'rgba(255,255,255,0.12)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.35)' },
+  prodMasIcon: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.2)' },
+  prodMasText: { fontFamily: sans, fontSize: 14, fontWeight: '600', color: '#fff' },
+  storeValores: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 20, marginTop: 10 },
+  valor: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.13)' },
+  valorText: { fontFamily: sans, fontSize: 12.5, fontWeight: '600', color: '#fff' },
+  storeCta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 10, marginHorizontal: 20, height: 50, borderRadius: 25, backgroundColor: '#fff' },
+  storeCtaText: { fontFamily: sans, fontSize: 16, fontWeight: '700', color: '#93403a' },
   qrToggle: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  methodIcon: { width: 36, height: 36, borderRadius: 11, backgroundColor: C.blush, alignItems: 'center', justifyContent: 'center' },
+  methodIcon: { width: 36, height: 36, borderRadius: 10, backgroundColor: C.blush, alignItems: 'center', justifyContent: 'center' },
   cardTitle: { fontFamily: sans, fontSize: 16, fontWeight: '600', color: C.ink },
   cardSub: { fontFamily: sans, fontSize: 13, color: C.muted, marginTop: 1 },
-  qrBox: { alignSelf: 'center', width: 220, height: 220, borderRadius: 18, backgroundColor: '#fff', borderWidth: 1, borderColor: 'rgba(63,38,35,0.08)', padding: 12, alignItems: 'center', justifyContent: 'center' },
+  qrBox: { alignSelf: 'center', width: 220, height: 220, borderRadius: 18, backgroundColor: '#fff', borderWidth: 1, borderColor: 'rgba(41,37,36,0.08)', padding: 12, alignItems: 'center', justifyContent: 'center' },
   qr: { width: 196, height: 196 },
   copyRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 14, backgroundColor: C.bg },
   copyLabel: { fontFamily: sans, color: C.muted, fontSize: 11, fontWeight: '700', letterSpacing: 1.1, textTransform: 'uppercase' },

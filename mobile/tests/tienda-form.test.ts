@@ -71,3 +71,19 @@ test('tallas y colores: combinaciones conservan cantidades e ids y no pierden va
   assert.deepEqual(ordenarTallas(['XL', 'S', 'M', 'Especial']), ['S', 'M', 'XL', 'Especial']);   // las históricas se conservan al final
   assert.equal(sistemaDe(['38', '40']), 'calzado'); assert.equal(sistemaDe(['M']), 'ropa');
 });
+
+test('M5: teléfono — el retroceso nunca queda atascado en un separador y se puede borrar todo', () => {
+  // Escritura dígito a dígito (cada pulsación parte del valor ya formateado).
+  let v = '';
+  for (const d of '8095550142') v = formatearMientras(v + d, 'DO', v);
+  assert.equal(v, '(809) 555-0142');
+  // Retroceso hasta vaciar: cada pulsación quita un carácter del valor mostrado.
+  const pasos: string[] = [];
+  for (let i = 0; i < 20 && v; i++) { const n = formatearMientras(v.slice(0, -1), 'DO', v); assert.notEqual(n, v, `atascado en «${v}»`); v = n; pasos.push(v); }
+  assert.equal(v, '');
+  assert.ok(pasos.includes('(809) 555'));
+  // Pegado, internacional y sin valor anterior: comportamiento previo intacto.
+  assert.equal(formatearMientras('809 555 0142', 'DO', ''), '(809) 555-0142');
+  assert.equal(formatearMientras('+352 621 123 456', 'DO', '(809)'), '+352 621 123 456');
+  assert.equal(analizarTelefono('(809) 555-0142', 'DO').valid, true);
+});

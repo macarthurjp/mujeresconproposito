@@ -14,6 +14,9 @@ import { formatoTelefono, pct } from '@/lib/tienda-form';
 import { whatsappVendedor } from '@/lib/tienda-gestion';
 import { useFocusEffect, useRouter } from 'expo-router';
 import type { TiendaConfigPublica, TiendaOrdenPublica } from '@/lib/api';
+import { sinCortes } from '@/lib/avisos-tienda';
+import { Ionicons } from '@expo/vector-icons';
+import { SearchField, SegmentRail, StatusBadge, T } from '@/components/tienda-ds';
 
 type Cfg = Pick<TiendaConfigPublica, 'simbolo' | 'contacto_email' | 'contacto_telefono' | 'mensaje_confirmacion'> & TiendaConfigPublica;
 type Orden = { id: string; numero: string; nombre: string; apellido: string; telefono: string; whatsapp: boolean; email: string | null; estado: string; estado_pago: string; total: number; aporte_total: number; created_at: string; reserva_vence_at: string | null; expirada_at: string | null; tienda_orden_lineas: { nombre: string; cantidad: number }[]; tienda_orden_vendedores?: { vendedor_nombre: string | null }[] };
@@ -83,6 +86,7 @@ export default function TiendaAdmin() {
   const [refreshing, setRefreshing] = useState(false);
   const [version, setVersion] = useState(0);
   const { ask, node } = useAsk();
+  const nav = useRouter();
   const active = tabs.includes(tab) ? tab : tabs[0];
 
   useEffect(() => { void supabase.from('tienda_config').select('*').maybeSingle().then(({ data }) => setCfg(data as Cfg | null)); }, []);
@@ -91,7 +95,8 @@ export default function TiendaAdmin() {
   const must = async <T,>(p: PromiseLike<{ data: T; error: { message: string } | null }>) => { const { data, error } = await p; if (error) throw new Error(error.message); return data; };
 
   if (!ready) return <View style={s.center}><ActivityIndicator color={C.wine} /></View>;
-  if (!tabs.length || !active) return <View style={s.center}><Text style={s.muted}>Tu rol no tiene acceso a la tienda.</Text></View>;
+  if (!tabs.length || !active) return <View style={[s.center, { gap: 14, padding: 24 }]}><Text style={[s.muted, { textAlign: 'center' }]}>Tu rol no tiene acceso a la administración de la tienda.</Text>
+    <Button label="Volver a la administración" variant="ghost" icon="chevron-back" onPress={() => nav.replace('/admin')} /></View>;
 
   return (
     <View style={{ flex: 1 }}>
@@ -116,6 +121,37 @@ export default function TiendaAdmin() {
 
 type Tab = 'ordenes' | 'aportes' | 'articulos' | 'vendedores' | 'categorias' | 'avisos';
 const TAB_LABEL: Record<Tab, string> = { ordenes: 'Órdenes', aportes: 'Aportes', articulos: 'Artículos', vendedores: 'Colaboradores', categorias: 'Categorías', avisos: 'Avisos' };
+// Tono de cada estado en las tarjetas de órdenes.
+type Tono = 'ok' | 'warn' | 'bad' | 'info' | 'neutral';
+const TONO_ESTADO: Record<string, Tono> = { recibida: 'info', en_proceso: 'info', completada: 'ok', entregada: 'ok', cancelada: 'bad', expirada: 'bad' };
+const TONO_PAGO: Record<string, Tono> = { pendiente: 'warn', parcial: 'warn', pagado: 'ok', reembolsado_parcial: 'neutral', reembolsado: 'neutral' };
+const two = (n: number) => String(n).padStart(2, '0');
+const fechaCorta = (iso: string) => new Date(iso).toLocaleDateString('es-DO', { day: 'numeric', month: 'short', year: 'numeric' }).replace('.', '');
+const fechaHora = (iso: string) => { const d = new Date(iso); return `${d.toLocaleDateString('es-DO', { day: 'numeric', month: 'short' }).replace('.', '')}, ${two(d.getHours())}:${two(d.getMinutes())}`; };
+const o = StyleSheet.create({
+  resumen: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(41,37,36,0.10)', paddingVertical: 12 },
+  resItem: { flex: 1, alignItems: 'center', gap: 2, paddingHorizontal: 4 },
+  resSep: { width: StyleSheet.hairlineWidth, alignSelf: 'stretch', backgroundColor: 'rgba(41,37,36,0.12)' },
+  resNum: { fontFamily: sans, fontSize: 22, fontWeight: '700', color: '#292524', fontVariant: ['tabular-nums'] },
+  resLabel: { fontFamily: sans, fontSize: 12, color: '#57534e', textAlign: 'center' },
+  fechas: { flexDirection: 'row', gap: 10 },
+  fLabel: { fontFamily: sans, fontSize: 12, fontWeight: '600', color: '#57534e', marginLeft: 4 },
+  fInput: { height: 44, borderRadius: 12, backgroundColor: '#fff', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(41,37,36,0.14)', paddingHorizontal: 12, fontFamily: sans, fontSize: 16, color: '#292524' },
+  card: { backgroundColor: '#fff', borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(41,37,36,0.08)', padding: 16, gap: 6, boxShadow: '0 1px 2px rgba(41,37,36,0.04)' },
+  top: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' },
+  num: { fontFamily: sans, fontSize: 15, fontWeight: '700', color: '#57534e', letterSpacing: 0.2, fontVariant: ['tabular-nums'] },
+  total: { fontFamily: sans, fontSize: 18, fontWeight: '700', color: '#292524', fontVariant: ['tabular-nums'] },
+  buyer: { fontFamily: sans, fontSize: 17, fontWeight: '600', color: '#292524', letterSpacing: -0.2 },
+  line: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  meta: { flex: 1, fontFamily: sans, fontSize: 14, lineHeight: 19, color: '#57534e' },
+  items: { fontFamily: sans, fontSize: 14.5, lineHeight: 20, color: '#292524' },
+  reserva: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#f6f3f0', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 7, marginTop: 2 },
+  reservaUrg: { backgroundColor: '#fbf1dc' },
+  reservaBad: { backgroundColor: '#fbe9e7' },
+  reservaText: { flex: 1, fontFamily: sans, fontSize: 13, lineHeight: 18, color: '#57534e' },
+  badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 },
+});
+
 type Ctx = { can: (m: string, a: string) => boolean; ask: ReturnType<typeof useAsk>['ask']; guard: (fn: () => Promise<void>) => Promise<void>; must: <T>(p: PromiseLike<{ data: T; error: { message: string } | null }>) => Promise<T> };
 
 // ---------------- Órdenes ----------------
@@ -125,6 +161,8 @@ function Ordenes({ cfg, can, ask, guard, must }: Ctx & { cfg: Cfg | null }) {
   const [text, setText] = useState('');
   const [desde, setDesde] = useState('');
   const [hasta, setHasta] = useState('');
+  const [fechas, setFechas] = useState(false);
+  const [ahora, setAhora] = useState(0); // momento de la última carga (para marcar reservas urgentes)
   const [detail, setDetail] = useState<OrdenDetalle | null>(null);
   const [fail, setFail] = useState('');
   const [resumen, setResumen] = useState<{ reserva_horas: number; activas: number; proximas: number; vencidas_sin_liberar: number; expiradas: number } | null>(null);
@@ -136,7 +174,7 @@ function Ordenes({ cfg, can, ask, guard, must }: Ctx & { cfg: Cfg | null }) {
       if (t) q = q.or(`numero.ilike.%${t}%,nombre.ilike.%${t}%,apellido.ilike.%${t}%,telefono.ilike.%${t}%`);
       if (/^\d{4}-\d{2}-\d{2}$/.test(desde)) q = q.gte('created_at', new Date(`${desde}T00:00:00`).toISOString());
       if (/^\d{4}-\d{2}-\d{2}$/.test(hasta)) q = q.lte('created_at', new Date(`${hasta}T23:59:59.999`).toISOString());
-      setRows(await must(q) as Orden[]); setFail('');
+      setRows(await must(q) as Orden[]); setFail(''); setAhora(Date.now());
       try { setResumen(await must(supabase.rpc('tienda_reservas_resumen', { p_alerta_horas: 24 })) as typeof resumen); } catch { setResumen(null); }
     } catch (e) { setFail(msg(e)); }
   }, [estado, text, desde, hasta, must]);
@@ -150,26 +188,44 @@ function Ordenes({ cfg, can, ask, guard, must }: Ctx & { cfg: Cfg | null }) {
 
   return (
     <View style={{ gap: 10 }}>
-      {resumen ? <View style={s.pills} accessibilityLiveRegion="polite"><Text style={s.pill}>Reservas activas: {resumen.activas}</Text><Text style={[s.pill, resumen.proximas > 0 && s.pillBad]}>Por vencer (24 h): {resumen.proximas}</Text><Text style={s.pill}>Expiradas: {resumen.expiradas}</Text></View> : null}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-        {[['', 'Todas'], ...Object.entries(ESTADO)].map(([k, l]) => <Pressable key={k} accessibilityRole="button" accessibilityState={{ selected: estado === k }} onPress={() => setEstado(k)} style={[s.chip, estado === k && s.chipOn]}><Text style={[s.chipText, estado === k && { color: '#fff' }]}>{l}</Text></Pressable>)}
-      </ScrollView>
-      <TextInput style={s.input} value={text} onChangeText={setText} placeholder="Buscar por número, nombre o teléfono" placeholderTextColor="#a58e88" accessibilityLabel="Buscar órdenes" />
-      <View style={s.rowEnd2}><TextInput style={[s.input, { flex: 1 }]} value={desde} onChangeText={setDesde} placeholder="Desde AAAA-MM-DD" placeholderTextColor="#a58e88" accessibilityLabel="Fecha desde" maxLength={10} /><TextInput style={[s.input, { flex: 1 }]} value={hasta} onChangeText={setHasta} placeholder="Hasta AAAA-MM-DD" placeholderTextColor="#a58e88" accessibilityLabel="Fecha hasta" maxLength={10} /></View>
+      {resumen ? <View style={o.resumen} accessible accessibilityLiveRegion="polite" accessibilityLabel={`Reservas activas ${resumen.activas}, por vencer en 24 horas ${resumen.proximas}, expiradas ${resumen.expiradas}`}>
+        <View style={o.resItem}><Text style={o.resNum}>{resumen.activas}</Text><Text style={o.resLabel}>Reservas activas</Text></View>
+        <View style={o.resSep} />
+        <View style={o.resItem}><Text style={[o.resNum, resumen.proximas > 0 && { color: T.warn }]}>{resumen.proximas}</Text><Text style={o.resLabel}>Vencen en 24 h</Text></View>
+        <View style={o.resSep} />
+        <View style={o.resItem}><Text style={[o.resNum, resumen.expiradas > 0 && { color: T.bad }]}>{resumen.expiradas}</Text><Text style={o.resLabel}>Expiradas</Text></View>
+      </View> : null}
+      <SearchField value={text} onChangeText={setText} placeholder="Número, nombre o teléfono" onFilters={() => setFechas((v) => !v)} filtersActive={fechas || !!desde || !!hasta} />
+      {fechas || desde || hasta ? <View style={o.fechas}>
+        <View style={{ flex: 1, gap: 4 }}><Text style={o.fLabel}>Desde</Text><TextInput style={o.fInput} value={desde} onChangeText={setDesde} placeholder="AAAA-MM-DD" placeholderTextColor={T.muted} accessibilityLabel="Fecha desde, formato año-mes-día" maxLength={10} keyboardType="numbers-and-punctuation" /></View>
+        <View style={{ flex: 1, gap: 4 }}><Text style={o.fLabel}>Hasta</Text><TextInput style={o.fInput} value={hasta} onChangeText={setHasta} placeholder="AAAA-MM-DD" placeholderTextColor={T.muted} accessibilityLabel="Fecha hasta, formato año-mes-día" maxLength={10} keyboardType="numbers-and-punctuation" /></View>
+      </View> : null}
+      <SegmentRail style={{ marginHorizontal: -16 }} value={estado || null} onChange={(k) => setEstado(k ?? '')} items={[{ id: null, label: 'Todas' }, ...Object.entries(ESTADO).map(([k, l]) => ({ id: k, label: l }))]} max={8} />
       {fail ? <Text style={s.err}>{fail}</Text> : null}
       {!rows && !fail ? <ActivityIndicator color={C.wine} /> : null}
       {rows?.length === 0 ? <Text style={s.muted}>No hay órdenes con este filtro.</Text> : null}
-      {rows?.map((o) => (
-        <Pressable key={o.id} accessibilityRole="button" onPress={() => void open(o.id)} style={s.card}>
-          <Text style={s.h3}>{o.numero}</Text>
-          <Text style={s.muted}>{o.nombre} {o.apellido} · {formatoTelefono(o.telefono)}{o.whatsapp ? ' · WhatsApp' : ''}{o.email ? ` · ${o.email}` : ''}</Text>
-          <Text style={s.muted} numberOfLines={2}>{o.tienda_orden_lineas.map((l) => `${l.cantidad}× ${l.nombre}`).join(', ')}</Text>
-          {(o.tienda_orden_vendedores ?? []).length > 1 ? <Text style={s.muted} numberOfLines={1}>{o.tienda_orden_vendedores!.length} vendedores: {o.tienda_orden_vendedores!.map((v) => v.vendedor_nombre || 'sin asignar').join(', ')}</Text> : null}
-          <Text style={s.muted}>{new Date(o.created_at).toLocaleDateString('es-DO')} · {money(o.total, cfg)} · aporte solidario {money(o.aporte_total, cfg)}</Text>
-          {o.estado_pago === 'pendiente' && ['recibida', 'en_proceso'].includes(o.estado) && o.reserva_vence_at ? <Text style={s.muted}>Reserva vence {new Date(o.reserva_vence_at).toLocaleString('es-DO')} · restan {restante(o.reserva_vence_at)}</Text> : null}
-          {o.estado === 'expirada' && o.expirada_at ? <Text style={s.muted}>Expiró {new Date(o.expirada_at).toLocaleString('es-DO')} · inventario liberado</Text> : null}
-          <View style={s.pills}><Text style={[s.pill, ['entregada', 'completada'].includes(o.estado) && s.pillOk, ['cancelada', 'expirada'].includes(o.estado) && s.pillBad]}>{ESTADO[o.estado]}</Text><Text style={[s.pill, o.estado_pago === 'pagado' && s.pillOk, (o.estado_pago === 'reembolsado' || o.estado === 'expirada') && s.pillBad]}>{PAGO[o.estado_pago] ?? o.estado_pago}</Text></View>
-        </Pressable>))}
+      {rows?.map((r) => {
+        const reserva = r.estado_pago === 'pendiente' && ['recibida', 'en_proceso'].includes(r.estado) && r.reserva_vence_at;
+        const urgente = !!reserva && new Date(r.reserva_vence_at!).getTime() - ahora < 24 * 3_600_000;
+        const colabs = r.tienda_orden_vendedores ?? [];
+        return (
+        <Pressable key={r.id} accessibilityRole="button" accessibilityLabel={`Orden ${r.numero}, ${r.nombre} ${r.apellido}, ${money(r.total, cfg)}, ${ESTADO[r.estado]}, ${PAGO[r.estado_pago] ?? r.estado_pago}`}
+          onPress={() => void open(r.id)} style={({ pressed }) => [o.card, pressed && { opacity: 0.85 }]}>
+          <View style={o.top}>
+            <Text style={o.num}>{sinCortes(r.numero)}</Text>
+            <Text style={o.total}>{money(r.total, cfg)}</Text>
+          </View>
+          <Text style={o.buyer}>{r.nombre} {r.apellido}</Text>
+          <View style={o.line}><Ionicons name={r.whatsapp ? 'logo-whatsapp' : 'call-outline'} size={14} color={T.muted} /><Text style={o.meta}>{formatoTelefono(r.telefono)}</Text></View>
+          <Text style={o.items}>{r.tienda_orden_lineas.map((l) => `${l.cantidad}× ${l.nombre}`).join(' · ')}</Text>
+          {colabs.length > 1 ? <View style={o.line}><Ionicons name="people-outline" size={14} color={T.muted} /><Text style={o.meta}>{colabs.map((v) => v.vendedor_nombre || 'Sin asignar').join(' · ')}</Text></View> : null}
+          <View style={o.line}><Ionicons name="calendar-outline" size={14} color={T.muted} /><Text style={o.meta}>{fechaCorta(r.created_at)} · aporte solidario {money(r.aporte_total, cfg)}</Text></View>
+          {reserva ? <View style={[o.reserva, urgente && o.reservaUrg]}><Ionicons name="time-outline" size={14} color={urgente ? T.warn : T.ink2} />
+            <Text style={[o.reservaText, urgente && { color: T.warn }]}>Reserva hasta {fechaHora(r.reserva_vence_at!)} · quedan {restante(r.reserva_vence_at!)}</Text></View> : null}
+          {r.estado === 'expirada' && r.expirada_at ? <View style={[o.reserva, o.reservaBad]}><Ionicons name="alert-circle-outline" size={14} color={T.bad} /><Text style={[o.reservaText, { color: T.bad }]}>Expiró {fechaHora(r.expirada_at)} · inventario liberado</Text></View> : null}
+          <View style={o.badges}><StatusBadge label={ESTADO[r.estado] ?? r.estado} tone={TONO_ESTADO[r.estado] ?? 'neutral'} /><StatusBadge label={PAGO[r.estado_pago] ?? r.estado_pago} tone={TONO_PAGO[r.estado_pago] ?? 'neutral'} /></View>
+        </Pressable>);
+      })}
 
       <Modal visible={!!detail} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setDetail(null)}>
         {detail ? (
@@ -189,7 +245,7 @@ function Ordenes({ cfg, can, ask, guard, must }: Ctx & { cfg: Cfg | null }) {
               const nombre = op.vendedor_nombre || 'Sin colaborador (pedido anterior)';
               return (
                 <View key={op.id} style={[s.card, { gap: 6 }]} accessibilityLabel={`Operación ${op.referencia}`}>
-                  <Text style={s.h3}>{nombre}</Text><Text style={s.muted}>{op.referencia}</Text>
+                  <Text style={s.h3}>{nombre}</Text><Text style={s.muted}>{sinCortes(op.referencia)}</Text>
                   <View style={s.pills}><Text style={[s.pill, ['entregada', 'completada'].includes(op.estado) && s.pillOk, op.estado === 'cancelada' && s.pillBad]}>{ESTADO[op.estado]}</Text><Text style={[s.pill, op.estado_pago === 'pagado' && s.pillOk]}>{PAGO[op.estado_pago] ?? op.estado_pago}</Text></View>
                   {detail.lineas.filter((l) => l.orden_vendedor_id === op.id).map((l, i) => <Text key={i} style={s.muted}>{l.cantidad}× {l.nombre}{[l.talla, l.color].filter(Boolean).length ? ` (${[l.talla, l.color].filter(Boolean).join(' · ')})` : ''} · {money(l.total, cfg)}{Number(l.reemb_total) > 0 ? ` · reembolsado ${money(Number(l.reemb_total), cfg)}` : ''}</Text>)}
                   <Text style={s.muted}>Total {money(op.total, cfg)} · Aporte {money(op.aporte, cfg)}{op.liquidacion ? ` · ${op.liquidacion.numero} (${op.liquidacion.estado})` : op.liquidada_rc5 ? ' · aporte entregado (anterior)' : ''}</Text>
@@ -295,19 +351,19 @@ const k = StyleSheet.create({
   heroValue: { fontFamily: sans, fontSize: 30, fontWeight: '700', color: '#fff', fontVariant: ['tabular-nums'] },
   heroNote: { fontFamily: sans, fontSize: 13, color: 'rgba(255,255,255,0.72)', lineHeight: 18 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  kpi: { flexGrow: 1, flexBasis: '45%', backgroundColor: '#fff', borderRadius: 14, padding: 14, gap: 2 },
+  kpi: { flexGrow: 1, flexBasis: '45%', backgroundColor: '#fff', borderRadius: 14, padding: 14, gap: 2, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(41,37,36,0.10)' },
   kLabel: { fontFamily: sans, fontSize: 12, fontWeight: '600', color: C.muted },
   kValue: { fontFamily: sans, fontSize: 18, fontWeight: '700', color: C.ink, fontVariant: ['tabular-nums'] },
   kNote: { fontFamily: sans, fontSize: 12, color: C.muted },
   section: { fontFamily: sans, fontSize: 13, fontWeight: '700', color: C.muted, textTransform: 'uppercase', letterSpacing: 0.5, marginTop: 6 },
-  flow: { flexDirection: 'row', backgroundColor: '#fff', borderRadius: 14 },
+  flow: { flexDirection: 'row', backgroundColor: '#fff', borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(41,37,36,0.10)' },
   step: { flex: 1, padding: 14, gap: 2 }, stepSep: { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: C.separator },
   stepValue: { fontFamily: sans, fontSize: 16, fontWeight: '700', color: C.ink, fontVariant: ['tabular-nums'] },
-  list: { backgroundColor: '#fff', borderRadius: 14, overflow: 'hidden' },
+  list: { backgroundColor: '#fff', borderRadius: 14, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(41,37,36,0.10)' },
   item: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 12, minHeight: 56 },
   itemSep: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.separator },
   itemTitle: { fontFamily: sans, fontSize: 15, fontWeight: '600', color: C.ink },
-  itemValue: { fontFamily: sans, fontSize: 15, fontWeight: '700', color: C.wine, fontVariant: ['tabular-nums'] },
+  itemValue: { fontFamily: sans, fontSize: 15, fontWeight: '700', color: C.ink, fontVariant: ['tabular-nums'] },
 });
 
 // ---------------- Artículos (listado, filtros, alta/edición, publicar / retirar / desactivar / reactivar) ----------------
@@ -392,19 +448,19 @@ const s = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   page: { padding: 16, gap: 10, paddingBottom: 60 },
   tabs: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingBottom: 8 },
-  tab: { paddingHorizontal: 16, paddingVertical: 9, borderRadius: 999, backgroundColor: C.fill }, tabOn: { backgroundColor: C.wine }, tabText: { fontFamily: sans, color: C.wine, fontWeight: '700' },
-  chip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: C.fill }, chipOn: { backgroundColor: C.wine }, chipText: { fontFamily: sans, color: C.wine, fontWeight: '600', fontSize: 13 },
-  card: { backgroundColor: '#fff', borderRadius: 16, padding: 14, gap: 3, borderWidth: 1, borderColor: 'rgba(63,38,35,0.06)' },
+  tab: { paddingHorizontal: 16, height: 36, justifyContent: 'center', borderRadius: 999, backgroundColor: '#fff', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(41,37,36,0.14)' }, tabOn: { backgroundColor: C.ink, borderColor: C.ink }, tabText: { fontFamily: sans, color: C.ink, fontWeight: '600' },
+  chip: { paddingHorizontal: 12, height: 32, justifyContent: 'center', borderRadius: 999, backgroundColor: '#fff', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(41,37,36,0.14)' }, chipOn: { backgroundColor: C.ink, borderColor: C.ink }, chipText: { fontFamily: sans, color: C.ink, fontWeight: '500', fontSize: 13 },
+  card: { backgroundColor: '#fff', borderRadius: 16, padding: 16, gap: 4, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(41,37,36,0.10)' },
   h2: { fontFamily: sans, fontSize: 20, fontWeight: '700', color: C.ink }, h3: { fontFamily: sans, fontSize: 15, fontWeight: '700', color: C.ink },
   muted: { fontFamily: sans, fontSize: 13, color: C.muted }, label: { fontFamily: sans, fontSize: 12, fontWeight: '700', color: C.muted, marginTop: 8, marginBottom: 4 },
   err: { fontFamily: sans, color: C.live, fontSize: 13 }, link: { fontFamily: sans, color: C.wine, fontSize: 15, textDecorationLine: 'underline' },
   pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 }, pill: { fontFamily: sans, fontSize: 12.5, fontWeight: '600', color: C.muted, backgroundColor: '#faf9f9', borderWidth: 1, borderColor: 'rgba(42,29,27,0.14)', paddingHorizontal: 11, paddingVertical: 4, borderRadius: 999, overflow: 'hidden' },
   pillOk: { backgroundColor: '#f2faf5', color: '#1f7a4a', borderColor: 'rgba(31,122,74,0.25)' }, pillBad: { backgroundColor: '#fdf3f2', color: '#b3261e', borderColor: 'rgba(179,38,30,0.25)' },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, stat: { width: '48%', flexGrow: 1, backgroundColor: '#fff', borderRadius: 14, padding: 12, gap: 2 },
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'center', padding: 20 }, sheet: { backgroundColor: '#fff', borderRadius: 20, padding: 18, gap: 8 },
-  input: { minHeight: 44, borderRadius: 12, backgroundColor: C.bg, paddingHorizontal: 12, fontFamily: sans, fontSize: 16, color: C.ink },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, stat: { width: '48%', flexGrow: 1, backgroundColor: '#fff', borderRadius: 14, padding: 12, gap: 2, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(41,37,36,0.10)' },
+  backdrop: { flex: 1, backgroundColor: 'rgba(28,25,23,0.38)', justifyContent: 'center', padding: 20 }, sheet: { backgroundColor: '#fff', borderRadius: 24, padding: 20, gap: 10, boxShadow: '0 20px 50px rgba(28,25,23,0.25)' },
+  input: { minHeight: 46, borderRadius: 12, backgroundColor: '#fff', paddingHorizontal: 12, fontFamily: sans, fontSize: 16, color: C.ink, borderWidth: StyleSheet.hairlineWidth * 2, borderColor: 'rgba(41,37,36,0.16)' },
   rowEnd2: { flexDirection: 'row', gap: 8 },
   rowEnd: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, marginTop: 8, flexWrap: 'wrap' }, switchRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   btn: { backgroundColor: C.wine, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 10 }, btnText: { color: '#fff', fontWeight: '700', fontFamily: sans },
-  btnGhost: { backgroundColor: C.fill, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 10 }, btnGhostText: { color: C.wine, fontWeight: '700', fontFamily: sans },
+  btnGhost: { backgroundColor: '#fff', borderRadius: 12, paddingHorizontal: 16, paddingVertical: 10, borderWidth: 1, borderColor: 'rgba(41,37,36,0.16)' }, btnGhostText: { color: C.ink, fontWeight: '600', fontFamily: sans },
 });

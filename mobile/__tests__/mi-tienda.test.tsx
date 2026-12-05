@@ -5,6 +5,19 @@ import { Alert } from 'react-native';
 let mockRpc: Record<string, { data: unknown; error: { message: string } | null }> = {};
 const mockCalls: string[] = [];
 jest.mock('expo-router', () => ({ router: { push: jest.fn(), back: jest.fn() }, useFocusEffect: (cb: () => void) => { const { useEffect } = require('react'); useEffect(cb, [cb]); } }));
+// Materiales (Liquid Glass/Reanimated) sin módulos nativos en Jest: componentes de paso con la misma API.
+jest.mock('@/components/glass', () => {
+  const { Pressable, View } = jest.requireActual('react-native');
+  const Pass = ({ children, style }: { children?: React.ReactNode; style?: unknown }) => <View style={style}>{children}</View>;
+  return {
+    Material: Pass, FadeIn: Pass, MaterialFill: () => null, useReduceMotion: () => false, materialBackend: () => 'opaco',
+    PressScale: ({ children, onPress, accessibilityLabel, disabled, style }: { children?: React.ReactNode; onPress?: () => void; accessibilityLabel?: string; disabled?: boolean; style?: unknown }) =>
+      <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} disabled={disabled} onPress={onPress} style={style}>{children}</Pressable>,
+    GlassIconButton: ({ children, onPress, accessibilityLabel }: { children?: React.ReactNode; onPress: () => void; accessibilityLabel: string }) =>
+      <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} onPress={onPress}>{children}</Pressable>,
+  };
+});
+jest.mock('expo-image', () => ({ Image: 'Image' }));
 jest.mock('@/components/ui', () => {
   const { Pressable, Text } = require('react-native');
   return { tapFeedback: () => {}, Button: ({ label, onPress }: { label: string; onPress: () => void }) => <Pressable accessibilityRole="button" onPress={onPress}><Text>{label}</Text></Pressable> };
@@ -13,6 +26,15 @@ jest.mock('@/lib/supabase', () => ({ supabase: {
   rpc: async (fn: string, args: unknown) => { mockCalls.push(`${fn} ${JSON.stringify(args ?? {})}`); return mockRpc[fn] ?? { data: null, error: null }; },
   auth: { refreshSession: async () => ({}) },
 } }));
+
+// Sesión y sección «Cuenta» (Face ID/Keychain/AsyncStorage son nativos): sesión fija y sección de paso con su texto visible.
+const mockAccess = { email: 'colab@test.local', isSuperAdmin: false, isRevoked: false, permissions: [] as string[], modulePermissions: ['store_portal.access'], roleName: 'Colaborador', nombre: 'Colab' };
+let mockAccessActual = mockAccess;
+jest.mock('@/lib/use-admin', () => ({ useAdmin: () => ({ access: mockAccessActual, ready: true }) }));
+jest.mock('@/components/acceso-biometrico', () => {
+  const { Text } = require('react-native');
+  return { CuentaAcceso: ({ email }: { email: string }) => <Text>{`Cerrar sesión · ${email}`}</Text>, ofrecerBiometria: async () => {} };
+});
 
 import MiTienda from '../src/app/mi-tienda/index';
 
@@ -41,6 +63,18 @@ test('sin perfil ni invitación: explica que no hay acceso', async () => {
   mockRpc = { tienda_portal_perfil: { data: null, error: { message: 'sin acceso' } }, tienda_colab_mi_invitacion: { data: null, error: null } };
   render(<MiTienda />);
   expect(await screen.findByText('Sin acceso a Mi Tienda Solidaria')).toBeTruthy();
+  // Sin acceso también se puede cerrar sesión (p. ej. entró con otro correo).
+  expect(screen.getByText('Cerrar sesión · colab@test.local')).toBeTruthy();
+});
+
+test('cuenta de administración sin perfil de colaborador: lleva a la administración, no a un callejón sin salida', async () => {
+  mockAccessActual = { ...mockAccess, email: 'admin@test.local', modulePermissions: ['store_orders.view'] };
+  mockRpc = { tienda_portal_perfil: { data: null, error: { message: 'sin acceso' } }, tienda_colab_mi_invitacion: { data: null, error: null } };
+  render(<MiTienda />);
+  expect(await screen.findByText('Esta es una cuenta de administración')).toBeTruthy();
+  expect(screen.getByText('Abrir la administración de la tienda')).toBeTruthy();
+  expect(screen.queryByText('Sin acceso a Mi Tienda Solidaria')).toBeNull();
+  mockAccessActual = mockAccess;
 });
 
 test('colaborador activo: resumen propio, acuerdo de solo lectura y avisos', async () => {

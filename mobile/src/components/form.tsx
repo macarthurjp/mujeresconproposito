@@ -49,10 +49,10 @@ export function Row({ icon, tint, label, value, sub, onPress, destructive, chevr
       style={({ pressed }) => [f.row, pressed && onPress && { backgroundColor: C.fill }]}>
       <Leading icon={icon} tint={tint} />
       <View style={{ flex: 1 }}>
-        <Text style={[f.label, destructive && { color: C.live }]} numberOfLines={1}>{label}</Text>
-        {sub ? <Text style={f.sub} numberOfLines={2}>{sub}</Text> : null}
+        <Text style={[f.label, destructive && { color: C.live }]}>{label}</Text>
+        {sub ? <Text style={f.sub}>{sub}</Text> : null}
       </View>
-      {value ? <Text style={f.value} numberOfLines={1}>{value}</Text> : null}
+      {value ? <Text style={f.value}>{value}</Text> : null}
       {onPress && chevron ? <Ionicons name="chevron-forward" size={17} color="rgba(60,40,38,0.3)" /> : null}
     </Pressable>
   );

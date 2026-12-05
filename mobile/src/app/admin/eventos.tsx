@@ -143,7 +143,7 @@ export default function AdminEventos() {
                             <View style={[s.rowInner, !item.activa && s.dimmed]}>
                               <View style={s.icon}><EventArtwork icon={item.icono} size={26} tint={C.wine} emojiSize={18} /></View>
                               <View style={s.rowText}>
-                                <Text style={s.title} numberOfLines={1}>{item.titulo.trim()}</Text>
+                                <Text style={s.title}>{item.titulo.trim()}</Text>
                                 <Text style={s.when} numberOfLines={1}>
                                   <Text style={s.time}>{schedule ? hhmm(schedule.minutes) : '--:--'}</Text>
                                   {'  ·  '}{daysLabel(schedule?.days)}

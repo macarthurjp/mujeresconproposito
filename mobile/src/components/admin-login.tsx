@@ -1,8 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { ofrecerBiometria } from '@/components/acceso-biometrico';
 import { Group, InputRow, SwitchRow } from '@/components/form';
 import { Button } from '@/components/ui';
 import { C, sans } from '@/constants/theme';
@@ -21,8 +23,10 @@ function maskedEmail(value: string) {
   return `${name.slice(0, 1)}${'•'.repeat(Math.min(5, Math.max(2, name.length - 1)))}@${domain}`;
 }
 
-/** `titulo`/`texto`: el mismo acceso por invitación con otra presentación (p. ej. Mi Tienda Solidaria). */
-export function AdminLogin({ titulo, texto }: { titulo?: string; texto?: string } = {}) {
+/** `titulo`/`texto`: el mismo acceso por invitación con otra presentación (p. ej. Mi Tienda Solidaria).
+ *  `tienda`: acceso de colaboradores — tras entrar con contraseña ofrece activar Face ID / Touch ID (no existe la pantalla de
+ *  preferencias del panel para ellos). */
+export function AdminLogin({ titulo, texto, tienda }: { titulo?: string; texto?: string; tienda?: boolean } = {}) {
   const insets = useSafeAreaInsets();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -61,6 +65,7 @@ export function AdminLogin({ titulo, texto }: { titulo?: string; texto?: string 
       await signIn(email, password);
       rememberSessionPassword(email, password);
       await setRememberedAdminEmail(remember ? email : null).catch(() => {});
+      if (tienda) void ofrecerBiometria(email, password);
     });
   };
 
@@ -75,7 +80,7 @@ export function AdminLogin({ titulo, texto }: { titulo?: string; texto?: string 
     if (!credentials) {
       await clearBiometricAdminCredentials();
       setBiometricLoginAvailable(false);
-      throw new Error(`Vuelve a entrar con tu correo y activa ${bioLabel} en Administración → Preferencias.`);
+      throw new Error(tienda ? `Vuelve a entrar con tu correo: te ofreceremos activar ${bioLabel} de nuevo.` : `Vuelve a entrar con tu correo y activa ${bioLabel} en Administración → Preferencias.`);
     }
     try {
       await signIn(credentials.email, credentials.password);
@@ -85,7 +90,7 @@ export function AdminLogin({ titulo, texto }: { titulo?: string; texto?: string 
         await clearBiometricAdminCredentials();
         setBiometricLoginAvailable(false);
         setEmail(credentials.email);
-        throw new Error(`Tu contraseña cambió. Escríbela de nuevo y vuelve a activar ${bioLabel} en Administración → Preferencias.`);
+        throw new Error(tienda ? `Tu contraseña cambió. Escríbela de nuevo y te ofreceremos activar ${bioLabel}.` : `Tu contraseña cambió. Escríbela de nuevo y vuelve a activar ${bioLabel} en Administración → Preferencias.`);
       }
       throw error;
     }
@@ -118,14 +123,14 @@ export function AdminLogin({ titulo, texto }: { titulo?: string; texto?: string 
       <ScrollView contentContainerStyle={[s.page, { paddingTop: insets.top + 10 }]} keyboardShouldPersistTaps="handled">
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Volver al inicio de la aplicación"
-          onPress={() => router.replace('/(tabs)')}
+          accessibilityLabel={tienda ? 'Volver a la tienda' : 'Volver al inicio de la aplicación'}
+          onPress={() => (tienda && router.canGoBack() ? router.back() : router.replace(tienda ? '/tienda' : '/(tabs)'))}
           style={({ pressed }) => [s.homeButton, pressed && { opacity: 0.72 }]}>
-          <Ionicons name="home-outline" size={17} color={C.wine} />
-          <Text style={s.homeButtonText}>Volver al inicio</Text>
+          <Ionicons name={tienda ? 'chevron-back' : 'home-outline'} size={17} color={C.wine} />
+          <Text style={s.homeButtonText}>{tienda ? 'Volver a la tienda' : 'Volver al inicio'}</Text>
         </Pressable>
         <View style={s.hero}>
-          <View style={s.lock}><Ionicons name="shield-checkmark" size={30} color="#fff" /></View>
+          <View style={s.lock}><Image source={require('../../assets/images/mcp-mark.png')} style={s.mark} contentFit="contain" accessibilityLabel="MCP930" /></View>
           <Text style={s.title}>{titulo ?? 'Panel privado'}</Text>
           <Text style={s.copy}>{texto ?? 'Acceso solo por invitación. Inicia sesión con el correo en el que recibiste tu invitación.'}</Text>
         </View>
@@ -172,10 +177,11 @@ export function AdminLogin({ titulo, texto }: { titulo?: string; texto?: string 
 const s = StyleSheet.create({
   eye: { position: 'absolute', right: 14, bottom: 12, width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
   page: { padding: 18, paddingBottom: 56 },
-  homeButton: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 7, paddingHorizontal: 13, paddingVertical: 9, borderRadius: 999, backgroundColor: 'rgba(166,75,67,0.08)', borderWidth: 1, borderColor: 'rgba(166,75,67,0.14)' },
-  homeButtonText: { fontFamily: sans, color: C.wine, fontSize: 13, fontWeight: '600' },
+  homeButton: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 7, paddingHorizontal: 13, paddingVertical: 9, borderRadius: 999, backgroundColor: '#fff', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(41,37,36,0.14)' },
+  homeButtonText: { fontFamily: sans, color: C.ink, fontSize: 13, fontWeight: '600' },
   hero: { alignItems: 'center', paddingTop: 26, paddingBottom: 22 },
-  lock: { width: 68, height: 68, borderRadius: 21, backgroundColor: C.wine, alignItems: 'center', justifyContent: 'center', marginBottom: 16, boxShadow: '0 10px 24px rgba(166,75,67,0.24)' },
+  lock: { width: 76, height: 76, borderRadius: 22, overflow: 'hidden', backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', marginBottom: 16, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(41,37,36,0.10)', boxShadow: '0 1px 2px rgba(41,37,36,0.05), 0 10px 26px rgba(41,37,36,0.10)' },
+  mark: { width: 76, height: 76 },
   title: { fontFamily: sans, fontSize: 28, fontWeight: '700', letterSpacing: -0.6, color: C.ink },
   copy: { fontFamily: sans, fontSize: 15, lineHeight: 21, color: C.muted, textAlign: 'center', marginTop: 8, paddingHorizontal: 16 },
   divider: { flexDirection: 'row', alignItems: 'center', gap: 12, marginVertical: 20 },

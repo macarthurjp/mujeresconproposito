@@ -230,11 +230,11 @@ export default function TiendaArticulo() {
                 <Fichas disabled={ro} opciones={cat?.tallas ?? []} extras={tallas} seleccion={tallas} bloqueadas={bloqT} onToggle={(x) => setVars((p) => combinar(ordenarTallas(toggle(tallas, x)), colores, p, nuevo))} />
               </CampoF> : null}
               <CampoF label="Colores disponibles">
-                <Fichas disabled={ro} conMuestra opciones={COLORES.map(([n]) => n)} extras={colores.filter((c) => !colorHex(c))} seleccion={colores} bloqueadas={bloqC} onToggle={(x) => setVars((p) => combinar(tallas, toggle(colores, x), p, nuevo))} />
+                <Fichas scroll disabled={ro} conMuestra opciones={COLORES.map(([n]) => n)} extras={colores.filter((c) => !colorHex(c))} seleccion={colores} bloqueadas={bloqC} onToggle={(x) => setVars((p) => combinar(tallas, toggle(colores, x), p, nuevo))} />
               </CampoF>
               {combos.length ? <View style={s.matrix}>{combos.map((v, i) => (
                 <View key={v.key} style={[s.mRow, i > 0 && s.mSep]}>
-                  <Text style={s.mLabel} numberOfLines={1}>{[v.talla && `Talla ${v.talla}`, v.color].filter(Boolean).join(' · ')}{v.reservada > 0 ? `  (${v.reservada} reserv.)` : ''}</Text>
+                  <Text style={s.mLabel}>{[v.talla && `Talla ${v.talla}`, v.color].filter(Boolean).join(' · ')}{v.reservada > 0 ? `  (${v.reservada} reserv.)` : ''}</Text>
                   <View style={{ width: 116 }}><EntradaConUnidad unidad="u." keyboardType="number-pad" value={v.cantidad} onChangeText={(t) => setVar(v.key, { cantidad: t.replace(/[^0-9]/g, '') })} editable={!ro} accessibilityLabel={`Existencias de ${[v.talla, v.color].filter(Boolean).join(' ')}`} /></View>
                 </View>))}</View> : <Text style={s.hint}>Elige al menos una talla o un color.</Text>}
             </View>;

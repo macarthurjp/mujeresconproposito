@@ -70,7 +70,7 @@ export function PhotoViewer({
 
         <View style={[v.top, { paddingTop: insets.top + 10 }]} pointerEvents="box-none">
           <View style={{ flex: 1 }}>
-            <Text style={v.title} numberOfLines={1}>{title}</Text>
+            <Text style={v.title}>{title}</Text>
             <Text style={v.count}>{photos.length ? `${index + 1} / ${photos.length}` : ''}</Text>
           </View>
           <Pressable accessibilityRole="button" accessibilityLabel="Cerrar galería" onPress={close} hitSlop={10} style={v.close}>

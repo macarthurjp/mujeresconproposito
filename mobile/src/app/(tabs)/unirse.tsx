@@ -148,7 +148,7 @@ export default function Unirse() {
           onCancel={() => setChecking(false)}
           onError={() => { setChecking(false); Alert.alert('No se pudo verificar', 'Revisa tu conexión e inténtalo de nuevo.'); }}
         />
-        <Text style={s.footnote}>Al enviar, aceptas que el equipo de Mujeres con Propósito se comunique contigo sobre tu registro. <Text style={s.footnoteLink} accessibilityRole="link" onPress={() => { void Linking.openURL(`${SITE_URL}/privacidad.html`); }}>Política de privacidad</Text></Text>
+        <Text style={s.footnote}>Al enviar, aceptas que el equipo de Mujeres con Propósito se comunique contigo sobre tu registro. <Text style={s.footnoteLink} accessibilityRole="link" onPress={() => { void Linking.openURL(`${SITE_URL}/privacidad.html`); }}>{'Política\u00A0de\u00A0privacidad'}</Text></Text>
     </View>
   </Screen>;
 }

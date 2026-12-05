@@ -408,7 +408,7 @@ export default function AdminDevocionales() {
                   <View style={{ flex: 1 }}><Text style={s.kicker}>{editing ? 'EDICIÓN EDITORIAL' : 'NUEVO ARTÍCULO'}</Text><Text style={s.editorIntroText}>Prepara una reflexión clara y lista para compartir.</Text></View>
                 </View>
                 <Group header="Portada y publicación">
-                  {image ? <Image source={{ uri: image }} style={s.coverPreview} contentFit="cover" /> : <LinearGradient colors={['#f7e5e1', '#ead0cb']} style={s.coverPlaceholder}><Ionicons name="image-outline" size={28} color={C.wine} /><Text style={s.coverPlaceholderText}>Tu portada aparecerá aquí</Text></LinearGradient>}
+                  {image ? <Image source={{ uri: image }} style={s.coverPreview} contentFit="cover" /> : <LinearGradient colors={['#f3eee9', '#e9e1da']} style={s.coverPlaceholder}><Ionicons name="image-outline" size={28} color={C.wine} /><Text style={s.coverPlaceholderText}>Tu portada aparecerá aquí</Text></LinearGradient>}
                   <Pressable onPress={() => void chooseCover()} style={s.coverButton} disabled={busy}><Ionicons name="image-outline" size={18} color={C.wine} /><Text style={s.coverButtonText}>{image ? 'Cambiar portada' : 'Elegir y recortar portada'}</Text></Pressable>
                   <InputRow label="URL de la portada (opcional)" value={image} onChangeText={setImage} placeholder="https://…" autoCapitalize="none" keyboardType="url" />
                   {image ? <InputRow label="Descripción de la imagen" value={coverAlt} onChangeText={setCoverAlt} placeholder="Opcional · si la dejas vacía se usa el título" maxLength={180} /> : null}

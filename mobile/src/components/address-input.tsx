@@ -57,7 +57,7 @@ export function AddressInput({ value, onChangeText, placeholder = 'Dirección o 
               onPress={() => { picked.current = item.label; onChangeText(item.label); setItems([]); setQuery(''); }}
               style={({ pressed }) => [a.item, i > 0 && a.itemSep, pressed && { backgroundColor: C.fill }]}>
               <Ionicons name="navigate-outline" size={15} color={C.muted} />
-              <Text style={a.itemText} numberOfLines={2}>{item.label}</Text>
+              <Text style={a.itemText}>{item.label}</Text>
             </Pressable>
           ))}
           <Text style={a.credit}>Sugerencias de OpenStreetMap</Text>

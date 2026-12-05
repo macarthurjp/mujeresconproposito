@@ -1,10 +1,10 @@
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import { BlurView } from 'expo-blur';
 import { Tabs } from 'expo-router';
 import { useState } from 'react';
-import { Platform, StyleSheet, View, type ColorValue } from 'react-native';
+import { Platform, View, type ColorValue } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { MaterialFill } from '@/components/glass';
 import { LiveBanner } from '@/components/live-banner';
 import { PrayerButton } from '@/components/prayer-button';
 import { TabSwipe } from '@/components/tab-swipe';
@@ -20,21 +20,10 @@ const tab = (title: string, icon: IconName, iconActive: IconName) => ({
   ),
 });
 
-// Translucent material behind the tab bar, like iOS system apps. Android's
-// real blur needs a BlurTargetView around the content, so it gets a near-opaque fill.
+// Material de la barra: Liquid Glass nativo en iOS 26+, desenfoque del sistema en iOS anterior y superficie opaca en Android
+// o con «Reducir transparencia» (ver components/glass.tsx).
 function TabBarBackground() {
-  if (Platform.OS === 'ios') {
-    return (
-      <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-        <BlurView tint="light" intensity={48} style={StyleSheet.absoluteFill} />
-        <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(255,247,246,0.24)' }]} />
-      </View>
-    );
-  }
-  // Without blur, a see-through fill lets titles behind the bar mix with the
-  // icons (Android renders partial alpha here far more transparent than its
-  // value suggests), so Android gets a fully opaque surface with a hairline edge.
-  return <View style={[StyleSheet.absoluteFill, { backgroundColor: '#fff8f7', borderRadius: 31, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(63,38,35,0.10)' }]} />;
+  return <MaterialFill variant="floating" radius={31} interactive />;
 }
 
 export default function TabsLayout() {
@@ -48,8 +37,8 @@ export default function TabsLayout() {
       screenOptions={{
         headerShown: false,
         animation: 'fade',
-        tabBarActiveTintColor: C.wine,
-        tabBarInactiveTintColor: '#8e8187',
+        tabBarActiveTintColor: '#A44840',
+        tabBarInactiveTintColor: '#57534E',
         tabBarBackground: () => <TabBarBackground />,
         tabBarStyle: {
           position: 'absolute',
@@ -64,12 +53,12 @@ export default function TabsLayout() {
           backgroundColor: Platform.OS === 'web' ? 'rgba(255,247,246,0.70)' : 'transparent',
           borderTopWidth: 0,
           borderWidth: 1,
-          borderColor: 'rgba(255,255,255,0.52)',
+          borderColor: Platform.OS === 'ios' ? 'rgba(255,255,255,0.55)' : 'rgba(41,37,36,0.10)',
           // Android draws higher-elevation views on top regardless of order, and
           // cards with shadows have elevation, so the bar needs a higher one.
           elevation: Platform.OS === 'android' ? 24 : 0,
           zIndex: 20,
-          boxShadow: '0 8px 24px rgba(91,48,55,0.13)',
+          boxShadow: '0 10px 30px rgba(41,37,36,0.14)',
         },
         tabBarLabelStyle: { fontFamily: sans, fontSize: 10, fontWeight: '600', letterSpacing: 0.1 },
       }}>

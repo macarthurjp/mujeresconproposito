@@ -1,12 +1,16 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { FadeIn, Material, PressScale } from '@/components/glass';
+import { EmptyState, StoreImage, InfoNote, R, S, SectionHeader, StoreButton, Surface, T, type } from '@/components/tienda-ds';
 
 import { HumanCheck } from '@/components/human-check';
 import { Campo, Entrada, EntradaCorreo, Telefono } from '@/components/tienda-form';
-import { Button, ErrorNote, Loading, Screen, tapFeedback, useAsync } from '@/components/ui';
-import { C, SITE_URL, sans } from '@/constants/theme';
+import { ErrorNote, Loading, useAsync } from '@/components/ui';
+import { SITE_URL } from '@/constants/theme';
 import { api } from '@/lib/api';
 import { agruparPorVendedor, calcLine, cartStore, loadCart, money, newKey, precioConDescuento, saveLastOrder, shareOrderPdf, useCart } from '@/lib/tienda';
 import type { TiendaOperacionPublica } from '@/lib/api';
@@ -18,6 +22,7 @@ const load = async () => ({ config: await api.tiendaConfig(), items: (await api.
 export default function Carrito() {
   const { data, error, loading, reload } = useAsync(load);
   const cart = useCart();
+  const insets = useSafeAreaInsets();
   const [step, setStep] = useState<'cart' | 'form' | 'done'>('cart');
   const [f, setF] = useState({ nombre: '', apellido: '', email: '', telefono: '', pais: 'DO', whatsapp: true, observaciones: '', privacidad: false });
   const [err, setErr] = useState<Record<string, string>>({});
@@ -65,6 +70,12 @@ export default function Carrito() {
     };
     setErr(e); return !Object.values(e).some(Boolean);
   };
+  // Lo que falta para poder enviar (mismas reglas que validate): el botón queda desactivado hasta completarlo.
+  const faltan = [
+    !f.nombre.trim() && 'nombre', !f.apellido.trim() && 'apellido', (tel.empty || !!tel.error) && 'teléfono',
+    !!errorEmail(f.email) && 'correo', !f.privacidad && 'privacidad',
+  ].filter(Boolean) as string[];
+  const completo = faltan.length === 0;
   const start = () => { setF((p) => ({ ...p, email: normalizarEmail(p.email) })); if (!validate()) return Alert.alert('Revisa tus datos', 'Corrige los campos marcados.'); setChecking(true); };
 
   async function submit(turnstileToken: string) {
@@ -95,125 +106,167 @@ export default function Carrito() {
     finally { setPdfBusy(false); }
   }
 
-  if (loading && !data) return <Screen topInset={false}><Loading rows={3} /></Screen>;
-  if (error && !data) return <Screen topInset={false}><ErrorNote message={error} onRetry={reload} /></Screen>;
+  if (loading && !data) return <View style={{ padding: S.xl }}><Loading rows={3} /></View>;
+  if (error && !data) return <View style={{ padding: S.xl }}><ErrorNote message={error} onRetry={reload} /></View>;
 
   if (step === 'done' && done) {
     const parts = String(cfg?.mensaje_confirmacion || '').split(/\n\n+/).filter(Boolean);
     return (
-      <Screen topInset={false}>
-        <View style={s.page}>
-          <View style={s.okIcon}><Ionicons name="checkmark" size={34} color="#fff" /></View>
-          <Text style={s.h1}>¡Orden recibida!</Text>
-          <Text style={s.num}>{done.numero}</Text>
-          {parts.map((p, i) => <Text key={i} style={s.p}>{p}</Text>)}
-          {done.operaciones.length > 1 ? (
-            <View style={s.notice}>
-              <Text style={s.noticeText}>Tu orden incluye {done.operaciones.length} colaboradores. Cada uno te contactará para su pago y su entrega:</Text>
-              {done.operaciones.map((o) => <Text key={o.referencia} style={s.noticeText}><Text style={{ fontWeight: '700' }}>{o.vendedor || 'Tienda Solidaria'}</Text> · {o.referencia} · {money(o.total, cfg)}</Text>)}
-            </View>) : null}
-          <Text style={s.p}>Tus artículos quedan reservados por {cfg?.reserva_horas ?? 72} horas. Si no se coordina el pago en ese plazo, la reserva se libera y deberás hacer una nueva orden.</Text>
-          <Button label={pdfBusy ? 'Preparando PDF…' : 'Descargar mi orden (PDF)'} icon="download-outline" onPress={() => { if (!pdfBusy) void pdf(); }} />
-          <Button label="Volver a la tienda" variant="ghost" onPress={() => router.replace('/tienda')} />
-        </View>
-      </Screen>);
+      <ScrollView style={{ flex: 1, backgroundColor: T.ivory }} contentContainerStyle={[s.page, { paddingBottom: insets.bottom + 32 }]}>
+        <FadeIn style={{ alignItems: 'center', gap: 8, paddingTop: 12 }}>
+          <View style={s.okIcon}><Ionicons name="checkmark" size={30} color={T.white} /></View>
+          <Text style={[type.display, { textAlign: 'center' }]} accessibilityRole="header">Pedido recibido</Text>
+          <Text style={type.callout}>Número de pedido</Text>
+          <Text style={s.num} selectable accessibilityLabel={`Número de pedido ${done.numero}`}>{done.numero}</Text>
+        </FadeIn>
+        {parts.length ? <Surface>
+          <Text style={s.gracias}>{parts[0]}</Text>
+          {parts.slice(1).map((p, i) => <Text key={i} style={[type.callout, { marginTop: 8 }]}>{p}</Text>)}
+        </Surface> : null}
+        <SectionHeader title="Próximos pasos" />
+        <Surface padded={false}>
+          {([
+            ['call-outline', 'Te contactaremos', 'Para coordinar el pago y la entrega.'],
+            ['time-outline', `Reservado por ${cfg?.reserva_horas ?? 72} horas`, 'Si el pago no se coordina en ese plazo, la reserva se libera.'],
+            ['document-text-outline', 'No es un comprobante de pago', 'La app no procesa pagos.'],
+          ] as const).map(([icon, tit, sub], i, arr) => (
+            <View key={i} style={[s.step, i < arr.length - 1 && s.stepLine]}>
+              <View style={s.stepIcon}><Ionicons name={icon} size={18} color={T.terracotta} /></View>
+              <View style={{ flex: 1, gap: 2 }}><Text style={s.stepTit}>{tit}</Text><Text style={type.footnote}>{sub}</Text></View>
+            </View>))}
+        </Surface>
+        {done.operaciones.length ? <Surface>
+          <View style={s.sr}><Text style={type.headline}>Total del pedido</Text><Text style={s.total}>{money(done.operaciones.reduce((t, o) => t + Number(o.total), 0), cfg)}</Text></View>
+        </Surface> : null}
+        <StoreButton label={pdfBusy ? 'Preparando PDF…' : 'Descargar mi orden (PDF)'} icon="download-outline" variant="secondary" onPress={() => { if (!pdfBusy) void pdf(); }} />
+        <StoreButton label="Volver a la tienda" onPress={() => router.replace('/tienda')} />
+      </ScrollView>);
   }
 
   if (!lines.length) return (
-    <Screen topInset={false}><View style={[s.page, { alignItems: 'center' }]}>
-      <Ionicons name="bag-outline" size={44} color={C.muted} /><Text style={s.h1}>Tu carrito está vacío</Text>
-      {removed > 0 ? <Text style={s.p}>Algunos artículos ya no están disponibles y se quitaron del carrito.</Text> : null}
-      <Button label="Ver la tienda" onPress={() => router.replace('/tienda')} />
-    </View></Screen>);
+    <View style={{ flex: 1, backgroundColor: T.ivory, justifyContent: 'center' }}>
+      <EmptyState icon="bag-handle-outline" title="Tu carrito está vacío" text={removed > 0 ? 'Algunos artículos ya no están disponibles y se quitaron del carrito.' : 'Descubre las piezas de nuestras colaboradoras.'}
+        action={<StoreButton label="Ver la tienda" onPress={() => router.replace('/tienda')} style={{ marginTop: 8, alignSelf: 'stretch' }} />} />
+    </View>);
+
+  const resumen = (
+    <Surface>
+      <View style={s.sr}><Text style={type.callout}>Subtotal</Text><Text style={s.sv}>{money(totals.sub, cfg)}</Text></View>
+      {totals.des > 0 ? <View style={s.sr}><Text style={type.callout}>Descuentos</Text><Text style={[s.sv, { color: T.terracotta }]}>− {money(totals.des, cfg)}</Text></View> : null}
+      <View style={s.sr}><Text style={type.callout}>ITBIS</Text><Text style={s.sv}>{money(totals.itb, cfg)}</Text></View>
+      <View style={s.totalRow}><Text style={type.headline}>Total a pagar</Text><Text style={s.total}>{money(totals.tot, cfg)}</Text></View>
+    </Surface>
+  );
 
   return (
-    <Screen topInset={false}>
-      <View style={s.page}>
-        {removed > 0 ? <Text style={s.warn}>Algunos artículos ya no están disponibles y se quitaron del carrito.</Text> : null}
-        {grupos.length > 1 ? <View style={s.notice}><Text style={s.noticeText}><Text style={{ fontWeight: '700' }}>Tu compra incluye {grupos.length} colaboradores. </Text>Harás una sola orden, pero cada colaborador coordinará contigo su pago y su entrega por separado.</Text></View> : null}
-        {grupos.map((g) => (<View key={g.id || 'sin'}>
-        {grupos.length > 1 ? <View style={s.vhead}><Text style={s.vname}>{g.nombre}</Text><Text style={s.vname}>{money(g.total, cfg)}</Text></View> : null}
-        {g.lineas.map((l) => (
-          <View key={l.v.id} style={s.line}>
-            <View style={{ flex: 1 }}>
-              <Text style={s.name}>{l.a.nombre}</Text>
-              {l.v.talla || l.v.color ? <Text style={s.meta}>{[l.v.talla, l.v.color].filter(Boolean).join(' · ')}</Text> : null}
-              <Text style={s.meta}>{money(precioConDescuento(l.a), cfg)} c/u · {Number(l.a.itbis_pct) > 0 ? `ITBIS ${Number(l.a.itbis_pct)} %` : 'Exento de ITBIS'}{l.changed ? ' · cantidad ajustada por existencias' : ''}</Text>
-              {step === 'cart' ? (
-                <View style={s.qty}>
-                  <Pressable accessibilityRole="button" accessibilityLabel="Quitar una unidad" onPress={() => { tapFeedback(); cartStore.setQty(l.v.id, l.qty - 1); }} style={s.qbtn}><Text style={s.qtxt}>−</Text></Pressable>
-                  <Text style={s.qn}>{l.qty}</Text>
-                  <Pressable accessibilityRole="button" accessibilityLabel="Agregar una unidad" disabled={l.qty >= l.v.disponible} onPress={() => { tapFeedback(); cartStore.setQty(l.v.id, l.qty + 1); }} style={[s.qbtn, l.qty >= l.v.disponible && { opacity: 0.35 }]}><Text style={s.qtxt}>+</Text></Pressable>
-                  <Pressable accessibilityRole="button" accessibilityLabel={`Quitar ${l.a.nombre}`} onPress={() => cartStore.setQty(l.v.id, 0)} style={{ marginLeft: 'auto' }}><Text style={s.rm}>Quitar</Text></Pressable>
-                </View>) : <Text style={s.meta}>Cantidad: {l.qty}</Text>}
+    <View style={{ flex: 1, backgroundColor: T.ivory }}>
+      <ScrollView contentContainerStyle={[s.page, { paddingBottom: insets.bottom + 120 }]} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
+        {removed > 0 ? <InfoNote tone="warn">Algunos artículos ya no están disponibles y se quitaron del carrito.</InfoNote> : null}
+        {grupos.length > 1 ? (
+          <View style={s.multi}>
+            <View style={s.multiIcon}><Ionicons name="bag-check-outline" size={18} color="#2f5f9e" /></View>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={s.multiTit}>Una sola orden</Text>
+              <Text style={s.multiTxt}>Te contactaremos para coordinar el pago y la entrega.</Text>
             </View>
-            <Text style={s.lt}>{money(l.calc.total, cfg)}</Text>
+          </View>
+        ) : null}
+        {grupos.map((g) => (
+          <View key={g.id || 'sin'} style={{ gap: 8 }}>
+            {grupos.length > 1 ? <View style={s.vhead}><Text style={type.caption}>{g.nombre}</Text><Text style={[type.footnote, { fontWeight: '600' }]}>{money(g.total, cfg)}</Text></View> : null}
+            <Surface padded={false}>
+              {g.lineas.map((l, i) => {
+                const img = l.a.imagenes.find((x) => x.principal) ?? l.a.imagenes[0];
+                return (
+                  <View key={l.v.id} style={[s.line, i < g.lineas.length - 1 && s.lineSep]}>
+                    <StoreImage uri={img?.url} style={s.thumb} iconSize={18} />
+                    <View style={{ flex: 1, gap: 2 }}>
+                      <Text style={type.headline}>{l.a.nombre}</Text>
+                      {l.v.talla || l.v.color ? <Text style={type.footnote}>{[l.v.talla, l.v.color].filter(Boolean).join(' · ')}</Text> : null}
+                      <Text style={type.footnote}>{money(precioConDescuento(l.a), cfg)} c/u · {Number(l.a.itbis_pct) > 0 ? `ITBIS ${Number(l.a.itbis_pct)} %` : 'Exento de ITBIS'}</Text>
+                      {l.changed ? <Text style={[type.footnote, { color: T.warn }]}>Cantidad ajustada por existencias</Text> : null}
+                      <View style={s.qtyRow}>
+                        {step === 'cart' ? (
+                          <View style={s.stepper}>
+                            <PressScale accessibilityLabel={l.qty <= 1 ? `Quitar ${l.a.nombre}` : 'Quitar una unidad'} onPress={() => cartStore.setQty(l.v.id, l.qty - 1)} style={s.stepBtn}><Ionicons name={l.qty <= 1 ? 'trash-outline' : 'remove'} size={16} color={T.charcoal} /></PressScale>
+                            <Text style={s.qn} accessibilityLabel={`Cantidad ${l.qty}`}>{l.qty}</Text>
+                            <PressScale accessibilityLabel="Añadir una unidad" disabled={l.qty >= l.v.disponible} onPress={() => cartStore.setQty(l.v.id, l.qty + 1)} style={s.stepBtn}><Ionicons name="add" size={16} color={T.charcoal} /></PressScale>
+                          </View>) : <Text style={type.footnote}>Cantidad: {l.qty}</Text>}
+                        <Text style={s.lt}>{money(l.calc.total, cfg)}</Text>
+                      </View>
+                    </View>
+                  </View>);
+              })}
+            </Surface>
           </View>))}
-        </View>))}
 
-        <View style={s.sum}>
-          <View style={s.sr}><Text style={s.sl}>Subtotal</Text><Text style={s.sv}>{money(totals.sub, cfg)}</Text></View>
-          {totals.des > 0 ? <View style={s.sr}><Text style={s.sl}>Descuentos</Text><Text style={s.sv}>- {money(totals.des, cfg)}</Text></View> : null}
-          <View style={s.sr}><Text style={s.sl}>ITBIS</Text><Text style={s.sv}>{money(totals.itb, cfg)}</Text></View>
-          <View style={s.sr}><Text style={s.total}>Total a pagar</Text><Text style={s.total}>{money(totals.tot, cfg)}</Text></View>
-        </View>
-
-        {step === 'cart' ? <Button label="Continuar con mis datos" onPress={() => setStep('form')} /> : (
-          <View style={{ gap: 10 }}>
-            <Text style={s.h2}>Tus datos</Text>
-            <View style={s.formCard}>
+        {step === 'cart' ? resumen : (
+          <View style={{ gap: 12 }}>
+            {resumen}
+            <SectionHeader title="Tus datos" />
+            <Surface style={{ gap: 16 }}>
               <Campo label="Nombre" required error={err.nombre}><Entrada value={f.nombre} error={err.nombre} onChangeText={(v) => set('nombre', v)} autoComplete="given-name" textContentType="givenName" autoCapitalize="words" maxLength={80} accessibilityLabel="Nombre" returnKeyType="next" /></Campo>
               <Campo label="Apellido" required error={err.apellido}><Entrada value={f.apellido} error={err.apellido} onChangeText={(v) => set('apellido', v)} autoComplete="family-name" textContentType="familyName" autoCapitalize="words" maxLength={80} accessibilityLabel="Apellido" returnKeyType="next" /></Campo>
               <Campo label="Teléfono" required error={err.telefono} hint="Elige el país del número. Para otro país también puedes escribirlo con «+».">
                 <Telefono pais={f.pais} numero={f.telefono} error={err.telefono} onChange={(v) => { setF((p) => ({ ...p, pais: v.pais, telefono: v.numero })); if (err.telefono) setErr((e) => ({ ...e, telefono: '' })); }} />
               </Campo>
-              <View style={s.switchRow}><Text style={[s.sl, { flex: 1 }]}>Puedo recibir WhatsApp en este número</Text><Switch value={f.whatsapp} onValueChange={(v) => set('whatsapp', v)} trackColor={{ true: C.wine }} accessibilityLabel="Puedo recibir WhatsApp en este número" /></View>
+              <View style={s.switchRow}><Text style={[type.callout, { flex: 1, color: T.charcoal }]}>Puedo recibir WhatsApp en este número</Text><Switch value={f.whatsapp} onValueChange={(v) => set('whatsapp', v)} trackColor={{ true: T.terracotta }} accessibilityLabel="Puedo recibir WhatsApp en este número" /></View>
               <Campo label="Correo electrónico" optional error={err.email} hint="Te enviaremos una copia de la orden."><EntradaCorreo value={f.email} error={err.email} onChangeText={(v) => set('email', v)} onBlur={() => setF((p) => ({ ...p, email: normalizarEmail(p.email) }))} accessibilityLabel="Correo electrónico (opcional)" /></Campo>
               <Campo label="Observaciones" optional><Entrada value={f.observaciones} onChangeText={(v) => set('observaciones', v)} multiline maxLength={500} accessibilityLabel="Observaciones (opcional)" /></Campo>
-            </View>
-            <View style={s.switchRow}>
-              <Text style={[s.sl, { flex: 1 }]}>Acepto el tratamiento de mis datos para gestionar esta orden. <Text style={{ color: C.wine, textDecorationLine: 'underline' }} onPress={() => void Linking.openURL(`${SITE_URL}/privacidad.html`)}>Política de privacidad</Text></Text>
-              <Switch value={f.privacidad} onValueChange={(v) => set('privacidad', v)} trackColor={{ true: C.wine }} accessibilityLabel="Acepto el tratamiento de mis datos" />
-            </View>
+            </Surface>
+            <Surface style={[s.switchRow, err.privacidad ? { borderColor: T.bad } : null]}>
+              <Text style={[type.callout, { flex: 1, color: T.charcoal }]}>Acepto el tratamiento de mis datos para gestionar esta orden. <Text style={{ color: T.terracotta, textDecorationLine: 'underline' }} onPress={() => void Linking.openURL(`${SITE_URL}/privacidad.html`)}>{'Política\u00A0de\u00A0privacidad'}</Text></Text>
+              <Switch value={f.privacidad} onValueChange={(v) => set('privacidad', v)} trackColor={{ true: T.terracotta }} accessibilityLabel="Acepto el tratamiento de mis datos" />
+            </Surface>
             {err.privacidad ? <Text style={s.errText} accessibilityRole="alert">{err.privacidad}</Text> : null}
-            <View style={s.notice} accessibilityRole="summary"><Text style={s.noticeText}><Text style={{ fontWeight: '700' }}>Importante: </Text>esta orden no constituye una confirmación de pago. Nuestro equipo te contactará para coordinar el pago y la entrega. La app no procesa pagos. Tus artículos quedan reservados por {cfg?.reserva_horas ?? 72} horas; pasado ese plazo sin coordinar el pago, la reserva se libera.</Text></View>
-            <Button label={sending ? 'Enviando…' : 'Enviar mi orden'} onPress={() => { if (!sending) start(); }} />
-            <Button label="Volver al carrito" variant="ghost" onPress={() => setStep('cart')} />
+            <InfoNote title="Esta orden no es un pago">Nuestro equipo te contactará para coordinar el pago y la entrega. La app no procesa pagos. Tus artículos quedan reservados {cfg?.reserva_horas ?? 72} horas; sin coordinar el pago en ese plazo, la reserva se libera.</InfoNote>
+            <StoreButton label="Volver al carrito" variant="quiet" onPress={() => setStep('cart')} />
           </View>)}
-      </View>
+      </ScrollView>
+      <Material variant="floating" radius={26} style={[s.bar, { bottom: Math.max(insets.bottom, 12) + 4 }]}>
+        <View style={{ flex: 1 }}>
+          {step === 'form' && !completo
+            ? <Text style={[type.footnote, { color: T.terracotta }]} numberOfLines={2} accessibilityLiveRegion="polite">Falta: {faltan.join(', ')}</Text>
+            : <Text style={type.footnote}>{lines.reduce((n, l) => n + l.qty, 0)} {lines.reduce((n, l) => n + l.qty, 0) === 1 ? 'artículo' : 'artículos'} · total</Text>}
+          <Text style={s.barTotal}>{money(totals.tot, cfg)}</Text>
+        </View>
+        {step === 'cart'
+          ? <StoreButton label="Continuar" icon="arrow-forward" onPress={() => setStep('form')} style={{ minHeight: 48, borderRadius: 18 }} />
+          : <StoreButton label={sending ? 'Enviando…' : 'Enviar mi orden'} icon="paper-plane-outline" disabled={sending || !completo} onPress={() => { if (!sending && completo) start(); }} style={{ minHeight: 48, borderRadius: 18 }} />}
+      </Material>
       <HumanCheck visible={checking} action="store-order" onToken={(t) => void submit(t)} onCancel={() => setChecking(false)} onError={() => { setChecking(false); Alert.alert('No pudimos verificar', 'Inténtalo de nuevo en unos segundos.'); }} />
-    </Screen>
+    </View>
   );
 }
 
 const s = StyleSheet.create({
-  page: { paddingHorizontal: 20, paddingTop: 8, gap: 14 },
-  h1: { fontFamily: sans, fontSize: 24, fontWeight: '700', color: C.ink, textAlign: 'center' },
-  h2: { fontFamily: sans, fontSize: 20, fontWeight: '700', color: C.ink },
-  num: { fontFamily: sans, fontSize: 16, fontWeight: '700', color: C.wine, textAlign: 'center' },
-  p: { fontFamily: sans, fontSize: 15, lineHeight: 22, color: C.ink },
-  warn: { fontFamily: sans, color: C.wine, backgroundColor: C.blush, padding: 12, borderRadius: 12, overflow: 'hidden' },
-  okIcon: { alignSelf: 'center', width: 64, height: 64, borderRadius: 32, backgroundColor: '#2f7d4f', alignItems: 'center', justifyContent: 'center' },
-  line: { flexDirection: 'row', gap: 12, backgroundColor: '#fff', borderRadius: 16, padding: 14 },
-  name: { fontFamily: sans, fontSize: 16, fontWeight: '600', color: C.ink },
-  meta: { fontFamily: sans, fontSize: 13, color: C.muted, marginTop: 2 },
-  lt: { fontFamily: sans, fontSize: 15, fontWeight: '700', color: C.ink },
-  qty: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 8 },
-  qbtn: { width: 36, height: 36, borderRadius: 10, backgroundColor: C.fill, alignItems: 'center', justifyContent: 'center' },
-  qtxt: { fontSize: 20, color: C.wine, fontWeight: '700' },
-  qn: { fontFamily: sans, fontSize: 16, fontWeight: '700', minWidth: 24, textAlign: 'center', color: C.ink },
-  rm: { fontFamily: sans, color: C.wine, fontWeight: '600' },
-  sum: { backgroundColor: '#fff', borderRadius: 16, padding: 14, gap: 6 },
-  sr: { flexDirection: 'row', justifyContent: 'space-between' },
-  sl: { fontFamily: sans, color: C.muted, fontSize: 14 }, sv: { fontFamily: sans, color: C.ink, fontSize: 14 },
-  total: { fontFamily: sans, fontSize: 17, fontWeight: '700', color: C.wine },
-  vhead: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, marginTop: 14, paddingBottom: 6, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(63,38,35,0.15)' },
-  vname: { fontFamily: sans, fontSize: 15, fontWeight: '700', color: C.wine },
-  input: { minHeight: 48, borderRadius: 14, backgroundColor: '#fff', paddingHorizontal: 14, fontFamily: sans, fontSize: 16, color: C.ink, borderWidth: 1, borderColor: 'rgba(63,38,35,0.08)' },
+  multi: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: T.white, borderRadius: R.md, borderWidth: StyleSheet.hairlineWidth, borderColor: T.line, padding: 14 },
+  gracias: { fontSize: 17, lineHeight: 22, fontWeight: '600', color: T.charcoal },
+  stepIcon: { width: 34, height: 34, borderRadius: 10, backgroundColor: '#F6E9E6', alignItems: 'center', justifyContent: 'center' },
+  stepTit: { fontSize: 15.5, fontWeight: '600', color: T.charcoal },
+  multiIcon: { width: 36, height: 36, borderRadius: 10, backgroundColor: '#E8EFF8', alignItems: 'center', justifyContent: 'center' },
+  multiTit: { fontSize: 15.5, fontWeight: '700', color: T.charcoal, letterSpacing: -0.2 },
+  multiTxt: { flex: 1, fontSize: 14.5, lineHeight: 20, color: T.ink2 },
+  page: { paddingHorizontal: S.xl, paddingTop: S.md, gap: 14 },
+  num: { fontSize: 22, fontWeight: '700', color: T.charcoal, letterSpacing: 0.4, fontVariant: ['tabular-nums'] },
+  okIcon: { width: 60, height: 60, borderRadius: 30, backgroundColor: T.ok, alignItems: 'center', justifyContent: 'center', marginBottom: 6 },
+  step: { flexDirection: 'row', gap: 12, padding: 16, alignItems: 'center' },
+  stepLine: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: T.line },
+  line: { flexDirection: 'row', gap: 12, padding: 14 },
+  lineSep: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: T.line },
+  thumb: { width: 72, height: 90, borderRadius: R.xs, overflow: 'hidden', backgroundColor: T.sand, alignItems: 'center', justifyContent: 'center' },
+  qtyRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 },
+  stepper: { flexDirection: 'row', alignItems: 'center', backgroundColor: T.ivory, borderRadius: R.pill, borderWidth: StyleSheet.hairlineWidth, borderColor: T.lineStrong },
+  stepBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  qn: { minWidth: 26, textAlign: 'center', fontSize: 15, fontWeight: '700', color: T.charcoal, fontVariant: ['tabular-nums'] },
+  lt: { ...type.money, fontSize: 15 },
+  sr: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 3 },
+  sv: { fontSize: 14, color: T.charcoal, fontVariant: ['tabular-nums'] },
+  totalRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginTop: 8, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: T.line },
+  total: { ...type.money, fontSize: 20 },
+  vhead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 4, marginTop: 4 },
   switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  notice: { backgroundColor: C.blush, borderRadius: 12, padding: 12 },
-  noticeText: { fontFamily: sans, fontSize: 14, color: C.ink, lineHeight: 20 },
-  note: { fontFamily: sans, fontSize: 13, color: C.muted },
-  formCard: { backgroundColor: '#fff', borderRadius: 16, padding: 16, gap: 16 },
-  errText: { fontFamily: sans, fontSize: 13, fontWeight: '600', color: '#b3261e' },
+  errText: { fontSize: 13, fontWeight: '600', color: T.bad, marginTop: -4 },
+  bar: { position: 'absolute', left: 12, right: 12, flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 18, paddingRight: 8, paddingVertical: 8 },
+  barTotal: { ...type.money, fontSize: 19 },
 });

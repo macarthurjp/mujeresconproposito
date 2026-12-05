@@ -193,21 +193,21 @@ export function Finanzas({ cfg, can, ask, guard, must, s, vista = 'liquidaciones
 }
 
 const g = StyleSheet.create({
-  card: { backgroundColor: '#fff', borderRadius: 16, padding: 16, gap: 12 },
+  card: { backgroundColor: '#fff', borderRadius: 16, padding: 16, gap: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(41,37,36,0.10)' },
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   title: { fontFamily: sans, fontSize: 16, fontWeight: '700', color: C.ink },
   code: { fontFamily: sans, fontSize: 13, fontWeight: '500', color: C.muted },
   pill: { fontFamily: sans, fontSize: 12.5, fontWeight: '600', paddingHorizontal: 11, paddingVertical: 4, borderRadius: 999, overflow: 'hidden', backgroundColor: '#faf9f9', color: C.muted, borderWidth: 1, borderColor: 'rgba(42,29,27,0.14)' },
   ok: { backgroundColor: '#f2faf5', color: '#1f7a4a', borderColor: 'rgba(31,122,74,0.25)' }, bad: { backgroundColor: '#fdf3f2', color: '#b3261e', borderColor: 'rgba(179,38,30,0.25)' }, warn: { backgroundColor: '#fefaf0', color: '#8a5a00', borderColor: 'rgba(138,90,0,0.25)' }, info: { backgroundColor: '#f3f7fd', color: '#2b5fab', borderColor: 'rgba(43,95,171,0.25)' },
   figs: { flexDirection: 'row', gap: 8 },
-  fig: { flex: 1, backgroundColor: '#f7f6f5', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8, gap: 2 },
+  fig: { flex: 1, backgroundColor: '#f8f5f2', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8, gap: 2 },
   figLabel: { fontFamily: sans, fontSize: 11, fontWeight: '600', color: C.muted },
   figValue: { fontFamily: sans, fontSize: 14, fontWeight: '700', color: C.ink, fontVariant: ['tabular-nums'] },
   note: { fontFamily: sans, fontSize: 13, color: '#8a5a00' },
   more: { fontFamily: sans, fontSize: 14, fontWeight: '600', color: C.wine },
   sec: { fontFamily: sans, fontSize: 12, fontWeight: '700', color: C.muted, textTransform: 'uppercase', letterSpacing: 0.5 },
   sub: { borderWidth: StyleSheet.hairlineWidth, borderColor: C.separator, borderRadius: 12, padding: 12, gap: 4 },
-  lista: { backgroundColor: '#fff', borderRadius: 14, overflow: 'hidden' },
+  lista: { backgroundColor: '#fff', borderRadius: 14, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(41,37,36,0.10)' },
   catRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 10, minHeight: 60 },
   catSep: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.separator },
   subTitle: { fontFamily: sans, fontSize: 15, fontWeight: '600', color: C.ink },
@@ -285,7 +285,7 @@ function VendedorSheet({ v, cfg, visible, onClose, onSaved, must, canEdit = true
               {[['Nombre comercial',v.nombre_comercial],['Nombre legal',v.nombre_legal],['Descripción',v.descripcion_comercial],['País',pais(v.pais)?.name],['Dirección',v.direccion],['Persona de contacto',v.contacto_nombre],['Correo comercial',v.contacto_email],['Teléfono',formatoTelefono(v.contacto_telefono)],['WhatsApp',formatoTelefono(v.contacto_telefono)],['Redes sociales',Object.entries(v.redes||{}).filter(([,y])=>y).map(([x,y])=>`${x}: ${y}`).join(' · ')],['Instrucciones de pago',v.instrucciones_pago],['Datos bancarios',adminDetail?.puede_ver_banco?(adminDetail.perfil?.datos_bancarios||'—'):'Restringidos · requiere permiso financiero']].map(([k,x])=><View key={String(k)} style={{gap:2,marginBottom:8}}><Text style={t.hint}>{k}</Text><Text style={{color:C.ink,fontSize:14}}>{x||'—'}</Text></View>)}
               {v.logo_url ? <Text style={t.hint}>Logotipo registrado: {v.logo_url}</Text> : null}
             </View> : null}
-            {ro && detailTab === 'Acuerdo solidario' && v ? <View style={t.section}><Text style={t.sectionTitle}>Acuerdo solidario</Text><Text style={t.hint}>Modalidad · {v.aporte_modo==='general'?'Porcentaje general':'Por artículo'}</Text><Text style={{color:C.ink,fontSize:15}}>{v.aporte_modo==='general'?pct(v.aporte_pct||0):'Se define en cada artículo'}</Text><Text style={t.hint}>Frecuencia de liquidación · {FRECUENCIAS.find(x=>x[0]===v.frecuencia_liquidacion)?.[1]||v.frecuencia_liquidacion}</Text><Text style={{color:C.ink,fontSize:15}}>Moneda operativa · {v.moneda}</Text></View> : null}
+            {ro && detailTab === 'Acuerdo solidario' && v ? <View style={t.section}><Text style={t.sectionTitle}>Acuerdo solidario</Text><Text style={t.hint}>Modalidad · {v.aporte_modo==='general'?'Porcentaje general':'Por artículo'}</Text><Text style={{color:C.ink,fontSize:15}}>{v.aporte_modo==='general'?pct(v.aporte_pct||0):'Se define en cada artículo'}</Text><Text style={t.hint}>Frecuencia de liquidación · {FRECUENCIAS.find(x=>x.value===v.frecuencia_liquidacion)?.label||v.frecuencia_liquidacion}</Text><Text style={{color:C.ink,fontSize:15}}>Moneda operativa · {v.moneda}</Text></View> : null}
             {ro && detailTab === 'Acceso y permisos' && v ? <View style={t.section}><Text style={t.sectionTitle}>Cuenta MCP930 vinculada</Text><Text style={t.hint}>Estado del acceso · {adminDetail?.acceso?.acceso_estado||v.acceso_estado||'Sin acceso'}</Text><Text style={{color:C.ink,fontSize:15}}>Cuenta · {adminDetail?.cuenta?.email||'Sin cuenta vinculada'}</Text><Text style={{color:C.ink,fontSize:15}}>Rol central · {adminDetail?.cuenta?.rol||'—'}</Text><Text style={t.hint}>Permisos efectivos · {(adminDetail?.cuenta?.permisos||[]).join(' · ')||'Sin permisos adicionales'}</Text><Text style={t.hint}>Las invitaciones se gestionan desde Mi Tienda Solidaria en la web.</Text></View> : null}
             {ro && detailTab === 'Historial' ? <View style={t.section}><Text style={t.sectionTitle}>Historial de modificaciones</Text>{history.length?history.map((h)=><View key={String(h.id)} style={{paddingVertical:8,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:C.separator}}><Text style={{fontWeight:'700',color:C.ink}}>{h.accion} · {h.usuario}</Text><Text style={t.hint}>{new Date(h.fecha).toLocaleString('es')}</Text><Text style={t.hint}>{JSON.stringify(h.detalle?.despues||h.detalle||{})}</Text></View>):<Text style={t.hint}>Sin modificaciones registradas.</Text>}</View> : null}
             {ro ? null : <>
