@@ -1,0 +1,84 @@
+# MCP930 · Estado del proyecto al cierre de sesión — 5 de diciembre de 2026
+
+Documento de continuidad. Producción **NO-GO**. DR-10 abierto. No contiene credenciales.
+
+## Ramas, commits y remotes
+
+| Rama | HEAD | Dónde |
+|---|---|---|
+| `feature/tienda-solidaria` (desarrollo) | ver `git log -1` (último trabajo funcional `795c7b3`) | local + `development` |
+| `audit/professional-2026-12-05` (auditoría, NO fusionar) | `608da5c` | local + `development` |
+| `main` | sin cambios | — |
+
+- Remote privado autorizado: `development` → `github.com/macarthurjp/mcp930-development` (privado).
+- Remote `origin` → repositorio **público**: no hacer push nunca con este trabajo.
+- Sin merge, sin PR, sin force push.
+- El checkout de auditoría `/private/tmp/MCP930-audit-20261205` es temporal; todo su trabajo está en la rama `audit/professional-2026-12-05` y en el respaldo de cierre (ver abajo). Puede desaparecer al reiniciar el Mac sin pérdida.
+
+## Respaldo de cierre
+
+`~/MCP930-respaldos-tienda/20261205-1841-cierre-sesion/` (permisos 700, solo local, nunca a GitHub). Instrucciones en `RESTAURAR.md` dentro de esa carpeta; integridad en `SHA256SUMS.txt`.
+
+## Estado completado
+
+- Tienda Solidaria: desarrollo web y móvil (catálogo, carrito, checkout, portal de colaboradoras, administración, avisos, aportes, PDF de pedidos).
+- Rediseño móvil M5: aceptación visual 31/31, diseño congelado; ajustes posteriores pedidos por el propietario aplicados (web y app alineadas).
+- iOS 1.1.0 Build 8 en TestFlight interno (canal `testflight`, runtime 1.1.0, aislado de producción). Última OTA al canal `testflight`: `6faf3f09-e8c3-46c3-ab4b-01e53b772ac8`.
+- Tailscale privado HTTPS (solo tailnet, Funnel desactivado).
+- Supabase Demo (puerto 59321): 25 artículos publicados, 9 cuentas sintéticas, 23 órdenes, 0 liquidaciones. Migraciones Demo hasta 20261218 (aplicada solo en Demo).
+- Pruebas: 94/94 web focalizadas, 27/27 Jest, 52/52 Node (auditoría); compilación iOS satisfactoria; lint y `tsc` PASS.
+- Auditoría: correcciones web de accesibilidad y rendimiento; corrección de imágenes del catálogo Demo (respaldo previo incluido).
+- Último cambio: botón de acceso de colaboradoras en la cabecera de la tienda web (`795c7b3`), igual que en la app.
+
+## Estado pendiente (sin avance desde el informe de auditoría)
+
+- Validación autenticada de la administración web.
+- Validación del portal de la colaboradora.
+- Validación funcional completa de iOS (carrito/checkout, autenticación, paneles, notificaciones, accesibilidad).
+- Android: **BLOQUEADO** por almacenamiento. Libre 16 GiB, requerido 25 GiB, déficit 9 GiB (recomendado +12 GiB). No se liberó espacio.
+- Validación contable DR-10.
+- Aceptación final del propietario.
+- Autorización de publicación.
+- Migraciones `20261217100000` y `20261218100000`: pendientes de aplicar a la base validada (RC8 sigue en `20261216100000`, intacta).
+- Imágenes aprobadas para 3 artículos Demo (juego de pulseras, taza de viaje, polo).
+- Opcional: subtítulo cortado del menú móvil en iPhone SE.
+
+La auditoría integral **no está completada ni certificada**.
+
+## Entornos y accesos
+
+| Servicio | Puerto / URL | Arranque | ¿Sobrevive al cerrar VS Code? |
+|---|---|---|---|
+| Supabase Demo | `127.0.0.1:59321` | Docker (`unless-stopped`) | Sí |
+| RC8 protegida (no tocar) | `127.0.0.1:58321` | Docker (`unless-stopped`) | Sí |
+| Web demo privada (usada por TestFlight) | `127.0.0.1:4190` → `https://mcs-macbook-pro.tail3b2c0f.ts.net:8443` | `~/mcp930-demo/web/servidor-web-demo.js` (proceso independiente) | Sí (no sobrevive a un reinicio del Mac) |
+| API demo para TestFlight | `https://mcs-macbook-pro.tail3b2c0f.ts.net` → 59321 | `tailscale serve` (persistente) | Sí |
+| Web principal local (→ RC8) | `127.0.0.1:4180` | lanzada por Codex dentro de VS Code | **No** |
+| Web de auditoría (→ Demo) | `127.0.0.1:4181` | lanzada por Codex dentro de VS Code | **No** |
+| Metro / Expo | `127.0.0.1:8081` (`expo start --localhost`, checkout principal) | independiente | Sí (no hace falta para TestFlight) |
+
+- El Mac debe estar encendido, despierto y conectado a Tailscale para que el Build 8 funcione en el iPhone.
+- Simulador autorizado: MCP930 M1 `6F08634C-FEBC-462D-9958-23C28B38DCFB` (también «MCP930 SE»).
+- Cuentas de demostración: `~/mcp930-demo/CUENTAS-DEMO.txt` (no copiar sus credenciales a documentos ni chats).
+- Configuración de la web demo: `~/mcp930-demo/demo.env`.
+
+### Reiniciar servicios en la próxima sesión
+
+```sh
+# Docker Desktop abierto → los contenedores Demo y RC8 arrancan solos.
+# Web demo privada (si no responde en 4190):
+# DEMO_URL = host Tailscale (no 127.0.0.1); DEMO_KEY = ANON_KEY de demo.env (nunca SERVICE_ROLE_KEY).
+cd ~/mcp930-demo/web && DEMO_URL=https://mcs-macbook-pro.tail3b2c0f.ts.net \
+  DEMO_KEY="$(grep '^ANON_KEY=' ../demo.env | cut -d= -f2-)" nohup node servidor-web-demo.js >/tmp/web-demo.log 2>&1 &
+# Tailscale: la app abierta y conectada; `tailscale serve status` debe mostrar 443→59321 y 8443→4190.
+# Web de auditoría (4181, Demo) y web principal (4180, RC8): solo si se necesitan, desde el checkout correspondiente:
+python3 -m http.server 4181 --bind 127.0.0.1       # checkout de auditoría
+npx http-server -p 4180 -a 127.0.0.1 -c-1           # checkout principal
+```
+
+## Punto de reanudación
+
+1. Comprobar `git status` limpio en `feature/tienda-solidaria` y que local = `development`.
+2. Comprobar servicios (tabla anterior) y abrir TestFlight en el iPhone.
+3. Recoger los comentarios del propietario sobre TestFlight y la web privada.
+4. Continuar con los pendientes en este orden: validación autenticada de la administración web → portal de la colaboradora → iOS completo → DR-10 → (con espacio) Android.
