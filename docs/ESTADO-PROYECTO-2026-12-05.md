@@ -56,10 +56,26 @@ la colaboradora no podía procesar la cola de avisos (migración `20261220100000
 repetido; «Parcialmente conciliada» con todo cobrado → «Cobrada · lista para cerrar».
 La Demo queda con estos datos de prueba (26 artículos publicados, 24 órdenes, LIQ-V0001-000007 cerrada).
 
+### Segunda ronda de acciones (2026-12-06, tarde)
+
+Copia previa: `~/MCP930-respaldos-tienda/20261206-1825-demo-antes-ronda2/`. Validado sin defectos funcionales: rechazo de
+artículo con motivo → corrección y reenvío; prórroga de reserva (+48 h); cancelación de operación (existencias devueltas);
+reembolso parcial por líneas con reposición (RD$ 2,124, aporte ajustado RD$ 450); cobro rechazado por la segunda persona;
+invitación de colaboradora → contraseña → aceptación → portal (Librería Fe y Vida, V0003, ahora activa); revocación de
+invitación (Café Cosecha; el servidor rechaza una invitación revocada); correo de contacto editado (sale en el PDF) y restaurado.
+Corregido (`93e162f`, OTA testflight `b6274ea4`): «Volver» en vez de «Cancelar» junto a «Cancelar operación/orden»; doble
+punto en la vigencia de la invitación.
+Notas de la Demo (no son defectos del producto): la plantilla de invitación en español (`supabase/templates/invite.html`) no
+está cargada en la Demo (llega «You've been invited»); el enlace de la invitación redirige a 127.0.0.1 (lista de redirección
+de la Demo). **Riesgo abierto:** la Demo publica API 59321, base de datos 59322 y buzón 59324 en todas las interfaces
+(alcanzables desde la wifi y la tailnet; la base usa la contraseña por defecto). RC8 solo escucha en 127.0.0.1. Corregirlo
+exige reiniciar la Demo: pendiente de autorización.
+Observación para decidir: el PDF de una orden con reembolso parcial sigue mostrando el total original, sin los reembolsos.
+
 ## Estado pendiente
 
-- Administración web y portal: navegación por rol y ciclo principal de acciones validados en la Demo. Sin ejercitar todavía:
-  rechazos (artículo, cobro), cancelaciones, reembolsos, prórrogas, invitaciones de colaboradoras y edición de configuración.
+- Administración web y portal: navegación por rol y acciones principales validadas en la Demo (dos rondas). Falta la misma
+  pasada en la app iOS (TestFlight) y las acciones restantes menores (regularizaciones, créditos, anulación de cobros, informes CSV).
 - Validación funcional completa de iOS (carrito/checkout, autenticación, paneles, notificaciones, accesibilidad).
 - Android: **BLOQUEADO** por almacenamiento. Libre 16 GiB, requerido 25 GiB, déficit 9 GiB (recomendado +12 GiB). No se liberó espacio.
 - Validación contable DR-10.
