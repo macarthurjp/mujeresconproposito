@@ -15,6 +15,7 @@ import { money } from '@/lib/tienda';
 import { analizarTelefono, errorEmail, errorPorcentaje, formatoTelefono, normalizarEmail, pais, pct, telefonoParaEditar } from '@/lib/tienda-form';
 import { accionesAjuste, accionesCobro, accionesLiquidacion, ESTADO_AVISO, ESTADO_COBRO, etiquetaLiquidacion, importeValido, TIPO_AJUSTE, type Fin, type Liquidacion } from '@/lib/tienda-gestion';
 import type { TiendaConfigPublica } from '@/lib/api';
+import { sinCortes } from '@/lib/avisos-tienda';
 
 type Ask = (o: { title: string; text?: string; confirm: string; danger?: boolean; fields?: { key: string; label: string; required?: boolean; multiline?: boolean; value?: string; toggle?: boolean }[] }) => Promise<Record<string, string | boolean> | null>;
 export type GestionCtx = {
@@ -94,7 +95,7 @@ export function Finanzas({ cfg, can, ask, guard, must, s, vista = 'liquidaciones
     await rpc('tienda_regularizacion_proponer', { p_liquidacion: l.id, p_tipo: tipo, p_importe: imp, p_motivo: r.motivo }); await hecho('Ajuste propuesto');
   });
   const ESTADO_TONO: Record<string, 'ok' | 'bad' | 'warn' | 'info'> = { confirmada: 'ok', devuelta: 'bad', preparada: 'warn', conciliada_parcial: 'warn', validada: 'info' };
-  const cifra = (label: string, v: number | null | undefined, fuerte?: boolean) => <View style={g.fig}><Text style={g.figLabel}>{label}</Text><Text style={[g.figValue, fuerte && { color: C.wine }]} numberOfLines={1} adjustsFontSizeToFit>{v == null ? '—' : money(Number(v), cfg)}</Text></View>;
+  const cifra = (label: string, v: number | null | undefined, fuerte?: boolean) => <View style={g.fig}><Text style={g.figLabel}>{label}</Text><Text style={[g.figValue, fuerte && Number(v) > 0 && { color: C.wine }]} numberOfLines={1} adjustsFontSizeToFit>{v == null ? '—' : money(Number(v), cfg)}</Text></View>;
 
   if (vista === 'saldos') return (
     <View style={{ gap: 10 }}>
@@ -123,11 +124,11 @@ export function Finanzas({ cfg, can, ask, guard, must, s, vista = 'liquidaciones
         const a = accionesLiquidacion(l, yo, fin); const sd = l.saldo; const abiertaEsta = abierta === l.id;
         const tono = l.estado === 'conciliada_parcial' && l.saldo?.elegible_cierre ? 'info' : ESTADO_TONO[l.estado];
         return (
-          <View key={l.id} style={g.card} accessibilityLabel={`Liquidación ${l.numero}`}>
+          <View key={l.id} style={g.card} accessibilityLabel={`Liquidación ${sinCortes(l.numero)}`}>
             <Pressable accessibilityRole="button" accessibilityState={{ expanded: abiertaEsta }} accessibilityHint="Muestra u oculta el detalle" onPress={() => setAbierta(abiertaEsta ? null : l.id)} style={{ gap: 10 }}>
               <View style={g.head}>
-                <View style={{ flex: 1 }}><Text style={g.title}>{l.vendedor}</Text><Text style={g.code}>{l.numero}</Text></View>
-                <Text style={[g.pill, tono && g[tono]]}>{etiquetaLiquidacion(l)}</Text>
+                <View style={{ flex: 1 }}><Text style={g.title}>{l.vendedor}</Text><Text style={g.code} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{sinCortes(l.numero)}</Text></View>
+                <Text style={[g.pill, tono && g[tono], { flexShrink: 1, maxWidth: '58%' }]}>{etiquetaLiquidacion(l)}</Text>
               </View>
               <View style={g.figs}>{cifra('Esperado', l.aporte_neto)}{cifra('Recibido', sd ? Number(sd.recibido ?? sd.validado ?? 0) : null)}{cifra('Pendiente', sd ? Number(sd.pendiente) : null, true)}</View>
               {a.esMia ? <Text style={g.note}>La preparaste tú: debe validarla otra persona.</Text> : null}
@@ -145,7 +146,11 @@ export function Finanzas({ cfg, can, ask, guard, must, s, vista = 'liquidaciones
                   <Text style={s.muted}>{ESTADO_COBRO[c.estado] ?? c.estado}{c.referencia_bancaria ? ` · ${c.referencia_bancaria}` : ''}{Number(c.comision) > 0 ? ` · comisión ${money(Number(c.comision), cfg)}` : ''}{ac.faltaJustificante ? ' · sin justificante' : ''}</Text>
                   <View style={s.rowEnd}>
                     {ac.adjuntar ? <Button label="Adjuntar justificante" variant="ghost" onPress={() => void guard(async () => { if (await adjuntarImagen('conciliacion', c.id)) await hecho('Justificante adjuntado'); })} /> : null}
-                    {ac.validar ? <Button label="Validar cobro" onPress={() => void guard(async () => { await rpc('tienda_cobro_validar', { p_cobro: c.id, p_aprobar: true, p_motivo: null }); await hecho('Cobro validado'); })} /> : null}
+                    {ac.validar ? <Button label="Validar cobro" onPress={() => void guard(async () => {
+                      // Paso con dinero: se confirma como el resto de acciones financieras (antes se validaba con un solo toque).
+                      const r = await ask({ title: 'Validar cobro', text: `Confirmas que ${money(Number(c.importe_bruto ?? 0), cfg)} llegó a la cuenta de MCP930 y coincide con el justificante.`, confirm: 'Validar cobro' });
+                      if (!r) return;
+                      await rpc('tienda_cobro_validar', { p_cobro: c.id, p_aprobar: true, p_motivo: null }); await hecho('Cobro validado'); })} /> : null}
                     {ac.validar ? <Button label="Rechazar" variant="ghost" onPress={() => void guard(async () => {
                       const r = await ask({ title: 'Rechazar cobro', confirm: 'Rechazar', danger: true, fields: [{ key: 'm', label: 'Motivo (mínimo 10 caracteres)', required: true, multiline: true }] });
                       if (r) { await rpc('tienda_cobro_validar', { p_cobro: c.id, p_aprobar: false, p_motivo: r.m }); await hecho('Cobro rechazado'); }
@@ -167,24 +172,24 @@ export function Finanzas({ cfg, can, ask, guard, must, s, vista = 'liquidaciones
               <Text style={s.muted}>Preparó {l.preparada_por_nombre || '—'}{l.validada_por_nombre ? ` · validó ${l.validada_por_nombre}` : ''}{l.confirmada_por_nombre ? ` · cerró ${l.confirmada_por_nombre}` : ''}</Text>
             </View> : null}
             <View style={s.rowEnd}>
-              {a.validar ? <Button label="Validar" onPress={() => void guard(async () => { const r = await ask({ title: `Validar ${l.numero}`, text: `Compruebas operaciones e importe esperado ${money(l.aporte_neto, cfg)}.`, confirm: 'Validar' }); if (r) { await rpc('tienda_liquidacion_validar', { p_liquidacion: l.id, p_aprobar: true, p_motivo: null }); await hecho('Liquidación validada'); } })} /> : null}
+              {a.validar ? <Button label="Validar" onPress={() => void guard(async () => { const r = await ask({ title: `Validar ${sinCortes(l.numero)}`, text: `Compruebas operaciones e importe esperado ${money(l.aporte_neto, cfg)}.`, confirm: 'Validar' }); if (r) { await rpc('tienda_liquidacion_validar', { p_liquidacion: l.id, p_aprobar: true, p_motivo: null }); await hecho('Liquidación validada'); } })} /> : null}
               {a.devolver ? <Button label="Devolver" variant="ghost" onPress={() => void guard(async () => {
-                const r = await ask({ title: `Devolver ${l.numero}`, confirm: 'Devolver', danger: true, fields: [{ key: 'm', label: 'Qué hay que corregir (mínimo 10 caracteres)', required: true, multiline: true }] });
+                const r = await ask({ title: `Devolver ${sinCortes(l.numero)}`, confirm: 'Devolver', danger: true, fields: [{ key: 'm', label: 'Qué hay que corregir (mínimo 10 caracteres)', required: true, multiline: true }] });
                 if (!r) return; if (l.estado === 'preparada') await rpc('tienda_liquidacion_validar', { p_liquidacion: l.id, p_aprobar: false, p_motivo: r.m }); else await rpc('tienda_liquidacion_devolver', { p_liquidacion: l.id, p_motivo: r.m });
                 await hecho('Liquidación devuelta');
               })} /> : null}
               {a.reenviar ? <Button label="Reenviar a validación" variant="ghost" onPress={() => void guard(async () => { await rpc('tienda_liquidacion_reenviar', { p_liquidacion: l.id, p_notas: null }); await hecho('Liquidación reenviada'); })} /> : null}
               {a.registrarCobro ? <Button label="Registrar cobro" onPress={() => void guard(async () => {
-                const r = await ask({ title: `Registrar cobro · ${l.numero}`, text: `Pendiente ${money(sd?.pendiente ?? l.aporte_neto, cfg)} (${l.moneda ?? cfg?.moneda ?? ''}). Fecha de recepción: hoy (para otra fecha, usa la web). Sin tipos de cambio; la comisión va aparte. Después adjunta el justificante.`, confirm: 'Registrar',
+                const r = await ask({ title: `Registrar cobro · ${sinCortes(l.numero)}`, text: `Pendiente ${money(sd?.pendiente ?? l.aporte_neto, cfg)} (${l.moneda ?? cfg?.moneda ?? ''}). Fecha de recepción: hoy (para otra fecha, usa la web). Sin tipos de cambio; la comisión va aparte. Después adjunta el justificante.`, confirm: 'Registrar',
                   fields: [{ key: 'importe', label: 'Importe recibido', required: true }, { key: 'comision', label: 'Comisión bancaria (opcional)' }, { key: 'ref', label: 'Referencia bancaria (opcional)' }] });
                 if (!r) return; const imp = importeValido(String(r.importe)); if (!imp) return Alert.alert('Importe no válido', 'Escribe un importe positivo con hasta dos decimales.');
                 const datos: Record<string, unknown> = { fecha: hoy(), importe_bruto: imp }; if (r.comision) datos.comision = importeValido(String(r.comision)) ?? r.comision; if (r.ref) datos.referencia_bancaria = r.ref;
                 await rpc('tienda_conciliacion_registrar', { p_liquidacion: l.id, p_datos: datos, p_excepcion: null }); await hecho('Cobro registrado: adjunta su justificante');
               })} /> : null}
               {a.proponerAjuste ? <Button label="Proponer ajuste" variant="ghost" onPress={() => void proponerAjuste(l)} /> : null}
-              {a.cerrar ? <Button label="Cerrar liquidación" onPress={() => void guard(async () => { const r = await ask({ title: `Cerrar ${l.numero}`, text: 'Cubierta: sin pendiente ni exceso sin tratar. Una vez cerrada no se modifica.', confirm: 'Cerrar' }); if (r) { await rpc('tienda_liquidacion_confirmar', { p_liquidacion: l.id, p_fecha: hoy(), p_excepcion: null }); await hecho('Liquidación cerrada'); } })} /> : null}
+              {a.cerrar ? <Button label="Cerrar liquidación" onPress={() => void guard(async () => { const r = await ask({ title: `Cerrar ${sinCortes(l.numero)}`, text: 'Cubierta: sin pendiente ni exceso sin tratar. Una vez cerrada no se modifica.', confirm: 'Cerrar' }); if (r) { await rpc('tienda_liquidacion_confirmar', { p_liquidacion: l.id, p_fecha: hoy(), p_excepcion: null }); await hecho('Liquidación cerrada'); } })} /> : null}
               {a.descartar ? <Button label="Descartar" variant="ghost" onPress={() => void guard(async () => {
-                const r = await ask({ title: `Descartar ${l.numero}`, confirm: 'Descartar', danger: true, fields: [{ key: 'm', label: 'Motivo', required: true, multiline: true }] });
+                const r = await ask({ title: `Descartar ${sinCortes(l.numero)}`, confirm: 'Descartar', danger: true, fields: [{ key: 'm', label: 'Motivo', required: true, multiline: true }] });
                 if (r) { await rpc('tienda_liquidacion_descartar', { p_liquidacion: l.id, p_motivo: r.m, p_excepcion: null }); await hecho('Liquidación descartada'); }
               })} /> : null}
             </View>

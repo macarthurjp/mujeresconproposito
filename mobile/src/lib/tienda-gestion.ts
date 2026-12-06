@@ -28,7 +28,8 @@ export function accionesLiquidacion(l: Liquidacion, yo: string | null, fin: Fin)
     validar: l.estado === 'preparada' && fin('settle') && otraPersona,
     devolver: (l.estado === 'preparada' || (l.estado === 'validada' && sinMovimientos)) && fin('settle') && otraPersona,
     reenviar: l.estado === 'devuelta' && fin('prepare'),
-    registrarCobro: viva(l) && (fin('prepare') || fin('settle')),
+    // Cubierta y lista para cerrar: un cobro más solo crearía un exceso; la acción que toca es cerrar.
+    registrarCobro: viva(l) && !l.saldo?.elegible_cierre && (fin('prepare') || fin('settle')),
     proponerAjuste: viva(l) && (fin('prepare') || fin('settle')),
     cerrar: viva(l) && fin('settle') && otraPersona && !!l.saldo?.elegible_cierre,
     descartar: ['preparada', 'devuelta', 'validada'].includes(l.estado) && fin('prepare'),

@@ -16,6 +16,7 @@ import { agruparPorVendedor, calcLine, cartStore, loadCart, money, newKey, preci
 import type { TiendaOperacionPublica } from '@/lib/api';
 import { analizarTelefono, errorEmail, normalizarEmail } from '@/lib/tienda-form';
 import * as Linking from 'expo-linking';
+import { sinCortes } from '@/lib/avisos-tienda';
 
 const load = async () => ({ config: await api.tiendaConfig(), items: (await api.tiendaCatalogo()) ?? [] });
 
@@ -122,7 +123,7 @@ export default function Carrito() {
           <View style={s.okIcon}><Ionicons name="checkmark" size={30} color={T.white} /></View>
           <Text style={[type.display, { textAlign: 'center' }]} accessibilityRole="header">Pedido recibido</Text>
           <Text style={type.callout}>Número de pedido</Text>
-          <Text style={s.num} selectable accessibilityLabel={`Número de pedido ${done.numero}`}>{done.numero}</Text>
+          <Text style={s.num} selectable accessibilityLabel={`Número de pedido ${done.numero}`}>{sinCortes(done.numero)}</Text>
         </FadeIn>
         {parts.length ? <Surface>
           <Text style={s.gracias}>{parts[0]}</Text>

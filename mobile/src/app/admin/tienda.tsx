@@ -157,7 +157,10 @@ const o = StyleSheet.create({
 type Ctx = { can: (m: string, a: string) => boolean; ask: ReturnType<typeof useAsk>['ask']; guard: (fn: () => Promise<void>) => Promise<void>; must: <T>(p: PromiseLike<{ data: T; error: { message: string } | null }>) => Promise<T> };
 
 // ---------------- Órdenes ----------------
-function Ordenes({ cfg, can, ask, guard, must }: Ctx & { cfg: Cfg | null }) {
+function Ordenes({ cfg, can, guard, must }: Ctx & { cfg: Cfg | null }) {
+  // iOS no presenta un Modal de la raíz sobre la hoja (pageSheet) del detalle: el diálogo de esta sección se monta
+  // DENTRO de la hoja mientras está abierta (antes «Confirmar pago», «Marcar entregada»… no hacían nada en el detalle).
+  const { ask, node: dialogo } = useAsk();
   const [rows, setRows] = useState<Orden[] | null>(null);
   const [estado, setEstado] = useState('');
   const [text, setText] = useState('');
@@ -229,7 +232,9 @@ function Ordenes({ cfg, can, ask, guard, must }: Ctx & { cfg: Cfg | null }) {
         </Pressable>);
       })}
 
+      {detail ? null : dialogo}
       <Modal visible={!!detail} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setDetail(null)}>
+        {detail ? dialogo : null}
         {detail ? (
           <View style={{ flex: 1, backgroundColor: T.ivory }}>
             <View style={d.bar}>
@@ -405,7 +410,7 @@ function Aportes({ cfg, can, must }: Ctx & { cfg: Cfg | null }) {
       {pend?.length === 0 ? <Text style={s.muted}>No hay aportes exigibles pendientes de liquidar.</Text> : null}
       {pend?.length ? <View style={k.list}>{pend.map((p, i) => (
         <View key={p.orden_id} style={[k.item, i > 0 && k.itemSep]} accessible accessibilityLabel={`${p.numero}, ${p.comprador}, aporte exigible ${money(p.aporte, cfg)}`}>
-          <View style={{ flex: 1 }}><Text style={k.itemTitle}>{p.numero}</Text><Text style={k.kNote}>{p.comprador} · total {money(p.total, cfg)}</Text></View>
+          <View style={{ flex: 1 }}><Text style={k.itemTitle}>{sinCortes(p.numero)}</Text><Text style={k.kNote}>{p.comprador} · total {money(p.total, cfg)}</Text></View>
           <Text style={k.itemValue}>{money(p.aporte, cfg)}</Text>
         </View>))}</View> : null}
     </View>

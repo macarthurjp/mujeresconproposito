@@ -14,6 +14,9 @@ test('quien prepara no valida ni cierra (aunque tenga todos los permisos); otra 
   assert.equal(accionesLiquidacion(cubierta, 'A', todo).cerrar, false);
   assert.equal(accionesLiquidacion(cubierta, 'B', todo).cerrar, true);
   assert.equal(accionesLiquidacion({ ...cubierta, saldo: { esperado: 100, pendiente: 10, elegible_cierre: false } }, 'B', todo).cerrar, false);
+  // Cubierta: ya no se ofrece registrar otro cobro (solo crearía un exceso); con pendiente, sí.
+  assert.equal(accionesLiquidacion(cubierta, 'B', todo).registrarCobro, false);
+  assert.equal(accionesLiquidacion({ ...cubierta, saldo: { esperado: 100, pendiente: 10, elegible_cierre: false } }, 'B', todo).registrarCobro, true);
 });
 
 test('sin permisos financieros no hay acciones; reenviada: tampoco valida quien reenvió', () => {

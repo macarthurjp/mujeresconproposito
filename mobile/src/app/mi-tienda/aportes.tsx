@@ -12,6 +12,7 @@ import { C } from '@/constants/theme';
 import { ESTADO_DECL, ESTADO_LIQ, informePortalCsv, type LiquidacionPortal, type OperacionPortal } from '@/lib/mi-tienda';
 import { supabase } from '@/lib/supabase';
 import { money } from '@/lib/tienda-pure';
+import { sinCortes } from '@/lib/avisos-tienda';
 
 const TONO: Record<string, string> = { preparada: 'warn', devuelta: 'warn', validada: 'info', conciliada_parcial: 'warn', confirmada: 'ok', presentado: 'info', procesado: 'ok', rechazado: 'bad' };
 const hoy = () => new Date().toISOString().slice(0, 10);
@@ -83,7 +84,7 @@ export default function Aportes() {
       <Text style={m.h3}>Liquidaciones</Text>
       <Button label={exportando ? 'Preparando informe…' : 'Descargar informe propio (CSV)'} icon="download-outline" onPress={() => { if (!exportando) void descargarInforme(); }} />
       {liqs.length ? liqs.map((l) => <View key={l.id} style={m.card}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Text style={[m.filaTit, { flex: 1 }]}>{l.numero}</Text><Pill label={ESTADO_LIQ[l.estado] ?? l.estado} tono={TONO[l.estado]} /></View>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Text style={[m.filaTit, { flex: 1 }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{sinCortes(l.numero)}</Text><Pill label={ESTADO_LIQ[l.estado] ?? l.estado} tono={TONO[l.estado]} /></View>
         {Number(l.ajustes_aplicados ?? 0) > 0 ? <Text style={m.muted}>Aporte {money(Number(l.aporte_bruto ?? 0))} − crédito a tu favor descontado {money(Number(l.ajustes_aplicados))}</Text> : null}
         <Text style={m.muted}>Aporte neto {money(l.aporte_neto)}{l.saldo?.pendiente != null ? ` · pendiente ${money(l.saldo.pendiente)}` : ''} · {(l.operaciones ?? []).length} operaciones</Text>
         {(l.declarados ?? []).map((d) => <View key={d.id} style={{ gap: 4 }}><Text style={m.muted}>Pago informado {money(d.importe)} · {d.fecha}</Text><Pill label={ESTADO_DECL[d.estado] ?? d.estado} tono={TONO[d.estado]} />{d.motivo ? <Text style={m.muted}>Motivo: {d.motivo}</Text> : null}</View>)}
