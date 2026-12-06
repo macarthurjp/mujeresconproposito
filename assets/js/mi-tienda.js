@@ -454,7 +454,9 @@
   async function abrirPedidoDeAviso(e) {
     selectTab("pedidos");
     const ops = (await rpc("tienda_portal_pedidos", { p_desde: null, p_hasta: null })) || [];
-    const o = ops.find((x) => e.codigo && x.referencia === e.codigo) || ops.find((x) => e.ref && x.pedido === e.ref);
+    // El código puede venir en el título (ref) o en el cuerpo (codigo), como referencia de la operación o número de pedido (igual que la app).
+    const codigos = [e.codigo, e.ref].map((c) => String(c || "").replace(/\u2011/g, "-").trim()).filter(Boolean);
+    const o = codigos.map((c) => ops.find((x) => x.referencia === c)).find(Boolean) || codigos.map((c) => ops.find((x) => x.pedido === c)).find(Boolean);
     if (o) detallePedido(o, () => selectTab("pedidos")); else toast(`El pedido ${e.ref || ""} ya no aparece en tu portal.`);
   }
   async function renderAvisos() {

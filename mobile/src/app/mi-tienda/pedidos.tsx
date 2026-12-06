@@ -9,7 +9,7 @@ import { Campo, Entrada, Selector } from '@/components/tienda-form';
 import { T } from '@/components/tienda-ds';
 import { Button } from '@/components/ui';
 import { C } from '@/constants/theme';
-import { declaracionesPosibles, enFiltro, ordenPdfDeOperacion, ESTADO_LIQ, ESTADO_OP, ESTADO_PAGO, type FiltroPedido, type OperacionPortal } from '@/lib/mi-tienda';
+import { declaracionesPosibles, enFiltro, operacionDeAviso, ordenPdfDeOperacion, ESTADO_LIQ, ESTADO_OP, ESTADO_PAGO, type FiltroPedido, type OperacionPortal } from '@/lib/mi-tienda';
 import { supabase } from '@/lib/supabase';
 import { formatoTelefono, pct } from '@/lib/tienda-form';
 import { money, whatsappUrl } from '@/lib/tienda-pure';
@@ -31,7 +31,7 @@ export default function Pedidos() {
   useFocusEffect(useCallback(() => { void cargar(); }, [cargar]));
   // Desde un aviso: /mi-tienda/pedidos?op=MCP-…-V0001&pedido=MCP-… abre directamente el detalle de esa operación.
   const { op, pedido } = useLocalSearchParams<{ op?: string; pedido?: string }>();
-  const desdeAviso = ops && (op || pedido) ? (ops.find((x) => !!op && x.referencia === op) ?? ops.find((x) => !!pedido && x.pedido === pedido) ?? null) : null;
+  const desdeAviso = ops && (op || pedido) ? operacionDeAviso(ops, op, pedido) : null;
   const abierto = ver ?? desdeAviso;
   const cerrar = () => { setVer(null); if (op || pedido) router.setParams({ op: '', pedido: '' }); };
   if (!ops) return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={C.wine} /></View>;

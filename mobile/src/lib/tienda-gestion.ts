@@ -65,3 +65,10 @@ export function whatsappVendedor(telefono: string | null | undefined, referencia
   const d = String(telefono ?? '').replace(/\D/g, '');
   return d.length >= 10 ? `https://wa.me/${d}?text=${encodeURIComponent(`Hola, te escribimos de Mujeres con Propósito sobre la operación ${referencia} de la Tienda Solidaria.`)}` : null;
 }
+
+/** Etiqueta del estado de una liquidación. «conciliada_parcial» abarca cualquier cobro validado, también el que ya cubre todo lo
+ *  esperado: en ese caso se muestra «Cobrada · lista para cerrar» en vez de «Parcialmente conciliada». */
+export function etiquetaLiquidacion(l: Pick<Liquidacion, 'estado' | 'saldo'>): string {
+  if (l.estado === 'conciliada_parcial' && l.saldo?.elegible_cierre) return 'Cobrada · lista para cerrar';
+  return ESTADO_LIQ[l.estado] ?? l.estado;
+}

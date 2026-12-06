@@ -49,3 +49,11 @@ test('importes y WhatsApp al colaborador (sin importes en el mensaje)', () => {
   assert.ok(!decodeURIComponent(w!).match(/RD\$|€|\d+\.\d{2}/));
   assert.equal(whatsappVendedor('123', 'X'), null);
 });
+
+test('liquidación cobrada por completo pero sin cerrar: «Cobrada · lista para cerrar», no «Parcialmente conciliada»', async () => {
+  const { etiquetaLiquidacion } = await import('../src/lib/tienda-gestion.ts');
+  const saldo = (pendiente: number, elegible: boolean) => ({ esperado: 291, validado: 291 - pendiente, regularizado: 0, pendiente, elegible_cierre: elegible }) as never;
+  assert.equal(etiquetaLiquidacion({ estado: 'conciliada_parcial', saldo: saldo(0, true) }), 'Cobrada · lista para cerrar');
+  assert.equal(etiquetaLiquidacion({ estado: 'conciliada_parcial', saldo: saldo(91, false) }), 'Parcialmente conciliada');
+  assert.equal(etiquetaLiquidacion({ estado: 'confirmada', saldo: saldo(0, true) }), 'Cerrada');
+});

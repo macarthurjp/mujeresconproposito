@@ -110,3 +110,24 @@ def _():
         ("db", "select label from admin_permission_catalog where permission_key = 'store_vendors.view'", ("val", "Consultar colaboradores")),
         ("db", "select count(*) from admin_permission_catalog where permission_key like 'store\\_%'", ("val", "25")),   # solo cambia el texto
     ])
+
+
+@test("M6-02  Cola de avisos: una colaboradora con acceso activo puede pedir su procesamiento; sin acceso, no")
+def _():
+    puede = f"select tienda_puede_procesar_notificaciones('{U['NOROLE']}')"
+    vincular = (f"update tienda_vendedores set user_id = '{U['NOROLE']}', acceso_estado = 'activo', activo = true where id = '{VENDEDOR}'")
+    # La preparación del harness borra todos los roles: se recrea el rol de sistema del portal como en la migración 20261211100000.
+    asignar = ("with r as (insert into admin_roles (id, name, view_only) values (tienda_rol_colaborador(), 'Colaborador · Tienda Solidaria', false) "
+               "on conflict (id) do nothing), p as (insert into admin_role_permissions (role_id, permission_key) values (tienda_rol_colaborador(), 'store_portal.access') "
+               f"on conflict do nothing) insert into admin_role_assignments (user_id, role_id) values ('{U['NOROLE']}', tienda_rol_colaborador())")
+    return run_scenario(BASE + [
+        ("db", puede, ("val", "f")),                                    # cuenta sin rol ni ficha
+        ("db", vincular, "ok"),
+        ("db", puede, ("val", "f")),                                    # ficha vinculada pero sin el rol del portal
+        ("db", asignar, "ok"),
+        ("db", puede, ("val", "t")),                                    # colaboradora con acceso activo
+        ("db", f"update tienda_vendedores set acceso_estado = 'suspendido' where id = '{VENDEDOR}'", "ok"),
+        ("db", puede, ("val", "f")),                                    # acceso suspendido
+        ("db", f"select tienda_puede_procesar_notificaciones('{U['SA']}')", ("val", "t")),   # el personal sigue igual
+        ("NOROLE", puede, ("err", "permission denied")),                # solo service_role (la Edge Function) la ejecuta
+    ])

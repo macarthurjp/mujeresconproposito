@@ -13,7 +13,7 @@ import { C, sans } from '@/constants/theme';
 import { supabase } from '@/lib/supabase';
 import { money } from '@/lib/tienda';
 import { analizarTelefono, errorEmail, errorPorcentaje, formatoTelefono, normalizarEmail, pais, pct, telefonoParaEditar } from '@/lib/tienda-form';
-import { accionesAjuste, accionesCobro, accionesLiquidacion, ESTADO_AVISO, ESTADO_COBRO, ESTADO_LIQ, importeValido, TIPO_AJUSTE, type Fin, type Liquidacion } from '@/lib/tienda-gestion';
+import { accionesAjuste, accionesCobro, accionesLiquidacion, ESTADO_AVISO, ESTADO_COBRO, etiquetaLiquidacion, importeValido, TIPO_AJUSTE, type Fin, type Liquidacion } from '@/lib/tienda-gestion';
 import type { TiendaConfigPublica } from '@/lib/api';
 
 type Ask = (o: { title: string; text?: string; confirm: string; danger?: boolean; fields?: { key: string; label: string; required?: boolean; multiline?: boolean; value?: string; toggle?: boolean }[] }) => Promise<Record<string, string | boolean> | null>;
@@ -121,13 +121,13 @@ export function Finanzas({ cfg, can, ask, guard, must, s, vista = 'liquidaciones
       {liqs?.length === 0 ? <Text style={s.muted}>No hay liquidaciones.</Text> : null}
       {liqs?.map((l) => {
         const a = accionesLiquidacion(l, yo, fin); const sd = l.saldo; const abiertaEsta = abierta === l.id;
-        const tono = ESTADO_TONO[l.estado];
+        const tono = l.estado === 'conciliada_parcial' && l.saldo?.elegible_cierre ? 'info' : ESTADO_TONO[l.estado];
         return (
           <View key={l.id} style={g.card} accessibilityLabel={`Liquidación ${l.numero}`}>
             <Pressable accessibilityRole="button" accessibilityState={{ expanded: abiertaEsta }} accessibilityHint="Muestra u oculta el detalle" onPress={() => setAbierta(abiertaEsta ? null : l.id)} style={{ gap: 10 }}>
               <View style={g.head}>
                 <View style={{ flex: 1 }}><Text style={g.title}>{l.vendedor}</Text><Text style={g.code}>{l.numero}</Text></View>
-                <Text style={[g.pill, tono && g[tono]]}>{ESTADO_LIQ[l.estado] ?? l.estado}</Text>
+                <Text style={[g.pill, tono && g[tono]]}>{etiquetaLiquidacion(l)}</Text>
               </View>
               <View style={g.figs}>{cifra('Esperado', l.aporte_neto)}{cifra('Recibido', sd ? Number(sd.recibido ?? sd.validado ?? 0) : null)}{cifra('Pendiente', sd ? Number(sd.pendiente) : null, true)}</View>
               {a.esMia ? <Text style={g.note}>La preparaste tú: debe validarla otra persona.</Text> : null}

@@ -79,10 +79,15 @@
     if (!window.jspdf || typeof window.jspdf.jsPDF?.API?.autoTable !== "function") throw new Error("Las librerías PDF no se cargaron correctamente.");
   }
 
+  // Logotipo reducido (el original es de 1536×1024 y 2 MB: el PDF pesaba unos 6 MB). Se conserva su proporción 3:2.
   async function logoDataUrl() {
     try {
       const blob = await (await fetch("assets/images/logo.png")).blob();
-      return await new Promise((resolve) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = () => resolve(null); reader.readAsDataURL(blob); });
+      const bmp = await createImageBitmap(blob);
+      const w = 300, h = Math.round(w * bmp.height / bmp.width);
+      const c = document.createElement("canvas"); c.width = w; c.height = h;
+      c.getContext("2d").drawImage(bmp, 0, 0, w, h);
+      return { url: c.toDataURL("image/png"), ratio: bmp.width / bmp.height };
     } catch (_) { return null; }
   }
 
@@ -112,11 +117,11 @@
     const m = (n) => money(n, config);
 
     const logo = await logoDataUrl();
-    if (logo) doc.addImage(logo, "PNG", 40, 30, 56, 56);
+    if (logo) { const lh = 56, lw = Math.min(84, Math.round(lh * logo.ratio)); doc.addImage(logo.url, "PNG", 40, 30 + (56 - lh) / 2, lw, lh); }
     doc.setTextColor(...wine); doc.setFont("times", "bold"); doc.setFontSize(22);
-    doc.text("Mujeres con Propósito", logo ? 108 : 40, 56);
+    doc.text("Mujeres con Propósito", logo ? 136 : 40, 56);
     doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.setTextColor(122, 96, 93);
-    doc.text("Tienda Solidaria", logo ? 108 : 40, 74);
+    doc.text("Tienda Solidaria", logo ? 136 : 40, 74);
 
     doc.setTextColor(...ink); doc.setFont("times", "bold"); doc.setFontSize(26);
     doc.text("Orden de compra", 40, 130);
@@ -188,9 +193,10 @@
     doc.setFont("helvetica", "bold"); doc.setFontSize(9); doc.setTextColor(...wine);
     doc.text("Este documento no constituye una factura fiscal ni un comprobante de pago.", 40, pageH - 100);
     doc.setFont("helvetica", "normal"); doc.setTextColor(122, 96, 93);
-    const contacto = [config && config.contacto_email, config && config.contacto_telefono].filter(Boolean).join("  ·  ") || SITE_FALLBACK_CONTACT;
+    // El sitio solo se añade una vez: sin correo ni teléfono configurados, antes salía «mcp930.org · mcp930.org».
+    const contacto = [config && config.contacto_email, config && config.contacto_telefono, SITE_FALLBACK_CONTACT].filter(Boolean).join("  ·  ");
     doc.text(porVendedor && grupos.length > 1 ? "Cada colaborador coordinará contigo el pago y la entrega de su parte por separado." : "Nuestro equipo se pondrá en contacto contigo para coordinar el pago y la entrega.", 40, pageH - 84);
-    doc.text(`Contacto: ${contacto}  ·  mcp930.org`, 40, pageH - 70);
+    doc.text(`Contacto: ${contacto}`, 40, pageH - 70);
     return doc;
   }
 

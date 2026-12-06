@@ -1050,7 +1050,7 @@
           return el("tr", { class: "clickable", tabindex: "0", onclick: () => run(() => openLiquidacion(l)), onkeydown: (e) => { if (e.key === "Enter") run(() => openLiquidacion(l)); } }, [
             el("td", {}, [el("strong", { text: l.numero }), tarea ? el("span", { class: "sub", text: tarea }) : null]), el("td", { text: l.vendedor || "—" }), el("td", { text: fmtDate(l.preparada_at) }),
             numTd(money(l.aporte_neto)), numTd(["validada", "conciliada_parcial", "confirmada"].includes(l.estado) ? money(s.recibido != null ? s.recibido : s.validado) : "—"),
-            numTd(["validada", "conciliada_parcial"].includes(l.estado) ? money(s.pendiente) : "—"), el("td", {}, [badge(ESTADO_LIQ, l.estado)]),
+            numTd(["validada", "conciliada_parcial"].includes(l.estado) ? money(s.pendiente) : "—"), el("td", {}, [badgeLiq(l)]),
             el("td", { class: "num" }, [el("button", { class: "ta-btn small ghost", type: "button", text: "Ver", onclick: (e) => { e.stopPropagation(); run(() => openLiquidacion(l)); } })])]); }))
         : vacio("Sin liquidaciones", "No hay liquidaciones con estos filtros."));
     };
@@ -1072,7 +1072,7 @@
     const declBox = el("div", {});
     pintarAportesInformados(l, declBox, () => dlg && dlg.close()).catch(() => {});
     dlg = openModal(`Liquidación ${l.numero}`, el("div", {}, [
-      sec("Información general", kv([["Colaborador", `${l.vendedor || "—"}${l.codigo ? ` (${l.codigo})` : ""}`], ["Estado", badge(ESTADO_LIQ, l.estado)], l.periodo_desde || l.periodo_hasta ? ["Periodo", `${l.periodo_desde || "…"} – ${l.periodo_hasta || "…"}`] : null,
+      sec("Información general", kv([["Colaborador", `${l.vendedor || "—"}${l.codigo ? ` (${l.codigo})` : ""}`], ["Estado", badgeLiq(l)], l.periodo_desde || l.periodo_hasta ? ["Periodo", `${l.periodo_desde || "…"} – ${l.periodo_hasta || "…"}`] : null,
         ["Moneda", l.moneda || (state.config && state.config.moneda) || "—"], l.notas ? ["Notas", l.notas] : null])),
       sec("Desglose financiero", kv([["Aporte bruto", money(l.aporte_bruto ?? l.aporte_neto), 1], Number(l.ajustes_aplicados) > 0 ? ["Créditos compensados (antes de RC8)", `− ${money(l.ajustes_aplicados)}`, 1] : null,
         ["Neto esperado", el("strong", { text: money(l.aporte_neto) }), 1], viva ? ["Recibido y validado", money(s.recibido != null ? s.recibido : s.validado), 1] : null, viva && Number(s.en_validacion) > 0 ? ["Cobros en validación", money(s.en_validacion), 1] : null,
@@ -1147,6 +1147,8 @@
   // RC7 (DEC-2/DEC-3): ciclo de aprobación. «Borrador» no se guarda: es la selección previa a preparar.
   const ESTADO_LIQ = { preparada: ["Pendiente de validación", "warn"], devuelta: ["Devuelta para corrección", "bad"], validada: ["Validada · pendiente de cobro", "info"],
     conciliada_parcial: ["Parcialmente conciliada", "warn"], confirmada: ["Conciliada y cerrada", "ok"], descartada: ["Descartada", ""] };
+  // «conciliada_parcial» abarca cualquier cobro validado, también el que ya cubre todo lo esperado: entonces se dice así.
+  const badgeLiq = (l) => (l.estado === "conciliada_parcial" && l.saldo && l.saldo.elegible_cierre ? pill("Cobrada · lista para cerrar", "info") : badge(ESTADO_LIQ, l.estado));
   const ESTADO_COBRO = { registrada: ["Pendiente de validación", "warn"], validada: ["Validado", "ok"], rechazada: ["Rechazado", "bad"], anulada: ["Anulado", ""] };
   const TIPO_REG = { diferencia: "Regularización de diferencia", credito_aplicado: "Aplicar crédito a favor del colaborador", exceso_devolucion: "Exceso devuelto al colaborador", exceso_credito: "Exceso como crédito a favor del colaborador" };
   const ESTADO_REG = { propuesta: ["Pendiente de aprobación", "warn"], aprobada: ["Aprobada", "ok"], rechazada: ["Rechazada", "bad"], anulada: ["Retirada", ""] };

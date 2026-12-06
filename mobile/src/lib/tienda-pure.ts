@@ -59,7 +59,7 @@ export function orderHtml(o: OrdenPdf, config: Pick<TiendaConfigPublica, 'simbol
   const porVendedor = grupos.length > 1 || !!grupos[0]?.op?.nombre;
   const cuerpo = !porVendedor ? tabla(o.lineas) : grupos.map(({ op, lineas }) => `<h3>${esc(op?.nombre || 'Artículos')}${op ? ` · ${esc(op.referencia)}` : ''}</h3>${tabla(lineas)}${op ? `<div class="op"><b>Importe de este colaborador: ${m(op.total)}</b>${
     !interno && op.instrucciones_pago ? `<br>Cómo pagar: ${esc(op.instrucciones_pago)}` : ''}${!interno && op.telefono ? `<br>Contacto del colaborador: ${esc(op.telefono)}` : ''}${interno && op.aporte !== undefined ? `<br>Aporte de la operación: ${m(op.aporte)}` : ''}</div>` : ''}`).join('');
-  const contacto = [config?.contacto_email, config?.contacto_telefono].filter(Boolean).map(esc).join(' · ') || 'mcp930.org';
+  const contacto = [config?.contacto_email, config?.contacto_telefono].filter(Boolean).map(esc).concat('mcp930.org').join(' · ');   // el sitio una sola vez
   const fecha = new Date(o.fecha).toLocaleString('es-DO', { dateStyle: 'medium', timeStyle: 'short' });
   return `<html><head><meta charset="utf-8"><style>
 body{font-family:-apple-system,Helvetica,Arial,sans-serif;color:#3f2623;padding:28px;font-size:12px}
@@ -76,7 +76,7 @@ td{padding:6px;border-bottom:1px solid #efe3e0;vertical-align:top} .r{text-align
 ${cuerpo}
 <div class="tot"><div><span>Subtotal</span><span>${m(o.subtotal)}</span></div>${Number(o.descuento_total) > 0 ? `<div><span>Descuentos</span><span>- ${m(o.descuento_total)}</span></div>` : ''}<div><span>ITBIS</span><span>${m(o.itbis_total)}</span></div><div class="big"><span>Total a pagar</span><span>${m(o.total)}</span></div>${interno && o.aporte_total !== undefined ? `<div><span>Aporte a la comunidad</span><span>${m(o.aporte_total)}</span></div>` : ''}</div>
 ${o.observaciones ? `<p><b>Observaciones</b><br>${esc(o.observaciones)}</p>` : ''}
-<div class="foot"><b style="color:#a64b43">Este documento no constituye una factura fiscal ni un comprobante de pago.</b><br>${grupos.length > 1 ? 'Cada colaborador coordinará contigo el pago y la entrega de su parte por separado.' : 'Nuestro equipo se pondrá en contacto contigo para coordinar el pago y la entrega.'}<br>Contacto: ${contacto} · mcp930.org</div>
+<div class="foot"><b style="color:#a64b43">Este documento no constituye una factura fiscal ni un comprobante de pago.</b><br>${grupos.length > 1 ? 'Cada colaborador coordinará contigo el pago y la entrega de su parte por separado.' : 'Nuestro equipo se pondrá en contacto contigo para coordinar el pago y la entrega.'}<br>Contacto: ${contacto}</div>
 </body></html>`;
 }
 

@@ -126,3 +126,13 @@ export function ordenPdfDeOperacion(o: OperacionPortal): OrdenPdf {
     itbis_total: Number(o.itbis), total: Number(o.total), lineas,
   };
 }
+
+/** Operación a la que se refiere un aviso. El código puede venir en el título (`ref`) o en el cuerpo (`op`), y ser la referencia
+ *  de la operación (MCP-…-V0001) o el número del pedido (MCP-…): se acepta cualquiera de las dos en cualquier posición. Antes, un
+ *  aviso con la referencia de la operación en el título no encontraba su pedido. */
+export function operacionDeAviso<T extends { referencia: string; pedido: string }>(ops: T[], op?: string | null, ref?: string | null): T | null {
+  const codigos = [op, ref].map((c) => (c ?? '').replace(/‑/g, '-').trim()).filter(Boolean);
+  for (const c of codigos) { const x = ops.find((o) => o.referencia === c); if (x) return x; }
+  for (const c of codigos) { const x = ops.find((o) => o.pedido === c); if (x) return x; }
+  return null;
+}

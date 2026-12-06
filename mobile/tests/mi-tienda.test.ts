@@ -70,4 +70,17 @@ test('recibo PDF del colaborador: solo su parte, con códigos de producto y sin 
   assert.match(html, /C0001-2612041200/);                       // código del producto
   assert.match(html, /2,017\.80/);
   assert.doesNotMatch(html, /[Aa]porte/);                        // el recibo para el comprador nunca muestra el aporte solidario
+  assert.match(html, /Contacto: mcp930\.org</);                 // sin correo ni teléfono configurados: el sitio una sola vez
+  assert.doesNotMatch(html, /mcp930\.org · mcp930\.org/);
+  assert.match(orderHtml(pdf, { simbolo: 'RD$', contacto_email: 'tienda@mcp930.org', contacto_telefono: null }), /Contacto: tienda@mcp930\.org · mcp930\.org</);
+});
+
+test('Mi Tienda: un aviso abre su operación con la referencia o el número de pedido, en el título o en el cuerpo', async () => {
+  const { operacionDeAviso } = await import('../src/lib/mi-tienda.ts');
+  const ops = [{ referencia: 'MCP-2026-000024-V0001', pedido: 'MCP-2026-000024' }, { referencia: 'MCP-2026-000021-V0001', pedido: 'MCP-2026-000021' }];
+  assert.equal(operacionDeAviso(ops, null, 'MCP-2026-000024-V0001')?.pedido, 'MCP-2026-000024');   // «Pedido entregado · MCP-…-V0001» (antes: no encontrado)
+  assert.equal(operacionDeAviso(ops, 'MCP-2026-000021-V0001', 'MCP-2026-000021')?.pedido, 'MCP-2026-000021');
+  assert.equal(operacionDeAviso(ops, 'MCP-2026-000024', null)?.referencia, 'MCP-2026-000024-V0001');
+  assert.equal(operacionDeAviso(ops, null, 'MCP‑2026‑000021')?.referencia, 'MCP-2026-000021-V0001');   // guiones no separables del aviso
+  assert.equal(operacionDeAviso(ops, 'MCP-2026-999999', ''), null);
 });
