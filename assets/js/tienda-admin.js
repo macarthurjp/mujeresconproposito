@@ -1116,7 +1116,7 @@
     const saldo = filas.reduce((t, r) => t + Number(r.saldo || 0), 0);
     const [liq5, aj5] = await Promise.all([must(client().from("tienda_liquidaciones").select("*").order("fecha_entrega", { ascending: false }).limit(50)), must(client().from("tienda_ajustes").select("*").order("created_at", { ascending: false }).limit(50))]);
     return el("div", {}, [
-      el("p", { class: "ta-note", text: "Un crédito a favor del colaborador nace cuando reembolsa una venta cuyo aporte ya había pagado. No se le devuelve dinero: se descuenta automáticamente del aporte de su próxima liquidación." }),
+      el("p", { class: "ta-note", text: "Un crédito a favor del colaborador nace cuando reembolsa una venta cuyo aporte ya había pagado, o cuando pagó de más y se autorizó dejar el exceso como crédito. No se le devuelve dinero: se descuenta automáticamente del aporte de su próxima liquidación." }),
       el("div", { class: "ta-cards" }, [el("div", { class: "ta-stat hl" }, [el("span", { text: "Saldo de créditos disponibles" }), el("strong", { text: money(saldo) })]), el("div", { class: "ta-stat" }, [el("span", { text: "Movimientos" }), el("strong", { text: String(filas.length) })])]),
       filas.length ? tabla([["Fecha"], ["Colaborador"], ["Operación"], ["Tipo"], ["Importe", 1], ["Compensado", 1], ["Saldo", 1], ["Motivo"]], filas.map((r) => el("tr", {}, [el("td", { text: fmtDate(r.fecha) }), el("td", { text: r.vendedor || "—" }), el("td", { text: r.operacion || "—" }),
         el("td", { text: TIPO_AJUSTE[r.tipo] || r.tipo }), numTd(money(r.importe)), numTd(money(r.aplicado || 0)), numTd(money(r.saldo || 0)), el("td", { class: "wrap", text: r.motivo || "" })]))) : vacio("Sin créditos ni ajustes", "No hay movimientos con estos filtros."),
@@ -1218,7 +1218,8 @@
     const numeric = (kind) => ["m", "n", "n2", "x"].includes(kind);
     const body = rows.map((r) => def.cols.map(([k, , kind]) => (numeric(kind) ? (r[k] == null ? null : Number(r[k])) : celdaSegura(fmtCol(kind, r[k])))));
     const stamp = new Date().toISOString().slice(0, 10);
-    const nombre = tipo === "pedidos" ? `tienda-solidaria-${stamp}` : `tienda-solidaria-${tipo}-${stamp}`;
+    // El nombre del fichero lo ve el usuario: nunca «vendedores» (terminología «colaborador»).
+    const nombre = tipo === "pedidos" ? `tienda-solidaria-${stamp}` : `tienda-solidaria-${tipo === "vendedores" ? "colaboradores" : tipo}-${stamp}`;
     if (kind === "xlsx") {
       // Escritor .xlsx local y fijado (write-excel-file 4.1.1, MIT) en lugar de SheetJS desde CDN.
       if (!window.writeXlsxFile) await loadScript("assets/vendor/write-excel-file-4.1.1.min.js");
@@ -1265,10 +1266,12 @@
       if (!r) return; await rpc("tienda_liquidacion_reenviar", { p_liquidacion: l.id, p_notas: r.notas || null }); await reload("Liquidación reenviada a validación");
     });
     if (viva && (finCan("prepare") || finCan("settle"))) {
-      btn(acts, "Registrar cobro", async () => { if (await openConciliacion(l)) await reload("Cobro registrado: adjunta su justificante y pide su validación"); });
+      // Sin pendiente (cubierta o con exceso) no se ofrece otro cobro: toca cerrar o tratar el exceso. Igual que la app.
+      if (!s.elegible_cierre && !(s.pendiente != null && Number(s.pendiente) <= 0)) btn(acts, "Registrar cobro", async () => { if (await openConciliacion(l)) await reload("Cobro registrado: adjunta su justificante y pide su validación"); });
       btn(acts, "Proponer regularización", async () => { if (await openRegularizacion(l)) await reload("Regularización propuesta: adjunta la evidencia"); }, "ghost");
     }
-    if (viva && finCan("settle") && otra) btn(acts, "Cerrar liquidación", async () => {
+    // Solo cubierta (sin pendiente ni exceso sin tratar), como en la app: antes se ofrecía y el servidor lo rechazaba.
+    if (viva && finCan("settle") && otra && s.elegible_cierre) btn(acts, "Cerrar liquidación", async () => {
       const r = await ask({ title: `Cerrar ${l.numero}`, text: `Esperado ${money(s.esperado)} · validado ${money(s.validado)} · regularizado ${money(s.regularizado)} · pendiente ${money(s.pendiente)}${Number(s.exceso) > 0 ? ` · exceso ${money(s.exceso)} (tratado ${money(s.exceso_tratado)})` : ""}. Una vez cerrada no se modifica.`, confirmLabel: "Cerrar liquidación",
         fields: [{ key: "fecha", label: "Fecha de cierre", type: "date", value: new Date().toISOString().slice(0, 10), required: true }] });
       if (!r) return; await rpc("tienda_liquidacion_confirmar", { p_liquidacion: l.id, p_fecha: r.fecha, p_excepcion: null }); await reload("Liquidación cerrada");
@@ -1289,8 +1292,12 @@
         c.rechazo_motivo ? ` · rechazo: ${c.rechazo_motivo}` : "", c.anulacion_motivo ? ` · anulación: ${c.anulacion_motivo}` : "",
         (c.justificantes || []).length ? "" : (c.estado === "registrada" ? " · sin justificante" : ""), ...verJ(c.justificantes || [])]);
       if (c.estado === "registrada" && viva && (finCan("prepare") || finCan("settle"))) btn(li, "Adjuntar justificante", async () => { if (await subirJustificante("conciliacion", c.id, "settle")) await reload("Justificante adjuntado"); });
+      // Sin justificante no se ofrece validar (el servidor lo rechazaría): mismas reglas que la app.
       if (c.estado === "registrada" && viva && finCan("settle") && soyOtraPersona(c.created_by)) {
-        btn(li, "Validar cobro", async () => { await rpc("tienda_cobro_validar", { p_cobro: c.id, p_aprobar: true, p_motivo: null }); await reload("Cobro validado"); }, "");
+        if ((c.justificantes || []).length) btn(li, "Validar cobro", async () => {
+          // Paso con dinero: se confirma como el resto (igual que en la app).
+          const ok = await ask({ title: "Validar cobro", text: `Confirmas que ${Number(c.importe_bruto).toLocaleString("es-DO", { minimumFractionDigits: 2 })} ${c.moneda} llegó a la cuenta de MCP930 y coincide con el justificante.`, confirmLabel: "Validar cobro" });
+          if (!ok) return; await rpc("tienda_cobro_validar", { p_cobro: c.id, p_aprobar: true, p_motivo: null }); await reload("Cobro validado"); }, "");
         btn(li, "Rechazar", async () => {
           const r = await ask({ title: "Rechazar cobro", text: "Quien lo registró podrá registrarlo de nuevo con los datos correctos.", confirmLabel: "Rechazar", danger: true, fields: [{ key: "motivo", label: "Motivo (mínimo 10 caracteres)", type: "textarea", required: true }] });
           if (!r) return; await rpc("tienda_cobro_validar", { p_cobro: c.id, p_aprobar: false, p_motivo: r.motivo }); await reload("Cobro rechazado");
@@ -1307,7 +1314,7 @@
         (g.justificantes || []).length ? "" : (g.estado === "propuesta" ? " · sin evidencia" : ""), ...verJ(g.justificantes || [])]);
       if (g.estado === "propuesta" && viva && (finCan("prepare") || finCan("settle"))) btn(li, "Adjuntar evidencia", async () => { if (await subirJustificante("regularizacion", g.id, "settle")) await reload("Evidencia adjuntada"); });
       if (g.estado === "propuesta" && viva && finCan("settle") && soyOtraPersona(g.propuesta_por)) {
-        btn(li, "Aprobar", async () => { await rpc("tienda_regularizacion_resolver", { p_regularizacion: g.id, p_aprobar: true, p_motivo: null }); await reload("Regularización aprobada"); }, "");
+        if (g.tipo === "credito_aplicado" || (g.justificantes || []).length) btn(li, "Aprobar", async () => { await rpc("tienda_regularizacion_resolver", { p_regularizacion: g.id, p_aprobar: true, p_motivo: null }); await reload("Regularización aprobada"); }, "");
         btn(li, "Rechazar", async () => {
           const r = await ask({ title: "Rechazar regularización", text: "", confirmLabel: "Rechazar", danger: true, fields: [{ key: "motivo", label: "Motivo (mínimo 10 caracteres)", type: "textarea", required: true }] });
           if (!r) return; await rpc("tienda_regularizacion_resolver", { p_regularizacion: g.id, p_aprobar: false, p_motivo: r.motivo }); await reload("Regularización rechazada");

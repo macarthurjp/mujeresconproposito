@@ -14,6 +14,7 @@ export type Fin = (accion: 'prepare' | 'settle' | 'refund' | 'receipts' | 'expor
 export const ESTADO_LIQ: Record<string, string> = { preparada: 'Pendiente de validación', devuelta: 'Devuelta para corrección', validada: 'Validada · pendiente de cobro',
   conciliada_parcial: 'Parcialmente conciliada', confirmada: 'Cerrada', descartada: 'Descartada' };
 export const ESTADO_COBRO: Record<string, string> = { registrada: 'Pendiente de validación', validada: 'Validado', rechazada: 'Rechazado', anulada: 'Anulado' };
+export const ESTADO_AJUSTE: Record<string, string> = { propuesta: 'Pendiente de aprobación', aprobada: 'Aprobada', rechazada: 'Rechazada', anulada: 'Retirada' };
 export const TIPO_AJUSTE: Record<string, string> = { diferencia: 'Regularización de diferencia', credito_aplicado: 'Crédito a favor aplicado',
   exceso_devolucion: 'Exceso devuelto al colaborador', exceso_credito: 'Exceso como crédito a favor' };
 export const ESTADO_AVISO: Record<string, string> = { pendiente: 'Pendiente', enviando: 'Enviando', enviada: 'Aceptada por Brevo', fallida: 'Fallida', omitida: 'Omitida · contacto manual' };
@@ -28,8 +29,8 @@ export function accionesLiquidacion(l: Liquidacion, yo: string | null, fin: Fin)
     validar: l.estado === 'preparada' && fin('settle') && otraPersona,
     devolver: (l.estado === 'preparada' || (l.estado === 'validada' && sinMovimientos)) && fin('settle') && otraPersona,
     reenviar: l.estado === 'devuelta' && fin('prepare'),
-    // Cubierta y lista para cerrar: un cobro más solo crearía un exceso; la acción que toca es cerrar.
-    registrarCobro: viva(l) && !l.saldo?.elegible_cierre && (fin('prepare') || fin('settle')),
+    // Sin pendiente (cubierta o con exceso): un cobro más solo crearía (más) exceso; toca cerrar o tratar el exceso.
+    registrarCobro: viva(l) && !l.saldo?.elegible_cierre && !(l.saldo?.pendiente != null && Number(l.saldo.pendiente) <= 0) && (fin('prepare') || fin('settle')),
     proponerAjuste: viva(l) && (fin('prepare') || fin('settle')),
     cerrar: viva(l) && fin('settle') && otraPersona && !!l.saldo?.elegible_cierre,
     descartar: ['preparada', 'devuelta', 'validada'].includes(l.estado) && fin('prepare'),
@@ -42,6 +43,8 @@ export function accionesCobro(l: Liquidacion, c: Cobro, yo: string | null, fin: 
   return {
     adjuntar: v && (fin('prepare') || fin('settle')),
     validar: v && fin('settle') && otra(yo, c.created_by) && (c.justificantes ?? []).length > 0,
+    // Rechazar no exige justificante (precisamente puede faltar): mismas reglas que la web y el servidor.
+    rechazar: v && fin('settle') && otra(yo, c.created_by),
     faltaJustificante: v && (c.justificantes ?? []).length === 0,
   };
 }
@@ -51,6 +54,7 @@ export function accionesAjuste(l: Liquidacion, a: Ajuste, yo: string | null, fin
   return {
     adjuntar: v && a.tipo !== 'credito_aplicado' && (fin('prepare') || fin('settle')),
     aprobar: v && fin('settle') && otra(yo, a.propuesta_por) && (a.tipo === 'credito_aplicado' || (a.justificantes ?? []).length > 0),
+    rechazar: v && fin('settle') && otra(yo, a.propuesta_por),
     retirar: v && !otra(yo, a.propuesta_por),
   };
 }

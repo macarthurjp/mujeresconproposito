@@ -320,6 +320,8 @@ def _():
         check("FINX", "select tipo || '|' || importe from tienda_ajustes_vendedor where regularizacion_id = current_setting('t.r_d2')::uuid", "credito_vendedor|500.00"),
         r7_cerrar("d2"),
         check("FVIEW", "select tienda_dashboard() #>> '{aportes,saldo_favor_vendedores}'", "500.00"),
+        # 20261222: el crédito nacido de un exceso (sin pedido) también sale en el informe de ajustes, con su liquidación de origen.
+        check("FVIEW", "select count(*) || '|' || coalesce(sum((x ->> 'saldo')::numeric), 0) || '|' || bool_and(x ->> 'operacion' = (select numero from tienda_liquidaciones_vendedor where id = current_setting('t.l_d2')::uuid)) from jsonb_array_elements(tienda_reporte(p_tipo => 'ajustes')) x where (x ->> 'importe')::numeric = 500", "1|500.00|true"),
     ])
 
 

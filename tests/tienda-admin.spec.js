@@ -556,7 +556,9 @@ test("RC6: preparar liquidación por colaborador con las operaciones elegidas (n
 // RC6 registraba la conciliación sobre una liquidación preparada y la confirmaba con cualquier diferencia. RC7 (DEC-2/DEC-3):
 // cobro sobre una liquidación VALIDADA y cierre solo cuando el servidor la marca como lista. RC8-01: sin moneda ni tipo de cambio.
 test("RC8: cobro en la moneda única (sin tipo de cambio); «Cerrar» por otra persona que quien preparó", async ({ page }) => {
-  const log = await setup(page, { liquidaciones: [{ ...LIQ, moneda: "DOP" }] });
+  // Cubierta (sin pendiente): solo entonces se ofrece «Cerrar» y ya no «Registrar cobro» (pasada 2026-12-06, igual que la app).
+  const CUB = { ...LIQ, id: "lq9", numero: "LIQ-V0001-000009", moneda: "DOP", saldo: { ...SALDO0, validado: 80, pendiente: 0, elegible_cierre: true } };
+  const log = await setup(page, { liquidaciones: [{ ...LIQ, moneda: "DOP" }, CUB] });
   await page.goto("/tienda-admin.html");
   await abrirAportes(page, "Liquidaciones");
   await expect(page.locator("tr", { hasText: LIQ.numero })).toContainText("RD$ 80.00");
@@ -577,10 +579,14 @@ test("RC8: cobro en la moneda única (sin tipo de cambio); «Cerrar» por otra p
   expect(log.rpc.tienda_conciliacion_registrar.p_datos).toMatchObject({ importe_bruto: "80", comision: "1.50", metodo: "transferencia" });
   expect(log.rpc.tienda_conciliacion_registrar.p_datos.moneda).toBeUndefined();
   expect(log.rpc.tienda_conciliacion_registrar.p_datos.tipo_cambio).toBeUndefined();
-  await (await abrirLiq(page, LIQ.numero)).getByRole("button", { name: "Cerrar liquidación" }).click();
-  await page.getByRole("dialog", { name: `Cerrar ${LIQ.numero}` }).getByRole("button", { name: "Cerrar liquidación" }).click();
+  await expect((await abrirLiq(page, LIQ.numero)).getByRole("button", { name: "Cerrar liquidación" })).toHaveCount(0);   // con pendiente, no se ofrece
+  await page.keyboard.press("Escape");
+  const rCub = await abrirLiq(page, CUB.numero);
+  await expect(rCub.getByRole("button", { name: "Registrar cobro" })).toHaveCount(0);
+  await rCub.getByRole("button", { name: "Cerrar liquidación" }).click();
+  await page.getByRole("dialog", { name: `Cerrar ${CUB.numero}` }).getByRole("button", { name: "Cerrar liquidación" }).click();
   await expect(page.locator("#toast")).toContainText("Liquidación cerrada");
-  expect(log.rpc.tienda_liquidacion_confirmar).toMatchObject({ p_liquidacion: "lq1", p_excepcion: null });
+  expect(log.rpc.tienda_liquidacion_confirmar).toMatchObject({ p_liquidacion: "lq9", p_excepcion: null });
 });
 
 test("RC8-06: ajuste «Aplicar crédito a favor del colaborador» con el crédito disponible a la vista", async ({ page }) => {
@@ -649,8 +655,30 @@ test("RC7 (DEC-2): quien preparó no ve «Validar» ni «Cerrar»; otra persona 
   const rCobro = await abrirLiq(page, conCobro.numero);
   await expect(rCobro.getByRole("button", { name: "Validar cobro" })).toHaveCount(1);          // solo el registrado por otra persona
   await rCobro.getByRole("button", { name: "Validar cobro" }).click();
+  const conf = page.getByRole("dialog", { name: "Validar cobro" });                                  // paso con dinero: pide confirmación
+  await expect(conf).toContainText("llegó a la cuenta de MCP930");
+  await conf.getByRole("button", { name: "Validar cobro" }).click();
   await expect(page.locator("#toast")).toContainText("Cobro validado");
   expect(log.rpc.tienda_cobro_validar).toEqual({ p_cobro: "c1", p_aprobar: true, p_motivo: null });
+});
+
+test("Finanzas 2026-12-06: sin justificante o evidencia no se ofrece validar/aprobar, pero sí rechazar", async ({ page }) => {
+  const cobro = { id: "c5", fecha: "2026-12-06", metodo: "transferencia", referencia_bancaria: "TRF-SIN", moneda: "DOP", importe_bruto: 80, comision: 0, comision_moneda: "DOP",
+    tipo_cambio: 1, equivalente_dop: 80, estado: "registrada", created_by: OTRA, registrado_por_nombre: "Tesorería A", justificantes: [] };
+  const reg = (id, j) => ({ id, tipo: "diferencia", estado: "propuesta", importe: 5, motivo: `Comisión bancaria ${id}`, propuesta_por: OTRA, propuesta_por_nombre: "Tesorería A", justificantes: j });
+  const l = { ...LIQ, id: "lq5", numero: "LIQ-V0001-000005", cobros: [cobro], regularizaciones: [reg("g1", []), reg("g2", [{ id: "j2", nombre: "aviso.pdf", mime: "application/pdf" }])] };
+  const log = await setup(page, { liquidaciones: [l] });
+  await page.goto("/tienda-admin.html");
+  await abrirAportes(page, "Liquidaciones");
+  const r = await abrirLiq(page, l.numero);
+  const liCobro = r.locator("li", { hasText: "TRF-SIN" });
+  await expect(liCobro.getByRole("button", { name: "Validar cobro" })).toHaveCount(0);
+  await expect(liCobro.getByRole("button", { name: "Rechazar" })).toHaveCount(1);
+  await expect(r.locator("li", { hasText: "Comisión bancaria g1" }).getByRole("button", { name: "Aprobar" })).toHaveCount(0);
+  await expect(r.locator("li", { hasText: "Comisión bancaria g1" }).getByRole("button", { name: "Rechazar" })).toHaveCount(1);
+  await r.locator("li", { hasText: "Comisión bancaria g2" }).getByRole("button", { name: "Aprobar" }).click();
+  await expect(page.locator("#toast")).toContainText("Regularización aprobada");
+  expect(log.rpc.tienda_regularizacion_resolver).toEqual({ p_regularizacion: "g2", p_aprobar: true, p_motivo: null });
 });
 
 test("RC6/RC7: sin prepare/settle explícitos no hay acciones de liquidación (solo consulta)", async ({ page }) => {

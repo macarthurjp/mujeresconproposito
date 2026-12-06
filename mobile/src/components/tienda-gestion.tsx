@@ -13,7 +13,7 @@ import { C, sans } from '@/constants/theme';
 import { supabase } from '@/lib/supabase';
 import { money } from '@/lib/tienda';
 import { analizarTelefono, errorEmail, errorPorcentaje, formatoTelefono, normalizarEmail, pais, pct, telefonoParaEditar } from '@/lib/tienda-form';
-import { accionesAjuste, accionesCobro, accionesLiquidacion, ESTADO_AVISO, ESTADO_COBRO, etiquetaLiquidacion, importeValido, TIPO_AJUSTE, type Fin, type Liquidacion } from '@/lib/tienda-gestion';
+import { accionesAjuste, accionesCobro, accionesLiquidacion, ESTADO_AJUSTE, ESTADO_AVISO, ESTADO_COBRO, etiquetaLiquidacion, importeValido, TIPO_AJUSTE, type Fin, type Liquidacion } from '@/lib/tienda-gestion';
 import type { TiendaConfigPublica } from '@/lib/api';
 import { sinCortes } from '@/lib/avisos-tienda';
 
@@ -151,7 +151,7 @@ export function Finanzas({ cfg, can, ask, guard, must, s, vista = 'liquidaciones
                       const r = await ask({ title: 'Validar cobro', text: `Confirmas que ${money(Number(c.importe_bruto ?? 0), cfg)} llegó a la cuenta de MCP930 y coincide con el justificante.`, confirm: 'Validar cobro' });
                       if (!r) return;
                       await rpc('tienda_cobro_validar', { p_cobro: c.id, p_aprobar: true, p_motivo: null }); await hecho('Cobro validado'); })} /> : null}
-                    {ac.validar ? <Button label="Rechazar" variant="ghost" onPress={() => void guard(async () => {
+                    {ac.rechazar ? <Button label="Rechazar" variant="ghost" onPress={() => void guard(async () => {
                       const r = await ask({ title: 'Rechazar cobro', confirm: 'Rechazar', danger: true, fields: [{ key: 'm', label: 'Motivo (mínimo 10 caracteres)', required: true, multiline: true }] });
                       if (r) { await rpc('tienda_cobro_validar', { p_cobro: c.id, p_aprobar: false, p_motivo: r.m }); await hecho('Cobro rechazado'); }
                     })} /> : null}
@@ -161,10 +161,14 @@ export function Finanzas({ cfg, can, ask, guard, must, s, vista = 'liquidaciones
               {(l.regularizaciones ?? []).map((gg) => { const ag = accionesAjuste(l, gg, yo, fin); return (
                 <View key={gg.id} style={g.sub}>
                   <Text style={g.subTitle}>{TIPO_AJUSTE[gg.tipo] ?? gg.tipo} · {money(Number(gg.importe), cfg)}</Text>
-                  <Text style={s.muted}>{gg.motivo} · {gg.estado}</Text>
+                  <Text style={s.muted}>{gg.motivo} · {ESTADO_AJUSTE[gg.estado] ?? gg.estado}</Text>
                   <View style={s.rowEnd}>
                     {ag.adjuntar ? <Button label="Adjuntar evidencia" variant="ghost" onPress={() => void guard(async () => { if (await adjuntarImagen('regularizacion', gg.id)) await hecho('Evidencia adjuntada'); })} /> : null}
                     {ag.aprobar ? <Button label="Aprobar ajuste" onPress={() => void guard(async () => { await rpc('tienda_regularizacion_resolver', { p_regularizacion: gg.id, p_aprobar: true, p_motivo: null }); await hecho('Ajuste aprobado'); })} /> : null}
+                    {ag.rechazar ? <Button label="Rechazar" variant="ghost" onPress={() => void guard(async () => {
+                      const r = await ask({ title: 'Rechazar ajuste', confirm: 'Rechazar', danger: true, fields: [{ key: 'm', label: 'Motivo (mínimo 10 caracteres)', required: true, multiline: true }] });
+                      if (r) { await rpc('tienda_regularizacion_resolver', { p_regularizacion: gg.id, p_aprobar: false, p_motivo: r.m }); await hecho('Ajuste rechazado'); }
+                    })} /> : null}
                     {ag.retirar ? <Button label="Retirar" variant="ghost" onPress={() => void guard(async () => { await rpc('tienda_regularizacion_resolver', { p_regularizacion: gg.id, p_aprobar: false, p_motivo: 'Retirada por quien la propuso' }); await hecho('Ajuste retirado'); })} /> : null}
                   </View>
                 </View>); })}

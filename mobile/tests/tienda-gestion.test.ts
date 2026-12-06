@@ -17,6 +17,8 @@ test('quien prepara no valida ni cierra (aunque tenga todos los permisos); otra 
   // Cubierta: ya no se ofrece registrar otro cobro (solo crearía un exceso); con pendiente, sí.
   assert.equal(accionesLiquidacion(cubierta, 'B', todo).registrarCobro, false);
   assert.equal(accionesLiquidacion({ ...cubierta, saldo: { esperado: 100, pendiente: 10, elegible_cierre: false } }, 'B', todo).registrarCobro, true);
+  // Con exceso sin tratar (pendiente 0, aún no cerrable) tampoco.
+  assert.equal(accionesLiquidacion({ ...cubierta, saldo: { esperado: 100, pendiente: 0, elegible_cierre: false } }, 'B', todo).registrarCobro, false);
 });
 
 test('sin permisos financieros no hay acciones; reenviada: tampoco valida quien reenvió', () => {
@@ -32,6 +34,9 @@ test('cobro: quien lo registró no lo valida; sin justificante no se valida', ()
   assert.equal(accionesCobro(l, c, 'B', todo).faltaJustificante, true);
   assert.equal(accionesCobro(l, { ...c, justificantes: [{ id: 'j' }] }, 'B', todo).validar, true);
   assert.equal(accionesCobro(l, { ...c, justificantes: [{ id: 'j' }] }, 'A', todo).validar, false);
+  // Rechazar sí sin justificante, pero nunca quien lo registró.
+  assert.equal(accionesCobro(l, c, 'B', todo).rechazar, true);
+  assert.equal(accionesCobro(l, c, 'A', todo).rechazar, false);
 });
 
 test('ajuste: el crédito aplicado no exige evidencia; el resto sí; quien propone no aprueba pero puede retirar', () => {
@@ -40,6 +45,8 @@ test('ajuste: el crédito aplicado no exige evidencia; el resto sí; quien propo
   assert.equal(accionesAjuste(l, credito, 'B', todo).aprobar, true);
   assert.equal(accionesAjuste(l, credito, 'A', todo).aprobar, false);
   assert.equal(accionesAjuste(l, credito, 'A', todo).retirar, true);
+  assert.equal(accionesAjuste(l, { ...credito, tipo: 'diferencia' }, 'B', todo).rechazar, true);
+  assert.equal(accionesAjuste(l, credito, 'A', todo).rechazar, false);
   assert.equal(accionesAjuste(l, { ...credito, tipo: 'diferencia' }, 'B', todo).aprobar, false);
 });
 

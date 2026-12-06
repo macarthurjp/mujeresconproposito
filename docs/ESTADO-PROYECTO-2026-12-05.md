@@ -102,16 +102,34 @@ se podía confirmar un pago desde la app; (2) «Validar cobro» pide confirmaci�
 (4) «Registrar cobro» oculto cuando la liquidación está cubierta; pendiente 0 ya no en rojo. Nota: tesorería «prepara» no tiene
 permiso para validar cobros (correcto por diseño); validar exige `settle` y ser otra persona que quien registró el cobro.
 
+Acciones financieras menores en la Demo (web + app iOS, 2026-12-06; copia previa `~/MCP930-respaldos-tienda/20261206-2210-demo-antes-finanzas-menores/`):
+- LIQ-V0003-000002: Elena anula cobros propios sin validar (TRF-DEMO-LIB, TRF-FM-01); Fernando valida TRF-FM-02 (con confirmación);
+  Elena NO puede anular un cobro validado (ni en pantalla ni en el servidor); el superadministrador de finanzas sí → la liquidación
+  vuelve a «Validada · pendiente de cobro». Nuevo cobro 400 validado; ajuste por diferencia 48.65: aprobar sin evidencia rechazado por
+  el servidor; rechazado por Fernando; propuesto y retirado por Elena; propuesto con evidencia y aprobado → cerrada (`confirmada`).
+- LIQ-V0004-000006: validada, cobro de 600 sobre 562.80 → exceso 37.20 que impide cerrar; ajuste «exceso a crédito» con evidencia,
+  aprobado → cerrada; crédito de Café Cosecha 312.00 → 349.20 (se descontará solo en su próxima liquidación).
+- LIQ-V0001-000001: devuelta por Fernando, reenviada por Elena (sigue sin poder validarla ella), descartada por Elena.
+- LIQ-V0002-000004: ajuste propuesto en la web y rechazado desde la app iOS.
+- Informes: los 10 tipos exportados a Excel y PDF (20 exportaciones auditadas); recuentos cuadrados con la BD; importes numéricos,
+  sin «vendedor», sin teléfonos, sin null/NaN.
+Defectos corregidos: (1) el informe «Ajustes por colaborador» y la pantalla «Créditos y ajustes» omitían los créditos nacidos de un
+exceso (JOIN con pedido) y su total se quedaba corto → migración `20261222100000` (solo Demo y clones; harness 91/91 con prueba nueva en
+RC7-C02); (2) fichero exportado «…-vendedores-…» → «…-colaboradores-…»; «Sin vendedor» → «Sin colaborador»; (3) la web ofrecía
+«Cerrar liquidación» con saldo pendiente, «Aprobar» sin evidencia y «Validar cobro» sin justificante (el servidor lo rechazaba) → ya no;
+(4) «Validar cobro» en la web pide confirmación; (5) «Registrar cobro» oculto sin pendiente (web y app); (6) app: rechazar ajustes y
+rechazar cobros sin justificante, estados de ajuste con etiqueta. Pruebas: web 99 PASS (prueba nueva), app 56/56, harness 91/91.
+
 ## Estado pendiente
 
-- Administración web, portal y app iOS (simulador): acciones principales validadas en la Demo. Faltan las acciones menores
-  (regularizaciones, anulación de cobros, informes CSV) y la aceptación en un iPhone real con TestFlight.
+- Administración web, portal y app iOS (simulador): acciones principales y menores validadas en la Demo. Falta la aceptación
+  en un iPhone real con TestFlight.
 - Validación funcional completa de iOS (carrito/checkout, autenticación, paneles, notificaciones, accesibilidad).
 - Android: **BLOQUEADO** por almacenamiento. Libre 16 GiB, requerido 25 GiB, déficit 9 GiB (recomendado +12 GiB). No se liberó espacio.
 - Validación contable DR-10.
 - Aceptación final del propietario.
 - Autorización de publicación.
-- Migraciones `20261217100000` a `20261221100000` (5): pendientes de aplicar a la base validada (RC8 sigue en `20261216100000`, intacta).
+- Migraciones `20261217100000` a `20261222100000` (6): pendientes de aplicar a la base validada (RC8 sigue en `20261216100000`, intacta).
 - Imágenes aprobadas para 3 artículos Demo (juego de pulseras, taza de viaje, polo).
 - Opcional: subtítulo cortado del menú móvil en iPhone SE.
 
