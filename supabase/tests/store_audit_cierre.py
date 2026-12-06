@@ -162,6 +162,10 @@ def _():
         ("NOROLE", m7_reembolso(motivo="Corto"), ("err", "mínimo 10")),
         ("NOROLE", m7_reembolso(ref=""), ("err", "cómo devolviste")),
         ("NOROLE", m7_reembolso("'00000000-0000-4000-8000-0000000000fe'::uuid"), ("err", "no es tuya")),
+        ("NOROLE", "select tienda_portal_reembolsar(current_setting('t.op1')::uuid, jsonb_build_array(jsonb_build_object('linea_id', current_setting('t.lin1')::uuid, "
+                   "'importe', 100)), 'Descuento por un defecto menor', 'Transferencia 1')", ("err", "unidades completas")),   # O-14: sin importes libres
+        ("NOROLE", "select tienda_portal_reembolsar(current_setting('t.op1')::uuid, jsonb_build_array(jsonb_build_object('linea_id', current_setting('t.lin1')::uuid, "
+                   "'cantidad', 1, 'importe', 1)), 'Descuento por un defecto menor', 'Transferencia 1')", ("err", "unidades completas")),
         ("EDT", m7_reembolso(), ("err", "acceso activo")),                     # personal sin portal: no
         ("anon", m7_reembolso(), ("err", "permission denied")),
         ("NOROLE", "select tienda_reembolsar_nucleo(current_setting('t.op1')::uuid, '[]'::jsonb, 'x', null, null, false)", ("err", "permission denied")),

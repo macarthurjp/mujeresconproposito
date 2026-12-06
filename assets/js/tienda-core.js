@@ -91,6 +91,18 @@
     } catch (_) { return null; }
   }
 
+  /** Reembolsos que muestra el PDF (de la orden o de sus operaciones) y el total final tras descontarlos. */
+  function reembolsosPdf(o) {
+    const lista = (o.reembolsos || (o.operaciones || []).flatMap((op) => op.reembolsos || [])).filter((r) => Number(r.total) > 0)
+      .map((r) => ({ fecha: r.fecha, total: Number(r.total), aporte: Number(r.aporte || 0) })).sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
+    const reembolsado = Math.round(lista.reduce((t, r) => t + r.total, 0) * 100) / 100;
+    const aporteReembolsado = Math.round(lista.reduce((t, r) => t + r.aporte, 0) * 100) / 100;   // solo uso interno
+    return { lista, reembolsado, aporteReembolsado, final: Math.round((Number(o.total) - reembolsado) * 100) / 100 };
+  }
+  function fechaCorta(iso) {
+    const d = new Date(/^\d{4}-\d{2}-\d{2}$/.test(iso) ? `${iso}T12:00:00` : iso);
+    return isNaN(d.getTime()) ? String(iso) : d.toLocaleDateString("es-DO", { dateStyle: "medium" });
+  }
   function formatDate(iso) {
     return new Date(iso).toLocaleString("es-DO", { dateStyle: "long", timeStyle: "short" });
   }
@@ -176,12 +188,18 @@
       }
     });
 
-    y += 6; room(110);
+    const reemb = reembolsosPdf(orden);
+    y += 6; room(110 + 18 * (reemb.lista.length ? reemb.lista.length + 1 : 0));
     row("Subtotal", m(orden.subtotal));
     if (Number(orden.descuento_total) > 0) row("Descuentos", `- ${m(orden.descuento_total)}`);
     row("ITBIS", m(orden.itbis_total));
-    doc.setTextColor(...wine); row("Total a pagar", m(orden.total), true); doc.setTextColor(...ink);
-    if (interno && orden.aporte_total !== undefined) { doc.setFontSize(10); row("Aporte a la comunidad", m(orden.aporte_total)); }
+    if (reemb.lista.length) {
+      // Con reembolsos: el total original, cada devolución y lo que queda (igual que la app).
+      row("Total del pedido", m(orden.total));
+      reemb.lista.forEach((r) => row(`Reembolsado · ${fechaCorta(r.fecha)}`, `- ${m(r.total)}`));
+      doc.setTextColor(...wine); row("Total final", m(reemb.final), true); doc.setTextColor(...ink);
+    } else { doc.setTextColor(...wine); row("Total a pagar", m(orden.total), true); doc.setTextColor(...ink); }
+    if (interno && orden.aporte_total !== undefined) { doc.setFontSize(10); row(reemb.aporteReembolsado > 0 ? "Aporte a la comunidad (tras reembolsos)" : "Aporte a la comunidad", m(Number(orden.aporte_total) - reemb.aporteReembolsado)); }
 
     if (orden.observaciones) {
       room(60);
@@ -220,5 +238,5 @@
     return `https://wa.me/${n}?text=${encodeURIComponent(text)}`;
   }
 
-  window.McpTienda = { rpc, callFunction, vendorGroups, loadPdfLibs, money, calcLine, precioConDescuento, el, buildOrderPdf, downloadOrderPdf, formatDate, whatsappNumber, whatsappUrl };
+  window.McpTienda = { rpc, callFunction, vendorGroups, loadPdfLibs, money, calcLine, precioConDescuento, el, buildOrderPdf, downloadOrderPdf, reembolsosPdf, formatDate, whatsappNumber, whatsappUrl };
 })();

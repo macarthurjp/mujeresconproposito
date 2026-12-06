@@ -334,7 +334,8 @@
     const lineas = (o.lineas || []).map((l) => ({ nombre: l.nombre, sku: l.sku, talla: l.talla, color: l.color, cantidad: l.cantidad,
       precio_unitario: Number(l.precio_unitario || 0), descuento: Number(l.descuento || 0), itbis: Number(l.itbis || 0), total: Number(l.total) }));
     return { numero: o.pedido, fecha: o.fecha, estado: o.estado, estado_pago: o.estado_pago, moneda: "DOP", comprador: Object.assign({}, o.comprador), observaciones: null,
-      subtotal: lineas.reduce((t, l) => t + l.precio_unitario * l.cantidad, 0), descuento_total: lineas.reduce((t, l) => t + l.descuento, 0), itbis_total: Number(o.itbis), total: Number(o.total), lineas };
+      subtotal: lineas.reduce((t, l) => t + l.precio_unitario * l.cantidad, 0), descuento_total: lineas.reduce((t, l) => t + l.descuento, 0), itbis_total: Number(o.itbis), total: Number(o.total), lineas,
+      reembolsos: (o.reembolsos || []).map((r) => ({ fecha: r.fecha, total: Number(r.total) })) };
   }
   function detallePedido(o, recargar) {
     const c = o.comprador || {};

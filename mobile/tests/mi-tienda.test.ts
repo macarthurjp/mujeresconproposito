@@ -89,6 +89,27 @@ test('recibo PDF del colaborador: solo su parte, con códigos de producto y sin 
   assert.match(orderHtml(pdf, { simbolo: 'RD$', contacto_email: 'tienda@mcp930.org', contacto_telefono: null }), /Contacto: tienda@mcp930\.org · mcp930\.org</);
 });
 
+test('PDF con reembolsos: total del pedido, cada reembolso y total final (portal y administración)', async () => {
+  const { orderHtml, reembolsosPdf } = await import('../src/lib/tienda-pure.ts');
+  const L = { nombre: 'Vela', sku: 'V1', talla: '', color: '', cantidad: 2, precio_unitario: 531, descuento: 0, itbis: 162, total: 1062, aporte_pct: 15, aporte: 135, id: 'l1', cantidad_reembolsada: 1 };
+  const op = { id: 'op', referencia: 'MCP-2026-000024-V0001', pedido: 'MCP-2026-000024', fecha: '2026-12-06T18:00:00Z', estado: 'entregada', estado_pago: 'reembolsado_parcial',
+    venta_neta: 900, itbis: 162, total: 1062, aporte: 135, colab_pago_declarado_at: null, colab_entrega_declarada_at: null, colab_cancelacion_solicitada_at: null,
+    colab_reembolso_solicitado_at: null, colab_nota: null, comprador: { nombre: 'Ana', apellido: 'P', telefono: '+18095550188', whatsapp: true, email: null }, liquidacion: null,
+    lineas: [L], reembolsos: [{ fecha: '2026-12-06', total: 531, aporte: 67.5, aporte_ya_liquidado: true, motivo: 'Vidrio rajado (interno)', referencia: 'BHD 1' }] } as OperacionPortal;
+  const html = orderHtml(ordenPdfDeOperacion(op), null);
+  assert.match(html, /Total del pedido<\/span><span>RD\$ 1,062\.00/);
+  assert.match(html, /Reembolsado · 6 dic 2026<\/span><span>- RD\$ 531\.00/);
+  assert.match(html, /Total final<\/span><span>RD\$ 531\.00/);
+  assert.doesNotMatch(html, /Total a pagar|Vidrio rajado|BHD 1|[Aa]porte/);   // ni motivo ni referencia interna ni aporte en el recibo
+  // Administración: los reembolsos llegan por operación.
+  assert.deepEqual(reembolsosPdf({ total: 3000, operaciones: [{ referencia: 'A', total: 1000, reembolsos: [{ fecha: '2026-12-02', total: 100 }] }, { referencia: 'B', total: 2000, reembolsos: [{ fecha: '2026-12-01', total: 250.5 }] }] }),
+    { lista: [{ fecha: '2026-12-01', total: 250.5, aporte: 0 }, { fecha: '2026-12-02', total: 100, aporte: 0 }], reembolsado: 350.5, aporteReembolsado: 0, final: 2649.5 });
+  // PDF interno: el aporte se muestra ya descontado lo reembolsado.
+  const interno = orderHtml({ ...ordenPdfDeOperacion(op), aporte_total: 637.5, reembolsos: [{ fecha: '2026-12-06', total: 2124, aporte: 450 }] }, null, true);
+  assert.match(interno, /Aporte a la comunidad \(tras reembolsos\)<\/span><span>RD\$ 187\.50/);
+  assert.match(orderHtml(ordenPdfDeOperacion({ ...op, reembolsos: [] }), null), /Total a pagar/);   // sin reembolsos: como siempre
+});
+
 test('Mi Tienda: un aviso abre su operación con la referencia o el número de pedido, en el título o en el cuerpo', async () => {
   const { operacionDeAviso } = await import('../src/lib/mi-tienda.ts');
   const ops = [{ referencia: 'MCP-2026-000024-V0001', pedido: 'MCP-2026-000024' }, { referencia: 'MCP-2026-000021-V0001', pedido: 'MCP-2026-000021' }];

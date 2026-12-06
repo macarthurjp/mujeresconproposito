@@ -5,6 +5,7 @@
 --    no se devuelve dinero: queda un crédito a favor que se DESCUENTA AUTOMÁTICAMENTE de la próxima liquidación
 --    (del más antiguo al más reciente, misma moneda, nunca entre colaboradores). Sustituye RC8-06 «créditos por ajuste manual».
 --    La compensación sigue sometida a doble validación: quien prepara la liquidación no puede validarla.
+--  * O-14 revisada: el colaborador puede registrar reembolsos parciales, solo por unidades completas.
 -- El personal de MCP930 con permiso de reembolso conserva tienda_reembolsar para casos excepcionales.
 
 -- 1) Núcleo común del reembolso (sin comprobación de permisos: solo lo invocan las funciones públicas de abajo).
@@ -152,6 +153,12 @@ begin
   if char_length(btrim(coalesce(p_motivo, ''))) < 10 then raise exception 'Explica el motivo del reembolso (mínimo 10 caracteres).' using errcode = '22023'; end if;
   if char_length(btrim(coalesce(p_referencia, ''))) < 3 then raise exception 'Indica cómo devolviste el dinero (transferencia, efectivo, referencia…).' using errcode = '22023'; end if;
   if s.estado_pago not in ('pagado', 'reembolsado_parcial') then raise exception 'Solo se registra un reembolso de una operación con el pago confirmado.' using errcode = '22023'; end if;
+  -- O-14 revisada (2026-12-06): el colaborador reembolsa por UNIDADES completas (reparto exacto de ITBIS y aporte por línea).
+  -- Un importe libre (p. ej. descuento por defecto) solo lo registra MCP930 con tienda_reembolsar.
+  if jsonb_typeof(p_lineas) <> 'array' or exists (select 1 from jsonb_array_elements(p_lineas) e
+       where jsonb_typeof(e) <> 'object' or e ? 'importe' or jsonb_typeof(e -> 'cantidad') is distinct from 'number') then
+    raise exception 'Indica las unidades completas reembolsadas de cada artículo. Para devolver solo una parte del precio, escribe a MCP930.' using errcode = '22023';
+  end if;
   -- Una liquidación con cobros o ajustes en curso la gestiona MCP930: mensaje claro para el colaborador.
   select lv.numero into liq from public.tienda_liquidacion_items i join public.tienda_liquidaciones_vendedor lv on lv.id = i.liquidacion_id
    where i.orden_vendedor_id = s.id and i.activo and lv.estado in ('preparada', 'devuelta', 'validada', 'conciliada_parcial')

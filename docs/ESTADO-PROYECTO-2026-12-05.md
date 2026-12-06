@@ -67,7 +67,7 @@ Corregido (`93e162f`, OTA testflight `b6274ea4`): «Volver» en vez de «Cancela
 punto en la vigencia de la invitación.
 Notas de la Demo (no son defectos del producto): la plantilla de invitación en español (`supabase/templates/invite.html`) no
 está cargada en la Demo (llega «You've been invited»); el enlace de la invitación redirige a 127.0.0.1 (lista de redirección
-de la Demo). **Riesgo abierto:** la Demo publica API 59321, base de datos 59322 y buzón 59324 en todas las interfaces
+de la Demo). **Riesgo (RESUELTO el 2026-12-06, ver más abajo):** la Demo publicaba API 59321, base de datos 59322 y buzón 59324 en todas las interfaces
 (alcanzables desde la wifi y la tailnet; la base usa la contraseña por defecto). RC8 solo escucha en 127.0.0.1. Corregirlo
 exige reiniciar la Demo: pendiente de autorización.
 Observación para decidir: el PDF de una orden con reembolso parcial sigue mostrando el total original, sin los reembolsos.
@@ -79,7 +79,17 @@ Implementado (decisiones REE-2 y REE-3 en `TIENDA-DECISIONES-APROBADAS.md`; migr
 `~/MCP930-respaldos-tienda/20261206-1854-demo-antes-reembolso-colaborador/`). Probado en la Demo por la web: Costura Esperanza
 registra el reembolso de 1 vela de MCP-2026-000024 (RD$ 531, aporte RD$ 67.50 ya pagado → crédito); MCP930 recibe el aviso;
 Tesorería prepara LIQ-V0001-000008: aporte RD$ 220 − crédito RD$ 67.50 = neto RD$ 152.50 (pendiente de validación por otra persona).
-Harness 91/91, web 98 PASS, app 55/55 + `tsc` + lint. Por confirmar: O-14 (reembolsos parciales reales) frente a REE-2.
+Harness 91/91, web 98 PASS, app 55/55 + `tsc` + lint.
+
+Decisiones del propietario aplicadas a continuación (2026-12-06):
+- **O-14 revisada:** reembolsos parciales del colaborador permitidos solo por unidades completas (el servidor rechaza importes libres).
+- **Puertos de la Demo cerrados (riesgo resuelto):** copia previa `~/MCP930-respaldos-tienda/20261206-1928-demo-antes-puertos-loopback/`
+  (BD + Storage). La Demo se paró conservando los volúmenes y se arrancó con el envoltorio DR-35 (`supabase/scripts/docker-loopback`):
+  59321, 59322 y 59324 escuchan solo en 127.0.0.1; desde la wifi (192.168.86.189) y la tailnet (100.102.59.15) están cerrados.
+  Datos idénticos antes y después (26 artículos, 11 usuarios, 26 órdenes, 8 liquidaciones, migración 20261221). Tailscale, la web
+  4190, el inicio de sesión y las funciones siguen funcionando.
+- **PDF con reembolsos:** total del pedido, cada reembolso y total final (web y app, portal y administración); comprobado con los PDF
+  reales de MCP-2026-000024 (1,982.40 − 531.00 = 1,451.40) y MCP-2026-000026 (3,009.00 − 2,124.00 = 885.00; aporte interno 187.50).
 
 ## Estado pendiente
 
@@ -108,6 +118,11 @@ La auditoría integral **no está completada ni certificada**.
 | Web de auditoría (→ Demo) | `127.0.0.1:4181` | lanzada por Codex dentro de VS Code | **No** |
 | Metro / Expo | `127.0.0.1:8081` (`expo start --localhost`, checkout principal) | independiente | Sí (no hace falta para TestFlight) |
 
+- **Demo solo en 127.0.0.1.** Si alguna vez hay que volver a crearla con `supabase start`, NUNCA directamente (vuelve a publicar en
+  0.0.0.0): desde el repositorio,
+  `PATH="$PWD/supabase/scripts/docker-loopback:$PATH" supabase start --workdir ~/mcp930-demo -x studio,imgproxy,vector,logflare,postgres-meta,supavisor > ~/mcp930-demo/informe/start-loopback.log 2>&1`
+  y después las funciones: `nohup supabase functions serve --workdir ~/mcp930-demo --env-file ~/mcp930-demo/.env.funciones.demo > ~/mcp930-demo/informe/edge.log 2>&1 &`.
+  Tras un reinicio normal del Mac basta con Docker Desktop (los contenedores conservan 127.0.0.1) y `docker start supabase_edge_runtime_mcp930-demo`.
 - El Mac debe estar encendido, despierto y conectado a Tailscale para que el Build 8 funcione en el iPhone.
 - Simulador autorizado: MCP930 M1 `6F08634C-FEBC-462D-9958-23C28B38DCFB` (también «MCP930 SE»).
 - Cuentas de demostración: `~/mcp930-demo/CUENTAS-DEMO.txt` (no copiar sus credenciales a documentos ni chats).

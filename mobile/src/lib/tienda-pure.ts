@@ -49,7 +49,18 @@ export function gruposOrden(o: { lineas: LineaOrden[]; operaciones?: OpAdmin[] }
 // ---------- PDF de la orden ----------
 const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
 
-export type OrdenPdf = Omit<TiendaOrdenPublica, 'operaciones' | 'lineas'> & { aporte_total?: number; lineas: LineaOrden[]; operaciones?: OpAdmin[] };
+export type ReembolsoPdf = { fecha: string; total: number; aporte?: number };
+export type OrdenPdf = Omit<TiendaOrdenPublica, 'operaciones' | 'lineas'> & { aporte_total?: number; lineas: LineaOrden[]; operaciones?: (OpAdmin & { reembolsos?: ReembolsoPdf[] | null })[]; reembolsos?: ReembolsoPdf[] | null };
+
+/** Reembolsos que muestra el PDF (los de la orden o los de sus operaciones) y el total final tras descontarlos. */
+export function reembolsosPdf(o: Pick<OrdenPdf, 'total' | 'reembolsos' | 'operaciones'>) {
+  const lista = (o.reembolsos ?? (o.operaciones ?? []).flatMap((op) => op.reembolsos ?? [])).filter((r) => Number(r.total) > 0)
+    .map((r) => ({ fecha: r.fecha, total: Number(r.total), aporte: Number(r.aporte ?? 0) })).sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
+  const reembolsado = Math.round(lista.reduce((t, r) => t + r.total, 0) * 100) / 100;
+  const aporteReembolsado = Math.round(lista.reduce((t, r) => t + r.aporte, 0) * 100) / 100;   // solo uso interno
+  return { lista, reembolsado, aporteReembolsado, final: Math.round((Number(o.total) - reembolsado) * 100) / 100 };
+}
+const fechaCorta = (iso: string) => { const d = new Date(/^\d{4}-\d{2}-\d{2}$/.test(iso) ? `${iso}T12:00:00` : iso); return isNaN(d.getTime()) ? iso : d.toLocaleDateString('es-DO', { dateStyle: 'medium' }); };
 export function orderHtml(o: OrdenPdf, config: Pick<TiendaConfigPublica, 'simbolo' | 'contacto_email' | 'contacto_telefono'> | null, interno = false) {
   const m = (n: number) => esc(money(n, config));
   const c = o.comprador;
@@ -61,6 +72,7 @@ export function orderHtml(o: OrdenPdf, config: Pick<TiendaConfigPublica, 'simbol
     !interno && op.instrucciones_pago ? `<br>Cómo pagar: ${esc(op.instrucciones_pago)}` : ''}${!interno && op.telefono ? `<br>Contacto del colaborador: ${esc(op.telefono)}` : ''}${interno && op.aporte !== undefined ? `<br>Aporte de la operación: ${m(op.aporte)}` : ''}</div>` : ''}`).join('');
   const contacto = [config?.contacto_email, config?.contacto_telefono].filter(Boolean).map(esc).concat('mcp930.org').join(' · ');   // el sitio una sola vez
   const fecha = new Date(o.fecha).toLocaleString('es-DO', { dateStyle: 'medium', timeStyle: 'short' });
+  const reemb = reembolsosPdf(o);
   return `<html><head><meta charset="utf-8"><style>
 body{font-family:-apple-system,Helvetica,Arial,sans-serif;color:#3f2623;padding:28px;font-size:12px}
 h1{font-family:Georgia,serif;color:#a64b43;margin:0;font-size:22px} .sub{color:#7a605d;margin:2px 0 22px}
@@ -74,7 +86,7 @@ td{padding:6px;border-bottom:1px solid #efe3e0;vertical-align:top} .r{text-align
 <div class="grid"><div><h2>Orden de compra</h2><div>Número: ${esc(o.numero)}</div><div>Fecha: ${esc(fecha)}</div></div>
 <div><b>Comprador</b><div>${esc(`${c.nombre} ${c.apellido}`.trim())}</div><div>Tel.: ${esc(c.telefono)}${c.whatsapp ? ' (WhatsApp)' : ''}</div>${c.email ? `<div>${esc(c.email)}</div>` : ''}</div></div>
 ${cuerpo}
-<div class="tot"><div><span>Subtotal</span><span>${m(o.subtotal)}</span></div>${Number(o.descuento_total) > 0 ? `<div><span>Descuentos</span><span>- ${m(o.descuento_total)}</span></div>` : ''}<div><span>ITBIS</span><span>${m(o.itbis_total)}</span></div><div class="big"><span>Total a pagar</span><span>${m(o.total)}</span></div>${interno && o.aporte_total !== undefined ? `<div><span>Aporte a la comunidad</span><span>${m(o.aporte_total)}</span></div>` : ''}</div>
+<div class="tot"><div><span>Subtotal</span><span>${m(o.subtotal)}</span></div>${Number(o.descuento_total) > 0 ? `<div><span>Descuentos</span><span>- ${m(o.descuento_total)}</span></div>` : ''}<div><span>ITBIS</span><span>${m(o.itbis_total)}</span></div>${reemb.lista.length ? `<div><span>Total del pedido</span><span>${m(o.total)}</span></div>${reemb.lista.map((r) => `<div><span>Reembolsado · ${esc(fechaCorta(r.fecha))}</span><span>- ${m(r.total)}</span></div>`).join('')}<div class="big"><span>Total final</span><span>${m(reemb.final)}</span></div>` : `<div class="big"><span>Total a pagar</span><span>${m(o.total)}</span></div>`}${interno && o.aporte_total !== undefined ? `<div><span>Aporte a la comunidad${reemb.aporteReembolsado > 0 ? ' (tras reembolsos)' : ''}</span><span>${m(Number(o.aporte_total) - reemb.aporteReembolsado)}</span></div>` : ''}</div>
 ${o.observaciones ? `<p><b>Observaciones</b><br>${esc(o.observaciones)}</p>` : ''}
 <div class="foot"><b style="color:#a64b43">Este documento no constituye una factura fiscal ni un comprobante de pago.</b><br>${grupos.length > 1 ? 'Cada colaborador coordinará contigo el pago y la entrega de su parte por separado.' : 'Nuestro equipo se pondrá en contacto contigo para coordinar el pago y la entrega.'}<br>Contacto: ${contacto}</div>
 </body></html>`;

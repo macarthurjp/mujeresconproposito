@@ -143,7 +143,7 @@ export function ordenPdfDeOperacion(o: OperacionPortal): OrdenPdf {
     comprador: { nombre: o.comprador.nombre, apellido: o.comprador.apellido, email: o.comprador.email, telefono: o.comprador.telefono, whatsapp: o.comprador.whatsapp },
     observaciones: null,
     subtotal: lineas.reduce((t, l) => t + l.precio_unitario * l.cantidad, 0), descuento_total: lineas.reduce((t, l) => t + l.descuento, 0),
-    itbis_total: Number(o.itbis), total: Number(o.total), lineas,
+    itbis_total: Number(o.itbis), total: Number(o.total), lineas, reembolsos: (o.reembolsos ?? []).map((r) => ({ fecha: r.fecha, total: Number(r.total) })),
   };
 }
 
