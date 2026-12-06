@@ -91,10 +91,21 @@ Decisiones del propietario aplicadas a continuación (2026-12-06):
 - **PDF con reembolsos:** total del pedido, cada reembolso y total final (web y app, portal y administración); comprobado con los PDF
   reales de MCP-2026-000024 (1,982.40 − 531.00 = 1,451.40) y MCP-2026-000026 (3,009.00 − 2,124.00 = 885.00; aporte interno 187.50).
 
+Pasada de acciones en la app iOS (simulador, Demo, 2026-12-06; commit `5a2a115`, OTA testflight `a3178db5`):
+compra MCP-2026-000027 (RD$ 3,897; colaboradores V0001 y V0003) → demo-pedidos confirma el pago y marca entregada →
+demo-colab-costura registra en la app el reembolso de 1 taza (RD$ 649; aporte reducido RD$ 110; existencias repuestas) →
+demo-tesoreria-valida valida LIQ-V0001-000008 (preparada por Elena; desglose «Aporte RD$ 220 − crédito descontado RD$ 67.50»),
+registra el cobro RD$ 152.50 (TRF-IOS-008) y adjunta el justificante → demo-super-finanzas valida el cobro (no lo registró) y cierra
+la liquidación (estado `confirmada`) → la colaboradora la ve «Liquidada» con el crédito descontado. Comprobado en la BD en cada paso.
+Correcciones: (1) los diálogos del detalle de orden de la administración no aparecían en iOS (Modal raíz detrás de la hoja): nunca
+se podía confirmar un pago desde la app; (2) «Validar cobro» pide confirmación; (3) números de liquidación/pedido sin cortes a mitad;
+(4) «Registrar cobro» oculto cuando la liquidación está cubierta; pendiente 0 ya no en rojo. Nota: tesorería «prepara» no tiene
+permiso para validar cobros (correcto por diseño); validar exige `settle` y ser otra persona que quien registró el cobro.
+
 ## Estado pendiente
 
-- Administración web y portal: navegación por rol y acciones principales validadas en la Demo (dos rondas). Falta la misma
-  pasada en la app iOS (TestFlight) y las acciones restantes menores (regularizaciones, créditos, anulación de cobros, informes CSV).
+- Administración web, portal y app iOS (simulador): acciones principales validadas en la Demo. Faltan las acciones menores
+  (regularizaciones, anulación de cobros, informes CSV) y la aceptación en un iPhone real con TestFlight.
 - Validación funcional completa de iOS (carrito/checkout, autenticación, paneles, notificaciones, accesibilidad).
 - Android: **BLOQUEADO** por almacenamiento. Libre 16 GiB, requerido 25 GiB, déficit 9 GiB (recomendado +12 GiB). No se liberó espacio.
 - Validación contable DR-10.
