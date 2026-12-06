@@ -157,7 +157,7 @@ export default function Notificaciones() {
       <ScrollView
         style={{ flex: 1, backgroundColor: C.bg }}
         contentContainerStyle={[s.page, { paddingBottom: insets.bottom + 40 }, !items.length && { flexGrow: 1 }]}
-        refreshControl={<RefreshControl refreshing={refreshing} tintColor={C.wine} colors={[C.wine]} onRefresh={async () => { setRefreshing(true); const ids = await markAllSeen().catch(() => [] as string[]); if (ids.length) setFresh((prev) => new Set([...prev, ...ids])); setRefreshing(false); }} />}>
+        refreshControl={<RefreshControl refreshing={refreshing} tintColor={C.wine} colors={[C.wine]} onRefresh={async () => { setRefreshing(true); const [ids] = await Promise.all([markAllSeen().catch(() => [] as string[]), cargarTienda()]); if (ids.length) setFresh((prev) => new Set([...prev, ...ids])); setRefreshing(false); }} />}>
         <SegmentRail style={{ marginHorizontal: -16, marginBottom: 14 }} value={filtro} onChange={(k) => k && setFiltro(k as typeof filtro)}
           items={[{ id: 'todas', label: 'Todas' }, { id: 'tienda', label: 'Tienda Solidaria' }, { id: 'comunidad', label: 'Comunidad' }]} />
         {mostrarTienda && tienda.length ? (

@@ -426,7 +426,7 @@ export function Categorias({ ask, guard, must, s }: GestionCtx) {
 // ---------------- Avisos ----------------
 type Aviso = { id: string; created_at: string; tipo: string; evento: string; destinatario: string; estado: string; intentos: number; ultimo_error: string | null; financiero: boolean; datos: { operacion?: string; liquidacion?: string } | null };
 const EVENTO: Record<string, string> = { orden_nueva: 'Pedido nuevo', pedido_nuevo: 'Pedido nuevo', pago_registrado: 'Pago registrado', cancelacion: 'Cancelación', expiracion: 'Reserva vencida', prorroga: 'Prórroga',
-  reembolso: 'Reembolso', liquidacion_validada: 'Liquidación validada', aporte_recibido: 'Aporte recibido', liquidacion_cerrada: 'Liquidación cerrada', ajuste: 'Ajuste' };
+  reembolso: 'Reembolso', liquidacion_validada: 'Liquidación validada', aporte_recibido: 'Aporte recibido', liquidacion_cerrada: 'Liquidación cerrada', liquidacion_descartada: 'Liquidación descartada', ajuste: 'Ajuste' };
 export function Avisos({ can, ask, guard, must, s }: GestionCtx) {
   const [rows, setRows] = useState<Aviso[] | null>(null);
   const load = useCallback(async () => { setRows(await must(supabase.from('tienda_notificaciones').select('id,created_at,tipo,evento,destinatario,estado,intentos,ultimo_error,financiero,datos').order('created_at', { ascending: false }).limit(100)) as Aviso[]); }, [must]);

@@ -9,7 +9,20 @@ test('Mi Tienda: informe CSV incluye solo datos portal y neutraliza fórmulas', 
   const csv = informePortalCsv(ops, liqs);
   assert.ok(csv.startsWith('\uFEFF'));
   assert.match(csv, /'\=HYPERLINK\(""x""\)/);
-  assert.match(csv, /"L-1";"validada";"15";"15"/);
+  assert.match(csv, /"L-1";"Validada · pendiente de pago";"15";"0";"15";"15"/);
+  assert.match(csv, /"Entregado";"Pagado"/);                                   // estados con su texto, no el código
+  assert.doesNotMatch(csv, /Reembolsos/);                                        // sin reembolsos, sin sección
+});
+
+test('Mi Tienda: el CSV incluye los reembolsos (por línea y en su sección) y el crédito descontado', () => {
+  const ops = [{ referencia: 'R-2', pedido: 'P-2', fecha: '2026-12-06', estado: 'entregada', estado_pago: 'reembolsado_parcial',
+    lineas: [{ nombre: 'Taza', sku: 'T-1', talla: '', color: '', cantidad: 3, cantidad_reembolsada: 1, reemb_total: 649, precio_unitario: 649, descuento: 0, itbis: 0, total: 1947, aporte_pct: 17, aporte: 330 }],
+    reembolsos: [{ fecha: '2026-12-06', total: 649, aporte: 110, aporte_ya_liquidado: false, motivo: 'Taza rota en la entrega', referencia: 'TRF-1' }] } as OperacionPortal];
+  const liqs = [{ id: 'l8', numero: 'L-8', estado: 'confirmada', aporte_bruto: 220, ajustes_aplicados: 67.5, aporte_neto: 152.5, preparada_at: '', saldo: { pendiente: 0 }, operaciones: ['R-2'], declarados: null } as LiquidacionPortal];
+  const csv = informePortalCsv(ops, liqs);
+  assert.match(csv, /"330";"1";"649"/);
+  assert.match(csv, /"R-2";"P-2";"2026-12-06";"649";"110";"Reduce el aporte exigible";"Taza rota en la entrega";"TRF-1"/);
+  assert.match(csv, /"L-8";"Liquidada";"220";"67.5";"152.5";"0"/);
 });
 
 test('Mi Tienda: acciones por estado visible del artículo', () => {

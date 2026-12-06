@@ -13,7 +13,7 @@ function Volver({ label, onPress }: { label: string; onPress: () => void }) {
     <Pressable accessibilityRole="button" accessibilityLabel={`Volver a ${label}`} hitSlop={10} onPress={onPress}
       style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', height: 40, paddingRight: 8 }, pressed && { opacity: 0.6 }]}>
       <Ionicons name="chevron-back" size={22} color={C.ink} />
-      <Text style={{ fontFamily: sans, fontSize: 17, color: C.ink, marginLeft: 1 }}>{label}</Text>
+      <Text style={{ fontFamily: sans, fontSize: 17, color: C.ink, marginLeft: 1 }} maxFontSizeMultiplier={1.2}>{label}</Text>
     </Pressable>
   );
 }

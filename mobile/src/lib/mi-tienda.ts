@@ -14,7 +14,7 @@ export type OperacionPortal = {
   colab_pago_declarado_at: string | null; colab_entrega_declarada_at: string | null; colab_cancelacion_solicitada_at: string | null; colab_reembolso_solicitado_at: string | null; colab_nota: string | null;
   comprador: { nombre: string; apellido: string; telefono: string; whatsapp: boolean; email: string | null };
   liquidacion: { numero: string; estado: string } | null;
-  lineas: { id?: string; cantidad_reembolsada?: number; nombre: string; sku: string; talla: string; color: string; cantidad: number; precio_unitario?: number; descuento?: number; itbis?: number; total: number; aporte_pct: number; aporte: number }[] | null;
+  lineas: { id?: string; cantidad_reembolsada?: number; reemb_total?: number; nombre: string; sku: string; talla: string; color: string; cantidad: number; precio_unitario?: number; descuento?: number; itbis?: number; total: number; aporte_pct: number; aporte: number }[] | null;
   reembolsado?: number;
   reembolsos?: { fecha: string; total: number; aporte: number; aporte_ya_liquidado: boolean; motivo: string; referencia: string | null }[] | null;
 };
@@ -30,15 +30,20 @@ export function informePortalCsv(ops: OperacionPortal[], liquidaciones: Liquidac
     if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
     return `"${s.replaceAll('"', '""')}"`;
   };
-  const filas: unknown[][] = [['Referencia', 'Pedido', 'Fecha', 'Estado', 'Pago', 'Artículo', 'SKU', 'Talla', 'Color', 'Cantidad', 'Precio unitario', 'Descuento', 'ITBIS', 'Total', 'Aporte %', 'Aporte']];
+  // Estados con su texto (no el código interno); reembolsos por línea y en su propia sección (REE-2/REE-3), igual que la web.
+  const filas: unknown[][] = [['Referencia', 'Pedido', 'Fecha', 'Estado', 'Pago', 'Artículo', 'SKU', 'Talla', 'Color', 'Cantidad', 'Precio unitario', 'Descuento', 'ITBIS', 'Total', 'Aporte %', 'Aporte', 'Uds. reembolsadas', 'Importe reembolsado']];
   for (const o of ops) for (const l of o.lineas ?? []) filas.push([
-    o.referencia, o.pedido, o.fecha, o.estado, o.estado_pago, l.nombre, l.sku, l.talla, l.color, l.cantidad,
-    l.precio_unitario, l.descuento, l.itbis, l.total, l.aporte_pct, l.aporte,
+    o.referencia, o.pedido, o.fecha, ESTADO_OP[o.estado] ?? o.estado, ESTADO_PAGO[o.estado_pago] ?? o.estado_pago, l.nombre, l.sku, l.talla, l.color, l.cantidad,
+    l.precio_unitario, l.descuento, l.itbis, l.total, l.aporte_pct, l.aporte, Number(l.cantidad_reembolsada ?? 0), Number(l.reemb_total ?? 0),
   ]);
-  filas.push([], ['Liquidaciones'], ['Número', 'Estado', 'Aporte neto', 'Pendiente', 'Pago informado', 'Fecha', 'Estado del pago']);
+  const reembolsos = ops.flatMap((o) => (o.reembolsos ?? []).map((r) => [o.referencia, o.pedido, r.fecha, r.total, r.aporte,
+    r.aporte_ya_liquidado ? 'Crédito en tu próxima liquidación' : 'Reduce el aporte exigible', r.motivo, r.referencia ?? '']));
+  if (reembolsos.length) filas.push([], ['Reembolsos'], ['Referencia', 'Pedido', 'Fecha', 'Importe', 'Aporte afectado', 'Efecto en el aporte', 'Motivo', 'Referencia del reembolso'], ...reembolsos);
+  filas.push([], ['Liquidaciones'], ['Número', 'Estado', 'Aporte', 'Crédito descontado', 'Aporte neto', 'Pendiente', 'Pago informado', 'Fecha', 'Estado del pago']);
   for (const l of liquidaciones) {
     const pagos = l.declarados?.length ? l.declarados : [null];
-    for (const d of pagos) filas.push([l.numero, l.estado, l.aporte_neto, l.saldo?.pendiente ?? '', d?.importe ?? '', d?.fecha ?? '', d?.estado ?? '']);
+    for (const d of pagos) filas.push([l.numero, ESTADO_LIQ[l.estado] ?? l.estado, l.aporte_bruto ?? l.aporte_neto, Number(l.ajustes_aplicados ?? 0), l.aporte_neto, l.saldo?.pendiente ?? '',
+      d?.importe ?? '', d?.fecha ?? '', d ? (ESTADO_DECL[d.estado] ?? d.estado) : '']);
   }
   return `\uFEFF${filas.map((f) => f.map(celda).join(';')).join('\r\n')}`;
 }

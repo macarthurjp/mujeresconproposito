@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AccountButton, BrandTitle, ShareButton, CartButton, HomeButton, StoreImage, EmptyState, PickerSheet, R, S, SearchField, SegmentRail, StoreButton, T, type, type Seg } from '@/components/tienda-ds';
+import { AccountButton, BrandTitle, ESCALA, ShareButton, CartButton, HomeButton, StoreImage, EmptyState, PickerSheet, R, S, SearchField, SegmentRail, StoreButton, T, type, type Seg } from '@/components/tienda-ds';
 import { ErrorNote, Loading, tapFeedback, useAsync } from '@/components/ui';
 import { api, type TiendaArticulo, type TiendaConfigPublica } from '@/lib/api';
 import { loadCart, money, precioConDescuento, useCart } from '@/lib/tienda';
@@ -74,7 +74,7 @@ export default function Tienda() {
   const header = (
     <View style={{ gap: S.md, paddingBottom: S.md }}>
       <View style={{ paddingHorizontal: pad, paddingTop: S.xs, gap: 2 }}>
-        <Text style={type.display}>Compra con propósito</Text>
+        <Text style={type.display} maxFontSizeMultiplier={ESCALA.titulo}>Compra con propósito</Text>
         <Text style={type.callout}>Piezas hechas por colaboradoras de la comunidad. Cada compra impulsa su crecimiento.</Text>
       </View>
       <View style={{ paddingHorizontal: pad }}>
@@ -91,7 +91,7 @@ export default function Tienda() {
 
   return (
     <>
-      <Stack.Screen options={{ headerTitle: () => <BrandTitle title="Tienda Solidaria" subtitle="MCP930" compact={width < 430} />,
+      <Stack.Screen options={{ headerTitle: () => <BrandTitle title="Tienda Solidaria" subtitle="MCP930" compact={width < 430} maxWidth={width < 400 ? Math.max(90, width - 280) : undefined} />,
         headerLeft: () => <HomeButton onPress={() => router.navigate('/(tabs)')} />, headerRight: () => (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
           <ShareButton label="Compartir la tienda" onPress={() => void compartirTienda()} />

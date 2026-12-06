@@ -1,8 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { type ComponentRef, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { ofrecerBiometria } from '@/components/acceso-biometrico';
 import { Group, InputRow, SwitchRow } from '@/components/form';
@@ -58,6 +58,8 @@ export function AdminLogin({ titulo, texto, tienda }: { titulo?: string; texto?:
     finally { setBusy(false); }
   };
 
+  // Tecla «Siguiente» del correo → contraseña (en iPhone SE el teclado tapa el segundo campo).
+  const passRef = useRef<ComponentRef<typeof TextInput>>(null);
   const submit = () => {
     if (!email.trim() || !password) return Alert.alert('Completa los datos', 'Escribe tu correo y tu contraseña.');
     void run(async () => {
@@ -135,9 +137,10 @@ export function AdminLogin({ titulo, texto, tienda }: { titulo?: string; texto?:
           <Text style={s.copy}>{texto ?? 'Acceso solo por invitación. Inicia sesión con el correo en el que recibiste tu invitación.'}</Text>
         </View>
         <Group>
-          <InputRow label="Correo" value={email} onChangeText={setEmail} placeholder="nombre@correo.com" keyboardType="email-address" autoCapitalize="none" autoComplete="email" textContentType="username" />
+          <InputRow label="Correo" value={email} onChangeText={setEmail} placeholder="nombre@correo.com" keyboardType="email-address" autoCapitalize="none" autoCorrect={false} spellCheck={false} autoComplete="email" textContentType="username"
+            returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => passRef.current?.focus()} />
           <View>
-            <InputRow label="Contraseña" value={password} onChangeText={setPassword} placeholder="Tu contraseña" secureTextEntry={!showPassword} autoCapitalize="none" autoCorrect={false} autoComplete="password" textContentType="password" onSubmitEditing={submit} returnKeyType="go" />
+            <InputRow ref={passRef} label="Contraseña" value={password} onChangeText={setPassword} placeholder="Tu contraseña" secureTextEntry={!showPassword} autoCapitalize="none" autoCorrect={false} autoComplete="password" textContentType="password" onSubmitEditing={submit} returnKeyType="go" />
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}

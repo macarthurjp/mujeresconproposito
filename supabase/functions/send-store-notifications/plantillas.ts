@@ -139,7 +139,7 @@ const TITULOS: Record<string, string> = {
   pedido_nuevo: "Nuevo pedido (pendiente de pago)", pago_registrado: "Pago registrado", cancelacion: "Pedido cancelado",
   expiracion: "Reserva vencida", prorroga: "Reserva prorrogada", reembolso: "Reembolso registrado",
   liquidacion_validada: "Liquidación de aportes", aporte_recibido: "Aporte recibido", liquidacion_cerrada: "Liquidación cerrada",
-  ajuste: "Ajuste en tu liquidación",
+  liquidacion_descartada: "Liquidación anulada", ajuste: "Ajuste en tu liquidación",
 };
 
 function tablaVendedor(lineas: LineaVendedor[], moneda: string) {
@@ -193,6 +193,7 @@ export function vendorEmail(d: DatosVendedor) {
       liquidacion_validada: `Tu liquidación ${d.liquidacion} está lista. Entrega el aporte solidario según lo acordado con Mujeres con Propósito.`,
       aporte_recibido: `Recibimos tu entrega de ${d.cobro ? money(d.cobro.importe, d.cobro.moneda) : ""}. ¡Gracias!`,
       liquidacion_cerrada: `Tu liquidación ${d.liquidacion} quedó cerrada. ¡Gracias por tu aporte!`,
+      liquidacion_descartada: `Tu liquidación ${d.liquidacion} se ha anulado: no entregues ese importe. Sus operaciones se incluirán en una nueva liquidación.`,
       ajuste: `Se aprobó un ajuste de ${money(d.ajuste?.importe ?? 0, ml)} en tu liquidación ${d.liquidacion}.`,
     } as Record<string, string>)[d.evento] ?? "";
     cuerpo = infoTable([

@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 
 import { FadeIn, Material, PressScale } from '@/components/glass';
-import { BackButton, CartButton, ShareButton, StoreImage, EmptyState, R, S, StoreButton, T, type } from '@/components/tienda-ds';
+import { BackButton, CartButton, ESCALA, ShareButton, StoreImage, EmptyState, R, S, StoreButton, T, type } from '@/components/tienda-ds';
 import { Muestra } from '@/components/tienda-form';
 import { ErrorNote, Loading, tapFeedback, useAsync } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -168,8 +168,8 @@ export default function Articulo() {
       {!a.agotado ? (
         <Material variant="floating" radius={26} style={[s.buyBar, { bottom: Math.max(insets.bottom, 12) + 4 }]}>
           <View style={{ flex: 1 }}>
-            <Text style={type.footnote}>{choose ?? (qty > 1 ? `${qty} × ${money(final, cfg)}` : 'Total sin ITBIS')}</Text>
-            <Text style={s.barPrice}>{money(final * qty, cfg)}</Text>
+            <Text style={type.footnote} numberOfLines={1} maxFontSizeMultiplier={ESCALA.compacto}>{choose ?? (qty > 1 ? `${qty} × ${money(final, cfg)}` : 'Total sin ITBIS')}</Text>
+            <Text style={s.barPrice} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={ESCALA.compacto}>{money(final * qty, cfg)}</Text>
           </View>
           <StoreButton label={choose ? 'Elegir' : 'Añadir al carrito'} icon="bag-add-outline" onPress={add} style={{ minHeight: 48, borderRadius: 18 }} />
         </Material>) : null}

@@ -1156,7 +1156,7 @@
   const EJECUCION = { pendiente_ejecucion: "pendiente de ejecutar por el colaborador", declarado_ejecutado_sin_evidencia: "declarado ejecutado, sin justificante (no verificado)",
     declarado_ejecutado_con_evidencia: "declarado ejecutado con justificante (no verificado por el sistema)" };
   const EVENTO = { orden_nueva: "Pedido nuevo", pedido_nuevo: "Pedido nuevo", pago_registrado: "Pago registrado", cancelacion: "Cancelación", expiracion: "Reserva vencida", prorroga: "Prórroga",
-    reembolso: "Reembolso", liquidacion_validada: "Liquidación validada", aporte_recibido: "Aporte recibido", liquidacion_cerrada: "Liquidación cerrada", ajuste: "Ajuste",
+    reembolso: "Reembolso", liquidacion_validada: "Liquidación validada", aporte_recibido: "Aporte recibido", liquidacion_cerrada: "Liquidación cerrada", liquidacion_descartada: "Liquidación descartada", ajuste: "Ajuste",
     nuevo_pedido: "Pedido nuevo", pago_confirmado: "Pago", pedido_entregado: "Entrega", stock_bajo: "Stock bajo", articulo_pendiente: "Artículo por revisar", articulo_aprobado: "Artículo aprobado",
     articulo_rechazado: "Artículo rechazado", acuerdo_modificado: "Acuerdo solidario", aporte_pendiente: "Aporte pendiente", liquidacion_preparada: "Liquidación preparada",
     liquidacion_pendiente_validacion: "Liquidación por validar", liquidacion_confirmada: "Liquidación confirmada" };

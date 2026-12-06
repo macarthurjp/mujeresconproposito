@@ -120,18 +120,33 @@ RC7-C02); (2) fichero exportado «…-vendedores-…» → «…-colaboradores-�
 (4) «Validar cobro» en la web pide confirmación; (5) «Registrar cobro» oculto sin pendiente (web y app); (6) app: rechazar ajustes y
 rechazar cobros sin justificante, estados de ajuste con etiqueta. Pruebas: web 99 PASS (prueba nueva), app 56/56, harness 91/91.
 
+iPhone SE, accesibilidad y avisos (simulador «MCP930 SE» + web a 375 px, 2026-12-06; copia previa `~/MCP930-respaldos-tienda/20261206-2337-demo-antes-avisos/`):
+- iPhone SE: título «Tienda Solidaria» tapado por los botones de la barra → ancho máximo y letra ajustada; tarjetas de «Mi tienda» con
+  palabras partidas («Aviso/s nuev/os») → anchos iguales medidos; número de pedido partido → una línea; acceso: tecla «Siguiente»
+  del correo pasa a la contraseña (el teclado la tapaba) y sin corrector en el correo. El subtítulo del menú web cabe a 375 px (resuelto).
+- Texto dinámico máximo (AX5): el texto de lectura crece sin límite; se acotan botones de la barra (1,2×), botones y barra de compra
+  (1,35×), títulos y cifras (1,6×); las tarjetas de «Mi tienda» se apilan. Antes la barra de compra tapaba la ficha y el precio salía
+  cifra a cifra.
+- Avisos: (1) todos los avisos de reembolso decían «Total 0.00 DOP» (y el correo al colaborador «reembolso de RD$ 0.00») porque se
+  generaban antes de calcular el importe → migración `20261223100000` (lectura del reembolso terminado al confirmar); comprobado con un
+  reembolso real en la Demo (649.00 / aporte 110.00) y en la app; (2) liquidación descartada: nuevo aviso en la app y, si ya se había
+  pedido el aporte, correo «Liquidación anulada»; (3) «tirar para actualizar» en Notificaciones no recargaba los avisos de la tienda.
+  Los avisos de la tienda no usan push (correo + bandeja de la app): «Ver pedido» abre el detalle correcto.
+- CSV del colaborador (web y app): unidades e importe reembolsados por línea, sección «Reembolsos» con su efecto en el aporte; en la
+  app, estados con su texto y «Crédito descontado» en liquidaciones.
+Pruebas: harness 92/92 (M8-01 nueva), app 57/57, web 99 PASS, plantillas de correo 10/10.
+
 ## Estado pendiente
 
 - Administración web, portal y app iOS (simulador): acciones principales y menores validadas en la Demo. Falta la aceptación
   en un iPhone real con TestFlight.
-- Validación funcional completa de iOS (carrito/checkout, autenticación, paneles, notificaciones, accesibilidad).
+- iOS en simulador: compra, administración, portal, iPhone SE, texto grande y avisos revisados; falta la aceptación en un iPhone real.
 - Android: **BLOQUEADO** por almacenamiento. Libre 16 GiB, requerido 25 GiB, déficit 9 GiB (recomendado +12 GiB). No se liberó espacio.
 - Validación contable DR-10.
 - Aceptación final del propietario.
 - Autorización de publicación.
-- Migraciones `20261217100000` a `20261222100000` (6): pendientes de aplicar a la base validada (RC8 sigue en `20261216100000`, intacta).
+- Migraciones `20261217100000` a `20261223100000` (7): pendientes de aplicar a la base validada (RC8 sigue en `20261216100000`, intacta).
 - Imágenes aprobadas para 3 artículos Demo (juego de pulseras, taza de viaje, polo).
-- Opcional: subtítulo cortado del menú móvil en iPhone SE.
 
 La auditoría integral **no está completada ni certificada**.
 

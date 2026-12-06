@@ -205,3 +205,31 @@ def _():
         ("NOROLE", m7_reembolso(), ("err", "MCP930 está cobrando")),
         check("SA", "select count(*) from tienda_reembolsos", "1"),
     ])
+
+
+# --- 20261223: avisos con el importe real del reembolso y aviso de liquidación descartada ---
+@test("M8-01  Avisos: el reembolso se anuncia con su importe real (no 0.00); descartar una liquidación validada avisa al colaborador")
+def _():
+    aviso_int = f"from tienda_notificaciones where tipo = 'interno' and user_id = '{U['NOROLE']}'"
+    return run_scenario(FIN_SETUP + LIQUIDAR_O1_O2 + m7_colaboradora() + m7_ids() + [
+        ("NOROLE", m7_reembolso() + " ->> 'efecto_aporte'", ("val", "credito_proxima_liquidacion")),
+        # Como al confirmar la transacción: los avisos diferidos se ejecutan con el reembolso ya terminado.
+        ("service", "set constraints all immediate", "ok"),
+        # Correo al colaborador: importe y aporte del reembolso terminado.
+        check("db", "select (datos -> 'reembolso' ->> 'total') || '|' || (datos -> 'reembolso' ->> 'aporte') || '|' || (datos -> 'reembolso' ->> 'efecto_aporte') "
+                    "from tienda_notificaciones where tipo = 'vendedor' and evento = 'reembolso'", "1062.00|180.00|credito_a_favor"),
+        # Aviso en la app (colaboradora): el mismo importe y su efecto.
+        check("db", f"select cuerpo {aviso_int} and evento = 'reembolso'",
+              "Total 1062.00 DOP · Aporte 180.00 DOP (crédito en la próxima liquidación). Motivo: La clienta devolvió una camiseta"),
+        # Liquidación validada (se le pidió el aporte) y después descartada: aviso en la app y correo que lo anula.
+        crear("clave-fin-0004", BUYER, items((V1, 1))),
+        ("ORD_PAY", f"select tienda_confirmar_pago({O4})", "ok"),
+        ("ORD_DELIVER", f"select tienda_entregar_orden({O4})", "ok"),
+        ("SETTLE", preparar([OP(1062)]), "ok"),
+        VALIDAR,
+        ("db", f"select set_config('t.liq', ({LIQ})::text, false) is not null", ("val", "t")),
+        check("db", "select count(*) from tienda_notificaciones where tipo = 'vendedor' and evento = 'liquidacion_validada' and liquidacion_id = current_setting('t.liq')::uuid", "1"),
+        ("SETTLE", "select tienda_liquidacion_descartar(current_setting('t.liq')::uuid, 'Se prepara de nuevo con las ventas del mes')", "ok"),
+        check("db", "select count(*) from tienda_notificaciones where tipo = 'vendedor' and evento = 'liquidacion_descartada' and liquidacion_id = current_setting('t.liq')::uuid", "1"),
+        check("db", f"select count(*) {aviso_int} and evento = 'liquidacion_descartada' and titulo like 'Liquidación descartada · LIQ-V%'", "1"),
+    ])

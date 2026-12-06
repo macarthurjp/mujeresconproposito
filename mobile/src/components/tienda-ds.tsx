@@ -85,13 +85,19 @@ export function KeyboardDoneBar() {
 
 // ---------- Marca ----------
 /** `compact`: pantallas estrechas (iPhone SE) — sin el logotipo, para que el título no choque con los botones de la barra. */
-export function BrandTitle({ title, subtitle, compact }: { title: string; subtitle?: string; compact?: boolean }) {
+/** `maxWidth`: en pantallas estrechas (iPhone SE) el título centrado solo dispone del hueco entre los botones de la barra;
+ *  con un ancho máximo reduce algo la letra en lugar de quedar tapado por los botones de la derecha. */
+/** Límites de Texto Dinámico (accesibilidad). El texto de lectura crece sin límite; solo se acotan las piezas compactas
+ *  para que, con el tamaño máximo de iOS, no se recorten ni partan a mitad de palabra (como hace el propio sistema en la barra). */
+export const ESCALA = { barra: 1.2, compacto: 1.35, titulo: 1.6 } as const;
+
+export function BrandTitle({ title, subtitle, compact, maxWidth }: { title: string; subtitle?: string; compact?: boolean; maxWidth?: number }) {
   return (
     <View style={ds.brand} accessible accessibilityRole="header" accessibilityLabel={`${title}${subtitle ? `, ${subtitle}` : ''}`}>
       {compact ? null : <Image source={MARK} style={ds.brandMark} contentFit="cover" />}
-      <View style={compact ? { alignItems: 'center' } : undefined}>
-        <Text style={ds.brandTitle} numberOfLines={1}>{title}</Text>
-        {subtitle ? <Text style={ds.brandSub} numberOfLines={1}>{subtitle}</Text> : null}
+      <View style={compact ? { alignItems: 'center', maxWidth } : undefined}>
+        <Text style={ds.brandTitle} numberOfLines={1} adjustsFontSizeToFit={!!maxWidth} minimumFontScale={0.75} maxFontSizeMultiplier={ESCALA.barra}>{title}</Text>
+        {subtitle ? <Text style={ds.brandSub} numberOfLines={1} maxFontSizeMultiplier={ESCALA.barra}>{subtitle}</Text> : null}
       </View>
     </View>
   );
@@ -124,7 +130,7 @@ export function BackButton({ onPress, label = 'Atrás' }: { onPress: () => void;
     <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={10}
       onPress={() => { tapFeedback(); onPress(); }} style={({ pressed }) => [ds.homeBtn, pressed && { opacity: 0.6 }]}>
       <Ionicons name="chevron-back" size={22} color={T.charcoal} />
-      <Text style={ds.homeBtnText}>{label}</Text>
+      <Text style={ds.homeBtnText} maxFontSizeMultiplier={ESCALA.barra}>{label}</Text>
     </Pressable>
   );
 }
@@ -134,7 +140,7 @@ export function HomeButton({ onPress }: { onPress: () => void }) {
     <Pressable accessibilityRole="button" accessibilityLabel="Volver al inicio de la aplicación" hitSlop={10}
       onPress={() => { tapFeedback(); onPress(); }} style={({ pressed }) => [ds.homeBtn, pressed && { opacity: 0.6 }]}>
       <Ionicons name="chevron-back" size={22} color={T.charcoal} />
-      <Text style={ds.homeBtnText}>Inicio</Text>
+      <Text style={ds.homeBtnText} maxFontSizeMultiplier={ESCALA.barra}>Inicio</Text>
     </Pressable>
   );
 }
@@ -262,7 +268,7 @@ type Tone = 'ok' | 'warn' | 'bad' | 'info' | 'neutral' | 'brand';
 const TONES: Record<Tone, [string, string]> = { ok: [T.ok, T.okSoft], warn: [T.warn, T.warnSoft], bad: [T.bad, T.badSoft], info: [T.info, T.infoSoft], neutral: [T.ink2, T.sand], brand: [T.terracotta, T.salmonSoft] };
 export function StatusBadge({ label, tone = 'neutral' }: { label: string; tone?: Tone }) {
   const [fg, bg] = TONES[tone];
-  return <View style={[ds.badge, { backgroundColor: bg }]}><View style={[ds.badgeDot, { backgroundColor: fg }]} /><Text style={[ds.badgeText, { color: fg }]} numberOfLines={1}>{label}</Text></View>;
+  return <View style={[ds.badge, { backgroundColor: bg }]}><View style={[ds.badgeDot, { backgroundColor: fg }]} /><Text style={[ds.badgeText, { color: fg }]} numberOfLines={1} maxFontSizeMultiplier={ESCALA.compacto}>{label}</Text></View>;
 }
 
 export function EmptyState({ icon = 'bag-outline', title, text, action }: { icon?: keyof typeof Ionicons.glyphMap; title: string; text?: string; action?: ReactNode }) {
@@ -285,7 +291,7 @@ export function Metric({ label, value, hint, hero, tone }: { label: string; valu
         {accent && !hero ? <View style={[ds.badgeDot, { backgroundColor: accent }]} /> : null}
         <Text style={[ds.metricLabel, hero && { color: 'rgba(255,255,255,0.72)' }]}>{label}</Text>
       </View>
-      <Text style={[ds.metricValue, hero && { color: T.white, fontSize: 30 }]} numberOfLines={1} adjustsFontSizeToFit>{value}</Text>
+      <Text style={[ds.metricValue, hero && { color: T.white, fontSize: 30 }]} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={ESCALA.titulo}>{value}</Text>
       {hint ? <Text style={[ds.metricHint, hero && { color: 'rgba(255,255,255,0.65)' }]}>{hint}</Text> : null}
     </View>
   );
@@ -313,7 +319,7 @@ export function StoreButton({ label, onPress, variant = 'primary', icon, disable
     <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={() => { tapFeedback(); onPress(); }}
       style={({ pressed }) => [ds.btn, variant === 'primary' && ds.btnPrimary, variant === 'secondary' && ds.btnSecondary, variant === 'danger' && ds.btnSecondary, variant === 'quiet' && ds.btnQuiet, disabled && { opacity: 0.45 }, pressed && { opacity: 0.8, transform: [{ scale: 0.99 }] }, style]}>
       {icon ? <Ionicons name={icon} size={18} color={fg} /> : null}
-      <Text style={[ds.btnText, { color: fg }]} numberOfLines={1}>{label}</Text>
+      <Text style={[ds.btnText, { color: fg }]} numberOfLines={1} maxFontSizeMultiplier={ESCALA.compacto}>{label}</Text>
     </Pressable>
   );
 }

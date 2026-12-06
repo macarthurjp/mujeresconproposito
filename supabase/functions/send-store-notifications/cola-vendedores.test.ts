@@ -55,6 +55,14 @@ Deno.test("vendorEmail: eventos financieros con saldo pendiente y exceso; reenv�
   assertStringIncludes(html, "RD$ 500.00"); assertStringIncludes(html, "LIQ-V0001-000009");
 });
 
+Deno.test("vendorEmail: liquidación descartada tras pedir el aporte → correo que lo anula (20261223)", () => {
+  const d: DatosVendedor = { evento: "liquidacion_descartada", liquidacion: "LIQ-V0001-000010", aporte_bruto: 392, ajustes_aplicados: 0, aporte_neto: 392,
+    saldo: { esperado: 392, validado: 0, pendiente: 392, exceso: 0, regularizado: 0 }, operaciones: [{ referencia: "MCP-2026-000010-V0001", aporte: 392 }] };
+  const { subject, html } = vendorEmail(d);
+  assertStringIncludes(subject, "Liquidación anulada");
+  assertStringIncludes(html, "no entregues ese importe"); assertStringIncludes(html, "LIQ-V0001-000010");
+});
+
 Deno.test("cola: envía cada aviso una vez, registra el identificador de Brevo y no se detiene por un fallo", async () => {
   const cola = [
     { id: "n1", destinatario: "taller-a@example.org", evento: "pedido_nuevo", datos: PEDIDO_A },

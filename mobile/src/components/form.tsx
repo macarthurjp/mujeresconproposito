@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import type { ComponentProps, ReactNode } from 'react';
+import type { ComponentProps, ComponentRef, ReactNode, Ref } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, type TextInputProps } from 'react-native';
 
 import { C, sans } from '@/constants/theme';
@@ -83,11 +83,12 @@ export function SwitchRow({ icon, tint, label, sub, value, onValueChange, disabl
 }
 
 /** Inline text input row: label above, borderless input like iOS forms. */
-export function InputRow({ label, ...props }: { label: string } & TextInputProps) {
+/** `ref` (React 19: prop normal) permite pasar el foco al campo siguiente con la tecla «Siguiente». */
+export function InputRow({ label, ref, ...props }: { label: string; ref?: Ref<ComponentRef<typeof TextInput>> } & TextInputProps) {
   return (
     <View style={f.inputRow}>
       <Text style={f.inputLabel}>{label}</Text>
-      <TextInput placeholderTextColor="#b3a3a0" style={f.input} {...props} />
+      <TextInput ref={ref} placeholderTextColor="#b3a3a0" style={f.input} {...props} />
     </View>
   );
 }

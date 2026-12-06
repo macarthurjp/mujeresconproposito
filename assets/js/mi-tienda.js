@@ -157,12 +157,17 @@
   const celda = (v) => { let s = v == null ? "" : String(v); if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`; return `"${s.replace(/"/g, '""')}"`; };
   async function descargarInforme(desde, hasta) {
     const ops = (await rpc("tienda_portal_pedidos", { p_desde: desde, p_hasta: hasta })) || [];
-    const filas = [["Referencia", "Pedido", "Fecha", "Estado", "Pago", "Artículo", "SKU", "Talla", "Color", "Cantidad", "Precio unitario", "Descuento", "ITBIS", "Total", "Aporte %", "Aporte"]];
+    // Reembolsos por línea y en su propia sección (REE-2/REE-3), igual que el informe de la app.
+    const filas = [["Referencia", "Pedido", "Fecha", "Estado", "Pago", "Artículo", "SKU", "Talla", "Color", "Cantidad", "Precio unitario", "Descuento", "ITBIS", "Total", "Aporte %", "Aporte", "Uds. reembolsadas", "Importe reembolsado"]];
     ops.forEach((o) => (o.lineas || []).forEach((l) => filas.push([o.referencia, o.pedido, fmtDia(o.fecha), (ESTADO_OP[o.estado] || [o.estado])[0], (ESTADO_PAGO[o.estado_pago] || [o.estado_pago])[0],
-      l.nombre, l.sku, l.talla, l.color, l.cantidad, l.precio_unitario, l.descuento, l.itbis, l.total, l.aporte_pct, l.aporte])));
+      l.nombre, l.sku, l.talla, l.color, l.cantidad, l.precio_unitario, l.descuento, l.itbis, l.total, l.aporte_pct, l.aporte, Number(l.cantidad_reembolsada || 0), Number(l.reemb_total || 0)])));
+    const lineas = filas.length - 1;
+    const reemb = ops.flatMap((o) => (o.reembolsos || []).map((r) => [o.referencia, o.pedido, fmtDia(r.fecha), r.total, r.aporte,
+      r.aporte_ya_liquidado ? "Crédito en tu próxima liquidación" : "Reduce el aporte exigible", r.motivo, r.referencia || ""]));
+    if (reemb.length) filas.push([], ["Reembolsos"], ["Referencia", "Pedido", "Fecha", "Importe", "Aporte afectado", "Efecto en el aporte", "Motivo", "Referencia del reembolso"], ...reemb);
     const csv = "﻿" + filas.map((f) => f.map(celda).join(";")).join("\r\n");
     const a = el("a", { href: URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" })), download: `mi-tienda-solidaria-${state.perfil.codigo}-${desde || "todo"}.csv` });
-    document.body.appendChild(a); a.click(); a.remove(); toast(`Informe descargado · ${filas.length - 1} líneas`);
+    document.body.appendChild(a); a.click(); a.remove(); toast(`Informe descargado · ${lineas} líneas`);
   }
 
   // ====================================================================================

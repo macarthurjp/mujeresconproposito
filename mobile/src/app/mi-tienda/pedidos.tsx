@@ -46,7 +46,7 @@ export default function Pedidos() {
         {lista.length ? lista.map((o) => <Pressable key={o.id} accessibilityRole="button" accessibilityLabel={`Pedido ${o.pedido}, ${o.comprador.nombre} ${o.comprador.apellido}, total ${money(o.total)}`} onPress={() => setVer(o)} style={({ pressed }) => [m.card, pressed && { opacity: 0.8 }]}>
           <View style={x.cabeza}>
             <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={m.filaTit}>{sinCortes(o.pedido)}</Text>
+              <Text style={m.filaTit} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{sinCortes(o.pedido)}</Text>
               <Text style={x.sub}>{fecha(o.fecha)}</Text>
             </View>
             <View style={{ alignItems: 'flex-end' }}>

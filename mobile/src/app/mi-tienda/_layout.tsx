@@ -13,7 +13,7 @@ const volverAlPortal = ({ navigation }: { navigation: { getState: () => { index:
   headerLeft: () => (
     <Pressable accessibilityRole="button" accessibilityLabel="Volver a Mi Tienda Solidaria" hitSlop={10} onPress={() => router.replace('/mi-tienda')}
       style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', height: 40, paddingRight: 8 }, pressed && { opacity: 0.6 }]}>
-      <Ionicons name="chevron-back" size={22} color={C.ink} /><Text style={{ fontFamily: sans, fontSize: 17, color: C.ink, marginLeft: 1 }}>Mi tienda</Text>
+      <Ionicons name="chevron-back" size={22} color={C.ink} /><Text style={{ fontFamily: sans, fontSize: 17, color: C.ink, marginLeft: 1 }} maxFontSizeMultiplier={1.2}>Mi tienda</Text>
     </Pressable>),
 });
 
@@ -28,7 +28,7 @@ export default function MiTiendaLayout() {
       <Stack.Screen name="index" options={{ title: 'Mi Tienda Solidaria', headerLeft: () => (
         <Pressable accessibilityRole="button" accessibilityLabel="Volver a la tienda" hitSlop={10} onPress={() => (router.canGoBack() ? router.back() : router.replace('/tienda'))}
           style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', height: 40, paddingRight: 8 }, pressed && { opacity: 0.6 }]}>
-          <Ionicons name="chevron-back" size={22} color={C.ink} /><Text style={{ fontFamily: sans, fontSize: 17, color: C.ink, marginLeft: 1 }}>Tienda</Text></Pressable>) }} />
+          <Ionicons name="chevron-back" size={22} color={C.ink} /><Text style={{ fontFamily: sans, fontSize: 17, color: C.ink, marginLeft: 1 }} maxFontSizeMultiplier={1.2}>Tienda</Text></Pressable>) }} />
       <Stack.Screen name="articulos" options={(p) => ({ title: 'Mis artículos', ...volverAlPortal(p) })} />
       <Stack.Screen name="pedidos" options={(p) => ({ title: 'Pedidos y ventas', ...volverAlPortal(p) })} />
       <Stack.Screen name="aportes" options={(p) => ({ title: 'Aportes y liquidaciones', ...volverAlPortal(p) })} />

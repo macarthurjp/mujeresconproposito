@@ -1,12 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect, type Href } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { CuentaAcceso } from '@/components/acceso-biometrico';
 import { FadeIn, PressScale } from '@/components/glass';
 import { Fila, m, Nota, Pill } from '@/components/mi-tienda-ui';
-import { EmptyState, Metric, R, SectionHeader, Surface, T, type } from '@/components/tienda-ds';
+import { EmptyState, ESCALA, Metric, R, SectionHeader, Surface, T, type } from '@/components/tienda-ds';
 import { Segmentado } from '@/components/tienda-form';
 import { Button } from '@/components/ui';
 import { C } from '@/constants/theme';
@@ -34,6 +34,11 @@ function desdeDe(p: string) {
 
 export default function MiTienda() {
   const [perfil, setPerfil] = useState<Perfil | null>(null);
+  // Tarjetas de pendientes con el mismo ancho exacto (medido), también en iPhone SE.
+  const [filaW, setFilaW] = useState(0);
+  // Con tamaños de texto de accesibilidad las tarjetas se apilan (patrón iOS) en lugar de partir palabras.
+  const { fontScale } = useWindowDimensions();
+  const apilar = fontScale > 1.4;
   const [inv, setInv] = useState<Invitacion | null>(null);
   const [sinAcceso, setSinAcceso] = useState(false);
   const [res, setRes] = useState<Resumen | null>(null);
@@ -106,12 +111,14 @@ export default function MiTienda() {
   const noLeidos = avisos.filter((a) => !a.leida).length;
   const iniciales = perfil.nombre_comercial.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join('');
   const pendPago = r.pendientes_pago ?? 0, pendEntrega = r.pendientes_entrega ?? 0;
+  const nTodo = [pendPago, pendEntrega, noLeidos].filter(Boolean).length;
+  const celda = apilar ? { width: '100%' as const } : filaW && nTodo ? { width: (filaW - 10 * (nTodo - 1)) / nTodo } : d.todoCell;
   return (
     <ScrollView style={{ backgroundColor: T.ivory }} contentContainerStyle={m.page} refreshControl={<RefreshControl refreshing={false} onRefresh={() => void cargar()} tintColor={T.terracotta} />}>
       <FadeIn style={d.identity}>
-        <View style={d.avatar}><Text style={d.avatarText}>{iniciales || 'MT'}</Text></View>
+        <View style={d.avatar}><Text style={d.avatarText} maxFontSizeMultiplier={ESCALA.barra}>{iniciales || 'MT'}</Text></View>
         <View style={{ flex: 1, gap: 4 }}>
-          <Text style={m.h2} accessibilityRole="header">{perfil.nombre_comercial}</Text>
+          <Text style={m.h2} accessibilityRole="header" maxFontSizeMultiplier={ESCALA.titulo}>{perfil.nombre_comercial}</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
             <Text style={type.footnote}>{perfil.codigo} · {paisTexto(perfil.pais)}</Text>
             <Pill label={perfil.activo ? 'Colaborador activo' : 'Inactivo en la tienda'} tono={perfil.activo ? 'ok' : ''} />
@@ -120,10 +127,10 @@ export default function MiTienda() {
       </FadeIn>
 
       {pendPago || pendEntrega || noLeidos ? (
-        <View style={d.todo}>
-          {pendPago ? <PressScale style={d.todoCard} accessibilityLabel={`${pendPago} pedidos pendientes de pago`} onPress={() => router.push('/mi-tienda/pedidos' as Href)}><Text style={d.todoNum}>{pendPago}</Text><Text style={type.footnote}>Pendientes de pago</Text></PressScale> : null}
-          {pendEntrega ? <PressScale style={d.todoCard} accessibilityLabel={`${pendEntrega} pedidos pendientes de entrega`} onPress={() => router.push('/mi-tienda/pedidos' as Href)}><Text style={d.todoNum}>{pendEntrega}</Text><Text style={type.footnote}>Por entregar</Text></PressScale> : null}
-          {noLeidos ? <View style={d.todoCard}><Text style={d.todoNum}>{noLeidos}</Text><Text style={type.footnote}>Avisos nuevos</Text></View> : null}
+        <View style={[d.todo, apilar && { flexDirection: 'column' }]} onLayout={(e) => setFilaW(e.nativeEvent.layout.width)}>
+          {pendPago ? <View style={celda}><PressScale style={d.todoCard} accessibilityLabel={`${pendPago} pedidos pendientes de pago`} onPress={() => router.push('/mi-tienda/pedidos' as Href)}><Text style={d.todoNum} maxFontSizeMultiplier={ESCALA.titulo}>{pendPago}</Text><Text style={type.footnote}>Pendientes de pago</Text></PressScale></View> : null}
+          {pendEntrega ? <View style={celda}><PressScale style={d.todoCard} accessibilityLabel={`${pendEntrega} pedidos pendientes de entrega`} onPress={() => router.push('/mi-tienda/pedidos' as Href)}><Text style={d.todoNum} maxFontSizeMultiplier={ESCALA.titulo}>{pendEntrega}</Text><Text style={type.footnote}>Por entregar</Text></PressScale></View> : null}
+          {noLeidos ? <View style={celda}><View style={d.todoCard}><Text style={d.todoNum} maxFontSizeMultiplier={ESCALA.titulo}>{noLeidos}</Text><Text style={type.footnote}>Avisos nuevos</Text></View></View> : null}
         </View>) : null}
 
       <SectionHeader title="Actividad" />
@@ -180,7 +187,9 @@ const d = StyleSheet.create({
   avatar: { width: 56, height: 56, borderRadius: 18, backgroundColor: T.terracotta, alignItems: 'center', justifyContent: 'center' },
   avatarText: { color: T.white, fontSize: 20, fontWeight: '700', letterSpacing: 0.5 },
   todo: { flexDirection: 'row', gap: 10 },
-  todoCard: { flex: 1, backgroundColor: T.white, borderRadius: R.md, borderWidth: StyleSheet.hairlineWidth, borderColor: T.line, borderLeftWidth: 3, borderLeftColor: T.salmon, padding: 12, gap: 2 },
+  // Celdas del mismo ancho (también en iPhone SE); la tarjeta ocupa toda la celda para que las tres midan igual.
+  todoCell: { flexGrow: 1, flexShrink: 1, flexBasis: 0 },
+  todoCard: { flexGrow: 1, minHeight: 88, backgroundColor: T.white, borderRadius: R.md, borderWidth: StyleSheet.hairlineWidth, borderColor: T.line, borderLeftWidth: 3, borderLeftColor: T.salmon, padding: 12, gap: 2 },
   todoNum: { fontSize: 22, fontWeight: '700', color: T.charcoal, fontVariant: ['tabular-nums'] },
   apRow: { flexDirection: 'row', gap: 12 },
   apVal: { fontSize: 17, fontWeight: '700', color: T.charcoal, fontVariant: ['tabular-nums'], marginTop: 2 },
