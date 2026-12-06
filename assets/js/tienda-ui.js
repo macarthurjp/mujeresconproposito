@@ -252,7 +252,7 @@
     return { close, overlay };
   }
   /** Confirmación de acciones sensibles, con campos opcionales. Devuelve null si se cancela. */
-  function ask({ title, text, note, confirmLabel, danger, fields = [], validate: validateExtra }) {
+  function ask({ title, text, note, confirmLabel, cancelLabel = "Cancelar", danger, fields = [], validate: validateExtra }) {
     return new Promise((resolve) => {
       const inputs = fields.map((f) => {
         const input = f.type === "textarea" ? el("textarea", { rows: "3", maxlength: f.max || 300 })
@@ -265,7 +265,7 @@
       });
       const err = el("p", { class: "t-error", hidden: true, role: "alert" });
       const ok = el("button", { class: `ta-btn${danger ? " danger" : ""}`, type: "button", text: confirmLabel || "Confirmar" });
-      const cancel = el("button", { class: "ta-btn ghost", type: "button", text: "Cancelar" });
+      const cancel = el("button", { class: "ta-btn ghost", type: "button", text: cancelLabel });   // «Volver» cuando la acción misma es «Cancelar …»
       let answer = null;
       const nota = note ? el("aside", { class: `ta-dialog-note${note.tone ? ` ${note.tone}` : ""}`, "aria-label": note.title || "Información" }, [
         el("span", { class: "ta-dialog-note-icon", "aria-hidden": "true", text: note.icon || "i" }),

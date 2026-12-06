@@ -69,7 +69,7 @@
     const err = el("p", { class: "t-error", role: "alert", hidden: true });
     box.replaceChildren(el("h1", { text: "Invitación de MCP930" }),
       el("p", {}, ["MCP930 te invita a gestionar ", el("strong", { text: inv.colaborador }), ` (${inv.codigo}) en Mi Tienda Solidaria.`]),
-      el("p", { class: "muted", text: inv.vigente ? `Válida hasta el ${fmtDate(inv.expira_at)}. Solo se puede usar una vez.` : "Esta invitación caducó. Pide a MCP930 una nueva." }),
+      el("p", { class: "muted", text: inv.vigente ? `Válida hasta el ${fmtDate(inv.expira_at).replace(/\.$/, "")}. Solo se puede usar una vez.` : "Esta invitación caducó. Pide a MCP930 una nueva." }),
       el("ul", { class: "mt-list" }, [el("li", { text: "Verás y gestionarás solo tus artículos, pedidos, ventas, aportes y perfil." }),
         el("li", { text: "Los cambios de contenido y los datos sensibles los revisa MCP930 antes de publicarse." }),
         el("li", { text: "El ITBIS y el porcentaje de aporte solidario los fija MCP930 en tu acuerdo." })]), err,

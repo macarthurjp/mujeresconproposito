@@ -704,7 +704,7 @@
         const r = await ask({ title: "Marcar entregada", text: `La orden ${o.numero} pasará a «Entregada».`, confirmLabel: "Entregada" }); if (!r) return false; await call("tienda_entregar_orden", { p_orden: id });
       });
       if (can("store_orders", "cancel") && !["cancelada", "expirada"].includes(o.estado) && o.estado_pago === "pendiente") act("Cancelar orden", async () => {
-        const r = await ask({ title: "Cancelar orden", text: "Se liberan las existencias reservadas. No se puede deshacer.", confirmLabel: "Cancelar orden", danger: true, fields: [{ key: "motivo", label: "Motivo", type: "textarea", required: true }] });
+        const r = await ask({ title: "Cancelar orden", cancelLabel: "Volver", text: "Se liberan las existencias reservadas. No se puede deshacer.", confirmLabel: "Cancelar orden", danger: true, fields: [{ key: "motivo", label: "Motivo", type: "textarea", required: true }] });
         if (!r) return false; await call("tienda_cancelar_orden", { p_orden: id, p_motivo: r.motivo });
       }, "danger");
       if (finCan("refund") && o.estado_pago === "pagado") act("Reembolsar", async () => {
@@ -771,7 +771,7 @@
       await call("tienda_op_entregar", { p_operacion: s.id });
     });
     if (can("store_orders", "cancel") && viva && s.estado_pago === "pendiente") btn("Cancelar operación", async () => {
-      const r = await ask({ title: "Cancelar operación", text: `Se liberan las existencias reservadas de ${nombre}. Las demás operaciones del pedido no cambian. No se puede deshacer.`, confirmLabel: "Cancelar operación", danger: true, fields: [{ key: "motivo", label: "Motivo", type: "textarea", required: true }] });
+      const r = await ask({ title: "Cancelar operación", cancelLabel: "Volver", text: `Se liberan las existencias reservadas de ${nombre}. Las demás operaciones del pedido no cambian. No se puede deshacer.`, confirmLabel: "Cancelar operación", danger: true, fields: [{ key: "motivo", label: "Motivo", type: "textarea", required: true }] });
       if (!r) return false; await call("tienda_op_cancelar", { p_operacion: s.id, p_motivo: r.motivo });
     }, "danger");
     if (finCan("refund") && pagada) btn("Reembolsar", () => openRefund(s, lineas), "danger");

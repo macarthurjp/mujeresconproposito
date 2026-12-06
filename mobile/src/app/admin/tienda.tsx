@@ -37,10 +37,10 @@ const msg = (e: unknown) => (e instanceof Error ? e.message : (e as { message?: 
 
 /** Diálogo con campos (Alert.prompt solo existe en iOS). Devuelve null si se cancela. */
 function useAsk() {
-  const [dlg, setDlg] = useState<null | { title: string; text?: string; confirm: string; danger?: boolean; fields: { key: string; label: string; required?: boolean; multiline?: boolean; value?: string; toggle?: boolean }[]; resolve: (v: Record<string, string | boolean> | null) => void }>(null);
+  const [dlg, setDlg] = useState<null | { title: string; text?: string; confirm: string; cancel?: string; danger?: boolean; fields: { key: string; label: string; required?: boolean; multiline?: boolean; value?: string; toggle?: boolean }[]; resolve: (v: Record<string, string | boolean> | null) => void }>(null);
   const [vals, setVals] = useState<Record<string, string | boolean>>({});
   const [err, setErr] = useState('');
-  const ask = useCallback((o: { title: string; text?: string; confirm: string; danger?: boolean; fields?: { key: string; label: string; required?: boolean; multiline?: boolean; value?: string; toggle?: boolean }[] }) => new Promise<Record<string, string | boolean> | null>((resolve) => {
+  const ask = useCallback((o: { title: string; text?: string; confirm: string; cancel?: string; danger?: boolean; fields?: { key: string; label: string; required?: boolean; multiline?: boolean; value?: string; toggle?: boolean }[] }) => new Promise<Record<string, string | boolean> | null>((resolve) => {
     const fields = o.fields ?? [];
     setVals(Object.fromEntries(fields.map((f) => [f.key, f.toggle ? false : f.value ?? '']))); setErr('');
     setDlg({ ...o, fields, resolve });
@@ -57,7 +57,7 @@ function useAsk() {
           <View key={f.key}><Text style={s.label}>{f.label}</Text><TextInput style={[s.input, f.multiline && { height: 80, textAlignVertical: 'top' }]} multiline={f.multiline} value={String(vals[f.key] ?? '')} onChangeText={(v) => setVals((p) => ({ ...p, [f.key]: v }))} accessibilityLabel={f.label} /></View>))}
         {err ? <Text style={s.err} accessibilityRole="alert">{err}</Text> : null}
         <View style={s.rowEnd}>
-          <Pressable accessibilityRole="button" onPress={() => close(null)} style={s.btnGhost}><Text style={s.btnGhostText}>Cancelar</Text></Pressable>
+          <Pressable accessibilityRole="button" onPress={() => close(null)} style={s.btnGhost}><Text style={s.btnGhostText}>{dlg?.cancel ?? 'Cancelar'}</Text></Pressable>
           <Pressable accessibilityRole="button" onPress={() => {
             const missing = dlg?.fields.find((f) => f.required && !String(vals[f.key] ?? '').trim());
             if (missing) return setErr(`${missing.label}: campo obligatorio.`);
@@ -293,7 +293,7 @@ function Ordenes({ cfg, can, ask, guard, must }: Ctx & { cfg: Cfg | null }) {
                       {whatsappVendedor(op.vendedor_contacto?.telefono, op.referencia) ? <Button label="WhatsApp al colaborador" icon="logo-whatsapp" variant="ghost" onPress={() => abrirWhatsapp(whatsappVendedor(op.vendedor_contacto?.telefono, op.referencia))} /> : null}
                       {can('store_finance', 'refund') && ['pagado', 'reembolsado_parcial'].includes(op.estado_pago) ? <Button label="Reembolso total" variant="ghost" onPress={() => void reembolsar(op)} /> : null}
                       {a.cancelar ? <Button label="Cancelar esta parte" variant="ghost" onPress={() => void (async () => {
-                    const r = await ask({ title: 'Cancelar operación', text: `Se liberan las existencias reservadas de ${nombre}. Las demás partes del pedido no cambian.`, confirm: 'Cancelar', danger: true, fields: [{ key: 'motivo', label: 'Motivo', required: true, multiline: true }] });
+                    const r = await ask({ title: 'Cancelar operación', cancel: 'Volver', text: `Se liberan las existencias reservadas de ${nombre}. Las demás partes del pedido no cambian.`, confirm: 'Cancelar', danger: true, fields: [{ key: 'motivo', label: 'Motivo', required: true, multiline: true }] });
                     if (r) await call('tienda_op_cancelar', { p_operacion: op.id, p_motivo: r.motivo });
                   })()} /> : null}
                     </View>
@@ -324,7 +324,7 @@ function Ordenes({ cfg, can, ask, guard, must }: Ctx & { cfg: Cfg | null }) {
               })()} /> : null}
                 <Button label="Compartir PDF" icon="document-outline" variant="ghost" onPress={() => void guard(async () => { await shareOrderPdf(detail, cfg, true); })} />
                 {!ops.length && acc?.cancelar ? <Button label="Cancelar orden" variant="ghost" onPress={() => void (async () => {
-                const r = await ask({ title: 'Cancelar orden', text: 'Se liberan las existencias reservadas. No se puede deshacer.', confirm: 'Cancelar orden', danger: true, fields: [{ key: 'motivo', label: 'Motivo', required: true, multiline: true }] });
+                const r = await ask({ title: 'Cancelar orden', cancel: 'Volver', text: 'Se liberan las existencias reservadas. No se puede deshacer.', confirm: 'Cancelar orden', danger: true, fields: [{ key: 'motivo', label: 'Motivo', required: true, multiline: true }] });
                 if (r) await call('tienda_cancelar_orden', { p_orden: detail.id, p_motivo: r.motivo });
               })()} /> : null}
               </View>
