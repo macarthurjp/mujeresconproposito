@@ -30,16 +30,28 @@ Documento de continuidad. Producción **NO-GO**. DR-10 abierto. No contiene cred
 - Auditoría: correcciones web de accesibilidad y rendimiento; corrección de imágenes del catálogo Demo (respaldo previo incluido).
 - Último cambio: botón de acceso de colaboradoras en la cabecera de la tienda web (`795c7b3`), igual que en la app.
 
-## Estado pendiente (sin avance desde el informe de auditoría)
+## Avance 2026-12-06
 
-- Validación autenticada de la administración web.
-- Validación del portal de la colaboradora.
+- Tras el reinicio, Docker no arrancó solo: se abrió Docker Desktop y los contenedores volvieron (datos intactos: 25 / 9 / 23).
+  **`supabase_edge_runtime_mcp930-demo` tiene política de reinicio `no`**: hay que arrancarlo a mano (`docker start supabase_edge_runtime_mcp930-demo`);
+  sin él no se pueden enviar pedidos (`submit-store-order`) ni avisos de la tienda.
+- Recorrido autenticado de la web (demo privada por Tailscale) con las 7 cuentas de personal y las 2 colaboradoras, en escritorio (1280) y móvil (390):
+  todas las pestañas cargan, sin errores de JavaScript ni respuestas HTTP de error; cada rol ve solo sus pestañas; una colaboradora que abre la
+  administración se redirige a su portal. Solo navegación (sin acciones que cambien datos).
+- Defectos encontrados y corregidos (`7391899`): «nullnull» en Perfil del portal; códigos técnicos de permisos en Configuración; etiquetas
+  «vendedores» en el catálogo de permisos (migración `20261219100000`, solo Demo); desbordamiento de 36 px de Configuración en móvil.
+- Web: 98 pruebas PASS (78 omitidas: requieren backend real); harness de base de datos 88/88.
+
+## Estado pendiente
+
+- Administración web y portal: falta ejercitar las **acciones** (crear/editar artículo, aprobar, cambiar estado de pedido, liquidaciones)
+  sobre la Demo; la navegación por rol ya está validada.
 - Validación funcional completa de iOS (carrito/checkout, autenticación, paneles, notificaciones, accesibilidad).
 - Android: **BLOQUEADO** por almacenamiento. Libre 16 GiB, requerido 25 GiB, déficit 9 GiB (recomendado +12 GiB). No se liberó espacio.
 - Validación contable DR-10.
 - Aceptación final del propietario.
 - Autorización de publicación.
-- Migraciones `20261217100000` y `20261218100000`: pendientes de aplicar a la base validada (RC8 sigue en `20261216100000`, intacta).
+- Migraciones `20261217100000`, `20261218100000` y `20261219100000`: pendientes de aplicar a la base validada (RC8 sigue en `20261216100000`, intacta).
 - Imágenes aprobadas para 3 artículos Demo (juego de pulseras, taza de viaje, polo).
 - Opcional: subtítulo cortado del menú móvil en iPhone SE.
 
@@ -49,7 +61,7 @@ La auditoría integral **no está completada ni certificada**.
 
 | Servicio | Puerto / URL | Arranque | ¿Sobrevive al cerrar VS Code? |
 |---|---|---|---|
-| Supabase Demo | `127.0.0.1:59321` | Docker (`unless-stopped`) | Sí |
+| Supabase Demo | `127.0.0.1:59321` | Docker (`unless-stopped`; edge runtime NO: arrancar a mano) | Sí |
 | RC8 protegida (no tocar) | `127.0.0.1:58321` | Docker (`unless-stopped`) | Sí |
 | Web demo privada (usada por TestFlight) | `127.0.0.1:4190` → `https://mcs-macbook-pro.tail3b2c0f.ts.net:8443` | `~/mcp930-demo/web/servidor-web-demo.js` (proceso independiente) | Sí (no sobrevive a un reinicio del Mac) |
 | API demo para TestFlight | `https://mcs-macbook-pro.tail3b2c0f.ts.net` → 59321 | `tailscale serve` (persistente) | Sí |
