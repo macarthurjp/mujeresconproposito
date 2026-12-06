@@ -18,7 +18,7 @@
 > - Para probar: el Mac encendido con la demo y Tailscale; el iPhone con Tailscale conectado. Sin el Mac, la app muestra errores de conexión.
 > - **Migraciones pendientes para la base validada (aplicadas SOLO a la demo y a clones):** `20261217100000_tienda_aviso_pedido_importe`
 >   (M4, total del aviso «Nuevo pedido») y `20261218100000_tienda_aviso_porcentaje` (avisos de aporte «18 %» en vez de «18. %»; prueba M5-02,
->   falla sin la migración y pasa con ella) y `20261219100000_tienda_permisos_etiquetas` (etiquetas de permisos «colaboradores», nunca «vendedores»; prueba M6-01). Van juntas y en orden tras `20261216100000`.
+>   falla sin la migración y pasa con ella) `20261219100000_tienda_permisos_etiquetas` (etiquetas «colaboradores»; prueba M6-01) y `20261220100000_tienda_cola_avisos_colaborador` (la colaboradora puede procesar la cola de avisos; prueba M6-02). Van juntas y en orden tras `20261216100000`.
 
 > **M5 · ACEPTACIÓN VISUAL DEFINITIVA DEL REDISEÑO MÓVIL (propietario, 2026-12-05): 31/31 criterios aprobados (100 %), ninguna pantalla rechazada, ninguna observación. Diseño CONGELADO: no rediseñar ni reinterpretar las decisiones visuales aprobadas.**
 > - **Alcance aprobado:** inicio y marca, navegación Liquid Glass, animaciones, colores y tipografía, login, perfil y configuración,

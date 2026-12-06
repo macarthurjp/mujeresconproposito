@@ -42,16 +42,30 @@ Documento de continuidad. Producción **NO-GO**. DR-10 abierto. No contiene cred
   «vendedores» en el catálogo de permisos (migración `20261219100000`, solo Demo); desbordamiento de 36 px de Configuración en móvil.
 - Web: 98 pruebas PASS (78 omitidas: requieren backend real); harness de base de datos 88/88.
 
+### Recorrido de acciones en la Demo (2026-12-06, tarde)
+
+Copia previa de la Demo: `~/MCP930-respaldos-tienda/20261206-1801-demo-antes-acciones/` (RESTAURAR.md dentro).
+Ciclo completo por la web privada, sin errores de JavaScript ni HTTP (salvo el 401 corregido):
+colaboradora crea «Vela aromática DEMO-ACC» con foto y pide publicación → Catálogo aprueba con aporte 15 % → comprador
+(móvil) pide 2 velas + 1 gorra: MCP-2026-000024, RD$ 1,982.40, aporte RD$ 291.00 → Pedidos: en proceso, pago confirmado,
+entregada (existencias descontadas, reservas liberadas) → colaboradora: avisos, detalle y PDF → Tesorería prepara
+LIQ-V0001-000007 → quien la preparó NO puede validarla (doble validación OK) → otra persona valida → cobro con
+justificante → validación del cobro por otra persona → liquidación cerrada.
+Defectos corregidos (`1226df7`, OTA testflight `ab20625d`): «Ver pedido» desde un aviso no abría el pedido (web y app);
+la colaboradora no podía procesar la cola de avisos (migración `20261220100000`, solo Demo); PDF de 6 MB y contacto
+repetido; «Parcialmente conciliada» con todo cobrado → «Cobrada · lista para cerrar».
+La Demo queda con estos datos de prueba (26 artículos publicados, 24 órdenes, LIQ-V0001-000007 cerrada).
+
 ## Estado pendiente
 
-- Administración web y portal: falta ejercitar las **acciones** (crear/editar artículo, aprobar, cambiar estado de pedido, liquidaciones)
-  sobre la Demo; la navegación por rol ya está validada.
+- Administración web y portal: navegación por rol y ciclo principal de acciones validados en la Demo. Sin ejercitar todavía:
+  rechazos (artículo, cobro), cancelaciones, reembolsos, prórrogas, invitaciones de colaboradoras y edición de configuración.
 - Validación funcional completa de iOS (carrito/checkout, autenticación, paneles, notificaciones, accesibilidad).
 - Android: **BLOQUEADO** por almacenamiento. Libre 16 GiB, requerido 25 GiB, déficit 9 GiB (recomendado +12 GiB). No se liberó espacio.
 - Validación contable DR-10.
 - Aceptación final del propietario.
 - Autorización de publicación.
-- Migraciones `20261217100000`, `20261218100000` y `20261219100000`: pendientes de aplicar a la base validada (RC8 sigue en `20261216100000`, intacta).
+- Migraciones `20261217100000` a `20261220100000` (4): pendientes de aplicar a la base validada (RC8 sigue en `20261216100000`, intacta).
 - Imágenes aprobadas para 3 artículos Demo (juego de pulseras, taza de viaje, polo).
 - Opcional: subtítulo cortado del menú móvil en iPhone SE.
 
