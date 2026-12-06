@@ -101,3 +101,12 @@ def _():
         ("db", "select public.tienda_pct_texto(18) || '|' || public.tienda_pct_texto(18.5) || '|' || public.tienda_pct_texto(12.25) || '|' || public.tienda_pct_texto(0.5)", ("val", "18|18.5|12.25|0.5")),
         ("SA", f"select aporte_pct from tienda_articulos where id = '{ART_ID}'", ("val", "18.00")),     # el porcentaje guardado no cambia de valor
     ])
+
+
+@test("M6-01  Catálogo de permisos: ninguna etiqueta visible dice «vendedor» (terminología «colaborador»)")
+def _():
+    return run_scenario(BASE + [
+        ("db", "select count(*) from admin_permission_catalog where label ~* 'vendedor'", ("val", "0")),
+        ("db", "select label from admin_permission_catalog where permission_key = 'store_vendors.view'", ("val", "Consultar colaboradores")),
+        ("db", "select count(*) from admin_permission_catalog where permission_key like 'store\\_%'", ("val", "25")),   # solo cambia el texto
+    ])

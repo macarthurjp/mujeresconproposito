@@ -457,3 +457,11 @@ h3.ta-h3 { font-size:17px; font-weight:700; margin:28px 0 10px; }
 /* Ficha del colaborador (administración): flor de marca de agua en la cabecera con color */
 .ta-vendor-profile-hero { position:relative; overflow:hidden; isolation:isolate; }
 .ta-vendor-profile-hero::after { content:""; position:absolute; z-index:-1; right:-30px; bottom:-56px; width:150px; height:240px; background:url("../../brand/icono/flor-vino.svg") center/contain no-repeat; opacity:.08; transform:rotate(-14deg); pointer-events:none; }
+.mt-evento-permiso { display:block; margin-top:3px; font-size:12.5px; line-height:1.35; }
+/* Parámetros de la tienda en móvil: etiqueta sobre el valor (la columna fija de 180 px desbordaba 36 px a 390 px de ancho). */
+@media (max-width:560px) {
+  .ta-resumen .ta-kv { grid-template-columns:minmax(0,1fr); gap:2px 0; }
+  .ta-resumen .ta-kv dt { font-size:13px; margin-top:10px; }
+  .ta-resumen .ta-kv dt:first-of-type { margin-top:0; }
+  .ta-resumen .ta-kv dd { min-width:0; }
+}

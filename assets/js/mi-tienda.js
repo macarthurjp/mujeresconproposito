@@ -113,7 +113,7 @@
     $("panel").replaceChildren(el("p", { class: "muted", text: "Cargando…" }));
     Promise.resolve().then(render).catch((e) => { $("panel").replaceChildren(el("div", { class: "t-empty" }, [el("h2", { text: "No se pudo cargar" }), el("p", { text: e.message })])); });
   }
-  const pintar = (turno, ...nodos) => { if (turno !== state.turno) return false; $("panel").replaceChildren(...nodos); return true; };
+  const pintar = (turno, ...nodos) => { if (turno !== state.turno) return false; $("panel").replaceChildren(...nodos.filter((n) => n != null && n !== false)); return true; };   // un nodo opcional ausente (null) se escribiría como el texto «null»
   const head = (titulo, texto, acciones) => el("div", { class: "ta-head" }, [el("div", {}, [el("h2", { text: titulo }), texto ? el("p", { text: texto }) : null]), acciones ? el("div", { class: "acts" }, acciones) : null]);
   const kpi = (label, value, hint, cls) => el("div", { class: `ta-stat${cls ? ` ${cls}` : ""}` }, [el("span", { text: label }), el("strong", { text: value }), hint ? el("small", { text: hint }) : null]);
 

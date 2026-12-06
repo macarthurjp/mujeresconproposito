@@ -92,7 +92,7 @@
   // ---------- campos reutilizables ----------
   // Turno de pintado: cada render toma un turno; si al terminar ya empezó otro (cambio de pestaña o recarga más reciente), no
   // pinta. Antes, un informe lento que terminaba tras pasar a «Órdenes» sobrescribía esa pestaña con datos de otra (RC6).
-  const pintar = (turno, ...nodos) => { if (turno !== state.turno) return false; $("panel").replaceChildren(...nodos); return true; };
+  const pintar = (turno, ...nodos) => { if (turno !== state.turno) return false; $("panel").replaceChildren(...nodos.filter((n) => n != null && n !== false)); return true; };   // un nodo opcional ausente (null) se escribiría como el texto «null»
   function field(label, input, hint) { return el("label", { class: "ta-field" }, [label, input, hint ? el("span", { class: "muted", style: "font-weight:400", text: hint }) : null]); }
   function pill(text, cls) { return el("span", { class: `pill ${cls || ""}`, text }); }
   const ESTADO_ART = { borrador: ["Borrador", "warn"], publicado: ["Publicado", "ok"], agotado: ["Agotado", "bad"], desactivado: ["Desactivado", ""] };
@@ -1665,9 +1665,12 @@
       const draw = async () => {
         const d = (await must(client().rpc("tienda_destinatarios_eventos"))) || {};
         const usuarios = d.usuarios || [];
+        // Nombre legible del permiso (catálogo central, como la app); la clave técnica solo si el catálogo no responde.
+        if (!state.permEtiquetas) { try { state.permEtiquetas = Object.fromEntries(((await must(client().from("admin_permission_catalog").select("permission_key,label"))) || []).map((c) => [c.permission_key, c.label])); } catch (_) { state.permEtiquetas = {}; } }
+        const permiso = (k) => state.permEtiquetas[k] || k;
         box.replaceChildren(...(d.eventos || []).map((ev) => {
           const rs = (d.destinatarios || []).filter((r) => r.evento === ev.evento);
-          return el("section", { class: "ta-cat-card mt-evento" }, [el("div", { class: "mt-evento-head" }, [el("div", {}, [el("strong", { text: ev.etiqueta }), el("small", { class: "muted", text: ` · requiere ${ev.permiso}` })]),
+          return el("section", { class: "ta-cat-card mt-evento" }, [el("div", { class: "mt-evento-head" }, [el("div", {}, [el("strong", { text: ev.etiqueta }), el("small", { class: "muted mt-evento-permiso", text: `Requiere: ${permiso(ev.permiso)}` })]),
             el("button", { class: "ta-btn small soft", type: "button", text: "+ Añadir", onclick: () => run(async () => {
               const r = await ask({ title: `Añadir destinatario · ${ev.etiqueta}`, confirmLabel: "Añadir", fields: [
                 { key: "u", type: "select", label: "Usuario de MCP930", options: [["", "— Correo externo —"], ...usuarios.map((u) => [u.user_id, `${u.nombre || u.email} · ${u.email}`])] },
