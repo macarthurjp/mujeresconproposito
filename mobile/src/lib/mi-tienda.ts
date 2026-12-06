@@ -14,10 +14,12 @@ export type OperacionPortal = {
   colab_pago_declarado_at: string | null; colab_entrega_declarada_at: string | null; colab_cancelacion_solicitada_at: string | null; colab_reembolso_solicitado_at: string | null; colab_nota: string | null;
   comprador: { nombre: string; apellido: string; telefono: string; whatsapp: boolean; email: string | null };
   liquidacion: { numero: string; estado: string } | null;
-  lineas: { nombre: string; sku: string; talla: string; color: string; cantidad: number; precio_unitario?: number; descuento?: number; itbis?: number; total: number; aporte_pct: number; aporte: number }[] | null;
+  lineas: { id?: string; cantidad_reembolsada?: number; nombre: string; sku: string; talla: string; color: string; cantidad: number; precio_unitario?: number; descuento?: number; itbis?: number; total: number; aporte_pct: number; aporte: number }[] | null;
+  reembolsado?: number;
+  reembolsos?: { fecha: string; total: number; aporte: number; aporte_ya_liquidado: boolean; motivo: string; referencia: string | null }[] | null;
 };
 export type LiquidacionPortal = {
-  id: string; numero: string; estado: string; aporte_neto: number; preparada_at: string; saldo: { pendiente?: number } | null; operaciones: string[] | null;
+  id: string; numero: string; estado: string; aporte_neto: number; aporte_bruto?: number; ajustes_aplicados?: number; preparada_at: string; saldo: { pendiente?: number } | null; operaciones: string[] | null;
   declarados: { id: string; fecha: string; importe: number; referencia: string | null; estado: string; motivo: string | null }[] | null;
 };
 
@@ -76,8 +78,26 @@ export function declaracionesPosibles(o: OperacionPortal): ('pago' | 'entrega' |
   if (o.estado_pago === 'pendiente' && !o.colab_pago_declarado_at) r.push('pago');
   if (o.estado !== 'entregada' && !o.colab_entrega_declarada_at) r.push('entrega');
   if (o.estado_pago === 'pendiente' && !o.colab_cancelacion_solicitada_at) r.push('cancelacion');
-  if ((o.estado_pago === 'pagado' || o.estado_pago === 'reembolsado_parcial') && !o.colab_reembolso_solicitado_at) r.push('reembolso');
-  return r;
+  return r;   // El reembolso ya no se «solicita»: la colaboradora lo registra (ver lineasReembolsables).
+}
+
+/** Regla 2026-12-06: la colaboradora devuelve el dinero y registra el reembolso. Líneas con unidades aún sin reembolsar. */
+export function lineasReembolsables(o: OperacionPortal) {
+  if (o.estado_pago !== 'pagado' && o.estado_pago !== 'reembolsado_parcial') return [];
+  return (o.lineas ?? []).filter((l) => !!l.id && Number(l.cantidad) - Number(l.cantidad_reembolsada ?? 0) > 0)
+    .map((l) => ({ id: l.id as string, nombre: l.nombre, disponibles: Number(l.cantidad) - Number(l.cantidad_reembolsada ?? 0) }));
+}
+
+/** Valida el formulario de reembolso y devuelve las líneas para tienda_portal_reembolsar, o un mensaje de error. */
+export function prepararReembolso(o: OperacionPortal, unidades: Record<string, string>, reponer: boolean, motivo: string, referencia: string)
+  : { error: string } | { lineas: { linea_id: string; cantidad: number; tratamiento: 'devolucion_reponer' | 'sin_devolucion' }[] } {
+  const ls = lineasReembolsables(o);
+  const sel = ls.map((l) => ({ l, n: Number((unidades[l.id] ?? '0').trim() || '0') }));
+  if (sel.some(({ l, n }) => !Number.isInteger(n) || n < 0 || n > l.disponibles)) return { error: 'Revisa las unidades: enteros entre 0 y el máximo indicado.' };
+  if (!sel.some(({ n }) => n > 0)) return { error: 'Indica al menos una unidad reembolsada.' };
+  if (motivo.trim().length < 10) return { error: 'Explica el motivo (mínimo 10 caracteres).' };
+  if (referencia.trim().length < 3) return { error: 'Indica cómo devolviste el dinero (transferencia, efectivo, referencia…).' };
+  return { lineas: sel.filter(({ n }) => n > 0).map(({ l, n }) => ({ linea_id: l.id, cantidad: n, tratamiento: reponer ? 'devolucion_reponer' : 'sin_devolucion' })) };
 }
 
 export type FormArticuloPortal = { nombre: string; descripcion: string; categoria_id: string; precio: string; descuento_pct: string };

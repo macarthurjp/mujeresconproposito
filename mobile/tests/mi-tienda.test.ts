@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { accionesArticulo, cambiosPerfil, datosArticulo, declaracionesPosibles, enFiltro, informePortalCsv, ordenPdfDeOperacion, validarArticuloPortal, type LiquidacionPortal, type OperacionPortal } from '../src/lib/mi-tienda.ts';
+import { accionesArticulo, cambiosPerfil, datosArticulo, declaracionesPosibles, enFiltro, informePortalCsv, lineasReembolsables, prepararReembolso, ordenPdfDeOperacion, validarArticuloPortal, type LiquidacionPortal, type OperacionPortal } from '../src/lib/mi-tienda.ts';
 
 test('Mi Tienda: informe CSV incluye solo datos portal y neutraliza fórmulas', () => {
   const ops = [{ referencia: 'R-1', pedido: 'P-1', fecha: '2026-12-04', estado: 'entregada', estado_pago: 'pagado',
@@ -32,9 +32,23 @@ test('Mi Tienda: filtros de pedidos y avisos operativos permitidos', () => {
   assert.ok(enFiltro(OP({ estado: 'expirada' }), 'cancelados'));
   assert.ok(!enFiltro(OP({ estado: 'cancelada' }), 'pago'));
   assert.deepEqual(declaracionesPosibles(OP({})), ['pago', 'entrega', 'cancelacion']);
-  assert.deepEqual(declaracionesPosibles(OP({ estado_pago: 'pagado' })), ['entrega', 'reembolso']);
+  assert.deepEqual(declaracionesPosibles(OP({ estado_pago: 'pagado' })), ['entrega']);   // el reembolso se registra, no se solicita
   assert.deepEqual(declaracionesPosibles(OP({ colab_pago_declarado_at: 'x' })), ['entrega', 'cancelacion']);   // no se repite
   assert.deepEqual(declaracionesPosibles(OP({ estado: 'cancelada' })), []);
+});
+
+test('Mi Tienda: reembolso registrado por la colaboradora (regla 2026-12-06)', () => {
+  const L = (id: string, cantidad: number, cantidad_reembolsada = 0) => ({ id, cantidad, cantidad_reembolsada, nombre: `Art ${id}`, sku: '', talla: '', color: '', total: 100, aporte_pct: 20, aporte: 20 });
+  const o = OP({ estado_pago: 'reembolsado_parcial', lineas: [L('a', 2, 1), L('b', 1, 1), L('c', 3)] });
+  assert.deepEqual(lineasReembolsables(o).map((l) => [l.id, l.disponibles]), [['a', 1], ['c', 3]]);   // «b» ya está reembolsada
+  assert.deepEqual(lineasReembolsables(OP({ lineas: [L('a', 1)] })), []);                              // sin pago confirmado: nada
+  const ok = prepararReembolso(o, { a: '1', c: '0' }, true, 'La clienta devolvió el artículo', 'Transferencia 123');
+  assert.deepEqual(ok, { lineas: [{ linea_id: 'a', cantidad: 1, tratamiento: 'devolucion_reponer' }] });
+  assert.match((prepararReembolso(o, { a: '2' }, false, 'Motivo suficiente', 'Efectivo') as { error: string }).error, /máximo/);
+  assert.match((prepararReembolso(o, { a: '1.5' }, false, 'Motivo suficiente', 'Efectivo') as { error: string }).error, /enteros/);
+  assert.match((prepararReembolso(o, {}, false, 'Motivo suficiente', 'Efectivo') as { error: string }).error, /al menos una/);
+  assert.match((prepararReembolso(o, { c: '1' }, false, 'Corto', 'Efectivo') as { error: string }).error, /10 caracteres/);
+  assert.match((prepararReembolso(o, { c: '1' }, false, 'Motivo suficiente', ' ') as { error: string }).error, /devolviste/);
 });
 
 test('Mi Tienda: validación del artículo y datos sin ITBIS ni aporte', () => {

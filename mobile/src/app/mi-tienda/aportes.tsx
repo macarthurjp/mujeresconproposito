@@ -79,10 +79,12 @@ export default function Aportes() {
     <ScrollView contentContainerStyle={m.page} refreshControl={<RefreshControl refreshing={false} onRefresh={() => void cargar()} tintColor={C.wine} />} keyboardShouldPersistTaps="handled">
       <Nota>El aporte solidario se calcula sobre la venta neta (sin ITBIS) y es exigible con el pedido pagado y entregado.</Nota>
       <View style={m.kpis}><Kpi label="Generado" value={money(res.aporte_generado ?? 0)} /><Kpi label="Exigible" value={money(res.aporte_exigible ?? 0)} /><Kpi label="Recibido" value={money(res.aporte_recibido ?? 0)} /><Kpi label="Pendiente" value={money(res.aporte_pendiente ?? 0)} fuerte /></View>
+      {Number(res.creditos ?? 0) > 0 ? <Nota>Tienes {money(Number(res.creditos))} de crédito a tu favor (aporte ya pagado de ventas que reembolsaste). Se descuenta de tu próxima liquidación.</Nota> : null}
       <Text style={m.h3}>Liquidaciones</Text>
       <Button label={exportando ? 'Preparando informe…' : 'Descargar informe propio (CSV)'} icon="download-outline" onPress={() => { if (!exportando) void descargarInforme(); }} />
       {liqs.length ? liqs.map((l) => <View key={l.id} style={m.card}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Text style={[m.filaTit, { flex: 1 }]}>{l.numero}</Text><Pill label={ESTADO_LIQ[l.estado] ?? l.estado} tono={TONO[l.estado]} /></View>
+        {Number(l.ajustes_aplicados ?? 0) > 0 ? <Text style={m.muted}>Aporte {money(Number(l.aporte_bruto ?? 0))} − crédito a tu favor descontado {money(Number(l.ajustes_aplicados))}</Text> : null}
         <Text style={m.muted}>Aporte neto {money(l.aporte_neto)}{l.saldo?.pendiente != null ? ` · pendiente ${money(l.saldo.pendiente)}` : ''} · {(l.operaciones ?? []).length} operaciones</Text>
         {(l.declarados ?? []).map((d) => <View key={d.id} style={{ gap: 4 }}><Text style={m.muted}>Pago informado {money(d.importe)} · {d.fecha}</Text><Pill label={ESTADO_DECL[d.estado] ?? d.estado} tono={TONO[d.estado]} />{d.motivo ? <Text style={m.muted}>Motivo: {d.motivo}</Text> : null}</View>)}
         {['validada', 'conciliada_parcial'].includes(l.estado) && pago?.l.id !== l.id ? <Mini label="Informar pago del aporte" onPress={() => setPago({ l, importe: l.saldo?.pendiente ? String(l.saldo.pendiente) : '', fecha: hoy(), ref: '', img: null })} /> : null}

@@ -75,7 +75,7 @@ export function Finanzas({ cfg, can, ask, guard, must, s, vista = 'liquidaciones
     const ops = await must(supabase.rpc('tienda_liquidables', { p_vendedor: v.id })) as Liquidable[];
     if (!ops.length) return Alert.alert('Sin operaciones', `${v.nombre} no tiene operaciones pagadas y entregadas sin liquidar.`);
     const total = ops.reduce((t, o) => t + Number(o.exigible), 0);
-    const r = await ask({ title: `Preparar liquidación · ${v.nombre}`, text: `${ops.length} operaciones · aporte ${money(total, cfg)}. Sin compensaciones automáticas. La valida OTRA persona.`, confirm: 'Preparar' });
+    const r = await ask({ title: `Preparar liquidación · ${v.nombre}`, text: `${ops.length} operaciones · aporte ${money(total, cfg)}. Si el colaborador tiene crédito a favor, se descuenta automáticamente. La valida OTRA persona.`, confirm: 'Preparar' });
     if (!r) return;
     await rpc('tienda_liquidacion_preparar', { p_vendedor: v.id, p_operaciones: ops.map((o) => o.id), p_desde: null, p_hasta: null, p_notas: null, p_excepcion: null });
     await hecho('Liquidación preparada: pendiente de validación por otra persona');
@@ -135,6 +135,7 @@ export function Finanzas({ cfg, can, ask, guard, must, s, vista = 'liquidaciones
             </Pressable>
             {abiertaEsta ? <View style={{ gap: 12 }}>
               <Text style={g.sec}>Desglose</Text>
+              {Number(l.ajustes_aplicados ?? 0) > 0 ? <Text style={s.muted}>Aporte {money(Number(l.aporte_bruto ?? 0), cfg)} − crédito a favor descontado {money(Number(l.ajustes_aplicados), cfg)}</Text> : null}
               <View style={g.figs}>{cifra('Ajustes', sd ? Number(sd.ajustes ?? sd.regularizado ?? 0) : null)}{cifra('En validación', sd ? Number(sd.en_validacion ?? 0) : null)}{cifra('Crédito a favor', Number(sd?.credito_disponible ?? 0))}</View>
               <Text style={g.sec}>Cobros</Text>
               {(l.cobros ?? []).length === 0 ? <Text style={s.muted}>Sin cobros registrados.</Text> : null}

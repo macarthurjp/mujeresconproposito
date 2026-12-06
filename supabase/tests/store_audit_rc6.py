@@ -344,22 +344,20 @@ def _():
         r6_pedido("m12b", ("X4", 1)),
         ("ORD_PAY", f"select tienda_confirmar_pago({R6_ORD('m12b')})", "ok"), ("ORD_DELIVER", f"select tienda_entregar_orden({R6_ORD('m12b')})", "ok"),
         ("PREP", f"select tienda_liquidacion_preparar({R6_VB}, array[{R6_OPV('m12b', 'V0002')}])", "ok"),
-        # RC8-06: sin compensación automática al preparar (antes: ajustes {c1}); el crédito se aplica con un ajuste autorizado.
-        check("FINX", f"select aporte_bruto || '|' || ajustes_aplicados || '|' || aporte_neto from tienda_liquidaciones_vendedor where id = {liq()}", f"{r6_s2(X4['apo'])}|0.00|{r6_s2(X4['apo'])}"),
-        ("FINX", f"select tienda_regularizacion_proponer({liq()}, 'credito_aplicado', 0.04, 'Aplicación del crédito antes de validar')", ("err", "no admite regularizaciones")),
-    ] + r8_aplicar_credito(liq(), r6_s2(c1)) + [
+        # Regla 2026-12-06 (sustituye RC8-06): el crédito se descuenta automáticamente al preparar (FIFO, mismo colaborador).
+        check("FINX", f"select aporte_bruto || '|' || ajustes_aplicados || '|' || aporte_neto from tienda_liquidaciones_vendedor where id = {liq()}", f"{r6_s2(X4['apo'])}|{r6_s2(c1)}|0.00"),
+        r6_validar_liq(liq()),
         check("FINX", f"select r -> 'saldo' ->> 'pendiente' from jsonb_array_elements(tienda_liquidaciones_admin()) r where (r ->> 'id')::uuid = {liq()}", "0.00"),
-    ] + r6_cerrar(liq()) + [                                                                                 # pendiente 0 por el crédito aplicado
+    ] + r6_cerrar(liq()) + [                                                                                 # pendiente 0 por el crédito descontado
         check("FINX", "select a.importe - (select sum(x.importe) from tienda_ajuste_aplicaciones x where x.ajuste_id = a.id and x.activo) from tienda_ajustes_vendedor a", r6_s2(saldo1)),
         # Compensación del resto (total del crédito) en la siguiente; el neto restante se concilia.
         r6_pedido("m12c", ("X3", 2)),
         ("ORD_PAY", f"select tienda_confirmar_pago({R6_ORD('m12c')})", "ok"), ("ORD_DELIVER", f"select tienda_entregar_orden({R6_ORD('m12c')})", "ok"),
         ("PREP", f"select tienda_liquidacion_preparar({R6_VB}, array[{R6_OPV('m12c', 'V0002')}])", "ok"),
-        check("FINX", f"select aporte_bruto || '|' || ajustes_aplicados || '|' || aporte_neto from tienda_liquidaciones_vendedor where id = {liq()}", f"{r6_s2(X3b['apo'])}|0.00|{r6_s2(X3b['apo'])}"),
-        # Más de lo disponible: rechazado (crédito disponible = saldo1).
+        check("FINX", f"select aporte_bruto || '|' || ajustes_aplicados || '|' || aporte_neto from tienda_liquidaciones_vendedor where id = {liq()}", f"{r6_s2(X3b['apo'])}|{r6_s2(c2)}|{r6_s2(X3b['apo'] - c2)}"),
         r6_validar_liq(liq()),
-        ("FINX", f"select tienda_regularizacion_proponer({liq()}, 'credito_aplicado', {r6_s2(saldo1 + R6_D('0.01'))}, 'Crédito mayor que el disponible')", ("err", "supera")),
-    ] + r8_aplicar_credito(liq(), r6_s2(c2)) + [
+        # Crédito agotado: una aplicación manual adicional se rechaza.
+        ("FINX", f"select tienda_regularizacion_proponer({liq()}, 'credito_aplicado', 0.01, 'Crédito mayor que el disponible')", ("err", "supera")),
         check("FINX", f"select r -> 'saldo' ->> 'pendiente' from jsonb_array_elements(tienda_liquidaciones_admin()) r where (r ->> 'id')::uuid = {liq()}", r6_s2(X3b['apo'] - c2)),
         check("FINX", "select sum(importe) from tienda_ajuste_aplicaciones where activo", r6_s2(cred - saldo2)),
         # Doble aplicación y cruce entre vendedores: rechazados también por escritura directa.
@@ -369,9 +367,9 @@ def _():
         ("service", "update tienda_ajuste_aplicaciones set importe = 1", ("err", "no se modifican")),
         check("FVIEW", "select tienda_dashboard() #>> '{aportes,saldo_favor_vendedores}'", r6_s2(saldo2)),
         check("FVIEW", f"select (r ->> 'saldo') from jsonb_array_elements(tienda_reporte(p_tipo => 'ajustes')) r", r6_s2(saldo2)),
-        # RC8-06: un crédito aplicado por un ajuste APROBADO no se libera descartando (el ajuste aprobado no se anula en silencio).
-        ("PREP", f"select tienda_liquidacion_descartar({liq()}, 'Revisión del importe')", ("err", "Solo se descartan")),
-        check("FINX", "select a.importe - coalesce((select sum(x.importe) from tienda_ajuste_aplicaciones x where x.ajuste_id = a.id and x.activo), 0) from tienda_ajustes_vendedor a", r6_s2(saldo2)),
+        # Descartar una liquidación sin cobros LIBERA el crédito descontado: vuelve a estar disponible para la siguiente (no se pierde).
+        ("PREP", f"select tienda_liquidacion_descartar({liq()}, 'Revisión del importe')", "ok"),
+        check("FINX", "select a.importe - coalesce((select sum(x.importe) from tienda_ajuste_aplicaciones x where x.ajuste_id = a.id and x.activo), 0) from tienda_ajustes_vendedor a", r6_s2(saldo1)),
     ])
 
 
@@ -682,20 +680,13 @@ def _():
         o = opv(k, vb)
         r6_commit([("FINX", f"select tienda_op_confirmar_pago('{o}')", "ok"), ("FINX", f"select tienda_op_entregar('{o}')", "ok")])
     o1, o2 = opv("conc-comp-01", vb), opv("conc-comp-02", vb)
-    # RC8-06: sin compensación automática al preparar; el crédito se aplica con ajustes «crédito aplicado». Dos aprobaciones
-    # simultáneas sobre el MISMO crédito de 510 (una por liquidación) nunca aplican más de 510.
-    r6_commit([("FINX", f"select tienda_liquidacion_preparar('{vb}', array['{o1}'::uuid])", "ok"), ("FINX", f"select tienda_liquidacion_preparar('{vb}', array['{o2}'::uuid])", "ok")])
-    liqs = r6_val(f"select string_agg(id::text, ',' order by numero) from tienda_liquidaciones_vendedor where vendedor_id = '{vb}' and estado = 'preparada'").split(",")
-    regs = []
-    for lq in liqs:
-        r6_commit([("VALX", f"select tienda_liquidacion_validar('{lq}', true)", "ok")])
-        claims = '{"sub":"' + U["FINX"] + '","role":"authenticated"}'
-        regs.append(psql(f"\\set ON_ERROR_STOP 1\nselect set_config('request.jwt.claims', '{claims}', false) \\g /dev/null\nset role authenticated;\n"
-                         f"select tienda_regularizacion_proponer('{lq}', 'credito_aplicado', 510, 'Aplicación simultánea del crédito (C31)');\n").strip().splitlines()[-1])
-    outs = r6_hilos("VALX", [f"tienda_regularizacion_resolver('{rg}', true)::text" for rg in regs])
+    # Regla 2026-12-06: el crédito se descuenta automáticamente al preparar. Dos preparaciones simultáneas del mismo
+    # colaborador (cada una con 510 de aporte) se serializan: el crédito de 510 se aplica UNA sola vez.
+    outs = r6_hilos("FINX", [f"tienda_liquidacion_preparar('{vb}', array['{o}'::uuid])::text" for o in (o1, o2)])
     st = r6_val("select coalesce(sum(importe), 0) || '|' || (select importe from tienda_ajustes_vendedor where tipo = 'credito_vendedor') from tienda_ajuste_aplicaciones where activo")
-    res.append(("ERROR" not in out and sum(ok for ok, _ in outs) == 1 and st == "510.00|510.00",
-                f"aplicaciones simultáneas del mismo crédito: {sum(ok for ok, _ in outs)} aprobada(s); aplicado|crédito {st} (esperado 1; 510.00|510.00)"))
+    netos = r6_val(f"select string_agg(ajustes_aplicados || '/' || aporte_neto, ',' order by ajustes_aplicados) from tienda_liquidaciones_vendedor where vendedor_id = '{vb}' and estado = 'preparada'")
+    res.append(("ERROR" not in out and sum(ok for ok, _ in outs) == 2 and st == "510.00|510.00" and netos == "0.00/510.00,510.00/0.00",
+                f"preparaciones simultáneas con el mismo crédito: {sum(ok for ok, _ in outs)} éxitos; aplicado|crédito {st}; ajustes/neto {netos} (esperado 2; 510.00|510.00; 0.00/510.00,510.00/0.00)"))
 
     # 7. Pago contra expiración en un pedido de dos vendedores (varias rondas): resultado siempre coherente.
     for rnd in range(3):

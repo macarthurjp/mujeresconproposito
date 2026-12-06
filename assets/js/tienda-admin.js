@@ -788,7 +788,7 @@
     if (s.vendedor_contacto && !s.vendedor_contacto.tiene_email && s.vendedor_id) acts.appendChild(el("span", { class: "muted", text: "Este colaborador no tiene correo: no recibe avisos automáticos." }));
     const reembolsos = (s.reembolsos || []).map((r) => {
       const js = justs.filter((j) => j.reembolso_id === r.id);
-      const box = el("li", {}, [`${r.fecha} · ${money(r.total)} · aporte ${money(r.aporte)}${r.aporte_ya_liquidado ? " (ya liquidado → crédito a favor del colaborador)" : ""} · ${r.motivo}`,
+      const box = el("li", {}, [`${r.fecha} · ${money(r.total)} · aporte ${money(r.aporte)}${r.aporte_ya_liquidado ? " (ya pagado → se descuenta de su próxima liquidación)" : ""} · ${r.motivo}`,
         ` · ${EJECUCION[r.estado_ejecucion] || (r.ejecutado_at ? "declarado ejecutado" : "pendiente de ejecutar por el colaborador")}${r.ejecutado_at ? ` (${r.ejecutado_referencia || "sin referencia"})` : ""}`, r.excepcional ? " · intervención excepcional (RC6)" : "",
         ...js.map((j) => el("button", { class: "ta-btn small ghost", type: "button", text: `Ver ${j.nombre_archivo}`, onclick: () => run(() => verJustificante(j.id)) }))]);
       // Como el resto de acciones de la operación: cierra el detalle, recarga y avisa (el detalle reabierto muestra el cambio).
@@ -1019,7 +1019,7 @@
     v.onChange = () => run(cargar);
     const ok = el("button", { class: "ta-btn", type: "button", text: "Preparar liquidación" });
     const dlg = openModal("Preparar liquidación", el("div", {}, [
-      el("p", { class: "ta-note", text: "Sin compensaciones automáticas: si el colaborador tiene crédito a favor, se aplica después con un ajuste autorizado. Otra persona valida la liquidación; nada se cobra ni se cierra todavía." }),
+      el("p", { class: "ta-note", text: "Si el colaborador tiene crédito a favor (aporte ya pagado de ventas que reembolsó), se descuenta automáticamente del aporte de esta liquidación. Otra persona valida la liquidación; nada se cobra ni se cierra todavía." }),
       el("div", { class: "ui-grid" }, [UI.campo("Colaborador", v, { required: true, full: true })]), el("div", { style: "margin:16px 0" }, [box]),
       el("div", { class: "ta-calc" }, [el("div", { class: "hl" }, [el("span", { text: "Aporte bruto seleccionado" }), sum])]),
       UI.seccion("Datos opcionales", [UI.campo("Periodo desde", desde, { optional: true }), UI.campo("Periodo hasta", hasta, { optional: true }), UI.campo("Notas", notas, { optional: true, full: true })]),
@@ -1074,7 +1074,7 @@
     dlg = openModal(`Liquidación ${l.numero}`, el("div", {}, [
       sec("Información general", kv([["Colaborador", `${l.vendedor || "—"}${l.codigo ? ` (${l.codigo})` : ""}`], ["Estado", badgeLiq(l)], l.periodo_desde || l.periodo_hasta ? ["Periodo", `${l.periodo_desde || "…"} – ${l.periodo_hasta || "…"}`] : null,
         ["Moneda", l.moneda || (state.config && state.config.moneda) || "—"], l.notas ? ["Notas", l.notas] : null])),
-      sec("Desglose financiero", kv([["Aporte bruto", money(l.aporte_bruto ?? l.aporte_neto), 1], Number(l.ajustes_aplicados) > 0 ? ["Créditos compensados (antes de RC8)", `− ${money(l.ajustes_aplicados)}`, 1] : null,
+      sec("Desglose financiero", kv([["Aporte bruto", money(l.aporte_bruto ?? l.aporte_neto), 1], Number(l.ajustes_aplicados) > 0 ? ["Crédito a favor descontado", `− ${money(l.ajustes_aplicados)}`, 1] : null,
         ["Neto esperado", el("strong", { text: money(l.aporte_neto) }), 1], viva ? ["Recibido y validado", money(s.recibido != null ? s.recibido : s.validado), 1] : null, viva && Number(s.en_validacion) > 0 ? ["Cobros en validación", money(s.en_validacion), 1] : null,
         viva ? ["Ajustes autorizados", money(s.ajustes != null ? s.ajustes : s.regularizado), 1] : null, viva ? ["Pendiente", el("strong", { text: money(s.pendiente) }), 1] : null,
         Number(s.exceso) > 0 ? ["Exceso recibido", `${money(s.exceso)} (sin tratar ${money(s.exceso_pendiente)})`, 1] : null, Number(s.comisiones_dop) > 0 ? ["Comisiones bancarias", money(s.comisiones_dop), 1] : null,
@@ -1085,7 +1085,7 @@
       sec("Justificantes", justs.length ? el("ul", {}, justs.map(({ j, de }) => el("li", {}, [el("strong", { text: j.nombre }), el("span", { class: "muted", text: ` · ${de}` }), el("div", { class: "acts" }, [el("button", { class: "ta-btn small ghost", type: "button", text: "Ver justificante", onclick: () => run(() => verJustificante(j.id)) })])])))
         : el("p", { class: "muted", text: "Sin justificantes." })),
       declBox,
-      sec("Ajustes y créditos", p.regs.length ? el("ul", {}, p.regs) : el("p", { class: "muted", text: Number(s.credito_disponible) > 0 ? `El colaborador tiene ${money(s.credito_disponible)} de crédito a favor; se aplica con «Proponer regularización».` : "Sin ajustes." })),
+      sec("Ajustes y créditos", p.regs.length ? el("ul", {}, p.regs) : el("p", { class: "muted", text: Number(s.credito_disponible) > 0 ? `El colaborador tiene ${money(s.credito_disponible)} de crédito a favor; se descontará automáticamente en su próxima liquidación.` : "Sin ajustes." })),
       sec("Historial y auditoría", el("ul", {}, p.quien.split(" · ").map((t) => el("li", { text: t.charAt(0).toUpperCase() + t.slice(1) })))),
       actsBar,
     ]), { wide: true });
@@ -1116,7 +1116,7 @@
     const saldo = filas.reduce((t, r) => t + Number(r.saldo || 0), 0);
     const [liq5, aj5] = await Promise.all([must(client().from("tienda_liquidaciones").select("*").order("fecha_entrega", { ascending: false }).limit(50)), must(client().from("tienda_ajustes").select("*").order("created_at", { ascending: false }).limit(50))]);
     return el("div", {}, [
-      el("p", { class: "ta-note", text: "Un crédito a favor del colaborador nace cuando se reembolsa una venta cuyo aporte ya estaba liquidado. No se compensa solo: se aplica en una liquidación con una regularización aprobada por otra persona." }),
+      el("p", { class: "ta-note", text: "Un crédito a favor del colaborador nace cuando reembolsa una venta cuyo aporte ya había pagado. No se le devuelve dinero: se descuenta automáticamente del aporte de su próxima liquidación." }),
       el("div", { class: "ta-cards" }, [el("div", { class: "ta-stat hl" }, [el("span", { text: "Saldo de créditos disponibles" }), el("strong", { text: money(saldo) })]), el("div", { class: "ta-stat" }, [el("span", { text: "Movimientos" }), el("strong", { text: String(filas.length) })])]),
       filas.length ? tabla([["Fecha"], ["Colaborador"], ["Operación"], ["Tipo"], ["Importe", 1], ["Compensado", 1], ["Saldo", 1], ["Motivo"]], filas.map((r) => el("tr", {}, [el("td", { text: fmtDate(r.fecha) }), el("td", { text: r.vendedor || "—" }), el("td", { text: r.operacion || "—" }),
         el("td", { text: TIPO_AJUSTE[r.tipo] || r.tipo }), numTd(money(r.importe)), numTd(money(r.aplicado || 0)), numTd(money(r.saldo || 0)), el("td", { class: "wrap", text: r.motivo || "" })]))) : vacio("Sin créditos ni ajustes", "No hay movimientos con estos filtros."),

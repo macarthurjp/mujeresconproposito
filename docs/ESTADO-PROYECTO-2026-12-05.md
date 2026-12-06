@@ -72,6 +72,15 @@ de la Demo). **Riesgo abierto:** la Demo publica API 59321, base de datos 59322 
 exige reiniciar la Demo: pendiente de autorización.
 Observación para decidir: el PDF de una orden con reembolso parcial sigue mostrando el total original, sin los reembolsos.
 
+### Regla de reembolsos del propietario (2026-12-06, noche)
+
+«El refund debe de manejarlo el colaborador e informar a MCP; el aporte ya pagado no se devuelve, se deduce del futuro aporte.»
+Implementado (decisiones REE-2 y REE-3 en `TIENDA-DECISIONES-APROBADAS.md`; migración `20261221100000`, solo Demo, copia previa
+`~/MCP930-respaldos-tienda/20261206-1854-demo-antes-reembolso-colaborador/`). Probado en la Demo por la web: Costura Esperanza
+registra el reembolso de 1 vela de MCP-2026-000024 (RD$ 531, aporte RD$ 67.50 ya pagado → crédito); MCP930 recibe el aviso;
+Tesorería prepara LIQ-V0001-000008: aporte RD$ 220 − crédito RD$ 67.50 = neto RD$ 152.50 (pendiente de validación por otra persona).
+Harness 91/91, web 98 PASS, app 55/55 + `tsc` + lint. Por confirmar: O-14 (reembolsos parciales reales) frente a REE-2.
+
 ## Estado pendiente
 
 - Administración web y portal: navegación por rol y acciones principales validadas en la Demo (dos rondas). Falta la misma
@@ -81,7 +90,7 @@ Observación para decidir: el PDF de una orden con reembolso parcial sigue mostr
 - Validación contable DR-10.
 - Aceptación final del propietario.
 - Autorización de publicación.
-- Migraciones `20261217100000` a `20261220100000` (4): pendientes de aplicar a la base validada (RC8 sigue en `20261216100000`, intacta).
+- Migraciones `20261217100000` a `20261221100000` (5): pendientes de aplicar a la base validada (RC8 sigue en `20261216100000`, intacta).
 - Imágenes aprobadas para 3 artículos Demo (juego de pulseras, taza de viaje, polo).
 - Opcional: subtítulo cortado del menú móvil en iPhone SE.
 

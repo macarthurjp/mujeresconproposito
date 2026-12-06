@@ -6,7 +6,7 @@ export type Saldo = { moneda?: string; esperado: number; recibido?: number; vali
 export type Cobro = { id: string; estado: string; created_by: string | null; importe_bruto: number; comision: number; fecha: string; referencia_bancaria: string | null;
   justificantes?: { id: string }[] };
 export type Ajuste = { id: string; tipo: string; estado: string; importe: number; motivo: string; propuesta_por: string | null; justificantes?: { id: string }[] };
-export type Liquidacion = { id: string; numero: string; vendedor?: string; estado: string; moneda?: string; aporte_neto: number; preparada_por: string | null;
+export type Liquidacion = { id: string; numero: string; vendedor?: string; estado: string; moneda?: string; aporte_neto: number; aporte_bruto?: number; ajustes_aplicados?: number; preparada_por: string | null;
   reenviada_por?: string | null; preparada_por_nombre?: string | null; validada_por_nombre?: string | null; confirmada_por_nombre?: string | null;
   saldo?: Saldo; cobros?: Cobro[]; regularizaciones?: Ajuste[] };
 export type Fin = (accion: 'prepare' | 'settle' | 'refund' | 'receipts' | 'export') => boolean;

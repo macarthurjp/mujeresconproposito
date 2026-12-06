@@ -169,12 +169,11 @@ def _():
         ("ORD_PAY", f"select tienda_confirmar_pago({O4})", "ok"),
         ("ORD_DELIVER", f"select tienda_entregar_orden({O4})", "ok"),
         ("SETTLE", preparar([OP(1062)]), "ok"),
-        # RC8-06: sin compensación automática al preparar; el crédito (360) se aplica con un ajuste autorizado por otra persona.
-        check("FIN", f"select aporte_bruto || '|' || ajustes_aplicados || '|' || aporte_neto from tienda_liquidaciones_vendedor where id = {LIQ}", "180.00|0.00|180.00"),
+        # Regla 2026-12-06 (sustituye RC8-06): el crédito (360) se descuenta AUTOMÁTICAMENTE al preparar la siguiente
+        # liquidación (180 de aporte → neto 0); la compensación la valida otra persona al validar la liquidación.
+        check("FIN", f"select aporte_bruto || '|' || ajustes_aplicados || '|' || aporte_neto from tienda_liquidaciones_vendedor where id = {LIQ}", "180.00|180.00|0.00"),
         VALIDAR,
-        ("SETTLE", f"select set_config('t.rc', tienda_regularizacion_proponer({LIQ}, 'credito_aplicado', 180, 'Aplicación del crédito por el reembolso anterior')::text, false) is not null", ("val", "t")),
-        ("SETTLE", "select tienda_regularizacion_resolver(current_setting('t.rc')::uuid, true)", ("err", "quien propone")),
-        ("VAL", "select tienda_regularizacion_resolver(current_setting('t.rc')::uuid, true) ->> 'pendiente'", ("val", "0.00")),
+        check("FIN", f"select r -> 'saldo' ->> 'pendiente' from jsonb_array_elements(tienda_liquidaciones_admin()) r where (r ->> 'id')::uuid = {LIQ}", "0.00"),
         check("FIN", "select a.importe - (select sum(x.importe) from tienda_ajuste_aplicaciones x where x.ajuste_id = a.id and x.activo) from tienda_ajustes_vendedor a", "180.00"),
         ("VAL", f"select tienda_liquidacion_confirmar({LIQ})", "ok"),                                            # cubierta por el crédito aplicado
         check("FIN", "select tienda_dashboard() #>> '{aportes,saldo_favor_vendedores}'", "180.00"),

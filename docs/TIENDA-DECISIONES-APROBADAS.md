@@ -197,3 +197,16 @@ históricas, sin fusión con `main`, sin PR, sin despliegues). DR-10 abierto; pr
 | O-6 | «Responsabilidad compartida entre ambas superadministradoras para la supervisión de Brevo y las notificaciones» | Compatible. Cada responsable usa su propio acceso al panel de Brevo; **no** se comparten claves API | **Pendiente**: sin designación operativa en Brevo ni supervisión real (no hay envíos reales) |
 | O-7 | «Autorizo la revocación exclusiva de la clave Brevo Staging, previa verificación de dependencias, sin afectar otros servicios» | Clave identificada sin ambigüedad (huella `51b82bb0`, 89 caracteres, solo en dos archivos locales de Staging) | **EJECUTADA y verificada** (2026-12-03): la propietaria eliminó la clave en el panel; la consulta de solo lectura responde HTTP 401 a las 21:41:52 UTC; referencias locales retiradas (`TIENDA-BREVO-PROCEDIMIENTO-OPERATIVO.md` §O-7) |
 | O-15 | Se mantiene la política aprobada (cuentas personales, identidad verificada, revisión mensual) | Sin cambios | **Pendiente**: identidades reales sin verificar |
+
+## Decisión del propietario sobre reembolsos (2026-12-06) — APROBADA por el propietario
+Texto del propietario: «El refund debe de manejarlo el colaborador e informar a MCP. Que en vez no va a devolver el aporte ya
+pagado pero deducirlo del futuro aporte.»
+
+| ID | Decisión | Implementación (migración `20261221100000_tienda_reembolso_colaborador`, solo Demo) | Sustituye / afecta |
+|---|---|---|---|
+| REE-2 | El **colaborador** devuelve el dinero al comprador y **registra** el reembolso en su portal (unidades por artículo, si vuelven a sus existencias, motivo ≥ 10 caracteres, cómo devolvió el dinero y fecha). Queda registrado y ejecutado a la vez; MCP930 recibe el aviso interno «Reembolso registrado». | `tienda_portal_reembolsar` (solo sus operaciones con pago confirmado; núcleo común `tienda_reembolsar_nucleo`, no ejecutable directamente). Si el pedido está en una liquidación que MCP930 está cobrando, se rechaza y lo gestiona MCP930. El personal con permiso de reembolso conserva `tienda_reembolsar` para casos excepcionales. Web y app: «Registrar reembolso» sustituye a «Solicitar reembolso». | REE-1 (la declaración de ejecución la hace ahora el propio colaborador al registrarlo) |
+| REE-3 | El aporte **ya pagado** de lo reembolsado **no se devuelve**: queda como crédito a favor del colaborador y se **descuenta automáticamente** del aporte de su próxima liquidación. El aporte aún no pagado simplemente se reduce. | `tienda_liquidacion_preparar` aplica los créditos (del más antiguo al más reciente, misma moneda, nunca entre colaboradores) y fija «crédito a favor descontado» y el neto. La compensación queda bajo doble validación: quien prepara no valida. Descartar una liquidación libera el crédito. | RC8-06 y DEC-Q4 en lo relativo a «aplicación manual con doble validación» de créditos (la revisión mensual y el aviso de 90 días siguen vigentes para créditos que no encuentren liquidación) |
+
+Pruebas: harness 91/91 (nuevas M7-01 y M7-02; adaptadas 14, RC6-M12, RC6-C31 y RC8-M02 a la compensación automática).
+**Por confirmar con el propietario:** O-14 (no autorizar reembolsos parciales reales sin revisión contable) sigue vigente como regla
+administrativa; con REE-2 el colaborador puede registrar técnicamente un reembolso parcial. DR-10 debe revisar REE-3.

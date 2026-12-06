@@ -441,7 +441,7 @@ def _():
     ])
 
 
-@test("RC8-M02  RC8-06: crédito aplicado y pago completo a la vez → exceso detectado y tratado; el crédito nunca se pierde ni es aporte")
+@test("RC8-M02  Crédito descontado al preparar y pago de más a la vez → exceso detectado y tratado; el crédito nunca se pierde ni es aporte")
 def _():
     credito = f"(select coalesce(sum(tienda_ajuste_saldo(id)), 0) from tienda_ajustes_vendedor where vendedor_id = '{R6_VA}' and tipo = 'credito_vendedor')"
     return r6_run(R7_BASE + r7_liq_lista("e1") + r7_cobro("e1", 1, 10000) + [
@@ -450,21 +450,19 @@ def _():
         ("FINX", f"select tienda_reembolsar_total({R6_OPV('e1', 'V0001')}, 'Devolución tras liquidar', 'sin_devolucion')", "ok"),
         check("service", f"select {credito}", "10000.00"),
     ] + r7_liq_lista("e2") + [
-        r7_saldo("e2", "esperado", "10000.00"), r7_saldo("e2", "credito_disponible", "10000.00"),   # sin compensación automática
-        ("FINX", "select set_config('t.rc2', tienda_regularizacion_proponer(current_setting('t.l_e2')::uuid, 'credito_aplicado', 6000, 'Aplicación parcial del crédito a favor (RC8-06)')::text, false) is not null", ("val", "t")),
-        ("FINX", "select tienda_regularizacion_resolver(current_setting('t.rc2')::uuid, true)", ("err", "quien propone")),
-        ("VALX", "select tienda_regularizacion_resolver(current_setting('t.rc2')::uuid, true) ->> 'pendiente'", ("val", "4000.00")),
-        check("service", f"select {credito}", "4000.00"),
-    ] + r7_cobro("e2", 1, 10000) + [
-        # El vendedor pagó el aporte completo además del crédito aplicado: 6 000 de exceso que no cuentan como aporte.
-        r7_saldo("e2", "pendiente", "0.00"), r7_saldo("e2", "exceso_pendiente", "6000.00"), r7_saldo("e2", "elegible_cierre", "false"),
+        # Regla 2026-12-06: el crédito se descuenta solo al preparar (10 000 de aporte → esperado 0, crédito agotado).
+        r7_saldo("e2", "esperado", "0.00"), r7_saldo("e2", "credito_disponible", "0.00"), r7_saldo("e2", "pendiente", "0.00"),
+        check("service", f"select {credito}", "0.00"),
+    ] + r7_cobro("e2", 1, 6000) + [
+        # El colaborador paga además 6 000: exceso que no cuenta como aporte y debe tratarse antes de cerrar.
+        r7_saldo("e2", "exceso_pendiente", "6000.00"), r7_saldo("e2", "elegible_cierre", "false"),
         r7_cerrar("e2", esperado=("err", "exceso de 6000.00 DOP")),
     ] + r7_reg("e2", "exceso_credito", 6000) + [
         ("VALX", "select tienda_regularizacion_resolver(current_setting('t.r_e2')::uuid, true) ->> 'exceso_pendiente'", ("val", "0.00")),
         r7_cerrar("e2"),
-        # Conservación: 10 000 de crédito inicial − 6 000 aplicados + 6 000 de exceso devuelto como crédito = 10 000.
-        check("service", f"select {credito}", "10000.00"),
-        check("FINX", "select aporte_neto from tienda_liquidaciones_vendedor where id = current_setting('t.l_e2')::uuid", "10000.00"),
+        # Conservación: 10 000 de crédito descontado + 6 000 de exceso convertido en crédito nuevo; nada se pierde ni es aporte.
+        check("service", f"select {credito}", "6000.00"),
+        check("FINX", "select aporte_bruto || '|' || ajustes_aplicados || '|' || aporte_neto from tienda_liquidaciones_vendedor where id = current_setting('t.l_e2')::uuid", "10000.00|10000.00|0.00"),
     ])
 
 

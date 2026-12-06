@@ -131,3 +131,73 @@ def _():
         ("db", f"select tienda_puede_procesar_notificaciones('{U['SA']}')", ("val", "t")),   # el personal sigue igual
         ("NOROLE", puede, ("err", "permission denied")),                # solo service_role (la Edge Function) la ejecuta
     ])
+
+
+# --- Regla del propietario 2026-12-06: el colaborador gestiona el reembolso y lo informa; el aporte ya pagado se descuenta del siguiente ---
+def m7_colaboradora():
+    """NOROLE pasa a ser la colaboradora (portal activo) de VENDEDOR, dueña de las órdenes de FIN_SETUP."""
+    return [("db", f"update tienda_vendedores set user_id = '{U['NOROLE']}', acceso_estado = 'activo', activo = true where id = '{VENDEDOR}'", "ok"),
+            ("db", "with r as (insert into admin_roles (id, name, view_only) values (tienda_rol_colaborador(), 'Colaborador · Tienda Solidaria', false) "
+                   "on conflict (id) do nothing), p as (insert into admin_role_permissions (role_id, permission_key) values (tienda_rol_colaborador(), 'store_portal.access') "
+                   f"on conflict do nothing) insert into admin_role_assignments (user_id, role_id) values ('{U['NOROLE']}', tienda_rol_colaborador())", "ok")]
+
+
+def m7_ids():
+    """La colaboradora no lee las tablas (RLS): los identificadores se preparan antes en variables de sesión."""
+    return [("db", f"select set_config('t.op1', ({OP1})::text, false) || set_config('t.lin1', (select id from tienda_orden_lineas where orden_id = {O1} limit 1)::text, false) is not null", ("val", "t"))]
+
+
+def m7_reembolso(op=None, orden=None, unidades=1, motivo="La clienta devolvió una camiseta", ref="Transferencia BHD 0001"):
+    op = op or "current_setting('t.op1')::uuid"
+    lin = "current_setting('t.lin1')::uuid"
+    return (f"select tienda_portal_reembolsar({op}, jsonb_build_array(jsonb_build_object('linea_id', {lin}, 'cantidad', {unidades}, "
+            f"'tratamiento', 'devolucion_reponer')), '{motivo}', '{ref}')")
+
+
+@test("M7-01  Reembolso por la colaboradora tras pagar el aporte: ejecutado e informado; el aporte se descuenta solo de la siguiente liquidación")
+def _():
+    credito = "(select coalesce(sum(tienda_ajuste_saldo(id)), 0) from tienda_ajustes_vendedor where tipo = 'credito_vendedor')"
+    return run_scenario(FIN_SETUP + LIQUIDAR_O1_O2 + m7_colaboradora() + m7_ids() + [
+        # Validaciones de entrada y de propiedad.
+        ("NOROLE", m7_reembolso(motivo="Corto"), ("err", "mínimo 10")),
+        ("NOROLE", m7_reembolso(ref=""), ("err", "cómo devolviste")),
+        ("NOROLE", m7_reembolso("'00000000-0000-4000-8000-0000000000fe'::uuid"), ("err", "no es tuya")),
+        ("EDT", m7_reembolso(), ("err", "acceso activo")),                     # personal sin portal: no
+        ("anon", m7_reembolso(), ("err", "permission denied")),
+        ("NOROLE", "select tienda_reembolsar_nucleo(current_setting('t.op1')::uuid, '[]'::jsonb, 'x', null, null, false)", ("err", "permission denied")),
+        ("NOROLE", "select tienda_reembolsar(current_setting('t.op1')::uuid, '[]'::jsonb, 'Intento por la vía del personal')", ("err", "permiso")),
+        # Registro: ejecutado por ella, con su referencia; el aporte ya pagado (180) queda como crédito, sin devolver dinero.
+        ("NOROLE", m7_reembolso() + " ->> 'efecto_aporte'", ("val", "credito_proxima_liquidacion")),
+        check("SA", f"select tipo || '|' || total || '|' || aporte || '|' || (ejecutado_por = '{U['NOROLE']}') || '|' || ejecutado_referencia from tienda_reembolsos",
+              "parcial|1062.00|180.00|true|Transferencia BHD 0001"),
+        check("db", f"select {credito}", "180.00"),
+        check("SA", "select count(*) from tienda_auditoria where accion = 'portal.reembolso_registrado'", "1"),
+        check("SA", f"select estado_pago from tienda_orden_vendedores where id = {OP1}", "reembolsado_parcial"),
+        check("SA", "select aporte_neto || '|' || estado from tienda_liquidaciones_vendedor where estado = 'confirmada'", "1360.00|confirmada"),   # historial intacto
+        check("NOROLE", f"select (select r -> 'reembolsos' -> 0 ->> 'referencia') || '|' || (r ->> 'reembolsado') from jsonb_array_elements(tienda_portal_pedidos()) r where (r ->> 'id')::uuid = current_setting('t.op1')::uuid",
+              "Transferencia BHD 0001|1062.00"),
+        check("NOROLE", "select tienda_portal_resumen() ->> 'creditos'", "180.00"),
+        # Siguiente venta (aporte 180): al preparar, el crédito se descuenta automáticamente → neto 0, crédito agotado.
+        crear("clave-fin-0004", BUYER, items((V1, 1))),
+        ("ORD_PAY", f"select tienda_confirmar_pago({O4})", "ok"),
+        ("ORD_DELIVER", f"select tienda_entregar_orden({O4})", "ok"),
+        ("SETTLE", preparar([OP(1062)]), "ok"),
+        check("FIN", f"select aporte_bruto || '|' || ajustes_aplicados || '|' || aporte_neto from tienda_liquidaciones_vendedor where id = {LIQ}", "180.00|180.00|0.00"),
+        check("db", f"select {credito}", "0.00"),
+        ("SETTLE", f"select tienda_liquidacion_validar({LIQ}, true)", ("err", "quien")),     # la compensación la valida otra persona
+        VALIDAR,
+        ("VAL", f"select tienda_liquidacion_confirmar({LIQ})", "ok"),
+    ])
+
+
+@test("M7-02  Reembolso por la colaboradora antes de liquidar: reduce el aporte exigible; con la liquidación en cobro, lo gestiona MCP930")
+def _():
+    return run_scenario(FIN_SETUP + m7_colaboradora() + m7_ids() + [
+        ("NOROLE", m7_reembolso() + " ->> 'efecto_aporte'", ("val", "reduce_aporte")),
+        check("SA", "select tipo || '|' || importe from tienda_ajustes_vendedor", "reduccion_exigible|180.00"),
+        check("db", f"select tienda_op_exigible({OP1})", "180.00"),                        # 360 − 180: sin crédito, se reduce lo exigible
+        check("SA", "select count(*) from tienda_ajustes_vendedor where tipo = 'credito_vendedor'", "0"),
+    ] + ENTREGAR + [("SETTLE", preparar([OP1, OP2]), "ok"), VALIDAR] + conciliar_y_justificar(100) + [
+        ("NOROLE", m7_reembolso(), ("err", "MCP930 está cobrando")),
+        check("SA", "select count(*) from tienda_reembolsos", "1"),
+    ])

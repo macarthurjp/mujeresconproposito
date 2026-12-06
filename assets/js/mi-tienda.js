@@ -148,7 +148,7 @@
       el("h3", { class: "ta-h3", text: "Aporte solidario" }),
       el("div", { class: "ta-cards" }, [kpi("Aporte generado", money(r.aporte_generado), "De ventas pagadas"), kpi("Aporte exigible", money(r.aporte_exigible), "De ventas pagadas y entregadas"),
         kpi("Aporte recibido", money(r.aporte_recibido), "Conciliado por MCP930"), kpi("Aporte pendiente", money(r.aporte_pendiente), "Total pendiente (todas las fechas)", "hl"),
-        Number(r.creditos) > 0 ? kpi("Créditos a tu favor", money(r.creditos)) : null]),
+        Number(r.creditos) > 0 ? kpi("Crédito a tu favor", money(r.creditos), "Se descuenta de tu próxima liquidación") : null]),
       el("div", { class: "ta-card mt-acuerdo" }, [el("h3", { text: "Tu acuerdo solidario" }),
         el("p", { text: ac.modo === "general" ? `Aporte solidario general del ${UI.pct(ac.pct)} sobre la venta neta (sin ITBIS) de todos tus artículos.` : "Aporte solidario definido por MCP930 en cada artículo." }),
         el("p", { class: "muted", text: "Lo gestiona MCP930. Cualquier cambio se te notifica, se justifica y solo se aplica a pedidos nuevos." })]));
@@ -326,7 +326,7 @@
     const load = async () => { ops = (await rpc("tienda_portal_pedidos", { p_desde: desde.value || null, p_hasta: hasta.value || null })) || []; draw(); };
     [desde, hasta].forEach((n) => n.addEventListener("change", () => run(load))); filtro.addEventListener("change", draw);
     await load();
-    pintar(turno, head("Pedidos y ventas", "Solo tu parte de cada pedido. Lo que informes aquí no cambia el estado oficial: MCP930 confirma pagos, entregas, cancelaciones y reembolsos."),
+    pintar(turno, head("Pedidos y ventas", "Solo tu parte de cada pedido. MCP930 confirma pagos, entregas y cancelaciones; los reembolsos los haces tú y los registras aquí."),
       el("div", { class: "ta-bar" }, [UI.campo("Situación", filtro), UI.campo("Desde", desde), UI.campo("Hasta", hasta)]), list);
   }
   /** Recibo de SU parte del pedido para compartir con el comprador (igual que la app: sin aporte solidario). */
@@ -349,7 +349,7 @@
       activa && o.estado_pago === "pendiente" && !o.colab_pago_declarado_at ? el("button", { class: "ta-btn small", type: "button", text: "Informar pago recibido", onclick: () => declarar("pago", "Informar pago recibido", [{ key: "t", label: "Referencia del pago (opcional)", max: 200 }], "MCP930 lo verificará y confirmará el pago oficialmente.") }) : null,
       activa && o.estado !== "entregada" && !o.colab_entrega_declarada_at ? el("button", { class: "ta-btn small soft", type: "button", text: "Informar entrega", onclick: () => declarar("entrega", "Informar entrega", [], "MCP930 confirmará la entrega oficialmente.") }) : null,
       activa && o.estado_pago === "pendiente" && !o.colab_cancelacion_solicitada_at ? el("button", { class: "ta-btn small ghost", type: "button", text: "Solicitar cancelación", onclick: () => declarar("cancelacion", "Solicitar cancelación", [{ key: "t", type: "textarea", label: "Motivo", required: true, max: 500 }], "MCP930 decide y gestiona la cancelación.") }) : null,
-      activa && ["pagado", "reembolsado_parcial"].includes(o.estado_pago) && !o.colab_reembolso_solicitado_at ? el("button", { class: "ta-btn small ghost", type: "button", text: "Solicitar reembolso", onclick: () => declarar("reembolso", "Solicitar reembolso", [{ key: "t", type: "textarea", label: "Motivo", required: true, max: 500 }], "MCP930 decide y registra el reembolso.") }) : null]);
+      ["pagado", "reembolsado_parcial"].includes(o.estado_pago) && pendientesReembolso(o).length ? el("button", { class: "ta-btn small ghost", type: "button", text: "Registrar reembolso", onclick: () => run(() => registrarReembolso(o, dlg, recargar)) }) : null]);
     const dlg = openModal(o.referencia, el("div", {}, [
       el("div", { class: "meta", style: "margin-bottom:12px" }, [badge(ESTADO_OP, o.estado), badge(ESTADO_PAGO, o.estado_pago), ...declaraciones(o)]),
       el("section", { class: "ui-section" }, [el("h3", { class: "ui-section-title", text: "Comprador" }),
@@ -370,9 +370,41 @@
           el("div", { class: "total" }, [el("span", { text: "Total" }), el("span", { text: money(o.total) })]),
           el("div", {}, [el("span", { text: "Aporte solidario" }), el("span", { text: money(o.aporte) })]),
           el("div", {}, [el("span", { text: "Liquidación" }), el("span", { text: o.liquidacion ? `${o.liquidacion.numero} · ${(ESTADO_LIQ[o.liquidacion.estado] || [o.liquidacion.estado])[0]}` : "Sin liquidar" })])])]),
+      (o.reembolsos || []).length ? el("section", { class: "ui-section" }, [el("h3", { class: "ui-section-title", text: "Reembolsos" }),
+        el("div", { class: "mt-importes" }, o.reembolsos.map((r) => el("div", {}, [el("span", { text: `${fmtDia(r.fecha)} · ${r.motivo}${r.referencia ? ` · ${r.referencia}` : ""}` }), el("span", { style: "white-space:nowrap", text: `− ${money(r.total)}` })]))),
+        el("p", { class: "muted", text: o.reembolsos.some((r) => r.aporte_ya_liquidado && Number(r.aporte) > 0) ? "El aporte que ya habías pagado por lo reembolsado se descuenta de tu próxima liquidación." : "El aporte solidario de lo reembolsado ya no se cobra." })]) : null,
       el("div", { class: "mt-acciones" }, [el("button", { class: "ta-btn small ghost", type: "button", text: "Descargar pedido (PDF)", onclick: () => run(async () => { await T.downloadOrderPdf(ordenPdfDeOperacion(o), null); }) })]),
       o.colab_nota ? el("p", { class: "ta-note", text: `Tu nota: ${o.colab_nota}` }) : null,
-      acciones.children.length ? el("p", { class: "muted", text: "Avisos operativos para MCP930: no cambian el estado oficial ni los importes." }) : null, acciones.children.length ? acciones : null]), { wide: true });
+      acciones.children.length ? el("p", { class: "muted", text: "Pago, entrega y cancelación: avisos para que MCP930 los confirme. El reembolso lo haces tú y queda registrado al informarlo." }) : null, acciones.children.length ? acciones : null]), { wide: true });
+  }
+  /** Líneas con unidades aún sin reembolsar. */
+  const pendientesReembolso = (o) => (o.lineas || []).filter((l) => l.id && Number(l.cantidad) - Number(l.cantidad_reembolsada || 0) > 0);
+  /** Regla 2026-12-06: la colaboradora devuelve el dinero al comprador y lo registra aquí; MCP930 recibe el aviso.
+   *  El aporte ya pagado no se devuelve: se descuenta de su próxima liquidación. */
+  async function registrarReembolso(o, dlg, recargar) {
+    const lineas = pendientesReembolso(o);
+    const disp = (l) => Number(l.cantidad) - Number(l.cantidad_reembolsada || 0);
+    const r = await ask({ title: `Registrar reembolso · ${o.referencia}`, confirmLabel: "Registrar e informar a MCP930",
+      text: "Registra aquí el dinero que ya devolviste al comprador. MCP930 recibe el aviso. Si ya pagaste el aporte solidario de esta venta, no se te devuelve: se descuenta de tu próxima liquidación.",
+      fields: [...lineas.map((l) => ({ key: `l_${l.id}`, type: "number", label: `Unidades reembolsadas · ${l.nombre}`, hint: `Máximo ${disp(l)}`, value: lineas.length === 1 && disp(l) === 1 ? "1" : "0", step: "1", min: "0" })),
+        { key: "reponer", type: "checkbox", label: "El comprador devolvió los artículos (vuelven a mis existencias)", checked: false },
+        { key: "motivo", type: "textarea", label: "Motivo", required: true, max: 500 },
+        { key: "ref", label: "Cómo devolviste el dinero", hint: "Por ejemplo: transferencia BHD 12345 o efectivo en mano", required: true, max: 200 },
+        { key: "fecha", type: "date", label: "Fecha del reembolso", required: true, value: new Date().toISOString().slice(0, 10) }],
+      validate: (v) => {
+        const sel = lineas.map((l) => [l, Number(v[`l_${l.id}`] || 0)]);
+        if (sel.some(([l, n]) => !Number.isInteger(n) || n < 0 || n > disp(l))) return "Revisa las unidades: enteros entre 0 y el máximo indicado.";
+        if (!sel.some(([, n]) => n > 0)) return "Indica al menos una unidad reembolsada.";
+        if (v.motivo.length < 10) return "Explica el motivo (mínimo 10 caracteres).";
+        if (v.fecha > new Date().toISOString().slice(0, 10)) return "La fecha no puede ser futura.";
+        return "";
+      } });
+    if (!r) return;
+    const p_lineas = lineas.map((l) => ({ linea_id: l.id, cantidad: Number(r[`l_${l.id}`] || 0), tratamiento: r.reponer ? "devolucion_reponer" : "sin_devolucion" })).filter((x) => x.cantidad > 0);
+    const res = await rpc("tienda_portal_reembolsar", { p_operacion: o.id, p_lineas, p_motivo: r.motivo, p_referencia: r.ref, p_fecha: r.fecha });
+    await procesarAvisos(); dlg.close();
+    toast(res && res.efecto_aporte === "credito_proxima_liquidacion" ? `Reembolso registrado. ${money(res.aporte)} de aporte se descontará de tu próxima liquidación.` : "Reembolso registrado e informado a MCP930");
+    await recargar();
   }
 
   // ====================================================================================
@@ -383,7 +415,8 @@
     const [r, liqs] = await Promise.all([rpc("tienda_portal_resumen", { p_desde: null, p_hasta: null }), rpc("tienda_portal_liquidaciones")]);
     const list = el("div", { class: "ta-list" }, (liqs || []).length ? liqs.map(filaLiquidacion) : [el("div", { class: "t-empty" }, [el("h2", { text: "Sin liquidaciones" }), el("p", { text: "MCP930 prepara las liquidaciones de tus aportes según la frecuencia de tu acuerdo." })])]);
     pintar(turno, head("Aportes y liquidaciones", "El aporte solidario se calcula sobre la venta neta (sin ITBIS) y se vuelve exigible con el pedido pagado y entregado."),
-      el("div", { class: "ta-cards" }, [kpi("Aporte generado", money(r.aporte_generado)), kpi("Aporte exigible", money(r.aporte_exigible)), kpi("Aporte recibido", money(r.aporte_recibido)), kpi("Aporte pendiente", money(r.aporte_pendiente), null, "hl")]),
+      el("div", { class: "ta-cards" }, [kpi("Aporte generado", money(r.aporte_generado)), kpi("Aporte exigible", money(r.aporte_exigible)), kpi("Aporte recibido", money(r.aporte_recibido)), kpi("Aporte pendiente", money(r.aporte_pendiente), null, "hl"),
+        Number(r.creditos) > 0 ? kpi("Crédito a tu favor", money(r.creditos), "Se descuenta de tu próxima liquidación") : null]),
       el("h3", { class: "ta-h3", text: "Liquidaciones" }), list);
   }
   function filaLiquidacion(l) {
@@ -391,6 +424,7 @@
     const puedePagar = ["validada", "conciliada_parcial"].includes(l.estado);
     return el("div", { class: "ta-row" }, [el("div", { class: "thumb", style: "display:grid;place-items:center;font-weight:700", text: "Σ" }),
       el("div", {}, [el("h3", { text: l.numero }), el("small", { text: `Preparada ${fmtDia(l.preparada_at)} · ${(l.operaciones || []).length} operaciones` }),
+        Number(l.ajustes_aplicados) > 0 ? el("small", { text: `Aporte ${money(l.aporte_bruto)} − crédito a tu favor descontado ${money(l.ajustes_aplicados)}` }) : null,
         el("small", { text: `Aporte neto ${money(l.aporte_neto)}${saldo.pendiente != null ? ` · pendiente ${money(saldo.pendiente)}` : ""}` }),
         ...(l.declarados || []).map((x) => el("small", {}, [`Pago informado ${money(x.importe)} · ${fmtDia(x.fecha)} · `, badge(ESTADO_DECL, x.estado), x.motivo ? ` ${x.motivo}` : ""])),
         el("div", { class: "meta" }, [badge(ESTADO_LIQ, l.estado)])]),

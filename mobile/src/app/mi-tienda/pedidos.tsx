@@ -5,16 +5,17 @@ import { ActivityIndicator, Alert, Linking, Pressable, RefreshControl, ScrollVie
 
 import { m, Mini, Nota, Pill } from '@/components/mi-tienda-ui';
 import { SheetModal } from '@/components/sheet-modal';
-import { Campo, Entrada, Selector } from '@/components/tienda-form';
+import { Campo, Entrada, Segmentado, Selector } from '@/components/tienda-form';
 import { T } from '@/components/tienda-ds';
 import { Button } from '@/components/ui';
 import { C } from '@/constants/theme';
-import { declaracionesPosibles, enFiltro, operacionDeAviso, ordenPdfDeOperacion, ESTADO_LIQ, ESTADO_OP, ESTADO_PAGO, type FiltroPedido, type OperacionPortal } from '@/lib/mi-tienda';
+import { declaracionesPosibles, enFiltro, lineasReembolsables, operacionDeAviso, prepararReembolso, ordenPdfDeOperacion, ESTADO_LIQ, ESTADO_OP, ESTADO_PAGO, type FiltroPedido, type OperacionPortal } from '@/lib/mi-tienda';
 import { supabase } from '@/lib/supabase';
 import { formatoTelefono, pct } from '@/lib/tienda-form';
 import { money, whatsappUrl } from '@/lib/tienda-pure';
 import { shareOrderPdf } from '@/lib/tienda';
 import { api } from '@/lib/api';
+import { procesarAvisos } from '@/components/tienda-gestion';
 import { sinCortes } from '@/lib/avisos-tienda';
 
 const FILTROS: { value: FiltroPedido; label: string }[] = [{ value: '', label: 'Todos' }, { value: 'pago', label: 'Pendientes de pago' }, { value: 'entrega', label: 'Pendientes de entrega' }, { value: 'completados', label: 'Completados' }, { value: 'cancelados', label: 'Cancelados' }];
@@ -40,7 +41,7 @@ export default function Pedidos() {
     <>
       <ScrollView contentContainerStyle={m.page} refreshControl={<RefreshControl refreshing={false} onRefresh={() => void cargar()} tintColor={C.wine} />}>
         {(op || pedido) && !desdeAviso ? <Nota tono="alerta">El pedido {sinCortes(pedido || op || '')} ya no aparece en tu portal.</Nota> : null}
-        <Nota>Solo tu parte de cada pedido. Lo que informes aquí no cambia el estado oficial: MCP930 confirma pagos, entregas, cancelaciones y reembolsos.</Nota>
+        <Nota>Solo tu parte de cada pedido. MCP930 confirma pagos, entregas y cancelaciones; los reembolsos los haces tú y los registras aquí.</Nota>
         <Campo label="Situación"><Selector value={filtro} title="Situación" searchable={false} options={FILTROS} onChange={(x) => setFiltro(x as FiltroPedido)} /></Campo>
         {lista.length ? lista.map((o) => <Pressable key={o.id} accessibilityRole="button" accessibilityLabel={`Pedido ${o.pedido}, ${o.comprador.nombre} ${o.comprador.apellido}, total ${money(o.total)}`} onPress={() => setVer(o)} style={({ pressed }) => [m.card, pressed && { opacity: 0.8 }]}>
           <View style={x.cabeza}>
@@ -70,6 +71,24 @@ function Detalle({ o, onClose, onDone }: { o: OperacionPortal; onClose: () => vo
   const [texto, setTexto] = useState('');
   const [busy, setBusy] = useState(false);
   const [pdf, setPdf] = useState(false);
+  const [reemb, setReemb] = useState<{ unidades: Record<string, string>; reponer: boolean; motivo: string; ref: string } | null>(null);
+  const reembolsables = lineasReembolsables(o);
+  // Regla 2026-12-06: la colaboradora devuelve el dinero al comprador y lo registra; MCP930 recibe el aviso.
+  const registrarReembolso = async () => {
+    if (!reemb || busy) return;
+    const p = prepararReembolso(o, reemb.unidades, reemb.reponer, reemb.motivo, reemb.ref);
+    if ('error' in p) return Alert.alert('Revisa el reembolso', p.error);
+    setBusy(true);
+    const r = await supabase.rpc('tienda_portal_reembolsar', { p_operacion: o.id, p_lineas: p.lineas, p_motivo: reemb.motivo.trim(), p_referencia: reemb.ref.trim(), p_fecha: null });
+    setBusy(false);
+    if (r.error) return Alert.alert('No se pudo registrar', r.error.message);
+    const d = r.data as { efecto_aporte?: string; aporte?: number } | null;
+    void procesarAvisos();
+    Alert.alert('Reembolso registrado', d?.efecto_aporte === 'credito_proxima_liquidacion'
+      ? `MCP930 ya está informado. ${money(Number(d.aporte ?? 0))} de aporte que ya pagaste se descontará de tu próxima liquidación.`
+      : 'MCP930 ya está informado. El aporte solidario de lo reembolsado ya no se cobra.');
+    onDone();
+  };
   // Recibo de SU parte del pedido (versión para el comprador: sin aporte solidario), compartible por WhatsApp, correo, etc.
   const compartirPdf = async () => {
     if (pdf) return; setPdf(true);
@@ -128,16 +147,38 @@ function Detalle({ o, onClose, onDone }: { o: OperacionPortal; onClose: () => vo
             <Importe label="Aporte solidario" valor={money(o.aporte)} />
             <Importe label="Liquidación" valor={o.liquidacion ? `${sinCortes(o.liquidacion.numero)} · ${ESTADO_LIQ[o.liquidacion.estado] ?? o.liquidacion.estado}` : 'Sin liquidar'} />
           </View>
+          {(o.reembolsos ?? []).length ? <View style={m.card}>
+            <Text style={m.h3}>Reembolsos</Text>
+            {(o.reembolsos ?? []).map((r, i) => <View key={i} style={[x.importe, i > 0 && x.filaSep]}>
+              <Text style={[x.linea, { flex: 1 }]}>{fecha(r.fecha)} · {r.motivo}{r.referencia ? ` · ${r.referencia}` : ''}</Text>
+              <Text style={x.valor}>− {money(r.total)}</Text>
+            </View>)}
+            <Text style={m.muted}>{(o.reembolsos ?? []).some((r) => r.aporte_ya_liquidado && Number(r.aporte) > 0) ? 'El aporte que ya habías pagado por lo reembolsado se descuenta de tu próxima liquidación.' : 'El aporte solidario de lo reembolsado ya no se cobra.'}</Text>
+          </View> : null}
           <Button label={pdf ? 'Preparando PDF…' : 'Compartir pedido (PDF)'} icon="document-outline" variant="ghost" onPress={() => void compartirPdf()} />
           {o.colab_nota ? <Nota>Tu nota: {o.colab_nota}</Nota> : null}
           {declaracionesPosibles(o).length ? <View style={m.card}>
             <Text style={m.h3}>Informar a MCP930</Text>
-            <Text style={m.muted}>Avisos operativos: no cambian el estado oficial ni los importes.</Text>
+            <Text style={m.muted}>Pago, entrega y cancelación: avisos para que MCP930 los confirme.</Text>
             <View style={m.acciones}>{declaracionesPosibles(o).map((t) => <Mini key={t} label={DECL[t][0]} onPress={() => { setTipo(t); setTexto(''); }} />)}</View>
             {tipo ? <View style={{ gap: 10 }}>
               {DECL[tipo][1] ? <Campo label={DECL[tipo][1]} required={DECL[tipo][2]}><Entrada value={texto} onChangeText={setTexto} multiline={DECL[tipo][2]} maxLength={500} accessibilityLabel={DECL[tipo][1]} /></Campo> : null}
               <Button label={busy ? 'Enviando…' : DECL[tipo][0]} icon="paper-plane-outline" onPress={() => void enviar()} />
             </View> : null}
+          </View> : null}
+          {reembolsables.length ? <View style={m.card}>
+            <Text style={m.h3}>Reembolso al comprador</Text>
+            <Text style={m.muted}>Si devolviste dinero al comprador, regístralo aquí: MCP930 recibe el aviso. El aporte solidario que ya pagaste por lo reembolsado no se te devuelve: se descuenta de tu próxima liquidación.</Text>
+            {!reemb ? <Mini label="Registrar reembolso" onPress={() => setReemb({ unidades: reembolsables.length === 1 && reembolsables[0].disponibles === 1 ? { [reembolsables[0].id]: '1' } : {}, reponer: false, motivo: '', ref: '' })} /> : <View style={{ gap: 10 }}>
+              {reembolsables.map((l) => <Campo key={l.id} label={`Unidades reembolsadas · ${l.nombre}`} hint={`Máximo ${l.disponibles}`}>
+                <Entrada value={reemb.unidades[l.id] ?? ''} placeholder="0" keyboardType="number-pad" maxLength={4} onChangeText={(v) => setReemb({ ...reemb, unidades: { ...reemb.unidades, [l.id]: v.replace(/[^0-9]/g, '') } })} accessibilityLabel={`Unidades reembolsadas de ${l.nombre}`} />
+              </Campo>)}
+              <Campo label="¿El comprador devolvió los artículos?"><Segmentado opciones={[['no', 'No'], ['si', 'Sí, a mis existencias']]} value={reemb.reponer ? 'si' : 'no'} onChange={(v) => setReemb({ ...reemb, reponer: v === 'si' })} /></Campo>
+              <Campo label="Motivo" required><Entrada value={reemb.motivo} onChangeText={(v) => setReemb({ ...reemb, motivo: v })} multiline maxLength={500} accessibilityLabel="Motivo del reembolso" /></Campo>
+              <Campo label="Cómo devolviste el dinero" required hint="Por ejemplo: transferencia BHD 12345 o efectivo en mano"><Entrada value={reemb.ref} onChangeText={(v) => setReemb({ ...reemb, ref: v })} maxLength={200} accessibilityLabel="Cómo devolviste el dinero" /></Campo>
+              <Button label={busy ? 'Registrando…' : 'Registrar e informar a MCP930'} icon="return-down-back-outline" onPress={() => void registrarReembolso()} />
+              <Mini label="Volver" onPress={() => setReemb(null)} />
+            </View>}
           </View> : null}
         </ScrollView>
       </View>
