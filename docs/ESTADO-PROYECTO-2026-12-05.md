@@ -120,7 +120,7 @@ RC7-C02); (2) fichero exportado «…-vendedores-…» → «…-colaboradores-�
 (4) «Validar cobro» en la web pide confirmación; (5) «Registrar cobro» oculto sin pendiente (web y app); (6) app: rechazar ajustes y
 rechazar cobros sin justificante, estados de ajuste con etiqueta. Pruebas: web 99 PASS (prueba nueva), app 56/56, harness 91/91.
 
-iPhone SE, accesibilidad y avisos (simulador «MCP930 SE» + web a 375 px, 2026-12-06; copia previa `~/MCP930-respaldos-tienda/20261206-2337-demo-antes-avisos/`):
+iPhone SE, accesibilidad y avisos (simulador «MCP930 SE» + web a 375 px, 2026-12-06; copia previa `~/MCP930-respaldos-tienda/20261206-2340-demo-antes-avisos/`):
 - iPhone SE: título «Tienda Solidaria» tapado por los botones de la barra → ancho máximo y letra ajustada; tarjetas de «Mi tienda» con
   palabras partidas («Aviso/s nuev/os») → anchos iguales medidos; número de pedido partido → una línea; acceso: tecla «Siguiente»
   del correo pasa a la contraseña (el teclado la tapaba) y sin corrector en el correo. El subtítulo del menú web cabe a 375 px (resuelto).
@@ -192,3 +192,5 @@ npx http-server -p 4180 -a 127.0.0.1 -c-1           # checkout principal
 2. Comprobar servicios (tabla anterior) y abrir TestFlight en el iPhone.
 3. Recoger los comentarios del propietario sobre TestFlight y la web privada.
 4. Continuar con los pendientes en este orden: validación autenticada de la administración web → portal de la colaboradora → iOS completo → DR-10 → (con espacio) Android.
+
+**Pausa 2026-12-06 (noche):** el propietario prueba en local por TestFlight (Demo + Tailscale, sin servidor en la nube: lo rechazó). Copia de fin de día verificada (SHA256 OK): `~/MCP930-respaldos-tienda/20261207-fin-dia-pruebas-local/` (BD Demo, imágenes, bundle de código d2b3c3c). Siguiente paso: anomalías que reporte el propietario.
