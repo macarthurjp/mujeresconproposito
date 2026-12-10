@@ -130,19 +130,4 @@ DESCRIPTION:Únete aquí: https://meet.google.com/hoi-rdok-sym\nHorario: S
 URL:https://meet.google.com/hoi-rdok-sym
 LOCATION:https://meet.google.com/hoi-rdok-sym
 END:VEVENT
-BEGIN:VEVENT
-UID:cumple-20261211-elizabeth@mcp930.org
-DTSTAMP:20260101T000000Z
-DTSTART;VALUE=DATE:20261211
-DTEND;VALUE=DATE:20261212
-SUMMARY:🎂 Cumpleaños de Elizabeth
-DESCRIPTION:Hoy celebramos el cumpleaños de Elizabeth. ¡No olvides felici
- tarla!
-TRANSP:TRANSPARENT
-BEGIN:VALARM
-ACTION:DISPLAY
-DESCRIPTION:Mañana es el cumpleaños de Elizabeth
-TRIGGER:-PT15H
-END:VALARM
-END:VEVENT
 END:VCALENDAR
