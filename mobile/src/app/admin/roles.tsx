@@ -12,6 +12,7 @@ import {
   type AdminRole, type ManagedUser,
 } from '@/lib/admin';
 import { useAdmin } from '@/lib/use-admin';
+import { SheetHeader } from '@/components/sheet-header';
 import { SheetModal } from '@/components/sheet-modal';
 import { usePullToRefresh } from '@/components/pull-refresh';
 
@@ -304,11 +305,7 @@ export default function AdminRoles() {
     {/* Assign sheet */}
     <SheetModal visible={assignOpen} onRequestClose={() => setAssignOpen(false)}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: C.bg }}>
-        <View style={s.sheetBar}>
-          <Pressable onPress={() => setAssignOpen(false)} hitSlop={10}><Text style={s.sheetCancel}>Cancelar</Text></Pressable>
-          <Text style={s.sheetTitle}>Asignar rol</Text>
-          <Pressable disabled={!assignRole || busy} onPress={saveAndAssign} hitSlop={10}><Text style={[s.sheetDone, (!assignRole || busy) && { opacity: 0.4 }]}>{busy ? 'Guardando…' : 'Guardar'}</Text></Pressable>
-        </View>
+        <SheetHeader eyebrow="Roles" title="Asignar rol" left={{ label: 'Cancelar', onPress: () => setAssignOpen(false) }} right={{ label: busy ? 'Guardando…' : 'Guardar', strong: true, disabled: !assignRole || busy, onPress: saveAndAssign }} />
         <ScrollView contentContainerStyle={s.page}>
           <Text style={s.miniLabel}>Para</Text>
           <View style={[s.chips, { paddingHorizontal: 0 }]}>{pickedUsers.map((u) => <View key={u.userId} style={s.chipStatic}><Text style={s.chipText}>{u.nombre || u.email}</Text></View>)}</View>
@@ -339,11 +336,7 @@ export default function AdminRoles() {
     {/* Role sheet: create / edit */}
     <SheetModal visible={!!roleSheet} onRequestClose={() => setRoleSheet(null)}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: C.bg }}>
-        <View style={s.sheetBar}>
-          <Pressable onPress={() => setRoleSheet(null)} hitSlop={10}><Text style={s.sheetCancel}>Cancelar</Text></Pressable>
-          <Text style={s.sheetTitle}>{roleSheet?.role ? 'Editar rol' : 'Nuevo rol'}</Text>
-          <Pressable disabled={busy} onPress={saveRoleSheet} hitSlop={10}><Text style={[s.sheetDone, busy && { opacity: 0.4 }]}>{busy ? 'Guardando…' : 'Guardar'}</Text></Pressable>
-        </View>
+        <SheetHeader eyebrow="Roles" title={roleSheet?.role ? 'Editar rol' : 'Nuevo rol'} left={{ label: 'Cancelar', onPress: () => setRoleSheet(null) }} right={{ label: busy ? 'Guardando…' : 'Guardar', strong: true, disabled: busy, onPress: saveRoleSheet }} />
         <ScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">
           <Text style={s.miniLabel}>Nombre</Text>
           <TextInput value={roleName} onChangeText={setRoleName} placeholder="Ej. Coordinadora Europa" placeholderTextColor="#a58e88" maxLength={80} style={s.input} />
@@ -358,11 +351,7 @@ export default function AdminRoles() {
     {/* Exceptions */}
     <SheetModal visible={!!overrideUser} onRequestClose={() => setOverrideUser(null)}>
       <View style={{ flex: 1, backgroundColor: C.bg }}>
-        <View style={s.sheetBar}>
-          <Pressable onPress={() => setOverrideUser(null)} hitSlop={10}><Text style={s.sheetCancel}>Cancelar</Text></Pressable>
-          <Text style={s.sheetTitle}>Excepciones</Text>
-          <Pressable disabled={busy} onPress={saveOverrides} hitSlop={10}><Text style={[s.sheetDone, busy && { opacity: 0.4 }]}>{busy ? 'Guardando…' : 'Guardar'}</Text></Pressable>
-        </View>
+        <SheetHeader eyebrow="Permisos" title="Excepciones" left={{ label: 'Cancelar', onPress: () => setOverrideUser(null) }} right={{ label: busy ? 'Guardando…' : 'Guardar', strong: true, disabled: busy, onPress: saveOverrides }} />
         <ScrollView contentContainerStyle={s.page}>
           <Text style={s.personName}>{overrideUser?.nombre || 'Sin nombre'}</Text>
           <Text style={s.personEmail}>{overrideUser?.email} · {overrideRole?.name ?? 'Sin rol'}</Text>

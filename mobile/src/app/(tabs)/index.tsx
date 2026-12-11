@@ -24,6 +24,7 @@ import { api, type Foto } from '@/lib/api';
 import { getShowHomeActivities } from '@/lib/app-preferences';
 import { useUnreadCount } from '@/lib/notification-inbox';
 import { albumsFor, GALLERY_REGIONS as galleryRegions, type Album, type RegionKey } from '@/lib/gallery';
+import { SheetHeader } from '@/components/sheet-header';
 import { SheetModal } from '@/components/sheet-modal';
 
 /** Opens Notificaciones; the count matches what this phone received and hasn't seen. */
@@ -279,10 +280,7 @@ export default function Home() {
     <PhotoViewer visible={!!openAlbum} title={openAlbum?.title ?? ''} photos={openAlbum?.photos ?? []} onClose={() => setOpenAlbum(null)} />
     <SheetModal visible={aboutVisible} onRequestClose={() => setAboutVisible(false)}>
       <View style={s.aboutModal}>
-        <View style={s.aboutModalHeader}>
-          <View style={{ flex: 1 }}><Text style={s.aboutModalEyebrow}>NOSOTRAS</Text><Text style={s.aboutModalTitle}>Misión, visión y valores</Text></View>
-          <Pressable onPress={() => setAboutVisible(false)} accessibilityRole="button" accessibilityLabel="Cerrar" hitSlop={12} style={s.aboutClose}><Ionicons name="close" size={22} color={C.ink} /></Pressable>
-        </View>
+        <SheetHeader eyebrow="Nosotras" title="Misión, visión y valores" onClose={() => setAboutVisible(false)} />
         <ScrollView contentContainerStyle={s.aboutModalContent} showsVerticalScrollIndicator={false}>
           <View style={s.aboutDetailCard}><Text style={s.aboutDetailTitle}>Misión</Text><Text textBreakStrategy="highQuality" android_hyphenationFrequency="full" style={s.aboutParagraphText}>Inspirar y equipar a mujeres para crecer en la fe, vivir su propósito y transformar sus vidas, familias y comunidades; fomentando sus dones y talentos.</Text></View>
           <View style={s.aboutDetailCard}><Text style={s.aboutDetailTitle}>Visión</Text><Text textBreakStrategy="highQuality" android_hyphenationFrequency="full" style={s.aboutParagraphText}>Ser una comunidad internacional de mujeres transformadas por Dios, que caminan en su propósito, crecen integralmente y generan un impacto social que transforma vidas, familias y comunidades.</Text></View>
@@ -354,7 +352,7 @@ const s = StyleSheet.create({
   aboutCardIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: C.blush, alignItems: 'center', justifyContent: 'center', marginBottom: 10 },
   aboutCardTitle: { fontFamily: serif, fontSize: 22, color: C.ink, marginBottom: 6 },
   aboutCardText: { fontFamily: sans, fontSize: 15, lineHeight: 22, color: C.muted, textAlign: 'left' },
-  aboutModal: { flex: 1, backgroundColor: C.bg, paddingTop: 12 },
+  aboutModal: { flex: 1, backgroundColor: C.bg },
   aboutModalHeader: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingHorizontal: 22, paddingBottom: 18, borderBottomWidth: 1, borderBottomColor: C.separator },
   aboutModalEyebrow: { color: C.wine, fontSize: 11, fontWeight: '800', letterSpacing: 2 },
   aboutModalTitle: { color: C.ink, fontFamily: serif, fontSize: 22, lineHeight: 28, marginTop: 4, flexShrink: 1 },

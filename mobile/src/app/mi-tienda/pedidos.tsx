@@ -5,6 +5,7 @@ import { Picker } from '@react-native-picker/picker';
 import { ActivityIndicator, Alert, Linking, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { m, Mini, Nota, Pill } from '@/components/mi-tienda-ui';
+import { SheetHeader } from '@/components/sheet-header';
 import { SheetModal } from '@/components/sheet-modal';
 import { Campo, Entrada, Segmentado, Selector } from '@/components/tienda-form';
 import { StoreButton, T } from '@/components/tienda-ds';
@@ -118,16 +119,9 @@ function Detalle({ o, onClose, onDone }: { o: OperacionPortal; onClose: () => vo
     Alert.alert('Informado a MCP930', 'MCP930 lo revisará y confirmará oficialmente.'); onDone();
   };
   return (
-    <SheetModal visible onRequestClose={onClose} topColor={T.terracotta}>
+    <SheetModal visible onRequestClose={onClose}>
       <View style={{ flex: 1, backgroundColor: C.bg }}>
-        <View style={x.barra}>
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={x.barraEtiqueta}>Pedido</Text>
-            <Text style={x.barraTit} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{sinCortes(o.pedido)}</Text>
-            <Text style={x.barraSub} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>{fecha(o.fecha)} · Ref. {sinCortes(o.referencia)}</Text>
-          </View>
-          <Pressable accessibilityRole="button" onPress={onClose} hitSlop={10}><Text style={x.barraCerrar}>Cerrar</Text></Pressable>
-        </View>
+        <SheetHeader eyebrow="Pedido" title={sinCortes(o.pedido)} subtitle={`${fecha(o.fecha)} · Ref. ${sinCortes(o.referencia)}`} onClose={onClose} />
         <ScrollView contentContainerStyle={m.page} keyboardShouldPersistTaps="handled">
           <View style={m.acciones}><Pill label={ESTADO_OP[o.estado] ?? o.estado} tono={TONO_OP[o.estado]} /><Pill label={ESTADO_PAGO[o.estado_pago] ?? o.estado_pago} tono={TONO_PAGO[o.estado_pago]} /></View>
           <View style={m.card}>

@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { m, Mini, Nota, Pill } from '@/components/mi-tienda-ui';
+import { SheetHeader } from '@/components/sheet-header';
 import { SheetModal } from '@/components/sheet-modal';
 import { Campo, Entrada, EntradaConUnidad, Fichas, Segmentado, Selector } from '@/components/tienda-form';
 import { PressScale } from '@/components/glass';
@@ -139,11 +140,8 @@ function Editor({ a, cats, perfil, itbis, onClose, onSaved }: { a: ArticuloPorta
   return (
     <SheetModal visible onRequestClose={onClose}>
       <View style={{ flex: 1, backgroundColor: C.bg }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 16 }}>
-          <Pressable accessibilityRole="button" onPress={onClose} hitSlop={10}><Text style={{ color: C.wine, fontSize: 17 }}>Cancelar</Text></Pressable>
-          <Text style={[m.filaTit, { flex: 1, textAlign: 'center' }]} numberOfLines={1}>{a ? a.nombre : 'Nuevo artículo'}</Text>
-          {!bloqueado ? <Pressable accessibilityRole="button" onPress={() => void guardar(false)} disabled={busy} hitSlop={10}><Text style={{ color: C.wine, fontSize: 17, fontWeight: '700', opacity: busy ? 0.4 : 1 }}>{busy ? '…' : 'Guardar'}</Text></Pressable> : <View style={{ width: 60 }} />}
-        </View>
+        <SheetHeader eyebrow={a ? 'Artículo' : 'Mi tienda'} title={a ? a.nombre : 'Nuevo artículo'}
+          left={{ label: 'Cancelar', onPress: onClose }} right={!bloqueado ? { label: busy ? '…' : 'Guardar', strong: true, disabled: busy, onPress: () => void guardar(false) } : null} />
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <ScrollView contentContainerStyle={m.page} keyboardShouldPersistTaps="handled">
             {e ? <View style={l.estadoRow}><Pill label={e.label} tono={e.tono} />{a?.sku ? <Text style={l.sku} selectable>Código {sinCortes(a.sku)}</Text> : null}</View> : <Nota>Se guarda como borrador. Con al menos una imagen y existencias, solicita la publicación: MCP930 lo revisa.</Nota>}

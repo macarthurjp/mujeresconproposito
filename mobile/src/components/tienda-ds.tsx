@@ -7,6 +7,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { FlatList, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, Keyboard, type StyleProp, type ViewStyle } from 'react-native';
 
 import { MaterialFill } from '@/components/glass';
+import { SheetHeader } from '@/components/sheet-header';
 import { SheetModal } from '@/components/sheet-modal';
 import { tapFeedback } from '@/components/ui';
 import { sans, serif } from '@/constants/theme';
@@ -213,11 +214,8 @@ export function PickerSheet({ visible, title, items, value, onChange, onClose }:
   return (
     <SheetModal visible={visible} onRequestClose={close}>
       <View style={ds.sheet}>
-        <View style={ds.sheetHead}>
-          <Text style={type.headline}>{title}</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel="Cerrar" hitSlop={10} onPress={close}><Text style={ds.sheetClose}>Cerrar</Text></Pressable>
-        </View>
-        <View style={{ paddingHorizontal: S.lg, paddingBottom: S.sm }}><SearchField value={q} onChangeText={setQ} placeholder="Buscar" /></View>
+        <SheetHeader title={title} onClose={close} />
+        <View style={{ paddingHorizontal: S.lg, paddingTop: S.md, paddingBottom: S.sm }}><SearchField value={q} onChangeText={setQ} placeholder="Buscar" /></View>
         <FlatList data={list} keyExtractor={(i) => i.id ?? '__all'} keyboardShouldPersistTaps="handled" initialNumToRender={24}
           ItemSeparatorComponent={() => <View style={ds.sep} />}
           ListEmptyComponent={<Text style={[type.callout, { padding: S.xl, textAlign: 'center' }]}>Sin resultados</Text>}

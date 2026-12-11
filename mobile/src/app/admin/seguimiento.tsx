@@ -8,6 +8,7 @@ import { C, sans } from '@/constants/theme';
 import { supabase } from '@/lib/supabase';
 import { canAdmin } from '@/lib/admin';
 import { useAdmin } from '@/lib/use-admin';
+import { SheetHeader } from '@/components/sheet-header';
 import { SheetModal } from '@/components/sheet-modal';
 
 type Estado = 'nueva' | 'contactada' | 'integrada' | 'sin_respuesta';
@@ -53,13 +54,7 @@ function FollowSheet({ persona, me, onClose, onSaved }: { persona: Persona; me: 
   return (
     <SheetModal visible onRequestClose={onClose}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: C.bg }}>
-        <View style={s.bar}>
-          <Pressable hitSlop={10} onPress={onClose} style={{ width: 80 }}><Text style={s.cancel}>Cancelar</Text></Pressable>
-          <Text style={s.barTitle}>Seguimiento</Text>
-          <Pressable hitSlop={10} disabled={busy} onPress={() => void save()} style={{ width: 80, alignItems: 'flex-end' }}>
-            {busy ? <ActivityIndicator color={C.wine} /> : <Text style={s.done}>Guardar</Text>}
-          </Pressable>
-        </View>
+        <SheetHeader title="Seguimiento" left={{ label: 'Cancelar', onPress: onClose }} right={{ label: busy ? 'Guardando…' : 'Guardar', strong: true, disabled: busy, onPress: () => void save() }} />
         <ScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">
           <Text style={s.name}>{`${persona.nombre} ${persona.apellido}`.trim()}</Text>
           <Text style={s.meta}>{[persona.comunidad, persona.pais_residencia].filter(Boolean).join(' · ')} · se registró {ago(persona.created_at)}</Text>

@@ -9,6 +9,7 @@ import {
   addRecipient, COMMUNITIES, getFallbackRecipients, listRecipients, receiversOf, removeRecipient, setRecipientActive, type Recipient, type RecipientForm,
 } from '@/lib/recipients';
 import { useAdmin } from '@/lib/use-admin';
+import { SheetHeader } from '@/components/sheet-header';
 import { SheetModal } from '@/components/sheet-modal';
 
 type Target = { form: RecipientForm; comunidad: string | null };
@@ -69,13 +70,7 @@ function AddSheet({ initial, items, fallback, onClose, onSaved }: { initial: Tar
   return (
     <SheetModal visible onRequestClose={onClose}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: C.bg }}>
-        <View style={s.sheetBar}>
-          <Pressable hitSlop={10} onPress={onClose} style={{ width: 80 }}><Text style={s.cancel}>Cancelar</Text></Pressable>
-          <Text style={s.sheetTitle}>Nuevo destinatario</Text>
-          <Pressable hitSlop={10} disabled={busy || !email.trim()} onPress={save} style={{ width: 80, alignItems: 'flex-end' }}>
-            {busy ? <ActivityIndicator color={C.wine} /> : <Text style={[s.done, !email.trim() && { opacity: 0.4 }]}>Añadir</Text>}
-          </Pressable>
-        </View>
+        <SheetHeader eyebrow="Correos" title="Nuevo destinatario" left={{ label: 'Cancelar', onPress: onClose }} right={{ label: busy ? 'Añadiendo…' : 'Añadir', strong: true, disabled: busy || !email.trim(), onPress: save }} />
         <ScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">
           <Group>
             <InputRow label="Correo" value={email} onChangeText={setEmail} placeholder="nombre@correo.com" keyboardType="email-address" autoCapitalize="none" autoComplete="email" autoFocus />

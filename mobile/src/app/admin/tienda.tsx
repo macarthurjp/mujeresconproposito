@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
 import { Button } from '@/components/ui';
+import { SheetHeader } from '@/components/sheet-header';
 import { SheetModal } from '@/components/sheet-modal';
 import { C, SITE_URL, sans } from '@/constants/theme';
 import { canAdmin } from '@/lib/admin';
@@ -28,7 +29,7 @@ type Operacion = { id: string; referencia: string; vendedor_id: string | null; v
   vendedor_contacto?: { telefono: string | null; tiene_email: boolean } | null };
 type OrdenDetalle = Omit<TiendaOrdenPublica, 'lineas' | 'operaciones'> & { id: string; aporte_total: number; expirada_at?: string | null; prorrogas?: { anterior: string; nueva: string; motivo: string; fecha: string }[];
   lineas: (TiendaOrdenPublica['lineas'][number] & { aporte?: number; orden_vendedor_id?: string; reemb_total?: number })[]; operaciones?: Operacion[] };
-type Articulo = { id: string; sku: string; nombre: string; precio: number; aporte_pct: number | null; estado: string; categoria_id: string | null; revision_estado?: string; aprobado_at?: string | null; creado_por_colaborador?: boolean; contenido_pendiente?: Record<string, unknown> | null; tienda_variantes: { cantidad: number; reservada: number }[]; tienda_imagenes: { id: string; url?: string | null; principal?: boolean | null; orden?: number | null }[] };
+type Articulo = { id: string; sku: string; nombre: string; precio: number; aporte_pct: number | null; estado: string; categoria_id: string | null; revision_estado?: string; aprobado_at?: string | null; creado_por_colaborador?: boolean; contenido_pendiente?: Record<string, unknown> | null; tienda_variantes: { cantidad: number; reservada: number }[]; tienda_imagenes: { id: string; url?: string | null; principal?: boolean | null; orden?: number | null }[]; vendedor?: { nombre_comercial: string | null } | null };
 type Dash = { ordenes: Record<string, number>; ventas_pagadas: number; ventas_pendientes_pago: number; total_descuentos: number; total_itbis: number; reembolsos?: number;
   aportes: Partial<Record<'estimado' | 'confirmado' | 'pendiente_entrega' | 'entregado' | 'ajustes_por_reembolso' | 'devengado' | 'exigible' | 'pendiente_liquidacion' | 'en_liquidacion' | 'liquidado' | 'saldo_favor_vendedores' | 'recibido', number>> };
 
@@ -272,13 +273,7 @@ function Ordenes({ cfg, can, guard, must }: Ctx & { cfg: Cfg | null }) {
         {detail ? dialogo : null}
         {detail ? (
           <View style={{ flex: 1, backgroundColor: T.ivory }}>
-            <View style={d.bar}>
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={d.barTit}>Orden {sinCortes(detail.numero)}</Text>
-                <Text style={d.barSub}>{fechaHora(detail.fecha)}</Text>
-              </View>
-              <Pressable accessibilityRole="button" onPress={() => setDetail(null)} hitSlop={10}><Text style={d.cerrar}>Cerrar</Text></Pressable>
-            </View>
+            <SheetHeader eyebrow="Orden" title={sinCortes(detail.numero)} subtitle={fechaHora(detail.fecha)} onClose={() => setDetail(null)} />
             <ScrollView contentContainerStyle={d.page}>
               <View style={o.badges}><StatusBadge label={ESTADO[detail.estado] ?? detail.estado} tone={TONO_ESTADO[detail.estado] ?? 'neutral'} /><StatusBadge label={PAGO[detail.estado_pago] ?? detail.estado_pago} tone={TONO_PAGO[detail.estado_pago] ?? 'neutral'} /></View>
 
@@ -489,7 +484,7 @@ function Articulos({ can, ask, guard, must }: Ctx) {
   const [agotados, setAgotados] = useState(false);
   const load = useCallback(async () => {
     try {
-      setRows(await must(supabase.from('tienda_articulos').select('id,sku,nombre,precio,aporte_pct,estado,categoria_id,revision_estado,aprobado_at,creado_por_colaborador,contenido_pendiente,tienda_variantes(cantidad,reservada),tienda_imagenes(id,url,principal,orden)').order('created_at', { ascending: false })) as Articulo[]);
+      setRows(await must(supabase.from('tienda_articulos').select('id,sku,nombre,precio,aporte_pct,estado,categoria_id,revision_estado,aprobado_at,creado_por_colaborador,contenido_pendiente,tienda_variantes(cantidad,reservada),tienda_imagenes(id,url,principal,orden),vendedor:tienda_vendedores(nombre_comercial)').order('created_at', { ascending: false })) as unknown as Articulo[]);
       setCats(await must(supabase.from('tienda_categorias').select('id,nombre').order('orden').order('nombre')) as { id: string; nombre: string }[]); setFail('');
     } catch (e) { setFail(msg(e)); }
   }, [must]);
@@ -550,6 +545,7 @@ function Articulos({ can, ask, guard, must }: Ctx) {
                   <Text style={ar.nombre} numberOfLines={2}>{a.nombre}</Text>
                   <Text style={ar.sku} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{a.sku}</Text>
                   <Text style={ar.precio}>{money(a.precio)}</Text>
+                  {a.vendedor?.nombre_comercial ? <View style={ar.colab}><Ionicons name="storefront-outline" size={13} color={T.muted} /><Text style={ar.colabTxt} numberOfLines={1}>{a.vendedor.nombre_comercial}</Text></View> : null}
                 </View>
                 <View style={ar.derecha}>
                   <StatusBadge label={ART[a.estado] ?? a.estado} tone={a.estado === 'publicado' ? 'ok' : a.estado === 'desactivado' ? 'bad' : 'neutral'} />
@@ -559,7 +555,7 @@ function Articulos({ can, ask, guard, must }: Ctx) {
               {esAgotado(a) || a.revision_estado === 'pendiente' || a.creado_por_colaborador ? <ScrollView horizontal showsHorizontalScrollIndicator={false} style={ar.badgesScroll} contentContainerStyle={ar.badges}>
                 {esAgotado(a) ? <StatusBadge label="Agotado" tone="bad" /> : null}
                 {a.revision_estado === 'pendiente' ? <StatusBadge label={a.aprobado_at ? 'Cambios en revisión' : 'Pendiente de aprobación'} tone="warn" /> : null}
-                {a.creado_por_colaborador ? <StatusBadge label="Del colaborador" tone="info" /> : null}
+                {a.creado_por_colaborador ? <StatusBadge label={a.vendedor?.nombre_comercial ? `Subido por ${a.vendedor.nombre_comercial}` : 'Subido por el colaborador'} tone="info" /> : null}
               </ScrollView> : null}
               <View style={ar.cifras}>
                 <View style={ar.cifra}><Text style={ar.cifraLabel}>Existencias</Text><Text style={ar.cifraValor}>{stock}</Text>{res ? <Text style={ar.cifraNota}>{res} reservadas</Text> : null}</View>
@@ -618,6 +614,8 @@ const ar = StyleSheet.create({
   precio: { fontFamily: sans, fontSize: 15, fontWeight: '600', color: T.terracotta, fontVariant: ['tabular-nums'], marginTop: 1 },
   badgesScroll: { marginHorizontal: -16, flexGrow: 0 },
   badges: { flexDirection: 'row', gap: 6, paddingHorizontal: 16 },
+  colab: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 2 },
+  colabTxt: { flexShrink: 1, fontFamily: sans, fontSize: 13, fontWeight: '500', color: '#57534e' },
   cifras: { flexDirection: 'row', backgroundColor: T.ivory, borderRadius: 14, paddingVertical: 10 },
   cifra: { flex: 1, alignItems: 'center', gap: 2, paddingHorizontal: 4 },
   cifraLabel: { fontFamily: sans, fontSize: 11.5, fontWeight: '600', color: '#78716c' },

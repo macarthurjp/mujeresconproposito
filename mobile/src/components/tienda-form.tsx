@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useMemo, useState, type ReactNode } from 'react';
 import { FlatList, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 
+import { SheetHeader } from '@/components/sheet-header';
 import { SheetModal } from '@/components/sheet-modal';
 import { tapFeedback } from '@/components/ui';
 import { C, sans } from '@/constants/theme';
@@ -63,11 +64,7 @@ export function Selector({ value, options, placeholder, title, onChange, disable
       </Pressable>
       {open ? <SheetModal visible onRequestClose={cerrar}>
         <View style={t.sheet}>
-          <View style={t.sheetHead}>
-            <Pressable accessibilityRole="button" onPress={cerrar} hitSlop={10}><Text style={t.sheetBtn} numberOfLines={1}>{Platform.OS === 'ios' ? 'Cancelar' : 'Cerrar'}</Text></Pressable>
-            <Text style={t.sheetTitle} accessibilityRole="header">{title}</Text>
-            <View style={{ minWidth: 76 }} />
-          </View>
+          <SheetHeader title={title} onClose={cerrar} closeLabel={Platform.OS === 'ios' ? 'Cancelar' : 'Cerrar'} />
           {searchable ? <View style={t.search}><Ionicons name="search" size={17} color={C.muted} />
             <TextInput value={q} onChangeText={setQ} placeholder="Buscar" placeholderTextColor="#a99a97" style={t.searchInput} autoCorrect={false} autoCapitalize="none" accessibilityLabel={`Buscar en ${title}`} returnKeyType="search" clearButtonMode="while-editing" /></View> : null}
           <FlatList data={lista} keyExtractor={(o) => o.value || '_'} keyboardShouldPersistTaps="handled" initialNumToRender={30}

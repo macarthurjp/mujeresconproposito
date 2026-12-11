@@ -29,6 +29,10 @@ const ACCION: Record<string, string> = {
   'vendedor.creado': 'Colaborador creado', 'vendedor.modificado': 'Datos modificados', 'portal.perfil_modificado': 'Cambio propuesto por el colaborador',
   'perfil.aprobado': 'Cambios aprobados', 'perfil.rechazado': 'Cambios rechazados',
 };
+const ICONO_ACCION: Record<string, [keyof typeof Ionicons.glyphMap, string]> = {
+  'vendedor.creado': ['sparkles-outline', '#2f7a4f'], 'vendedor.modificado': ['create-outline', '#a44840'],
+  'portal.perfil_modificado': ['person-outline', '#2f5f9a'], 'perfil.aprobado': ['checkmark-circle-outline', '#2f7a4f'], 'perfil.rechazado': ['close-circle-outline', '#b3261e'],
+};
 const CAMPO: Record<string, string> = {
   nombre_comercial: 'Nombre comercial', nombre_legal: 'Nombre legal', descripcion_comercial: 'Descripción', pais: 'País', direccion: 'Dirección',
   contacto_nombre: 'Persona de contacto', contacto_email: 'Correo comercial', contacto_telefono: 'Teléfono de contacto', telefono_publico: 'Teléfono para compradores',
@@ -39,12 +43,13 @@ const CAMPO: Record<string, string> = {
 };
 
 /** Normaliza los tres formatos del historial ({antes, despues} · {cambios} · {campo: "modificado"}) en filas legibles. */
-function cambiosDe(detalle: any): { campo: string; texto: string }[] {
+type Cambio = { campo: string; antes: string | null; despues: string; protegido?: boolean };
+function cambiosDe(detalle: any): Cambio[] {
   if (!detalle || typeof detalle !== 'object') return [];
-  const filas: { campo: string; texto: string }[] = [];
+  const filas: Cambio[] = [];
   const valor = (k: string, x: unknown): string => {
     if (x === null || x === undefined || x === '' || (typeof x === 'object' && !Array.isArray(x) && !Object.keys(x as object).length)) return '—';
-    if (k === 'user_id') return 'cuenta vinculada';
+    if (k === 'user_id') return 'Vinculada';
     if (k === 'acceso_estado') return (ACCESO[String(x)]?.[0] ?? String(x)).toLowerCase();
     if (k === 'aporte_pct') return pct(Number(x));
     if (k === 'activo') return x ? 'activo' : 'desactivado';
@@ -55,10 +60,10 @@ function cambiosDe(detalle: any): { campo: string; texto: string }[] {
   };
   const add = (k: string, antes: unknown, despues: unknown) => {
     if (!CAMPO[k]) return;
-    if (antes === 'modificado' || despues === 'modificado') return filas.push({ campo: CAMPO[k], texto: 'modificado (dato protegido)' });
+    if (antes === 'modificado' || despues === 'modificado') return filas.push({ campo: CAMPO[k], antes: null, despues: '', protegido: true });
     const a = valor(k, antes), d = valor(k, despues);
     if (a === d) return;
-    filas.push({ campo: CAMPO[k], texto: a === '—' ? d : `${a} → ${d}` });
+    filas.push({ campo: CAMPO[k], antes: a === '—' ? null : a, despues: d });
   };
   if (detalle.cambios && typeof detalle.cambios === 'object') {
     for (const [k, x] of Object.entries(detalle.cambios as Record<string, any>)) {
@@ -174,19 +179,43 @@ export function FichaColaborador({ v, detalle, historial, frecuencia }: { v: Col
         <Text style={f.nota}>Las invitaciones se gestionan desde Mi Tienda Solidaria en la web.</Text>
       </> : null}
 
-      {tab === 'Historial' ? (historial.length ? <View style={f.card}>
+      {tab === 'Historial' ? (historial.length ? <View>
         {historial.map((h, i) => {
           const filas = cambiosDe(h.detalle);
+          const visibles = filas.filter((x) => !x.protegido), protegidos = filas.filter((x) => x.protegido);
+          const verbo = h.accion === 'vendedor.creado' ? 'registrado' : 'actualizado';
+          const may = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+          const [icono, color] = ICONO_ACCION[h.accion] ?? ['create-outline', T.ink2];
+          const ultimo = i === historial.length - 1;
           return (
-            <View key={String(h.id)} style={[f.evento, i < historial.length - 1 && f.filaLinea]}>
-              <View style={f.eventoHead}>
-                <Text style={f.eventoTit}>{ACCION[h.accion] ?? 'Modificación'}</Text>
-                <Text style={f.eventoFecha}>{new Date(h.fecha).toLocaleDateString('es', { day: 'numeric', month: 'short', year: 'numeric' })}</Text>
+            <View key={String(h.id)} style={f.tl}>
+              <View style={f.tlRiel}>
+                <View style={[f.tlPunto, { backgroundColor: `${color}1A` }]}><Ionicons name={icono} size={16} color={color} /></View>
+                {!ultimo ? <View style={f.tlLinea} /> : null}
               </View>
-              <Text style={f.sub}>{h.usuario}</Text>
-              {filas.map((x, j) => <Text key={j} style={f.cambio}><Text style={f.cambioCampo}>{x.campo}: </Text>{x.texto}</Text>)}
+              <View style={[f.tlCard, ultimo && { marginBottom: 0 }]}>
+                <View style={f.eventoHead}>
+                  <Text style={f.eventoTit}>{ACCION[h.accion] ?? 'Modificación'}</Text>
+                  <Text style={f.eventoFecha}>{new Date(h.fecha).toLocaleDateString('es', { day: 'numeric', month: 'short', year: 'numeric' })}</Text>
+                </View>
+                <View style={f.autor}><Ionicons name={h.usuario === 'Sistema' ? 'cog-outline' : 'person-circle-outline'} size={14} color={T.muted} /><Text style={f.autorTxt}>{h.usuario === 'Sistema' ? 'Automático' : `Por ${h.usuario}`}</Text></View>
+                {visibles.length ? <View style={f.cambios}>
+                  {visibles.map((x, j) => <View key={j} style={[f.cambioFila, j > 0 && f.cambioSep]}>
+                    <Text style={f.cambioCampo}>{x.campo}</Text>
+                    <View style={f.cambioValores}>
+                      {x.antes ? <><Text style={f.cambioAntes}>{may(x.antes)}</Text><Ionicons name="arrow-forward" size={13} color={T.muted} /></> : null}
+                      <Text style={f.cambioDespues}>{may(x.despues)}</Text>
+                    </View>
+                  </View>)}
+                </View> : null}
+                {protegidos.length ? <View style={f.protegidos} accessible accessibilityLabel={`Datos protegidos ${verbo}s: ${protegidos.map((x) => x.campo).join(', ')}`}>
+                  <View style={f.protTit}><Ionicons name="lock-closed" size={12} color={T.muted} /><Text style={f.protTitTxt}>{protegidos.length === 1 ? `Dato protegido ${verbo}` : `${protegidos.length} datos protegidos ${verbo}s`}</Text></View>
+                  <View style={f.chips}>{protegidos.map((x, j) => <Text key={j} style={f.chip}>{x.campo}</Text>)}</View>
+                </View> : null}
+              </View>
             </View>);
         })}
+        <Text style={[f.nota, { marginTop: 10 }]}>Por privacidad, los datos protegidos no muestran su valor anterior ni el nuevo.</Text>
       </View> : <Text style={[f.valor, f.vacio]}>Sin modificaciones registradas.</Text>) : null}
     </View>
   );
@@ -217,10 +246,26 @@ const f = StyleSheet.create({
   estado: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 6, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, marginTop: 4 },
   estadoPunto: { width: 7, height: 7, borderRadius: 4 }, estadoTxt: { fontFamily: sans, fontSize: 13.5, fontWeight: '600' },
   nota: { fontFamily: sans, fontSize: 13, color: T.muted, marginHorizontal: 4 },
-  evento: { paddingHorizontal: 14, paddingVertical: 12, gap: 3 },
+  tl: { flexDirection: 'row', gap: 12 },
+  tlRiel: { width: 32, alignItems: 'center' },
+  tlPunto: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', marginTop: 12 },
+  tlLinea: { flex: 1, width: 2, borderRadius: 1, backgroundColor: 'rgba(41,37,36,0.10)', marginTop: 4, marginBottom: -12 },
+  tlCard: { flex: 1, backgroundColor: '#fff', borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(41,37,36,0.08)', padding: 14, gap: 8, marginBottom: 12, boxShadow: '0 1px 2px rgba(41,37,36,0.04)' },
   eventoHead: { flexDirection: 'row', alignItems: 'baseline', gap: 10 },
-  eventoTit: { flex: 1, fontFamily: sans, fontSize: 15.5, fontWeight: '600', color: T.charcoal },
-  eventoFecha: { fontFamily: sans, fontSize: 12.5, color: T.muted },
-  cambio: { fontFamily: sans, fontSize: 14, lineHeight: 19, color: T.ink2 },
-  cambioCampo: { fontWeight: '600', color: T.charcoal },
+  eventoTit: { flex: 1, fontFamily: sans, fontSize: 16, fontWeight: '700', color: T.charcoal },
+  eventoFecha: { fontFamily: sans, fontSize: 12.5, color: T.muted, fontVariant: ['tabular-nums'] },
+  autor: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: -4 },
+  autorTxt: { fontFamily: sans, fontSize: 13, color: T.muted },
+  cambios: { backgroundColor: '#f8f5f2', borderRadius: 12, paddingHorizontal: 12 },
+  cambioFila: { paddingVertical: 9, gap: 3 },
+  cambioSep: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(41,37,36,0.10)' },
+  cambioCampo: { fontFamily: sans, fontSize: 11.5, fontWeight: '700', color: T.muted, textTransform: 'uppercase', letterSpacing: 0.5 },
+  cambioValores: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
+  cambioAntes: { fontFamily: sans, fontSize: 14.5, color: T.muted, textDecorationLine: 'line-through' },
+  cambioDespues: { fontFamily: sans, fontSize: 14.5, fontWeight: '600', color: T.charcoal },
+  protegidos: { borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(41,37,36,0.12)', padding: 10, gap: 8 },
+  protTit: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  protTitTxt: { fontFamily: sans, fontSize: 12.5, fontWeight: '600', color: T.muted },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  chip: { fontFamily: sans, fontSize: 12.5, fontWeight: '500', color: T.ink2, backgroundColor: '#f8f5f2', borderRadius: 999, overflow: 'hidden', paddingHorizontal: 10, paddingVertical: 4 },
 });

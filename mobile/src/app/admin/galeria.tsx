@@ -14,6 +14,7 @@ import { AdminGestureRow } from '@/components/admin-gesture-row';
 import { supabase } from '@/lib/supabase';
 import { useAdmin } from '@/lib/use-admin';
 import { addGalleryPhoto, canAdmin, listGalleryAlbums, listGalleryPhotos, removeGalleryPhoto, reorderGalleryAlbum, saveGalleryPhoto, setGalleryCover, uploadImage, type GalleryPhoto, type GalleryRegion } from '@/lib/admin';
+import { SheetHeader } from '@/components/sheet-header';
 import { SheetModal } from '@/components/sheet-modal';
 import { usePullToRefresh } from '@/components/pull-refresh';
 
@@ -273,7 +274,7 @@ export default function AdminGaleria() {
       </ScrollView>
       <SheetModal visible={!!editingPhoto} onRequestClose={() => setEditingPhoto(null)}>
         <View style={{ flex: 1, backgroundColor: C.bg }}>
-          <View style={s.modalBar}><Pressable onPress={() => setEditingPhoto(null)}><Text style={s.cancel}>Cancelar</Text></Pressable><Text style={s.modalTitle}>Gestionar foto</Text>{canAdmin(access,'gallery','edit') ? <Pressable disabled={savingEdit} onPress={() => void saveManagedPhoto()}><Text style={s.done}>{savingEdit ? 'Guardando…' : 'Guardar'}</Text></Pressable> : <View />}</View>
+          <SheetHeader eyebrow="Galería" title="Gestionar foto" left={{ label: 'Cancelar', onPress: () => setEditingPhoto(null) }} right={canAdmin(access, 'gallery', 'edit') ? { label: savingEdit ? 'Guardando…' : 'Guardar', strong: true, disabled: savingEdit, onPress: () => void saveManagedPhoto() } : null} />
           <ScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">
             <Image source={{ uri: replacePhoto?.uri ?? editingPhoto?.foto_url }} style={s.editPreview} contentFit="cover" />
             {canAdmin(access,'gallery','edit') ? <Pressable onPress={() => void pickReplacement()} style={s.replaceButton}><Text style={s.replaceText}>Cambiar imagen</Text></Pressable> : null}

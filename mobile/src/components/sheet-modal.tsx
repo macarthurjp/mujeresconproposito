@@ -10,7 +10,7 @@ import { C } from '@/constants/theme';
  * status bar and the gesture bar.
  */
 export function SheetModal({ children, topColor, ...props }: Omit<ComponentProps<typeof Modal>, 'presentationStyle'> & {
-  /** Android: color of the strip behind the status bar, to continue a colored header (default: page background). */
+  /** Android: color of the strip behind the status bar, to continue a colored header (default: brand red, continuing SheetHeader). */
   topColor?: string;
 }) {
   const insets = useSafeAreaInsets();
@@ -18,7 +18,7 @@ export function SheetModal({ children, topColor, ...props }: Omit<ComponentProps
     <Modal animationType="slide" {...props} presentationStyle="pageSheet">
       {Platform.OS === 'android'
         ? <View style={{ flex: 1, backgroundColor: C.bg, paddingBottom: insets.bottom }}>
-            <View style={{ height: insets.top, backgroundColor: topColor ?? C.bg }} />
+            <View style={{ height: insets.top, backgroundColor: topColor ?? C.wine }} />
             {children}
           </View>
         : children}

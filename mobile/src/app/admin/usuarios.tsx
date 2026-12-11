@@ -8,6 +8,7 @@ import { tapFeedback } from '@/components/ui';
 import { C, sans } from '@/constants/theme';
 import { AdminLogin } from '@/components/admin-login';
 import { useAdmin } from '@/lib/use-admin';
+import { SheetHeader } from '@/components/sheet-header';
 import { SheetModal } from '@/components/sheet-modal';
 import {
   changeMyAdminEmail, inviteUser, listAdminRoleAssignments, listUsers, PERMISSIONS, resetUserPassword, restoreUser, revokeUser,
@@ -92,11 +93,7 @@ function UserSheet({ user, onClose, onChanged }: { user: ManagedUser; onClose: (
   return (
     <SheetModal visible onRequestClose={onClose}>
       <View style={{ flex: 1, backgroundColor: C.bg }}>
-        <View style={s.sheetBar}>
-          <View style={{ width: 70 }} />
-          <Text style={s.sheetTitle}>Permisos</Text>
-          <Pressable hitSlop={10} onPress={onClose} style={{ width: 70, alignItems: 'flex-end' }}><Text style={s.done}>Listo</Text></Pressable>
-        </View>
+        <SheetHeader eyebrow="Usuario" title="Permisos" onClose={onClose} closeLabel="Listo" />
         <ScrollView contentContainerStyle={s.page}>
           <View style={s.userHead}>
             <View style={s.avatar}><Text style={s.avatarText}>{(user.nombre || user.email).charAt(0).toUpperCase()}</Text></View>
@@ -200,13 +197,7 @@ function InviteSheet({ onClose, onDone }: { onClose: () => void; onDone: () => v
   return (
     <SheetModal visible onRequestClose={onClose}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: C.bg }}>
-        <View style={s.sheetBar}>
-          <Pressable hitSlop={10} onPress={onClose} style={{ width: 80 }}><Text style={s.cancel}>Cancelar</Text></Pressable>
-          <Text style={s.sheetTitle}>Invitar</Text>
-          <Pressable hitSlop={10} disabled={busy} onPress={() => { void send(); }} style={{ width: 80, alignItems: 'flex-end' }}>
-            <Text style={[s.done, busy && { opacity: 0.5 }]}>{busy ? 'Enviando…' : 'Enviar'}</Text>
-          </Pressable>
-        </View>
+        <SheetHeader eyebrow="Usuarios" title="Invitar" left={{ label: 'Cancelar', onPress: onClose }} right={{ label: busy ? 'Enviando…' : 'Enviar', strong: true, disabled: busy, onPress: () => { void send(); } }} />
         <ScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">
           <Group header="Persona">
             <InputRow label="Nombre" value={nombre} onChangeText={setNombre} placeholder="Nombre y apellido" />

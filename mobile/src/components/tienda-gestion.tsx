@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { FichaColaborador } from '@/components/colaborador-ficha';
+import { SheetHeader } from '@/components/sheet-header';
 import { SheetModal } from '@/components/sheet-modal';
 import { Campo, Entrada, EntradaConUnidad, EntradaCorreo, opcionesMoneda, opcionesPais, Segmentado, Selector, t, Telefono, type Opcion } from '@/components/tienda-form';
 import { Button } from '@/components/ui';
@@ -282,12 +283,10 @@ function VendedorSheet({ v, cfg, visible, onClose, onSaved, must, canEdit = true
   return (
     <SheetModal visible={visible} onRequestClose={onClose}>
       <View style={{ flex: 1, backgroundColor: C.bg }}>
-      <View style={t.sheetHead}>
-          <Pressable accessibilityRole="button" onPress={() => { if (v && !lectura) { setF(inicial()); setErr({}); setLectura(true); } else onClose(); }} hitSlop={10}><Text style={t.sheetBtn} numberOfLines={1}>{lectura ? 'Cerrar' : 'Cancelar'}</Text></Pressable>
-          <Text style={t.sheetTitle} accessibilityRole="header" numberOfLines={1}>{!v ? 'Nuevo colaborador' : lectura ? v.nombre_comercial : 'Editar colaborador'}</Text>
-          {lectura ? (canEdit ? <Pressable accessibilityRole="button" onPress={() => setLectura(false)} hitSlop={10}><Text numberOfLines={1} style={[t.sheetBtn, { fontWeight: '700', textAlign: 'right' }]}>Editar</Text></Pressable> : <View style={{ minWidth: 76 }} />)
-            : <Pressable accessibilityRole="button" onPress={() => void guardar()} hitSlop={10} disabled={busy}><Text numberOfLines={1} style={[t.sheetBtn, { fontWeight: '700', textAlign: 'right', opacity: busy ? 0.4 : 1 }]}>{busy ? '…' : 'Guardar'}</Text></Pressable>}
-        </View>
+      <SheetHeader eyebrow={!v ? 'Colaborador' : lectura ? `Colaborador · ${v.codigo ?? ''}`.replace(/ · $/, '') : 'Editando'}
+          title={!v ? 'Nuevo colaborador' : lectura ? v.nombre_comercial : v.nombre_comercial || 'Editar colaborador'}
+          left={{ label: lectura ? 'Cerrar' : 'Cancelar', onPress: () => { if (v && !lectura) { setF(inicial()); setErr({}); setLectura(true); } else onClose(); } }}
+          right={lectura ? (canEdit ? { label: 'Editar', strong: true, onPress: () => setLectura(false) } : null) : { label: busy ? '…' : 'Guardar', strong: true, disabled: busy, onPress: () => void guardar() }} />
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <ScrollView contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
             {ro && v ? <FichaColaborador v={v} detalle={adminDetail} historial={history} frecuencia={FRECUENCIAS.find((x) => x.value === v.frecuencia_liquidacion)?.label || v.frecuencia_liquidacion} /> : null}

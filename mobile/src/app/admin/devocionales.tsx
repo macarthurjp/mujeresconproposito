@@ -14,6 +14,7 @@ import { C, sans } from '@/constants/theme';
 import { canAdmin, uploadImage } from '@/lib/admin';
 import { supabase } from '@/lib/supabase';
 import { useAdmin } from '@/lib/use-admin';
+import { SheetHeader } from '@/components/sheet-header';
 import { SheetModal } from '@/components/sheet-modal';
 import { usePullToRefresh } from '@/components/pull-refresh';
 
@@ -375,11 +376,9 @@ export default function AdminDevocionales() {
       </ScrollView>
       <SheetModal visible={modal} onRequestClose={() => setModal(false)}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: C.bg }}>
-          <View style={s.modalBar}>
-            <Pressable onPress={() => preview ? setPreview(false) : setModal(false)}><Text style={s.action}>{preview ? 'Editar' : 'Cancelar'}</Text></Pressable>
-            <Text style={s.modalTitle}>{preview ? 'Vista previa' : editing ? 'Editar devocional' : 'Nuevo devocional'}</Text>
-            <Pressable disabled={busy} onPress={() => preview ? setPreview(false) : void save('draft')}><Text style={[s.action, { fontWeight: '700' }]}>{preview ? 'Listo' : busy ? '…' : 'Guardar'}</Text></Pressable>
-          </View>
+          <SheetHeader eyebrow="Devocional" title={preview ? 'Vista previa' : editing ? 'Editar devocional' : 'Nuevo devocional'}
+            left={{ label: preview ? 'Editar' : 'Cancelar', onPress: () => preview ? setPreview(false) : setModal(false) }}
+            right={{ label: preview ? 'Listo' : busy ? '…' : 'Guardar', strong: true, disabled: busy, onPress: () => preview ? setPreview(false) : void save('draft') }} />
           {preview ? (
             <ScrollView contentContainerStyle={s.previewPage}>
               <Text style={s.previewKicker}>LECTURA · {dateTimeLabel(publishAt).toLocaleUpperCase()}</Text>
@@ -482,7 +481,7 @@ export default function AdminDevocionales() {
       </SheetModal>
       <SheetModal visible={!!previewArticle} onRequestClose={() => setPreviewArticle(null)}>
         <View style={{ flex: 1, backgroundColor: C.bg }}>
-          <View style={s.modalBar}><Pressable onPress={() => setPreviewArticle(null)}><Text style={s.action}>Cerrar</Text></Pressable><Text style={s.modalTitle}>Vista previa</Text><View style={{ width: 42 }} /></View>
+          <SheetHeader eyebrow="Devocional" title="Vista previa" onClose={() => setPreviewArticle(null)} />
           <ScrollView contentContainerStyle={s.previewPage}>
             <Text style={s.previewKicker}>ARTÍCULO EN REVISIÓN</Text>
             <View style={s.previewHero}>
@@ -498,18 +497,18 @@ export default function AdminDevocionales() {
         </View>
       </SheetModal>
       <SheetModal visible={!!historyArticle} onRequestClose={() => setHistoryArticle(null)}>
-        <View style={{ flex: 1, backgroundColor: C.bg }}><View style={s.modalBar}><Text style={s.modalTitle}>Historial de cambios</Text><Pressable onPress={() => setHistoryArticle(null)}><Text style={s.action}>Cerrar</Text></Pressable></View>
+        <View style={{ flex: 1, backgroundColor: C.bg }}><SheetHeader eyebrow="Devocional" title="Historial de cambios" onClose={() => setHistoryArticle(null)} />
           <ScrollView contentContainerStyle={s.page}>{historyLoading ? <ActivityIndicator color={C.wine} /> : history.length ? <Group header={historyArticle?.titulo}>{history.map((entry) => <Row key={entry.id} icon="time-outline" label={entry.accion.replaceAll('_', ' ')} sub={`${entry.actor_email || 'Equipo'} · ${dateTimeLabel(new Date(entry.created_at))}${entry.nota ? `\n${entry.nota}` : ''}`} chevron={false} />)}</Group> : <Group><Row label="Sin historial registrado" chevron={false} /></Group>}</ScrollView>
         </View>
       </SheetModal>
       <SheetModal visible={!!changeRequest} onRequestClose={() => setChangeRequest(null)}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: C.bg }}>
-          <View style={s.modalBar}><Pressable onPress={() => setChangeRequest(null)}><Text style={s.action}>Cancelar</Text></Pressable><Text style={s.modalTitle}>Solicitar cambios</Text><Pressable disabled={busy} onPress={() => void submitChangeRequest()}><Text style={s.action}>{busy ? 'Enviando…' : 'Enviar'}</Text></Pressable></View>
+          <SheetHeader eyebrow="Devocional" title="Solicitar cambios" left={{ label: 'Cancelar', onPress: () => setChangeRequest(null) }} right={{ label: busy ? 'Enviando…' : 'Enviar', strong: true, disabled: busy, onPress: () => void submitChangeRequest() }} />
           <View style={s.changeNoteWrap}><Text style={s.fieldLabel}>Explica qué debe ajustar la autora</Text><TextInput multiline value={changeNote} onChangeText={setChangeNote} placeholder="Escribe una nota para la autora…" placeholderTextColor="#a28f8c" style={s.changeNote} /></View>
         </KeyboardAvoidingView>
       </SheetModal>
       <SheetModal visible={!!approvalArticle} onRequestClose={() => setApprovalArticle(null)}>
-        <View style={{ flex: 1, backgroundColor: C.bg }}><View style={s.modalBar}><Pressable onPress={() => setApprovalArticle(null)}><Text style={s.action}>Cancelar</Text></Pressable><Text style={s.modalTitle}>Aprobar y publicar</Text><Pressable disabled={busy} onPress={() => void confirmApproval()}><Text style={s.action}>{busy ? '…' : 'Publicar'}</Text></Pressable></View>
+        <View style={{ flex: 1, backgroundColor: C.bg }}><SheetHeader eyebrow="Devocional" title="Aprobar y publicar" left={{ label: 'Cancelar', onPress: () => setApprovalArticle(null) }} right={{ label: busy ? '…' : 'Publicar', strong: true, disabled: busy, onPress: () => void confirmApproval() }} />
           <ScrollView contentContainerStyle={s.page}><Text style={s.subtitle}>{String(approvalArticle?.pending_content?.titulo ?? approvalArticle?.titulo ?? '')}</Text><Row icon="calendar-outline" label="Fecha de publicación" value={dateTimeLabel(approvalDate)} onPress={() => setShowDatePicker(true)} /><Row icon="time-outline" label="Hora de publicación" value={new Intl.DateTimeFormat('es', { hour: '2-digit', minute: '2-digit' }).format(approvalDate)} onPress={() => setShowTimePicker(true)} />
             {showDatePicker ? <DateTimePicker value={approvalDate} mode="date" display={Platform.OS === 'ios' ? 'spinner' : 'default'} onChange={(event, date) => { if (date) setApprovalDate((current) => new Date(date.getFullYear(), date.getMonth(), date.getDate(), current.getHours(), current.getMinutes())); if (Platform.OS !== 'ios' || event.type === 'dismissed') setShowDatePicker(false); }} /> : null}
             {showTimePicker ? <DateTimePicker value={approvalDate} mode="time" display={Platform.OS === 'ios' ? 'spinner' : 'default'} onChange={(event, date) => { if (date) setApprovalDate((current) => new Date(current.getFullYear(), current.getMonth(), current.getDate(), date.getHours(), date.getMinutes())); if (Platform.OS !== 'ios' || event.type === 'dismissed') setShowTimePicker(false); }} /> : null}
