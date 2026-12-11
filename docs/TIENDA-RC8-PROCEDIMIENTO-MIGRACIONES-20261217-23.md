@@ -1,7 +1,7 @@
 # RC8 · Procedimiento para aplicar las 7 migraciones pendientes (20261217 → 20261223)
 
-> **Estado (2026-12-11): PREPARADO Y VALIDADO EN UNA COPIA AISLADA. NO APLICADO A RC8.** Requiere la autorización específica del propietario.
-> RC8 (`supabase_db_mcp930-mcp930-rc8`, BD 127.0.0.1:58322) sigue en `20261216100000` (26 migraciones registradas).
+> **Estado: APLICADO A RC8 el 2026-12-11 (AUT-03).** RC8 en `20261223100000` (33 migraciones). Respaldo y registros:
+> `~/MCP930-respaldos-tienda/20261211-2113-rc8-antes-migraciones/`. Antes se validó en una copia aislada (§6).
 
 ## 1. Inventario y orden (obligatorio, en este orden y todas juntas)
 

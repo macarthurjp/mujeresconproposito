@@ -5,8 +5,20 @@
 
 ## 0. RETOMAR AQUÍ (actualizado el 2026-12-11)
 
+> **AUTORIZACIONES EJECUTADAS (2026-12-11, noche):**
+> - **AUT-01:** commit `562b937` (41 archivos) con push a `development` (`feature/tienda-solidaria`); local = remoto. Sin `origin`, merge ni force.
+>   `brand/logo/mcp-logo.svg` y `EVIDENCIA-DEMO-MCP930-2026-12-04/` quedan fuera.
+> - **AUT-02:** OTA testflight grupo `674f0517-d768-4db1-adc2-2e6e4785a5c2` (iOS `01a266bd-2731-79b2-aab4-5ae873966b41`), runtime 1.1.0,
+>   commit 562b937. Reversión: `eas update:republish --group ef53f6f7-a91f-4733-b44d-15f25be9c962 --branch testflight` (la anterior).
+> - **AUT-03:** **RC8 migrada a `20261223100000` (33 migraciones).** Respaldo previo con restauración probada:
+>   `~/MCP930-respaldos-tienda/20261211-2113-rc8-antes-migraciones/` (LEEME.md, SHA256SUMS). Integridad idéntica antes y después;
+>   tienda 113/113 y RBAC 107/107 sobre copias. **E2E reales BLOQUEADOS:** Docker sin pools de red para una instancia aislada; no se
+>   ejecutaron sobre RC8 (modifican `tienda_config` y crean datos).
+> - Aceptación: `docs/TIENDA-ACEPTACION-PROPIETARIO.md`. APK: `~/MCP930-respaldos-tienda/20261211-cierre-tecnico/evidencias/android/app-debug-20261211.apk`.
+> - **Desarrollo DETENIDO.** Siguiente etapa: aceptación del propietario y preparación del lanzamiento.
+
 > **CIERRE TÉCNICO DEFINITIVO (2026-12-11) — fuente vigente: `docs/TIENDA-CIERRE-TECNICO-2026-12-11.md`.** Prevalece sobre los bloques de abajo.
-> - **Desarrollo cerrado:** sin funcionalidades pendientes ni defectos técnicos abiertos. Cambios preparados **sin commit** (esperan autorización).
+> - **Desarrollo cerrado:** sin funcionalidades pendientes ni defectos técnicos abiertos. Commit `562b937` en `development` (AUT-01).
 > - **`608da5c`:** integrado de forma selectiva (código; sin evidencias ni merge; la rama de auditoría queda como referencia). Excluido el
 >   color de «Unirme» en la tarjeta de Reuniones; restaurados el `aria-label` y el texto alternativo de las tarjetas web que la auditoría quitaba.
 > - **DEF-01** (Jest «solo consulta», guion U+2011), **DEF-02** (`textoBusqueda` en todas las búsquedas web y app, con pruebas de regresión)
@@ -16,10 +28,8 @@
 >   el portal) y 04 (mensaje técnico sin conexión, también iOS). Falta un dispositivo físico y las compilaciones de producción.
 > - **Pruebas:** tsc y eslint 0 · node 61/61 · Jest 27/27 · web 99/99 · Deno 17/17 · harness 92/92 (emulada) y 113/113 (copia de RC8 + 7
 >   migraciones, 0 omitidas) · RBAC 107/107.
-> - **RC8:** procedimiento de las 7 migraciones validado en una copia (`docs/TIENDA-RC8-PROCEDIMIENTO-MIGRACIONES-20261217-23.md`).
->   **No aplicado**: espera autorización específica. RC8 sigue en `20261216100000`.
-> - **TestFlight:** la OTA `ef53f6f7` lleva lo anterior al 6-dic. Lo de hoy es solo JS: OTA nueva al canal `testflight` preparada y **no
->   publicada**. No hace falta una compilación iOS nueva.
+> - **RC8:** procedimiento de las 7 migraciones (`docs/TIENDA-RC8-PROCEDIMIENTO-MIGRACIONES-20261217-23.md`) **aplicado con AUT-03**: RC8 en `20261223100000`.
+> - **TestFlight:** la OTA `ef53f6f7` lleva lo anterior al 6-dic. Lo de hoy es solo JS: OTA `674f0517` publicada en `testflight` (AUT-02). No hace falta una compilación iOS nueva.
 > - **Demo y web operativas:** `https://mcs-macbook-pro.tail3b2c0f.ts.net:8443/{tienda,tienda-admin,mi-tienda}.html` (tailnet). La URL de
 >   TestFlight no cambió. Correo limitado a una dirección `.invalid`.
 > - **Pendiente (no desarrollo):** aceptación del propietario (checklist del documento de cierre), DR-10, Brevo, Turnstile de producción, cron de

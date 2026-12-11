@@ -140,10 +140,11 @@ Pruebas: harness 92/92 (M8-01 nueva), app 57/57, web 99 PASS, plantillas de corr
 
 > **Actualizado el 2026-12-11 (cierre técnico): ver `docs/TIENDA-CIERRE-TECNICO-2026-12-11.md`.** Sustituye las líneas anteriores sobre Android y migraciones.
 
-- **Desarrollo: cerrado.** Sin funcionalidades pendientes ni defectos técnicos abiertos (DEF-01, DEF-02, DEF-03 y Android-01 a 04 corregidos, sin commit).
+- **Desarrollo: cerrado.** Sin funcionalidades pendientes ni defectos técnicos abiertos (DEF-01, DEF-02, DEF-03 y Android-01 a 04 corregidos, commit `562b937`).
 - Android: **compilado (debug local) y validado en emulador** (comprador, administración, portal, sesión, texto grande, conexión). Falta un dispositivo físico y las compilaciones de producción.
-- iOS: validado en simulador. Falta la aceptación en un iPhone real con TestFlight (OTA nueva preparada, sin publicar).
-- Migraciones `20261217100000` a `20261223100000` (7): procedimiento preparado y validado en una copia de RC8 (`docs/TIENDA-RC8-PROCEDIMIENTO-MIGRACIONES-20261217-23.md`). **No aplicadas a RC8**: esperan autorización.
+- iOS: validado en simulador. Falta la aceptación en un iPhone real con TestFlight (OTA `674f0517` publicada).
+- Migraciones `20261217100000` a `20261223100000` (7): **aplicadas a RC8** el 2026-12-11 (AUT-03). RC8 en `20261223100000`. E2E reales bloqueados (Docker sin red para una instancia aislada).
+- Commit `562b937` en `development`; OTA testflight `674f0517`. Aceptación: `docs/TIENDA-ACEPTACION-PROPIETARIO.md`.
 - Validación contable DR-10.
 - Aceptación final del propietario y autorización de publicación.
 - Imágenes aprobadas para 3 artículos Demo (juego de pulseras, taza de viaje, polo).

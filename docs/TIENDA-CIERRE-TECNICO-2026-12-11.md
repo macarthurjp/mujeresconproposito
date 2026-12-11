@@ -1,7 +1,7 @@
 # Tienda Solidaria · Cierre técnico definitivo (2026-12-11)
 
-> Rama `feature/tienda-solidaria` sobre `dcc9b03`. **Cambios preparados y SIN commit** (esperan la autorización final del propietario).
-> RC8 sin modificar (`20261216100000`). Producción sin modificar y **NO-GO**. DR-10 abierto.
+> Rama `feature/tienda-solidaria`: commit `562b937` con push a `development` (AUT-01). OTA testflight `674f0517` (AUT-02).
+> RC8 migrada a `20261223100000` (AUT-03, ver §8). Producción sin modificar y **NO-GO**. DR-10 abierto.
 
 ## 1. Qué se cambió en el código
 
@@ -76,8 +76,8 @@ Solo dentro del tailnet. El servidor web Demo (`~/mcp930-demo/web/servidor-web-d
 ## 5. TestFlight
 
 - **Ya en la OTA `ef53f6f7` (= `d2b3c3c`):** todos los arreglos posteriores a la compilación 8 hasta el 6-dic (acciones iOS, finanzas menores, iPhone SE, texto grande, avisos).
-- **Necesitan una OTA nueva (preparada y NO publicada):** la parte móvil de `608da5c`, DEF-01 (prueba), DEF-02 y Android-01 a 04. Todo JavaScript.
-- **Comando, solo con autorización** (desde `mobile/`, con las variables testflight de la memoria del proyecto):
+- **Necesitan una OTA nueva (publicada con AUT-02: grupo `674f0517`):** la parte móvil de `608da5c`, DEF-01 (prueba), DEF-02 y Android-01 a 04. Todo JavaScript.
+- **Comando usado** (desde `mobile/`, con las variables testflight de la memoria del proyecto):
   ```bash
   EAS_BUILD_PROFILE=testflight node scripts/verificar-entorno-testflight.js && \
   eas update --channel testflight --platform ios --environment preview --non-interactive --message "Cierre técnico 2026-12-11"
@@ -100,7 +100,18 @@ Solo dentro del tailnet. El servidor web Demo (`~/mcp930-demo/web/servidor-web-d
 
 ## 7. Pendiente (no es desarrollo)
 
-- Aceptación del propietario (§6) y autorización de: commit y push a `development`, OTA testflight, aplicación de las 7 migraciones en RC8 (`TIENDA-RC8-PROCEDIMIENTO-MIGRACIONES-20261217-23.md`).
+- Aceptación del propietario (`TIENDA-ACEPTACION-PROPIETARIO.md`). E2E reales en una instancia aislada cuando Docker tenga red disponible.
 - **DR-10** abierto. **Producción NO-GO.**
 - Lanzamiento: Brevo (entrega real de correos sin certificar), Turnstile con claves de producción, cron de caducidad de reservas (`tienda_programar_expiracion.sql`), contraste de la cadena completa de migraciones con producción, compilaciones de producción 1.1.0 (iOS y Android) y, en Android, prueba en un dispositivo físico.
 - Pendiente del propietario en Demo: imágenes aprobadas para 3 artículos (juego de pulseras, taza de viaje, polo).
+
+## 8. Resultado de las autorizaciones (2026-12-11)
+
+| Autorización | Resultado |
+|---|---|
+| AUT-01 commit y push | `562b937`, 41 archivos, local = `development/feature/tienda-solidaria`. Índice verificado, sin secretos; logo y evidencias fuera |
+| AUT-02 OTA testflight | Grupo `674f0517-d768-4db1-adc2-2e6e4785a5c2`, iOS `01a266bd-2731-79b2-aab4-5ae873966b41`, runtime 1.1.0, commit 562b937, backend Demo por Tailscale. Desde la compilación 8 solo cambian JS e imágenes (`eas.json` y el script de comprobación son solo de compilación). Reversión: `eas update:republish --group ef53f6f7-a91f-4733-b44d-15f25be9c962 --branch testflight` |
+| AUT-03 RC8 | Identidad verificada (58321/58322, `mcp930-mcp930-rc8`). Respaldo y restauración probados. 7/7 aplicadas → 33 migraciones, última `20261223100000`. Integridad idéntica. Tienda 113/113 y RBAC 107/107 en copias. Respaldo: `~/MCP930-respaldos-tienda/20261211-2113-rc8-antes-migraciones/` |
+| E2E reales | **BLOCKED**: Docker no puede crear otra red («all predefined address pools have been fully subnetted»). Liberarla exige tocar redes de otros proyectos o reconfigurar y reiniciar Docker (no autorizado). No se ejecutaron sobre RC8. Quedó la carpeta `~/mcp930-rc8-e2e` (configuración con puertos 5232x, sin contenedores ni volúmenes) |
+
+Checklist de aceptación: `docs/TIENDA-ACEPTACION-PROPIETARIO.md`.
