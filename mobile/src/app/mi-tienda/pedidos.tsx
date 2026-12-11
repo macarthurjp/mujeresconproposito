@@ -1,12 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Picker } from '@react-native-picker/picker';
+import { ActivityIndicator, Alert, Linking, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { m, Mini, Nota, Pill } from '@/components/mi-tienda-ui';
 import { SheetModal } from '@/components/sheet-modal';
 import { Campo, Entrada, Segmentado, Selector } from '@/components/tienda-form';
-import { T } from '@/components/tienda-ds';
+import { StoreButton, T } from '@/components/tienda-ds';
+import { WheelPicker } from '@/components/wheel-picker';
 import { Button } from '@/components/ui';
 import { C } from '@/constants/theme';
 import { declaracionesPosibles, enFiltro, lineasReembolsables, operacionDeAviso, prepararReembolso, ordenPdfDeOperacion, ESTADO_LIQ, ESTADO_OP, ESTADO_PAGO, type FiltroPedido, type OperacionPortal } from '@/lib/mi-tienda';
@@ -21,7 +23,14 @@ import { sinCortes } from '@/lib/avisos-tienda';
 const FILTROS: { value: FiltroPedido; label: string }[] = [{ value: '', label: 'Todos' }, { value: 'pago', label: 'Pendientes de pago' }, { value: 'entrega', label: 'Pendientes de entrega' }, { value: 'completados', label: 'Completados' }, { value: 'cancelados', label: 'Cancelados' }];
 const TONO_OP: Record<string, string> = { recibida: 'info', en_proceso: 'warn', completada: 'ok', entregada: 'ok', cancelada: 'bad', expirada: 'bad' };
 const TONO_PAGO: Record<string, string> = { pendiente: 'warn', parcial: 'warn', pagado: 'ok', reembolsado_parcial: 'warn', reembolsado: 'bad' };
-const DECL = { pago: ['Informar pago recibido', 'Referencia del pago (opcional)', false], entrega: ['Informar entrega', '', false], cancelacion: ['Solicitar cancelación', 'Motivo', true], reembolso: ['Solicitar reembolso', 'Motivo', true] } as const;
+// [texto del botón, campo de texto, motivo obligatorio, nombre en la rueda, explicación]
+const DECL = {
+  pago: ['Informar pago recibido', 'Referencia del pago (opcional)', false, 'Pago recibido', 'El comprador te pagó su parte. MCP930 lo verifica y lo confirma.'],
+  entrega: ['Informar entrega', '', false, 'Entrega realizada', 'Entregaste los artículos al comprador. MCP930 lo confirma.'],
+  cancelacion: ['Solicitar cancelación', 'Motivo', true, 'Cancelación', 'Pides a MCP930 cancelar tu parte del pedido. Explica el motivo.'],
+  reembolso: ['Solicitar reembolso', 'Motivo', true, 'Reembolso', ''],
+} as const;
+type TipoDecl = keyof typeof DECL;
 const fecha = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('es-DO', { dateStyle: 'medium' }) : '');
 
 export default function Pedidos() {
@@ -67,7 +76,8 @@ export default function Pedidos() {
 }
 
 function Detalle({ o, onClose, onDone }: { o: OperacionPortal; onClose: () => void; onDone: () => void }) {
-  const [tipo, setTipo] = useState<keyof typeof DECL | null>(null);
+  const [tipo, setTipo] = useState<TipoDecl | null>(null);
+  const opciones = declaracionesPosibles(o);
   const [texto, setTexto] = useState('');
   const [busy, setBusy] = useState(false);
   const [pdf, setPdf] = useState(false);
@@ -108,26 +118,27 @@ function Detalle({ o, onClose, onDone }: { o: OperacionPortal; onClose: () => vo
     Alert.alert('Informado a MCP930', 'MCP930 lo revisará y confirmará oficialmente.'); onDone();
   };
   return (
-    <SheetModal visible onRequestClose={onClose}>
+    <SheetModal visible onRequestClose={onClose} topColor={T.terracotta}>
       <View style={{ flex: 1, backgroundColor: C.bg }}>
         <View style={x.barra}>
           <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={x.barraTit}>Pedido {sinCortes(o.pedido)}</Text>
-            <Text style={x.sub}>{fecha(o.fecha)} · Ref. {sinCortes(o.referencia)}</Text>
+            <Text style={x.barraEtiqueta}>Pedido</Text>
+            <Text style={x.barraTit} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{sinCortes(o.pedido)}</Text>
+            <Text style={x.barraSub} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>{fecha(o.fecha)} · Ref. {sinCortes(o.referencia)}</Text>
           </View>
-          <Pressable accessibilityRole="button" onPress={onClose} hitSlop={10}><Text style={{ color: C.wine, fontSize: 17, fontWeight: '600' }}>Cerrar</Text></Pressable>
+          <Pressable accessibilityRole="button" onPress={onClose} hitSlop={10}><Text style={x.barraCerrar}>Cerrar</Text></Pressable>
         </View>
         <ScrollView contentContainerStyle={m.page} keyboardShouldPersistTaps="handled">
           <View style={m.acciones}><Pill label={ESTADO_OP[o.estado] ?? o.estado} tono={TONO_OP[o.estado]} /><Pill label={ESTADO_PAGO[o.estado_pago] ?? o.estado_pago} tono={TONO_PAGO[o.estado_pago]} /></View>
           <View style={m.card}>
-            <Text style={m.h3}>Comprador</Text>
+            <Text style={x.seccion}>Comprador</Text>
             <Text style={m.filaTit}>{o.comprador.nombre} {o.comprador.apellido}</Text>
             {o.comprador.telefono ? <Dato icon="call-outline" texto={formatoTelefono(o.comprador.telefono)} /> : null}
             {o.comprador.email ? <Dato icon="mail-outline" texto={o.comprador.email} /> : null}
             {wa ? <Mini label="Escribir por WhatsApp" onPress={() => void Linking.openURL(wa)} /> : null}
           </View>
           <View style={m.card}>
-            <Text style={m.h3}>Artículos</Text>
+            <Text style={x.seccion}>Artículos</Text>
             {(o.lineas ?? []).map((l, i) => <View key={i} style={[x.fila, i > 0 && x.filaSep]}>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={x.lineaNombre}>{l.cantidad}× {l.nombre}</Text>
@@ -139,7 +150,7 @@ function Detalle({ o, onClose, onDone }: { o: OperacionPortal; onClose: () => vo
             </View>)}
           </View>
           <View style={m.card}>
-            <Text style={m.h3}>Importes de tu parte</Text>
+            <Text style={x.seccion}>Importes de tu parte</Text>
             <Importe label="Venta neta (sin ITBIS)" valor={money(o.venta_neta)} />
             <Importe label="ITBIS" valor={money(o.itbis)} />
             <View style={x.filaSep} />
@@ -148,26 +159,36 @@ function Detalle({ o, onClose, onDone }: { o: OperacionPortal; onClose: () => vo
             <Importe label="Liquidación" valor={o.liquidacion ? `${sinCortes(o.liquidacion.numero)} · ${ESTADO_LIQ[o.liquidacion.estado] ?? o.liquidacion.estado}` : 'Sin liquidar'} />
           </View>
           {(o.reembolsos ?? []).length ? <View style={m.card}>
-            <Text style={m.h3}>Reembolsos</Text>
-            {(o.reembolsos ?? []).map((r, i) => <View key={i} style={[x.importe, i > 0 && x.filaSep]}>
-              <Text style={[x.linea, { flex: 1 }]}>{fecha(r.fecha)} · {r.motivo}{r.referencia ? ` · ${r.referencia}` : ''}</Text>
-              <Text style={x.valor}>− {money(r.total)}</Text>
+            <Text style={x.seccion}>Reembolsos</Text>
+            {(o.reembolsos ?? []).map((r, i) => <View key={i} style={[x.reemb, i > 0 && x.filaSep]} accessible accessibilityLabel={`Reembolso de ${money(r.total)} el ${fecha(r.fecha)}. ${r.motivo}${r.referencia ? `. ${r.referencia}` : ''}`}>
+              <View style={x.reembIcono}><Ionicons name="arrow-undo" size={16} color={T.terracotta} /></View>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={x.lineaNombre}>{r.motivo}</Text>
+                <Text style={x.sub}>{fecha(r.fecha)}{r.referencia ? ` · ${r.referencia}` : ''}</Text>
+              </View>
+              <Text style={x.reembImporte}>− {money(r.total)}</Text>
             </View>)}
-            <Text style={m.muted}>{(o.reembolsos ?? []).some((r) => r.aporte_ya_liquidado && Number(r.aporte) > 0) ? 'El aporte que ya habías pagado por lo reembolsado se descuenta de tu próxima liquidación.' : 'El aporte solidario de lo reembolsado ya no se cobra.'}</Text>
+            <View style={[x.importe, x.filaSep]}>
+              <Text style={[x.linea, x.fuerte, { flex: 1 }]}>Total reembolsado</Text>
+              <Text style={[x.reembImporte, x.fuerte, { color: T.terracotta }]}>− {money((o.reembolsos ?? []).reduce((a, r) => a + Number(r.total ?? 0), 0))}</Text>
+            </View>
+            <View style={x.nota}>
+              <Ionicons name="information-circle-outline" size={18} color={T.terracotta} />
+              <Text style={[m.muted, { flex: 1 }]}>{(o.reembolsos ?? []).some((r) => r.aporte_ya_liquidado && Number(r.aporte) > 0) ? 'El aporte que ya habías pagado por lo reembolsado se descuenta de tu próxima liquidación.' : 'El aporte solidario de lo reembolsado ya no se cobra.'}</Text>
+            </View>
           </View> : null}
           <Button label={pdf ? 'Preparando PDF…' : 'Compartir pedido (PDF)'} icon="document-outline" variant="ghost" onPress={() => void compartirPdf()} />
           {o.colab_nota ? <Nota>Tu nota: {o.colab_nota}</Nota> : null}
-          {declaracionesPosibles(o).length ? <View style={m.card}>
-            <Text style={m.h3}>Informar a MCP930</Text>
-            <Text style={m.muted}>Pago, entrega y cancelación: avisos para que MCP930 los confirme.</Text>
-            <View style={m.acciones}>{declaracionesPosibles(o).map((t) => <Mini key={t} label={DECL[t][0]} onPress={() => { setTipo(t); setTexto(''); }} />)}</View>
-            {tipo ? <View style={{ gap: 10 }}>
-              {DECL[tipo][1] ? <Campo label={DECL[tipo][1]} required={DECL[tipo][2]}><Entrada value={texto} onChangeText={setTexto} multiline={DECL[tipo][2]} maxLength={500} accessibilityLabel={DECL[tipo][1]} /></Campo> : null}
-              <Button label={busy ? 'Enviando…' : DECL[tipo][0]} icon="paper-plane-outline" onPress={() => void enviar()} />
-            </View> : null}
+          {opciones.length ? <View style={m.card}>
+            <Text style={x.seccion}>Informar a MCP930</Text>
+            <Text style={m.muted}>Desliza para elegir qué quieres informar.</Text>
+            <SelectorAviso value={tipo ?? ''} opciones={opciones} onChange={(t) => { setTipo(t ? t as TipoDecl : null); setTexto(''); }} />
+            {tipo ? <View style={x.explica}><Ionicons name="information-circle-outline" size={18} color={T.terracotta} /><Text style={[m.muted, { flex: 1 }]}>{DECL[tipo][4]}</Text></View> : null}
+            {tipo && DECL[tipo][1] ? <Campo label={DECL[tipo][1]} required={DECL[tipo][2]}><Entrada value={texto} onChangeText={setTexto} multiline={DECL[tipo][2]} maxLength={500} accessibilityLabel={DECL[tipo][1]} /></Campo> : null}
+            <StoreButton label={busy ? 'Enviando…' : tipo ? DECL[tipo][0] : 'Elige qué informar'} icon="paper-plane-outline" disabled={!tipo || busy} onPress={() => void enviar()} style={{ minHeight: 48, borderRadius: 18, marginTop: 4 }} />
           </View> : null}
           {reembolsables.length ? <View style={m.card}>
-            <Text style={m.h3}>Reembolso al comprador</Text>
+            <Text style={x.seccion}>Reembolso al comprador</Text>
             <Text style={m.muted}>Si devolviste dinero al comprador, regístralo aquí: MCP930 recibe el aviso. El aporte solidario que ya pagaste por lo reembolsado no se te devuelve: se descuenta de tu próxima liquidación.</Text>
             {!reemb ? <Mini label="Registrar reembolso" onPress={() => setReemb({ unidades: reembolsables.length === 1 && reembolsables[0].disponibles === 1 ? { [reembolsables[0].id]: '1' } : {}, reponer: false, motivo: '', ref: '' })} /> : <View style={{ gap: 10 }}>
               {reembolsables.map((l) => <Campo key={l.id} label={`Unidades reembolsadas · ${l.nombre}`} hint={`Máximo ${l.disponibles}`}>
@@ -186,6 +207,21 @@ function Detalle({ o, onClose, onDone }: { o: OperacionPortal; onClose: () => vo
   );
 }
 
+/** Rueda al estilo iOS (en línea, sin otra hoja) para elegir el aviso; en Android, el selector nativo del sistema. */
+function SelectorAviso({ value, opciones, onChange }: { value: string; opciones: TipoDecl[]; onChange: (t: string) => void }) {
+  if (Platform.OS !== 'ios') {
+    return <WheelPicker value={value} title="Qué quieres informar" placeholder="Elige una opción" options={opciones.map((t) => ({ value: t, label: DECL[t][3] }))} onChange={onChange} />;
+  }
+  return (
+    <View style={x.rueda}>
+      <Picker selectedValue={value} onValueChange={(v) => onChange(String(v))} itemStyle={x.ruedaItem} accessibilityLabel="Qué quieres informar">
+        <Picker.Item label="Elige una opción" value="" color={T.muted} />
+        {opciones.map((t) => <Picker.Item key={t} label={DECL[t][3]} value={t} color={T.charcoal} />)}
+      </Picker>
+    </View>
+  );
+}
+
 function Dato({ icon, texto }: { icon: keyof typeof Ionicons.glyphMap; texto: string }) {
   return <View style={x.dato}><Ionicons name={icon} size={16} color={T.muted} /><Text style={[x.linea, { flex: 1 }]} selectable>{texto}</Text></View>;
 }
@@ -199,8 +235,19 @@ const x = StyleSheet.create({
   total: { fontSize: 16, fontWeight: '700', color: T.charcoal, fontVariant: ['tabular-nums'] },
   comprador: { fontSize: 15, fontWeight: '500', color: T.charcoal },
   linea: { fontSize: 14.5, lineHeight: 20, color: T.ink2 },
-  barra: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: T.line },
-  barraTit: { fontSize: 17, fontWeight: '700', color: T.charcoal },
+  barra: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingTop: 18, paddingBottom: 18, backgroundColor: T.terracotta },
+  barraEtiqueta: { fontSize: 12, fontWeight: '600', letterSpacing: 1.2, textTransform: 'uppercase', color: 'rgba(255,255,255,0.78)' },
+  barraTit: { fontSize: 22, fontWeight: '700', color: '#fff', fontVariant: ['tabular-nums'], marginTop: 2 },
+  barraSub: { fontSize: 13, color: 'rgba(255,255,255,0.85)', marginTop: 3, fontVariant: ['tabular-nums'] },
+  barraCerrar: { color: '#fff', fontSize: 17, fontWeight: '600' },
+  rueda: { borderRadius: 14, backgroundColor: T.ivory, overflow: 'hidden', marginTop: 2 },
+  ruedaItem: { fontSize: 19, height: 150 },
+  explica: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  seccion: { fontSize: 18, fontWeight: '700', color: T.charcoal, marginBottom: 2 },
+  reemb: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingVertical: 4 },
+  reembIcono: { width: 32, height: 32, borderRadius: 16, backgroundColor: 'rgba(164,72,64,0.1)', alignItems: 'center', justifyContent: 'center', marginTop: 1 },
+  reembImporte: { fontSize: 15, fontWeight: '600', color: T.charcoal, fontVariant: ['tabular-nums'] },
+  nota: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, backgroundColor: T.ivory, borderRadius: 12, padding: 12, marginTop: 4 },
   fila: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingVertical: 4 },
   filaSep: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: T.line, paddingTop: 10, marginTop: 2 },
   lineaNombre: { fontSize: 15, fontWeight: '500', color: T.charcoal },

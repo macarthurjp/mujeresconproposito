@@ -68,33 +68,57 @@ export function reembolsosPdf(o: Pick<OrdenPdf, 'total' | 'reembolsos' | 'operac
 }
 const fechaCorta = (iso: string) => { const d = new Date(/^\d{4}-\d{2}-\d{2}$/.test(iso) ? `${iso}T12:00:00` : iso); return isNaN(d.getTime()) ? iso : d.toLocaleDateString('es-DO', { dateStyle: 'medium' }); };
 export function orderHtml(o: OrdenPdf, config: Pick<TiendaConfigPublica, 'simbolo' | 'contacto_email' | 'contacto_telefono'> | null, interno = false) {
+  const simbolo = esc(config?.simbolo || 'RD$');
   const m = (n: number) => esc(money(n, config));
+  const n = (v: number) => esc(money(v, config).replace(`${config?.simbolo || 'RD$'} `, ''));   // cifra sin símbolo (el símbolo va en la cabecera de la tabla)
   const c = o.comprador;
-  const fila = (l: TiendaOrdenPublica['lineas'][number]) => `<tr><td>${esc(l.nombre)}${l.sku ? `<br><small>${esc(l.sku)}</small>` : ''}</td><td>${esc([l.talla, l.color].filter(Boolean).join(' / ') || '—')}</td><td class="c">${l.cantidad}</td><td class="r">${m(l.precio_unitario)}</td><td class="r">${Number(l.descuento) > 0 ? `- ${m(l.descuento)}` : '—'}</td><td class="r">${m(l.itbis)}</td><td class="r">${m(l.total)}</td></tr>`;
-  const tabla = (ls: TiendaOrdenPublica['lineas']) => `<table><thead><tr><th>Artículo</th><th>Talla / Color</th><th class="c">Cant.</th><th class="r">Precio unit.</th><th class="r">Desc.</th><th class="r">ITBIS</th><th class="r">Total</th></tr></thead><tbody>${ls.map(fila).join('')}</tbody></table>`;
+  const fila = (l: TiendaOrdenPublica['lineas'][number]) => `<tr><td class="art"><b>${esc(l.nombre)}</b>${l.sku ? `<small>${esc(l.sku)}</small>` : ''}</td><td class="var">${esc([l.talla, l.color].filter(Boolean).join(' / ') || '—')}</td><td class="num c">${l.cantidad}</td><td class="num">${n(l.precio_unitario)}</td><td class="num">${Number(l.descuento) > 0 ? `−${n(l.descuento)}` : '—'}</td><td class="num">${n(l.itbis)}</td><td class="num tot-l">${n(l.total)}</td></tr>`;
+  const tabla = (ls: TiendaOrdenPublica['lineas']) => `<table class="lin"><colgroup><col style="width:31%"><col style="width:15%"><col style="width:7%"><col style="width:13%"><col style="width:10%"><col style="width:11%"><col style="width:13%"></colgroup><thead><tr><th>Artículo</th><th>Talla / Color</th><th class="c">Cant.</th><th class="r">Precio unit.</th><th class="r">Desc.</th><th class="r">ITBIS</th><th class="r">Total</th></tr></thead><tbody>${ls.map(fila).join('')}</tbody></table>`;
   const grupos = gruposOrden(o);
   const porVendedor = grupos.length > 1 || !!grupos[0]?.op?.nombre;
-  const cuerpo = !porVendedor ? tabla(o.lineas) : grupos.map(({ op, lineas }) => `<h3>${esc(op?.nombre || 'Artículos')}${op ? ` · ${esc(op.referencia)}` : ''}</h3>${tabla(lineas)}${op ? `<div class="op"><b>Importe de este colaborador: ${m(op.total)}</b>${
-    !interno && op.instrucciones_pago ? `<br>Cómo pagar: ${esc(op.instrucciones_pago)}` : ''}${!interno && op.telefono ? `<br>Contacto del colaborador: ${esc(op.telefono)}` : ''}${interno && op.aporte !== undefined ? `<br>Aporte de la operación: ${m(op.aporte)}` : ''}</div>` : ''}`).join('');
+  const varios = grupos.length > 1;
+  const cuerpo = !porVendedor ? `<div class="bloque">${tabla(o.lineas)}</div>` : grupos.map(({ op, lineas }, i) => `<div class="bloque"><div class="bcab"><div>${varios ? `<div class="eti">Colaborador ${i + 1} de ${grupos.length}</div>` : '<div class="eti">Colaborador</div>'}<div class="bnom">${esc(op?.nombre || 'Artículos')}</div></div>${op ? `<div class="bref">Ref. ${esc(op.referencia)}</div>` : ''}</div>${tabla(lineas)}${op ? `<div class="bpie"><div class="binfo">${
+    !interno && op.instrucciones_pago ? `<div>Cómo pagar: ${esc(op.instrucciones_pago)}</div>` : ''}${!interno && op.telefono ? `<div>Contacto del colaborador: ${esc(op.telefono)}</div>` : ''}${interno && op.aporte !== undefined ? `<div>Aporte de la operación: ${m(op.aporte)}</div>` : ''}</div><div class="bimp"><span>Importe de este colaborador</span><b>${m(op.total)}</b></div></div>` : ''}</div>`).join('');
+  const resumen = varios ? `<div class="res"><div class="eti">Resumen por colaborador</div>${grupos.map(({ op }) => `<div class="fila"><span>${esc(op?.nombre || '—')} <small>${esc(op?.referencia ?? '')}</small></span><span>${m(op?.total ?? 0)}</span></div>`).join('')}</div>` : '';
   const contacto = [config?.contacto_email, config?.contacto_telefono].filter(Boolean).map(esc).concat('mcp930.org').join(' · ');   // el sitio una sola vez
   const fecha = new Date(o.fecha).toLocaleString('es-DO', { dateStyle: 'medium', timeStyle: 'short' });
   const reemb = reembolsosPdf(o);
-  return `<html><head><meta charset="utf-8"><style>
-body{font-family:-apple-system,Helvetica,Arial,sans-serif;color:#3f2623;padding:28px;font-size:12px}
-h1{font-family:Georgia,serif;color:#a64b43;margin:0;font-size:22px} .sub{color:#7a605d;margin:2px 0 22px}
-h2{font-family:Georgia,serif;font-size:24px;margin:0 0 6px} .grid{display:flex;justify-content:space-between;gap:20px}
-table{width:100%;border-collapse:collapse;margin-top:18px} th{background:#a64b43;color:#fff;text-align:left;padding:6px;font-size:11px}
-td{padding:6px;border-bottom:1px solid #efe3e0;vertical-align:top} .r{text-align:right} .c{text-align:center} small{color:#7a605d}
-.tot{margin-left:auto;width:55%;margin-top:14px} .tot div{display:flex;justify-content:space-between;padding:3px 0}
-.big{font-size:15px;font-weight:700;color:#a64b43} h3{font-size:14px;color:#a64b43;margin:20px 0 0} .op{margin-top:6px} .foot{margin-top:34px;border-top:1px solid #efe3e0;padding-top:10px;color:#7a605d;font-size:10px}
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+@page{margin:0}
+*{box-sizing:border-box}
+body{font-family:-apple-system,Helvetica,Arial,sans-serif;color:#3f2623;margin:0;padding:30px 32px;font-size:10px;line-height:1.4}
+.top{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #a64b43;padding-bottom:10px}
+h1{font-family:Georgia,serif;color:#a64b43;margin:0;font-size:18px} .sub{color:#7a605d;font-size:10px;margin-top:1px}
+.doc{text-align:right} .doc h2{font-family:Georgia,serif;font-size:16px;margin:0} .doc .numero{font-size:11px;font-weight:700;color:#a64b43;margin-top:2px} .doc .fecha{color:#7a605d}
+.info{display:flex;gap:12px;margin:14px 0 4px} .caja{flex:1;background:#f8f5f2;border-radius:8px;padding:9px 11px}
+.eti{font-size:8px;letter-spacing:.08em;text-transform:uppercase;color:#7a605d;font-weight:700;margin-bottom:3px}
+.bloque{margin-top:14px;border:1px solid #efe3e0;border-radius:8px;overflow:hidden;page-break-inside:avoid}
+.bcab{display:flex;justify-content:space-between;align-items:flex-end;background:#f8f5f2;padding:8px 11px;border-bottom:1px solid #efe3e0}
+.bnom{font-size:12px;font-weight:700;color:#a64b43} .bref{color:#7a605d;font-size:9px;white-space:nowrap}
+table.lin{width:100%;border-collapse:collapse;table-layout:fixed;font-size:9.5px}
+table.lin th{background:#a64b43;color:#fff;text-align:left;padding:5px 6px;font-size:8.5px;font-weight:700;white-space:nowrap;overflow:hidden}
+table.lin td{padding:6px;border-bottom:1px solid #f3ebe9;vertical-align:top;overflow:hidden;word-wrap:break-word}
+table.lin tr:last-child td{border-bottom:0} tr{page-break-inside:avoid}
+.art b{font-weight:600;font-size:10px} .art small{display:block;color:#7a605d;font-size:8px;margin-top:1px} .var{color:#5d4542}
+.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;font-size:9.5px} .tot-l{font-weight:700}
+table.lin .r,.r{text-align:right} table.lin .c,.c{text-align:center}
+.mon{font-size:8px;color:#7a605d;text-align:right;margin-top:4px}
+.bpie{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;padding:8px 11px;border-top:1px solid #efe3e0;background:#fffdfc}
+.binfo{flex:1;color:#5d4542} .bimp{text-align:right;white-space:nowrap} .bimp span{display:block;font-size:8.5px;color:#7a605d} .bimp b{font-size:12px;color:#a64b43}
+.pie{display:flex;justify-content:space-between;gap:16px;margin-top:16px;page-break-inside:avoid}
+.res{flex:1;align-self:flex-start} .fila{display:flex;justify-content:space-between;gap:10px;padding:4px 0;border-bottom:1px dashed #efe3e0} .fila>span:last-child{white-space:nowrap;font-weight:600} .fila small{display:block;color:#7a605d;font-size:8px}
+.tot{width:52%;margin-left:auto;background:#f8f5f2;border-radius:8px;padding:9px 12px} .tot div{display:flex;justify-content:space-between;padding:2px 0;font-variant-numeric:tabular-nums}
+.tot .rem{color:#a64b43}
+.big{font-size:13px;font-weight:700;color:#a64b43;border-top:1px solid #e6d6d2;margin-top:4px;padding-top:6px!important}
+.obs{margin-top:14px} .foot{margin-top:22px;border-top:1px solid #efe3e0;padding-top:8px;color:#7a605d;font-size:8.5px}
 </style></head><body>
-<h1>Mujeres con Propósito</h1><div class="sub">Tienda Solidaria</div>
-<div class="grid"><div><h2>Orden de compra</h2><div>Número: ${esc(o.numero)}</div><div>Fecha: ${esc(fecha)}</div></div>
-<div><b>Comprador</b><div>${esc(`${c.nombre} ${c.apellido}`.trim())}</div><div>Tel.: ${esc(c.telefono)}${c.whatsapp ? ' (WhatsApp)' : ''}</div>${c.email ? `<div>${esc(c.email)}</div>` : ''}</div></div>
+<div class="top"><div><h1>Mujeres con Propósito</h1><div class="sub">Tienda Solidaria</div></div><div class="doc"><h2>Orden de compra</h2><div class="numero">Número: ${esc(o.numero)}</div><div class="fecha">Fecha: ${esc(fecha)}</div></div></div>
+<div class="info"><div class="caja"><div class="eti">Comprador</div><div><b>${esc(`${c.nombre} ${c.apellido}`.trim())}</b></div><div>Tel.: ${esc(c.telefono)}${c.whatsapp ? ' (WhatsApp)' : ''}</div>${c.email ? `<div>${esc(c.email)}</div>` : ''}</div>${varios ? `<div class="caja"><div class="eti">Compra con ${grupos.length} colaboradores</div><div>Cada colaborador tiene su propia sección, su importe y sus datos de pago.</div></div>` : ''}</div>
 ${cuerpo}
-<div class="tot"><div><span>Subtotal</span><span>${m(o.subtotal)}</span></div>${Number(o.descuento_total) > 0 ? `<div><span>Descuentos</span><span>- ${m(o.descuento_total)}</span></div>` : ''}<div><span>ITBIS</span><span>${m(o.itbis_total)}</span></div>${reemb.lista.length ? `<div><span>Total del pedido</span><span>${m(o.total)}</span></div>${reemb.lista.map((r) => `<div><span>Reembolsado · ${esc(fechaCorta(r.fecha))}</span><span>- ${m(r.total)}</span></div>`).join('')}<div class="big"><span>Total final</span><span>${m(reemb.final)}</span></div>` : `<div class="big"><span>Total a pagar</span><span>${m(o.total)}</span></div>`}${interno && o.aporte_total !== undefined ? `<div><span>Aporte a la comunidad${reemb.aporteReembolsado > 0 ? ' (tras reembolsos)' : ''}</span><span>${m(Number(o.aporte_total) - reemb.aporteReembolsado)}</span></div>` : ''}</div>
-${o.observaciones ? `<p><b>Observaciones</b><br>${esc(o.observaciones)}</p>` : ''}
-<div class="foot"><b style="color:#a64b43">Este documento no constituye una factura fiscal ni un comprobante de pago.</b><br>${grupos.length > 1 ? 'Cada colaborador coordinará contigo el pago y la entrega de su parte por separado.' : 'Nuestro equipo se pondrá en contacto contigo para coordinar el pago y la entrega.'}<br>Contacto: ${contacto}</div>
+<div class="mon">Importes en ${simbolo}</div>
+<div class="pie">${resumen}<div class="tot"><div><span>Subtotal</span><span>${m(o.subtotal)}</span></div>${Number(o.descuento_total) > 0 ? `<div><span>Descuentos</span><span>- ${m(o.descuento_total)}</span></div>` : ''}<div><span>ITBIS</span><span>${m(o.itbis_total)}</span></div>${reemb.lista.length ? `<div><span>Total del pedido</span><span>${m(o.total)}</span></div>${reemb.lista.map((r) => `<div class="rem"><span>Reembolsado · ${esc(fechaCorta(r.fecha))}</span><span>- ${m(r.total)}</span></div>`).join('')}<div class="big"><span>Total final</span><span>${m(reemb.final)}</span></div>` : `<div class="big"><span>Total a pagar</span><span>${m(o.total)}</span></div>`}${interno && o.aporte_total !== undefined ? `<div><span>Aporte a la comunidad${reemb.aporteReembolsado > 0 ? ' (tras reembolsos)' : ''}</span><span>${m(Number(o.aporte_total) - reemb.aporteReembolsado)}</span></div>` : ''}</div></div>
+${o.observaciones ? `<div class="obs caja"><div class="eti">Observaciones</div>${esc(o.observaciones)}</div>` : ''}
+<div class="foot"><b style="color:#a64b43">Este documento no constituye una factura fiscal ni un comprobante de pago.</b><br>${varios ? 'Cada colaborador coordinará contigo el pago y la entrega de su parte por separado.' : 'Nuestro equipo se pondrá en contacto contigo para coordinar el pago y la entrega.'}<br>Contacto: ${contacto}</div>
 </body></html>`;
 }
 

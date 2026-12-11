@@ -17,6 +17,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import type { TiendaConfigPublica, TiendaOrdenPublica } from '@/lib/api';
 import { sinCortes } from '@/lib/avisos-tienda';
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import { SearchField, SegmentRail, StatusBadge, T } from '@/components/tienda-ds';
 
 type Cfg = Pick<TiendaConfigPublica, 'simbolo' | 'contacto_email' | 'contacto_telefono' | 'mensaje_confirmacion'> & TiendaConfigPublica;
@@ -27,7 +28,7 @@ type Operacion = { id: string; referencia: string; vendedor_id: string | null; v
   vendedor_contacto?: { telefono: string | null; tiene_email: boolean } | null };
 type OrdenDetalle = Omit<TiendaOrdenPublica, 'lineas' | 'operaciones'> & { id: string; aporte_total: number; expirada_at?: string | null; prorrogas?: { anterior: string; nueva: string; motivo: string; fecha: string }[];
   lineas: (TiendaOrdenPublica['lineas'][number] & { aporte?: number; orden_vendedor_id?: string; reemb_total?: number })[]; operaciones?: Operacion[] };
-type Articulo = { id: string; sku: string; nombre: string; precio: number; aporte_pct: number | null; estado: string; categoria_id: string | null; revision_estado?: string; aprobado_at?: string | null; creado_por_colaborador?: boolean; contenido_pendiente?: Record<string, unknown> | null; tienda_variantes: { cantidad: number; reservada: number }[]; tienda_imagenes: { id: string }[] };
+type Articulo = { id: string; sku: string; nombre: string; precio: number; aporte_pct: number | null; estado: string; categoria_id: string | null; revision_estado?: string; aprobado_at?: string | null; creado_por_colaborador?: boolean; contenido_pendiente?: Record<string, unknown> | null; tienda_variantes: { cantidad: number; reservada: number }[]; tienda_imagenes: { id: string; url?: string | null; principal?: boolean | null; orden?: number | null }[] };
 type Dash = { ordenes: Record<string, number>; ventas_pagadas: number; ventas_pendientes_pago: number; total_descuentos: number; total_itbis: number; reembolsos?: number;
   aportes: Partial<Record<'estimado' | 'confirmado' | 'pendiente_entrega' | 'entregado' | 'ajustes_por_reembolso' | 'devengado' | 'exigible' | 'pendiente_liquidacion' | 'en_liquidacion' | 'liquidado' | 'saldo_favor_vendedores' | 'recibido', number>> };
 
@@ -140,14 +141,29 @@ const o = StyleSheet.create({
   fechas: { flexDirection: 'row', gap: 10 },
   fLabel: { fontFamily: sans, fontSize: 12, fontWeight: '600', color: '#57534e', marginLeft: 4 },
   fInput: { height: 44, borderRadius: 12, backgroundColor: '#fff', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(41,37,36,0.14)', paddingHorizontal: 12, fontFamily: sans, fontSize: 16, color: '#292524' },
-  card: { backgroundColor: '#fff', borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(41,37,36,0.08)', padding: 16, gap: 6, boxShadow: '0 1px 2px rgba(41,37,36,0.04)' },
-  top: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' },
-  num: { fontFamily: sans, fontSize: 15, fontWeight: '700', color: '#57534e', letterSpacing: 0.2, fontVariant: ['tabular-nums'] },
-  total: { fontFamily: sans, fontSize: 18, fontWeight: '700', color: '#292524', fontVariant: ['tabular-nums'] },
-  buyer: { fontFamily: sans, fontSize: 17, fontWeight: '600', color: '#292524', letterSpacing: -0.2 },
+  card: { backgroundColor: '#fff', borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(41,37,36,0.08)', padding: 16, gap: 8, boxShadow: '0 1px 2px rgba(41,37,36,0.04), 0 6px 18px rgba(41,37,36,0.05)' },
+  cab: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  avatar: { width: 42, height: 42, borderRadius: 21, backgroundColor: 'rgba(164,72,64,0.10)', alignItems: 'center', justifyContent: 'center' },
+  avatarTxt: { fontFamily: sans, fontSize: 15, fontWeight: '700', color: T.terracotta },
+  num: { fontFamily: sans, fontSize: 13.5, fontWeight: '600', color: '#57534e', marginTop: 1, fontVariant: ['tabular-nums'] },
+  fecha: { fontFamily: sans, fontSize: 12.5, color: '#a8a29e', marginTop: 1 },
+  total: { fontFamily: sans, fontSize: 18, fontWeight: '700', color: '#292524', fontVariant: ['tabular-nums'], maxWidth: '42%', alignSelf: 'flex-start', marginTop: 2 },
+  buyer: { fontFamily: sans, fontSize: 17, fontWeight: '700', color: '#292524', letterSpacing: -0.2 },
+  sep: { height: StyleSheet.hairlineWidth, backgroundColor: 'rgba(41,37,36,0.10)', marginVertical: 4 },
+  itemFila: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  cant: { minWidth: 30, textAlign: 'center', fontFamily: sans, fontSize: 12.5, fontWeight: '700', color: '#57534e', backgroundColor: '#f6f3f0', borderRadius: 8, overflow: 'hidden', paddingHorizontal: 6, paddingVertical: 2, fontVariant: ['tabular-nums'] },
+  mas: { fontFamily: sans, fontSize: 13, color: '#78716c', marginLeft: 38 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 2 },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: 'rgba(164,72,64,0.07)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, maxWidth: '100%' },
+  chipTxt: { fontFamily: sans, fontSize: 12.5, fontWeight: '600', color: T.terracotta, flexShrink: 1 },
+  pie: { flexDirection: 'row', alignItems: 'flex-end', gap: 10, marginTop: 4, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(41,37,36,0.10)' },
+  pieLabel: { fontFamily: sans, fontSize: 11, fontWeight: '600', color: '#78716c', textTransform: 'uppercase', letterSpacing: 0.4 },
+  pieValor: { fontFamily: sans, fontSize: 14.5, fontWeight: '700', color: '#292524', fontVariant: ['tabular-nums'] },
+  tel: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(31,143,78,0.08)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6, flexShrink: 1 },
+  telTxt: { fontFamily: sans, fontSize: 14, fontWeight: '600', fontVariant: ['tabular-nums'] },
   line: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   meta: { flex: 1, fontFamily: sans, fontSize: 14, lineHeight: 19, color: '#57534e' },
-  items: { fontFamily: sans, fontSize: 14.5, lineHeight: 20, color: '#292524' },
+  items: { flex: 1, fontFamily: sans, fontSize: 15, lineHeight: 20, color: '#292524' },
   reserva: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#f6f3f0', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 7, marginTop: 2 },
   reservaUrg: { backgroundColor: '#fbf1dc' },
   reservaBad: { backgroundColor: '#fbe9e7' },
@@ -189,6 +205,9 @@ function Ordenes({ cfg, can, guard, must }: Ctx & { cfg: Cfg | null }) {
   const open = (id: string) => guard(async () => setDetail(await must(supabase.rpc('tienda_orden_admin', { p_orden: id })) as OrdenDetalle));
   const acc = detail ? accionesOrden(detail, (a) => can('store_orders', a)) : null;
   const ops = detail?.operaciones ?? [];
+  // Pedido con varios colaboradores: cancelar todo de una vez (el servidor lo hace en una sola transacción y lo bloquea si alguna parte ya está pagada).
+  const cancelarTodo = ops.length > 1 && ops.some((x) => accionesOperacion(x, (y) => can('store_orders', y)).cancelar)
+    && !ops.some((x) => !['cancelada', 'expirada'].includes(x.estado) && x.estado_pago !== 'pendiente');
   const call = (fn: string, args: Record<string, unknown>, done = 'Orden actualizada') => guard(async () => { await must(supabase.rpc(fn, args)); setDetail(null); await load(); Alert.alert(done); });
   const { reembolsar, declarar } = useReembolsoMovil({ ask, guard, must }, async () => { setDetail(null); await load(); });
 
@@ -217,19 +236,34 @@ function Ordenes({ cfg, can, guard, must }: Ctx & { cfg: Cfg | null }) {
         return (
         <Pressable key={r.id} accessibilityRole="button" accessibilityLabel={`Orden ${r.numero}, ${r.nombre} ${r.apellido}, ${money(r.total, cfg)}, ${ESTADO[r.estado]}, ${PAGO[r.estado_pago] ?? r.estado_pago}`}
           onPress={() => void open(r.id)} style={({ pressed }) => [o.card, pressed && { opacity: 0.85 }]}>
-          <View style={o.top}>
-            <Text style={o.num}>{sinCortes(r.numero)}</Text>
-            <Text style={o.total}>{money(r.total, cfg)}</Text>
+          <View style={o.cab}>
+            <View style={o.avatar}><Text style={o.avatarTxt}>{`${(r.nombre || '?').trim()[0] ?? ''}${(r.apellido || '').trim()[0] ?? ''}`.toUpperCase()}</Text></View>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={o.buyer}>{r.nombre} {r.apellido}</Text>
+              <Text style={o.num} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{sinCortes(r.numero)}</Text>
+              <Text style={o.fecha} numberOfLines={1}>{fechaCorta(r.created_at)}</Text>
+            </View>
+            <Text style={o.total} numberOfLines={1}>{money(r.total, cfg)}</Text>
           </View>
-          <Text style={o.buyer}>{r.nombre} {r.apellido}</Text>
-          <View style={o.line}><Ionicons name={r.whatsapp ? 'logo-whatsapp' : 'call-outline'} size={14} color={T.muted} /><Text style={o.meta}>{formatoTelefono(r.telefono)}</Text></View>
-          <Text style={o.items}>{r.tienda_orden_lineas.map((l) => `${l.cantidad}× ${l.nombre}`).join(' · ')}</Text>
-          {colabs.length > 1 ? <View style={o.line}><Ionicons name="people-outline" size={14} color={T.muted} /><Text style={o.meta}>{colabs.map((v) => v.vendedor_nombre || 'Sin asignar').join(' · ')}</Text></View> : null}
-          <View style={o.line}><Ionicons name="calendar-outline" size={14} color={T.muted} /><Text style={o.meta}>{fechaCorta(r.created_at)} · aporte solidario {money(r.aporte_total, cfg)}</Text></View>
-          {reserva ? <View style={[o.reserva, urgente && o.reservaUrg]}><Ionicons name="time-outline" size={14} color={urgente ? T.warn : T.ink2} />
-            <Text style={[o.reservaText, urgente && { color: T.warn }]}>Reserva hasta {fechaHora(r.reserva_vence_at!)} · quedan {restante(r.reserva_vence_at!)}</Text></View> : null}
-          {r.estado === 'expirada' && r.expirada_at ? <View style={[o.reserva, o.reservaBad]}><Ionicons name="alert-circle-outline" size={14} color={T.bad} /><Text style={[o.reservaText, { color: T.bad }]}>Expiró {fechaHora(r.expirada_at)} · inventario liberado</Text></View> : null}
           <View style={o.badges}><StatusBadge label={ESTADO[r.estado] ?? r.estado} tone={TONO_ESTADO[r.estado] ?? 'neutral'} /><StatusBadge label={PAGO[r.estado_pago] ?? r.estado_pago} tone={TONO_PAGO[r.estado_pago] ?? 'neutral'} /></View>
+          <View style={o.sep} />
+          <View style={{ gap: 6 }}>
+            {r.tienda_orden_lineas.slice(0, 3).map((l, i) => <View key={i} style={o.itemFila}><Text style={o.cant}>{l.cantidad}×</Text><Text style={o.items} numberOfLines={1}>{l.nombre}</Text></View>)}
+            {r.tienda_orden_lineas.length > 3 ? <Text style={o.mas}>+{r.tienda_orden_lineas.length - 3} artículo{r.tienda_orden_lineas.length - 3 === 1 ? '' : 's'} más</Text> : null}
+          </View>
+          {colabs.length > 1 ? <View style={o.chips}>{colabs.map((v, i) => <View key={i} style={o.chip}><Ionicons name="storefront-outline" size={12} color={T.terracotta} /><Text style={o.chipTxt} numberOfLines={1}>{v.vendedor_nombre || 'Sin asignar'}</Text></View>)}</View> : null}
+          <View style={o.pie}>
+            <Pressable hitSlop={8} accessibilityRole="link" accessibilityLabel={r.whatsapp ? `Abrir WhatsApp con ${r.nombre}, ${formatoTelefono(r.telefono)}` : `Llamar a ${r.nombre}, ${formatoTelefono(r.telefono)}`}
+              onPress={() => { const wa = r.whatsapp ? whatsappUrl(r.nombre, r.numero, r.telefono) : null; void Linking.openURL(wa || `tel:${String(r.telefono).replace(/[^\d+]/g, '')}`).catch(() => Alert.alert('No se pudo abrir', r.whatsapp ? 'Comprueba que WhatsApp esté instalado.' : 'No se pudo iniciar la llamada.')); }}
+              style={({ pressed }) => [o.tel, pressed && { opacity: 0.6 }]}>
+              <Ionicons name={r.whatsapp ? 'logo-whatsapp' : 'call-outline'} size={15} color={r.whatsapp ? '#1f8f4e' : T.terracotta} /><Text style={[o.telTxt, { color: r.whatsapp ? '#1f8f4e' : T.terracotta }]} numberOfLines={1}>{formatoTelefono(r.telefono)}</Text>
+            </Pressable>
+            <View style={{ flex: 1 }} />
+            <View style={{ alignItems: 'flex-end' }}><Text style={o.pieLabel}>Aporte solidario</Text><Text style={o.pieValor}>{money(r.aporte_total, cfg)}</Text></View>
+          </View>
+          {reserva ? <View style={[o.reserva, urgente && o.reservaUrg]}><Ionicons name="time-outline" size={14} color={urgente ? T.warn : T.ink2} />
+            <Text style={[o.reservaText, urgente && { color: T.warn }]}>{restante(r.reserva_vence_at!) === 'vencida' ? `Reserva vencida el ${fechaHora(r.reserva_vence_at!)}` : `Reserva hasta ${fechaHora(r.reserva_vence_at!)} · quedan ${restante(r.reserva_vence_at!)}`}</Text></View> : null}
+          {r.estado === 'expirada' && r.expirada_at ? <View style={[o.reserva, o.reservaBad]}><Ionicons name="alert-circle-outline" size={14} color={T.bad} /><Text style={[o.reservaText, { color: T.bad }]}>Expiró {fechaHora(r.expirada_at)} · inventario liberado</Text></View> : null}
         </Pressable>);
       })}
 
@@ -298,8 +332,8 @@ function Ordenes({ cfg, can, guard, must }: Ctx & { cfg: Cfg | null }) {
                       {a.entregar ? <Button label="Marcar entregada" variant="ghost" onPress={() => void (async () => { const r = await ask({ title: 'Marcar entregada', text: `${op.referencia} (${nombre}) pasará a «Entregada». Desde ese momento su aporte es exigible.`, confirm: 'Entregada' }); if (r) await call('tienda_op_entregar', { p_operacion: op.id }); })()} /> : null}
                       {whatsappVendedor(op.vendedor_contacto?.telefono, op.referencia) ? <Button label="WhatsApp al colaborador" icon="logo-whatsapp" variant="ghost" onPress={() => abrirWhatsapp(whatsappVendedor(op.vendedor_contacto?.telefono, op.referencia))} /> : null}
                       {can('store_finance', 'refund') && ['pagado', 'reembolsado_parcial'].includes(op.estado_pago) ? <Button label="Reembolso total" variant="ghost" onPress={() => void reembolsar(op)} /> : null}
-                      {a.cancelar ? <Button label="Cancelar esta parte" variant="ghost" onPress={() => void (async () => {
-                    const r = await ask({ title: 'Cancelar operación', cancel: 'Volver', text: `Se liberan las existencias reservadas de ${nombre}. Las demás partes del pedido no cambian.`, confirm: 'Cancelar', danger: true, fields: [{ key: 'motivo', label: 'Motivo', required: true, multiline: true }] });
+                      {a.cancelar ? <Button label={`Cancelar la parte de ${nombre}`} variant="ghost" onPress={() => void (async () => {
+                    const r = await ask({ title: `Cancelar la parte de ${nombre}`, cancel: 'Volver', text: `Se cancelan solo los artículos de ${nombre} (${sinCortes(op.referencia)}) y se liberan sus existencias reservadas. Las demás partes del pedido no cambian. No se puede deshacer.`, confirm: 'Cancelar esta parte', danger: true, fields: [{ key: 'motivo', label: 'Motivo', required: true, multiline: true }] });
                     if (r) await call('tienda_op_cancelar', { p_operacion: op.id, p_motivo: r.motivo });
                   })()} /> : null}
                     </View>
@@ -329,6 +363,10 @@ function Ordenes({ cfg, can, guard, must }: Ctx & { cfg: Cfg | null }) {
                 await call('tienda_prorrogar_reserva', { p_orden: detail.id, p_horas: h, p_motivo: r.motivo as string }, 'Reserva prorrogada');
               })()} /> : null}
                 <Button label="Compartir PDF" icon="document-outline" variant="ghost" onPress={() => void guard(async () => { await shareOrderPdf(detail, cfg, true); })} />
+                {ops.length > 1 && cancelarTodo ? <Button label="Cancelar pedido completo" variant="ghost" onPress={() => void (async () => {
+                const r = await ask({ title: 'Cancelar pedido completo', cancel: 'Volver', text: `Se cancelan todas las partes pendientes del pedido ${sinCortes(detail.numero)} (${ops.filter((x) => ['recibida', 'en_proceso'].includes(x.estado)).map((x) => x.vendedor_nombre || x.referencia).join(', ')}) y se liberan sus existencias reservadas. No se puede deshacer.`, confirm: 'Cancelar pedido', danger: true, fields: [{ key: 'motivo', label: 'Motivo', required: true, multiline: true }] });
+                if (r) await call('tienda_cancelar_orden', { p_orden: detail.id, p_motivo: r.motivo });
+              })()} /> : null}
                 {!ops.length && acc?.cancelar ? <Button label="Cancelar orden" variant="ghost" onPress={() => void (async () => {
                 const r = await ask({ title: 'Cancelar orden', cancel: 'Volver', text: 'Se liberan las existencias reservadas. No se puede deshacer.', confirm: 'Cancelar orden', danger: true, fields: [{ key: 'motivo', label: 'Motivo', required: true, multiline: true }] });
                 if (r) await call('tienda_cancelar_orden', { p_orden: detail.id, p_motivo: r.motivo });
@@ -451,7 +489,7 @@ function Articulos({ can, ask, guard, must }: Ctx) {
   const [agotados, setAgotados] = useState(false);
   const load = useCallback(async () => {
     try {
-      setRows(await must(supabase.from('tienda_articulos').select('id,sku,nombre,precio,aporte_pct,estado,categoria_id,revision_estado,aprobado_at,creado_por_colaborador,contenido_pendiente,tienda_variantes(cantidad,reservada),tienda_imagenes(id)').order('created_at', { ascending: false })) as Articulo[]);
+      setRows(await must(supabase.from('tienda_articulos').select('id,sku,nombre,precio,aporte_pct,estado,categoria_id,revision_estado,aprobado_at,creado_por_colaborador,contenido_pendiente,tienda_variantes(cantidad,reservada),tienda_imagenes(id,url,principal,orden)').order('created_at', { ascending: false })) as Articulo[]);
       setCats(await must(supabase.from('tienda_categorias').select('id,nombre').order('orden').order('nombre')) as { id: string; nombre: string }[]); setFail('');
     } catch (e) { setFail(msg(e)); }
   }, [must]);
@@ -495,22 +533,50 @@ function Articulos({ can, ask, guard, must }: Ctx) {
       {rows && visibles.length === 0 ? <Text style={s.muted}>No hay artículos con este filtro.</Text> : null}
       {visibles.map((a) => {
         const stock = a.tienda_variantes.reduce((n, v) => n + v.cantidad, 0), res = a.tienda_variantes.reduce((n, v) => n + v.reservada, 0);
+        const hayAcciones = (a.revision_estado === 'pendiente' && can('store_articles', 'review'))
+          || (can('store_articles', 'publish') && ((a.estado === 'borrador' && !(a.creado_por_colaborador && !a.aprobado_at) && a.aporte_pct != null) || ['publicado', 'agotado'].includes(a.estado)))
+          || can('store_articles', 'delete');
+        const portada = ([...a.tienda_imagenes].sort((p, q) => Number(!!q.principal) - Number(!!p.principal) || (p.orden ?? 0) - (q.orden ?? 0))[0]?.url) || null;
         return (
-          <View key={a.id} style={s.card}>
-            <Text style={s.h3}>{a.nombre}</Text>
-            <Text style={s.muted}>{a.sku} · {a.aporte_pct != null ? `aporte solidario ${pct(a.aporte_pct)}` : 'aporte sin fijar'} · {a.tienda_imagenes.length} {a.tienda_imagenes.length === 1 ? 'imagen' : 'imágenes'}</Text>
-            <Text style={s.muted}>Existencias {stock}{res ? ` (${res} reservadas)` : ''} · disponibles {disponible(a)}</Text>
-            <View style={s.pills}><Text style={s.pill}>{ART[a.estado]}</Text>{esAgotado(a) ? <Text style={[s.pill, s.pillBad]}>Agotado</Text> : null}
-              {a.revision_estado === 'pendiente' ? <Text style={s.pill}>{a.aprobado_at ? 'Cambios en revisión' : 'Pendiente de aprobación'}</Text> : null}{a.creado_por_colaborador ? <Text style={s.pill}>Creado por el colaborador</Text> : null}</View>
-            <View style={s.rowEnd}>
-              {can('store_articles', 'edit') || can('store_articles', 'view') ? <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/admin/tienda-articulo', params: { id: a.id } })} style={s.btnGhost}><Text style={s.btnGhostText}>Ver detalle</Text></Pressable> : null}
+          <View key={a.id} style={[s.card, ar.card]}>
+            <Pressable accessibilityRole="button" accessibilityLabel={`${a.nombre}, ${ART[a.estado] ?? a.estado}. Ver detalle`} disabled={!(can('store_articles', 'edit') || can('store_articles', 'view'))}
+              onPress={() => router.push({ pathname: '/admin/tienda-articulo', params: { id: a.id } })} style={({ pressed }) => [{ gap: 12 }, pressed && { opacity: 0.7 }]}>
+              <View style={ar.cab}>
+                <View style={ar.foto}>
+                  {portada ? <Image source={{ uri: portada }} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} /> : <Ionicons name="image-outline" size={24} color={T.muted} />}
+                  {a.tienda_imagenes.length > 1 ? <View style={ar.fotoN}><Text style={ar.fotoNTxt}>{a.tienda_imagenes.length}</Text></View> : null}
+                </View>
+                <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                  <Text style={ar.nombre} numberOfLines={2}>{a.nombre}</Text>
+                  <Text style={ar.sku} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{a.sku}</Text>
+                  <Text style={ar.precio}>{money(a.precio)}</Text>
+                </View>
+                <View style={ar.derecha}>
+                  <StatusBadge label={ART[a.estado] ?? a.estado} tone={a.estado === 'publicado' ? 'ok' : a.estado === 'desactivado' ? 'bad' : 'neutral'} />
+                  <Ionicons name="chevron-forward" size={18} color={T.muted} />
+                </View>
+              </View>
+              {esAgotado(a) || a.revision_estado === 'pendiente' || a.creado_por_colaborador ? <ScrollView horizontal showsHorizontalScrollIndicator={false} style={ar.badgesScroll} contentContainerStyle={ar.badges}>
+                {esAgotado(a) ? <StatusBadge label="Agotado" tone="bad" /> : null}
+                {a.revision_estado === 'pendiente' ? <StatusBadge label={a.aprobado_at ? 'Cambios en revisión' : 'Pendiente de aprobación'} tone="warn" /> : null}
+                {a.creado_por_colaborador ? <StatusBadge label="Del colaborador" tone="info" /> : null}
+              </ScrollView> : null}
+              <View style={ar.cifras}>
+                <View style={ar.cifra}><Text style={ar.cifraLabel}>Existencias</Text><Text style={ar.cifraValor}>{stock}</Text>{res ? <Text style={ar.cifraNota}>{res} reservadas</Text> : null}</View>
+                <View style={ar.sepV} />
+                <View style={ar.cifra}><Text style={ar.cifraLabel}>Disponibles</Text><Text style={ar.cifraValor}>{disponible(a)}</Text></View>
+                <View style={ar.sepV} />
+                <View style={ar.cifra}><Text style={ar.cifraLabel}>Aporte</Text><Text style={[ar.cifraValor, a.aporte_pct == null && { color: T.warn, fontSize: 14 }]}>{a.aporte_pct != null ? pct(a.aporte_pct) : 'Sin fijar'}</Text></View>
+              </View>
+            </Pressable>
+            {hayAcciones ? <View style={[s.rowEnd, ar.acciones]}>
               {a.revision_estado === 'pendiente' && can('store_articles', 'review') ? <Pressable accessibilityRole="button" onPress={() => void revisar(a)} style={s.btn}><Text style={s.btnText}>Aprobar</Text></Pressable> : null}
               {a.revision_estado === 'pendiente' && can('store_articles', 'review') ? <Pressable accessibilityRole="button" onPress={() => void rechazar(a)} style={s.btnGhost}><Text style={s.btnGhostText}>Rechazar</Text></Pressable> : null}
               {can('store_articles', 'publish') && a.estado === 'borrador' && !(a.creado_por_colaborador && !a.aprobado_at) && a.aporte_pct != null ? <Pressable accessibilityRole="button" onPress={() => void setEstado(a, 'publicado')} style={s.btn}><Text style={s.btnText}>Publicar</Text></Pressable> : null}
               {can('store_articles', 'publish') && ['publicado', 'agotado'].includes(a.estado) ? <Pressable accessibilityRole="button" onPress={() => void setEstado(a, 'borrador')} style={s.btnGhost}><Text style={s.btnGhostText}>Retirar</Text></Pressable> : null}
               {can('store_articles', 'delete') && a.estado !== 'desactivado' ? <Pressable accessibilityRole="button" onPress={() => void setEstado(a, 'desactivado', true)} style={s.btnGhost}><Text style={s.btnGhostText}>Desactivar</Text></Pressable> : null}
               {can('store_articles', 'delete') && a.estado === 'desactivado' ? <Pressable accessibilityRole="button" onPress={() => void setEstado(a, 'borrador')} style={s.btnGhost}><Text style={s.btnGhostText}>Reactivar</Text></Pressable> : null}
-            </View>
+            </View> : null}
           </View>);
       })}
     </View>
@@ -537,4 +603,26 @@ const s = StyleSheet.create({
   rowEnd: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, marginTop: 8, flexWrap: 'wrap' }, switchRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   btn: { backgroundColor: C.wine, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 10 }, btnText: { color: '#fff', fontWeight: '700', fontFamily: sans },
   btnGhost: { backgroundColor: '#fff', borderRadius: 12, paddingHorizontal: 16, paddingVertical: 10, borderWidth: 1, borderColor: 'rgba(41,37,36,0.16)' }, btnGhostText: { color: C.ink, fontWeight: '600', fontFamily: sans },
+});
+
+/** Tarjeta de artículo (Administración › Artículos). */
+const ar = StyleSheet.create({
+  card: { borderRadius: 20, gap: 12, boxShadow: '0 1px 2px rgba(41,37,36,0.04), 0 6px 18px rgba(41,37,36,0.05)' },
+  cab: { flexDirection: 'row', alignItems: 'stretch', gap: 12 },
+  derecha: { alignItems: 'flex-end', justifyContent: 'space-between', gap: 8 },
+  foto: { width: 68, height: 68, borderRadius: 14, backgroundColor: T.ivory, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  fotoN: { position: 'absolute', right: 4, bottom: 4, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, backgroundColor: 'rgba(41,37,36,0.72)', alignItems: 'center', justifyContent: 'center' },
+  fotoNTxt: { color: '#fff', fontSize: 11, fontWeight: '700', fontFamily: sans },
+  nombre: { fontFamily: sans, fontSize: 17, fontWeight: '700', color: '#292524', letterSpacing: -0.2 },
+  sku: { fontFamily: sans, fontSize: 12.5, color: '#78716c', fontVariant: ['tabular-nums'] },
+  precio: { fontFamily: sans, fontSize: 15, fontWeight: '600', color: T.terracotta, fontVariant: ['tabular-nums'], marginTop: 1 },
+  badgesScroll: { marginHorizontal: -16, flexGrow: 0 },
+  badges: { flexDirection: 'row', gap: 6, paddingHorizontal: 16 },
+  cifras: { flexDirection: 'row', backgroundColor: T.ivory, borderRadius: 14, paddingVertical: 10 },
+  cifra: { flex: 1, alignItems: 'center', gap: 2, paddingHorizontal: 4 },
+  cifraLabel: { fontFamily: sans, fontSize: 11.5, fontWeight: '600', color: '#78716c' },
+  cifraValor: { fontFamily: sans, fontSize: 17, fontWeight: '700', color: '#292524', fontVariant: ['tabular-nums'] },
+  cifraNota: { fontFamily: sans, fontSize: 11, color: T.warn },
+  sepV: { width: StyleSheet.hairlineWidth, alignSelf: 'stretch', backgroundColor: 'rgba(41,37,36,0.12)' },
+  acciones: { marginTop: 0, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(41,37,36,0.10)' },
 });

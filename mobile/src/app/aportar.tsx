@@ -156,43 +156,51 @@ export default function Aportar() {
       <View style={s.page}>
         <GiveHeader />
 
-        <Text style={s.sectionLabel}>Elige un monto</Text>
-        <View style={s.amounts}>
-          {AMOUNTS.map((value) => {
-            const on = !custom && preset === value;
-            return (
-              <Pressable
-                key={value}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: on }}
-                onPress={() => { tapFeedback(); setPreset(value); setCustom(''); }}
-                style={({ pressed }) => [s.amount, on && s.amountOn, pressed && { transform: [{ scale: 0.97 }] }]}>
-                <Text style={[s.amountText, on && { color: '#fff' }]}>€{value}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
-        <View style={[s.customWrap, !!custom && s.customOn]}>
-          <Text style={s.euro}>€</Text>
-          <TextInput
-            value={custom}
-            onChangeText={(v) => setCustom(v.replace(/[^\d.,]/g, ''))}
-            placeholder="Otro monto"
-            placeholderTextColor="#8a817c"
-            keyboardType="decimal-pad"
-            inputMode="decimal"
-            style={s.customInput}
-            accessibilityLabel="Otro monto en euros"
-          />
-        </View>
-
-        <Pressable accessibilityRole="button" onPress={donate} style={({ pressed }) => [s.donateBtn, pressed && { transform: [{ scale: 0.98 }], opacity: 0.95 }]}>
-          <Ionicons name="logo-paypal" size={20} color="#fff" />
-          <Text style={s.donateText}>{amountLabel ? `Donar ${amountLabel} con PayPal` : 'Donar con PayPal'}</Text>
-        </Pressable>
-        <View style={s.secureRow}>
-          <Ionicons name="lock-closed" size={13} color={C.muted} />
-          <Text style={s.secure}>Pago seguro en PayPal. La app no procesa pagos.</Text>
+        <View style={s.giveCard}>
+          <Text style={s.giveLabel}>Tu aporte</Text>
+          <View style={s.display} accessible accessibilityLiveRegion="polite" accessibilityLabel={amountLabel ? `Aporte de ${amountLabel}` : 'Elige un monto'}>
+            <Text style={s.displayCur}>€</Text>
+            <Text style={[s.displayNum, !amount && { color: '#c9bfba' }]} numberOfLines={1} adjustsFontSizeToFit>{amount ? (Number.isInteger(amount) ? amount : amount.toFixed(2)) : '0'}</Text>
+          </View>
+          <Text style={s.displaySub}>Aporte único · en euros</Text>
+          <View style={s.amounts} accessibilityRole="radiogroup">
+            {AMOUNTS.map((value) => {
+              const on = !custom && preset === value;
+              return (
+                <Pressable
+                  key={value}
+                  accessibilityRole="radio"
+                  accessibilityLabel={`€${value}`}
+                  accessibilityState={{ checked: on }}
+                  onPress={() => { tapFeedback(); setPreset(value); setCustom(''); }}
+                  style={({ pressed }) => [s.amount, on && s.amountOn, pressed && { transform: [{ scale: 0.96 }] }]}>
+                  <Text style={[s.amountText, on && { color: '#fff' }]}>€{value}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          <View style={[s.customWrap, !!custom && s.customOn]}>
+            <Ionicons name="create-outline" size={18} color={custom ? C.wine : C.muted} />
+            <TextInput
+              value={custom}
+              onChangeText={(v) => setCustom(v.replace(/[^\d.,]/g, ''))}
+              placeholder="Otro monto"
+              placeholderTextColor="#8a817c"
+              keyboardType="decimal-pad"
+              inputMode="decimal"
+              style={s.customInput}
+              accessibilityLabel="Otro monto en euros"
+            />
+            {custom ? <Text style={s.euro}>€</Text> : null}
+          </View>
+          <Pressable accessibilityRole="button" onPress={donate} style={({ pressed }) => [s.donateBtn, pressed && { transform: [{ scale: 0.98 }], opacity: 0.95 }]}>
+            <Ionicons name="logo-paypal" size={20} color="#fff" />
+            <Text style={s.donateText}>{amountLabel ? `Donar ${amountLabel} con PayPal` : 'Donar con PayPal'}</Text>
+          </Pressable>
+          <View style={s.secureRow}>
+            <Ionicons name="lock-closed" size={13} color={C.muted} />
+            <Text style={s.secure}>Pago seguro en PayPal. La app no procesa pagos.</Text>
+          </View>
         </View>
 
         <View style={s.card}>
@@ -223,15 +231,21 @@ export default function Aportar() {
 const s = StyleSheet.create({
   page: { paddingHorizontal: 20, paddingTop: 4, gap: 0 },
   sectionLabel: { fontFamily: sans, fontSize: 13, fontWeight: '600', color: C.muted, textTransform: 'uppercase', letterSpacing: 0.4, marginTop: 26, marginBottom: 10, marginLeft: 4 },
-  amounts: { flexDirection: 'row', gap: 10 },
-  amount: { flex: 1, height: 56, borderRadius: 16, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(41,37,36,0.08)', boxShadow: '0 1px 2px rgba(41,37,36,0.04)' },
-  amountOn: { backgroundColor: C.ink, borderColor: C.ink, boxShadow: '0 8px 18px rgba(41,37,36,0.22)' },
-  amountText: { fontFamily: sans, fontSize: 18, fontWeight: '700', color: C.ink, letterSpacing: -0.3 },
-  customWrap: { marginTop: 10, height: 54, borderRadius: 16, backgroundColor: '#fff', flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, borderWidth: 1, borderColor: 'rgba(41,37,36,0.08)' },
-  customOn: { borderColor: C.ink, borderWidth: 1.5 },
-  euro: { fontFamily: sans, fontSize: 18, fontWeight: '600', color: C.muted, marginRight: 6 },
-  customInput: { flex: 1, fontFamily: sans, fontSize: 18, color: C.ink, paddingVertical: 0, outlineStyle: 'none' } as object,
-  donateBtn: { marginTop: 22, minHeight: 56, borderRadius: 16, backgroundColor: C.wine, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, boxShadow: '0 10px 22px rgba(164,72,64,0.24)' },
+  giveCard: { marginTop: 16, borderRadius: 28, backgroundColor: '#fff', padding: 20, boxShadow: '0 1px 2px rgba(41,37,36,0.04), 0 12px 32px rgba(41,37,36,0.08)' },
+  giveLabel: { fontFamily: sans, fontSize: 12, fontWeight: '700', color: C.muted, textTransform: 'uppercase', letterSpacing: 1, textAlign: 'center' },
+  display: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'center', marginTop: 6 },
+  displayCur: { fontFamily: serif, fontSize: 28, lineHeight: 40, color: C.wine, marginRight: 4 },
+  displayNum: { fontFamily: serif, fontSize: 60, lineHeight: 68, color: C.ink, letterSpacing: -1, fontVariant: ['tabular-nums'] },
+  displaySub: { fontFamily: sans, fontSize: 13, color: C.muted, textAlign: 'center', marginTop: 2, marginBottom: 18 },
+  amounts: { flexDirection: 'row', gap: 8, padding: 4, borderRadius: 18, backgroundColor: C.bg },
+  amount: { flex: 1, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  amountOn: { backgroundColor: C.wine, boxShadow: '0 6px 14px rgba(164,72,64,0.28)' },
+  amountText: { fontFamily: sans, fontSize: 17, fontWeight: '700', color: C.ink, letterSpacing: -0.3 },
+  customWrap: { marginTop: 10, height: 52, borderRadius: 16, backgroundColor: C.bg, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, borderWidth: 1.5, borderColor: 'transparent' },
+  customOn: { borderColor: C.wine, backgroundColor: '#fff' },
+  euro: { fontFamily: sans, fontSize: 17, fontWeight: '600', color: C.muted },
+  customInput: { flex: 1, fontFamily: sans, fontSize: 17, color: C.ink, paddingVertical: 0, outlineStyle: 'none' } as object,
+  donateBtn: { marginTop: 18, minHeight: 56, borderRadius: 16, backgroundColor: C.wine, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, boxShadow: '0 10px 22px rgba(164,72,64,0.24)' },
   donateText: { fontFamily: sans, fontSize: 17, fontWeight: '700', color: '#fff', letterSpacing: -0.2 },
   secureRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 10 },
   secure: { fontFamily: sans, fontSize: 13, color: C.muted },

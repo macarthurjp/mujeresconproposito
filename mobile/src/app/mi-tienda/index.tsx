@@ -149,7 +149,7 @@ export default function MiTienda() {
           <View style={{ flex: 1 }}><Text style={type.footnote}>Generado</Text><Text style={d.apVal}>{money(r.aporte_generado ?? 0)}</Text></View>
           <View style={{ flex: 1 }}><Text style={type.footnote}>Recibido por MCP930</Text><Text style={[d.apVal, { color: T.ok }]}>{money(r.aporte_recibido ?? 0)}</Text></View>
         </View>
-        <View style={d.apPend}><Text style={type.callout}>Pendiente (todas las fechas)</Text><Text style={[d.apVal, { fontSize: 20 }]}>{money(r.aporte_pendiente ?? 0)}</Text></View>
+        <View style={[d.apPend, { flexDirection: 'column', justifyContent: 'center' }]}><Text style={[type.callout, { textAlign: 'center' }]}>Pendiente (todas las fechas)</Text><Text style={[d.apVal, { fontSize: 20, textAlign: 'center' }]}>{money(r.aporte_pendiente ?? 0)}</Text></View>
         <Text style={type.footnote}>{ac?.modo === 'general' ? `Tu acuerdo: aporte solidario general del ${pct(ac.pct ?? 0)} sobre la venta neta (sin ITBIS) de todos tus artículos.` : 'Tu acuerdo: aporte solidario definido por MCP930 en cada artículo.'} Los cambios se notifican y solo afectan a pedidos nuevos.</Text>
       </Surface>
 

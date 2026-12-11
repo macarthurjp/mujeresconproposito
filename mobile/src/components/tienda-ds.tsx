@@ -288,12 +288,12 @@ export function Metric({ label, value, hint, hero, tone }: { label: string; valu
   const accent = tone === 'ok' ? T.ok : tone === 'warn' ? T.warn : tone === 'brand' ? T.terracotta : undefined;
   return (
     <View style={[ds.metric, hero && ds.metricHero]} accessible accessibilityLabel={`${label}: ${value}${hint ? `. ${hint}` : ''}`}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, justifyContent: hero ? 'center' : undefined }}>
         {accent && !hero ? <View style={[ds.badgeDot, { backgroundColor: accent }]} /> : null}
         <Text style={[ds.metricLabel, hero && { color: 'rgba(255,255,255,0.72)' }]}>{label}</Text>
       </View>
-      <Text style={[ds.metricValue, hero && { color: T.white, fontSize: 30 }]} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={ESCALA.titulo}>{value}</Text>
-      {hint ? <Text style={[ds.metricHint, hero && { color: 'rgba(255,255,255,0.65)' }]}>{hint}</Text> : null}
+      <Text style={[ds.metricValue, hero && { color: T.white, fontSize: 30, textAlign: 'center' }]} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={ESCALA.titulo}>{value}</Text>
+      {hint ? <Text style={[ds.metricHint, hero && { color: 'rgba(255,255,255,0.65)', textAlign: 'center' }]}>{hint}</Text> : null}
     </View>
   );
 }

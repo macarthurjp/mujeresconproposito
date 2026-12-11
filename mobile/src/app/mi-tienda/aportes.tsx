@@ -3,10 +3,11 @@ import { File, Paths } from 'expo-file-system';
 import { useFocusEffect } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Kpi, m, Mini, Nota, Pill } from '@/components/mi-tienda-ui';
 import { Campo, Entrada, EntradaConUnidad } from '@/components/tienda-form';
+import { T } from '@/components/tienda-ds';
 import { Button } from '@/components/ui';
 import { C } from '@/constants/theme';
 import { ESTADO_DECL, ESTADO_LIQ, informePortalCsv, type LiquidacionPortal, type OperacionPortal } from '@/lib/mi-tienda';
@@ -15,6 +16,7 @@ import { money } from '@/lib/tienda-pure';
 import { sinCortes } from '@/lib/avisos-tienda';
 
 const TONO: Record<string, string> = { preparada: 'warn', devuelta: 'warn', validada: 'info', conciliada_parcial: 'warn', confirmada: 'ok', presentado: 'info', procesado: 'ok', rechazado: 'bad' };
+const fechaCorta = (iso: string) => { const d = new Date(/^\d{4}-\d{2}-\d{2}$/.test(iso) ? `${iso}T12:00:00` : iso); return isNaN(d.getTime()) ? iso : d.toLocaleDateString('es-DO', { day: 'numeric', month: 'short', year: 'numeric' }); };
 const hoy = () => new Date().toISOString().slice(0, 10);
 const uuid = () => globalThis.crypto?.randomUUID?.() ?? 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => { const r = (Math.random() * 16) | 0; return (c === 'x' ? r : (r & 3) | 8).toString(16); });
 
@@ -85,9 +87,23 @@ export default function Aportes() {
       <Button label={exportando ? 'Preparando informe…' : 'Descargar informe propio (CSV)'} icon="download-outline" onPress={() => { if (!exportando) void descargarInforme(); }} />
       {liqs.length ? liqs.map((l) => <View key={l.id} style={m.card}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Text style={[m.filaTit, { flex: 1 }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{sinCortes(l.numero)}</Text><Pill label={ESTADO_LIQ[l.estado] ?? l.estado} tono={TONO[l.estado]} /></View>
-        {Number(l.ajustes_aplicados ?? 0) > 0 ? <Text style={m.muted}>Aporte {money(Number(l.aporte_bruto ?? 0))} − crédito a tu favor descontado {money(Number(l.ajustes_aplicados))}</Text> : null}
-        <Text style={m.muted}>Aporte neto {money(l.aporte_neto)}{l.saldo?.pendiente != null ? ` · pendiente ${money(l.saldo.pendiente)}` : ''} · {(l.operaciones ?? []).length} operaciones</Text>
-        {(l.declarados ?? []).map((d) => <View key={d.id} style={{ gap: 4 }}><Text style={m.muted}>Pago informado {money(d.importe)} · {d.fecha}</Text><Pill label={ESTADO_DECL[d.estado] ?? d.estado} tono={TONO[d.estado]} />{d.motivo ? <Text style={m.muted}>Motivo: {d.motivo}</Text> : null}</View>)}
+        <Text style={m.muted}>{(l.operaciones ?? []).length === 1 ? '1 operación' : `${(l.operaciones ?? []).length} operaciones`}{l.preparada_at ? ` · ${fechaCorta(l.preparada_at)}` : ''}</Text>
+        <View style={y.desglose}>
+          {Number(l.ajustes_aplicados ?? 0) > 0 ? <>
+            <Linea label="Aporte" valor={money(Number(l.aporte_bruto ?? 0))} />
+            <Linea label="Crédito a tu favor" valor={`− ${money(Number(l.ajustes_aplicados))}`} tono={T.ok} />
+          </> : null}
+          <Linea label="Aporte neto" valor={money(l.aporte_neto)} fuerte />
+          {l.saldo?.pendiente != null ? <Linea label="Pendiente" valor={money(l.saldo.pendiente)} tono={Number(l.saldo.pendiente) > 0 ? T.terracotta : undefined} separada /> : null}
+        </View>
+        {(l.declarados ?? []).map((d) => <View key={d.id} style={y.decl}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <View style={{ flex: 1, minWidth: 0 }}><Text style={y.declTit}>Pago informado</Text><Text style={y.declSub}>{fechaCorta(d.fecha)}</Text></View>
+            <Text style={y.declImporte}>{money(d.importe)}</Text>
+          </View>
+          <View style={{ alignSelf: 'flex-start' }}><Pill label={ESTADO_DECL[d.estado] ?? d.estado} tono={TONO[d.estado]} /></View>
+          {d.motivo ? <Text style={m.muted}>Motivo: {d.motivo}</Text> : null}
+        </View>)}
         {['validada', 'conciliada_parcial'].includes(l.estado) && pago?.l.id !== l.id ? <Mini label="Informar pago del aporte" onPress={() => setPago({ l, importe: l.saldo?.pendiente ? String(l.saldo.pendiente) : '', fecha: hoy(), ref: '', img: null })} /> : null}
         {pago?.l.id === l.id ? <View style={{ gap: 10 }}>
           <Campo label="Importe pagado" required><EntradaConUnidad prefijo="RD$" value={pago.importe} onChangeText={(x) => setPago({ ...pago, importe: x })} accessibilityLabel="Importe pagado" /></Campo>
@@ -102,3 +118,26 @@ export default function Aportes() {
     </ScrollView>
   );
 }
+
+/** Fila del desglose: concepto a la izquierda, importe alineado a la derecha con cifras tabulares. */
+function Linea({ label, valor, fuerte, tono, separada }: { label: string; valor: string; fuerte?: boolean; tono?: string; separada?: boolean }) {
+  return (
+    <View style={[y.linea, separada && y.separada]} accessible accessibilityLabel={`${label}: ${valor}`}>
+      <Text style={[y.lineaLabel, fuerte && y.fuerte]}>{label}</Text>
+      <Text style={[y.lineaValor, fuerte && y.fuerte, tono ? { color: tono } : null]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{valor}</Text>
+    </View>
+  );
+}
+
+const y = StyleSheet.create({
+  desglose: { backgroundColor: T.ivory, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 6 },
+  linea: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingVertical: 7 },
+  separada: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: T.line, marginTop: 2, paddingTop: 9 },
+  lineaLabel: { flex: 1, fontSize: 15, color: T.muted },
+  lineaValor: { fontSize: 15, fontWeight: '600', color: T.charcoal, fontVariant: ['tabular-nums'], textAlign: 'right' },
+  fuerte: { fontSize: 16, fontWeight: '700', color: T.charcoal },
+  decl: { gap: 6, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: T.line, paddingTop: 10 },
+  declTit: { fontSize: 15, fontWeight: '600', color: T.charcoal },
+  declSub: { fontSize: 13, color: T.muted, marginTop: 1 },
+  declImporte: { fontSize: 15, fontWeight: '700', color: T.charcoal, fontVariant: ['tabular-nums'] },
+});

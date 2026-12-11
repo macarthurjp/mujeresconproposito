@@ -211,7 +211,7 @@ const g = StyleSheet.create({
   pill: { fontFamily: sans, fontSize: 12.5, fontWeight: '600', paddingHorizontal: 11, paddingVertical: 4, borderRadius: 999, overflow: 'hidden', backgroundColor: '#faf9f9', color: C.muted, borderWidth: 1, borderColor: 'rgba(42,29,27,0.14)' },
   ok: { backgroundColor: '#f2faf5', color: '#1f7a4a', borderColor: 'rgba(31,122,74,0.25)' }, bad: { backgroundColor: '#fdf3f2', color: '#b3261e', borderColor: 'rgba(179,38,30,0.25)' }, warn: { backgroundColor: '#fefaf0', color: '#8a5a00', borderColor: 'rgba(138,90,0,0.25)' }, info: { backgroundColor: '#f3f7fd', color: '#2b5fab', borderColor: 'rgba(43,95,171,0.25)' },
   figs: { flexDirection: 'row', gap: 8 },
-  fig: { flex: 1, backgroundColor: '#f8f5f2', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8, gap: 2 },
+  fig: { flex: 1, alignItems: 'center', backgroundColor: '#f8f5f2', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8, gap: 2 },
   figLabel: { fontFamily: sans, fontSize: 11, fontWeight: '600', color: C.muted },
   figValue: { fontFamily: sans, fontSize: 14, fontWeight: '700', color: C.ink, fontVariant: ['tabular-nums'] },
   note: { fontFamily: sans, fontSize: 13, color: '#8a5a00' },
