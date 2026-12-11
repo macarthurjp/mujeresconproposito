@@ -2,6 +2,9 @@
 // variantes e imágenes. Las reglas de negocio y de dinero siguen viviendo en la base de datos; aquí solo se
 // da retroalimentación temprana al usuario (la base vuelve a validar todo).
 
+import { esErrorDeRed } from './errores-red.ts';
+import { textoBusqueda } from './tienda-pure.ts';
+
 export const MAX_IMAGENES = 10;
 export const MAX_BYTES = 15 * 1024 * 1024;
 export const FORMATOS_IMAGEN = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'];
@@ -77,7 +80,7 @@ export type FilaArticulo = { nombre: string; sku: string; estado: string; catego
 export const disponible = (a: FilaArticulo) => a.tienda_variantes.reduce((n, v) => n + Math.max(v.cantidad - v.reservada, 0), 0);
 export const esAgotado = (a: FilaArticulo) => disponible(a) <= 0;
 export function filtrarArticulos<T extends FilaArticulo>(rows: T[], o: { texto?: string; categoria?: string; estado?: string; soloAgotados?: boolean }): T[] {
-  const t = (o.texto ?? '').trim().toLowerCase();
+  const t = textoBusqueda(o.texto).toLowerCase();
   return rows.filter((a) => (!t || a.nombre.toLowerCase().includes(t) || a.sku.toLowerCase().includes(t))
     && (!o.categoria || a.categoria_id === o.categoria) && (!o.estado || a.estado === o.estado) && (!o.soloAgotados || esAgotado(a)));
 }
@@ -102,6 +105,6 @@ export function mensajeError(e: unknown): string {
   if (/tienda_articulos_sku_idx|duplicate key.*sku/i.test(m)) return 'Ya existe un artículo con ese SKU.';
   if (/tienda_variantes_articulo_id_talla_color_key|duplicate key/i.test(m)) return 'Hay variantes repetidas (misma talla y color).';
   if (/reserva/i.test(m)) return 'No puedes bajar la cantidad por debajo de lo reservado.';
-  if (/Network request failed|Failed to fetch|network/i.test(m)) return 'Sin conexión. Revisa tu internet e inténtalo de nuevo; tus cambios siguen en pantalla.';
+  if (esErrorDeRed(m)) return 'Sin conexión. Revisa tu internet e inténtalo de nuevo; tus cambios siguen en pantalla.';
   return m || 'No se pudo guardar. Inténtalo de nuevo.';
 }

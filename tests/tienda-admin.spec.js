@@ -860,3 +860,30 @@ test("DR-UX04: cambiar el acuerdo del colaborador exige justificación y usa tie
   expect(log.rpc.tienda_acuerdo_guardar).toEqual({ p_vendedor: "vd1", p_modo: "general", p_pct: 15, p_motivo: "Nuevo acuerdo firmado en diciembre" });
   expect(log.rpc.tienda_vendedor_guardar).toBeUndefined();   // el acuerdo no viaja en la ficha
 });
+
+// DEF-02 (2026-12-11): un número copiado de la confirmación de la app (guion no separable U+2011), de WhatsApp o de un
+// documento (semirraya, espacios especiales, invisibles) se busca en el servidor con el guion normal «-».
+test("DEF-02: buscar órdenes con guiones Unicode consulta el número normalizado", async ({ page }) => {
+  await setup(page);
+  const urls = [];
+  page.on("request", (r) => { if (r.url().includes("/rest/v1/tienda_ordenes")) urls.push(decodeURIComponent(r.url())); });
+  await page.goto("/tienda-admin.html");
+  await page.getByRole("tab", { name: "Órdenes" }).click();
+  const busca = page.getByRole("searchbox", { name: /Buscar órdenes/ });
+  for (const copiado of ["MCP‑2026‑000001", "​MCP–2026—000001 "]) {
+    const antes = urls.length;
+    await busca.fill(copiado);
+    await expect.poll(() => urls.slice(antes).some((u) => u.includes("numero.ilike.%MCP-2026-000001%"))).toBe(true);
+    expect(urls.slice(antes).some((u) => /[‐-―​ ]/.test(u))).toBe(false);
+  }
+});
+
+test("DEF-02: buscar artículos por SKU copiado con guiones Unicode encuentra el artículo", async ({ page }) => {
+  await setup(page);
+  await page.goto("/tienda-admin.html");
+  const busca = page.getByRole("searchbox", { name: "Buscar artículos" });
+  await busca.fill("cam‑001");
+  await expect(page.locator(".ta-list")).toContainText("Camiseta");
+  await busca.fill("cam‑999");
+  await expect(page.locator(".ta-list")).toContainText("Sin resultados");
+});

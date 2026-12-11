@@ -193,7 +193,7 @@ const d = StyleSheet.create({
   todoNum: { fontSize: 22, fontWeight: '700', color: T.charcoal, fontVariant: ['tabular-nums'] },
   apRow: { flexDirection: 'row', gap: 12 },
   apVal: { fontSize: 17, fontWeight: '700', color: T.charcoal, fontVariant: ['tabular-nums'], marginTop: 2 },
-  apPend: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: T.ivory, borderRadius: R.sm, padding: 12 },
+  apPend: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 12, rowGap: 2, justifyContent: 'space-between', alignItems: 'center', backgroundColor: T.ivory, borderRadius: R.sm, padding: 12 },
   aviso: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingHorizontal: 16, paddingVertical: 14 },
   avisoIcon: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center', marginTop: 1 },
   unread: { position: 'absolute', top: -3, right: -3, width: 11, height: 11, borderRadius: 6, backgroundColor: T.terracotta, borderWidth: 2, borderColor: T.white },

@@ -238,5 +238,11 @@
     return `https://wa.me/${n}?text=${encodeURIComponent(text)}`;
   }
 
-  window.McpTienda = { rpc, callFunction, vendorGroups, loadPdfLibs, money, calcLine, precioConDescuento, el, buildOrderPdf, downloadOrderPdf, reembolsosPdf, formatDate, whatsappNumber, whatsappUrl };
+  /** Texto de búsqueda: los números de pedido, liquidación y SKU pueden llegar copiados con guiones Unicode (la app muestra
+   *  «MCP‑2026‑000027» con guion no separable U+2011), espacios especiales o caracteres invisibles (WhatsApp, PDF). */
+  const textoBusqueda = (s) => String(s ?? "").normalize("NFKC")
+    .replace(/[\u2010-\u2015\u2212\uFE58\uFE63\uFF0D]/g, "-").replace(/[\u200B-\u200D\u2060\uFEFF]/g, "")
+    .replace(/[\u00A0\u2007\u2009\u200A\u202F]/g, " ").replace(/\s+/g, " ").trim();
+
+  window.McpTienda = { textoBusqueda, rpc, callFunction, vendorGroups, loadPdfLibs, money, calcLine, precioConDescuento, el, buildOrderPdf, downloadOrderPdf, reembolsosPdf, formatDate, whatsappNumber, whatsappUrl };
 })();

@@ -116,3 +116,38 @@ test('RC6: acciones por operación (pago, entrega, cancelación) según su propi
   assert.deepEqual(Object.values(accionesOperacion({ estado: 'entregada', estado_pago: 'pagado' }, all)).filter(Boolean), []);
   assert.deepEqual(Object.values(accionesOperacion({ estado: 'recibida', estado_pago: 'pendiente' }, () => false)).filter(Boolean), []);
 });
+
+// DEF-02 (2026-12-11): códigos copiados desde la app (guion U+2011), WhatsApp, PDF o documentos con guiones Unicode,
+// espacios especiales o caracteres invisibles deben encontrarse igual que si se escribieran con «-».
+import { textoBusqueda } from '../src/lib/tienda-pure.ts';
+import { sinCortes } from '../src/lib/avisos-tienda.ts';
+import { filtrarArticulos } from '../src/lib/tienda-articulos.ts';
+
+test('DEF-02: textoBusqueda convierte guiones Unicode y espacios especiales', () => {
+  const casos: [string, string][] = [
+    ['MCP‑2026‑000027', 'MCP-2026-000027'],      // confirmación de pedido en la app (sinCortes)
+    ['MCP‐2026–000027', 'MCP-2026-000027'],      // guion y semirraya
+    ['MCP—2026−000027', 'MCP-2026-000027'],      // raya y signo menos
+    ['LIQ－V0001﹣000008', 'LIQ-V0001-000008'],    // guiones de ancho completo y pequeño
+    ['​ MCP 2026-000027  ', 'MCP 2026-000027'], // invisibles y espacios especiales (WhatsApp)
+    ['  Taza   de cerámica ', 'Taza de cerámica'],
+    ['', ''],
+  ];
+  for (const [entrada, esperado] of casos) assert.equal(textoBusqueda(entrada), esperado, JSON.stringify(entrada));
+  assert.equal(textoBusqueda(null), '');
+});
+
+test('DEF-02: lo que muestra la app (sinCortes) vuelve a ser el código original al buscar', () => {
+  for (const c of ['MCP-2026-000027', 'LIQ-V0001-000008', 'V0001-000012']) {
+    assert.notEqual(sinCortes(c), c);                       // se muestra con U+2011
+    assert.equal(textoBusqueda(sinCortes(c)), c);           // y se busca como el original
+  }
+});
+
+test('DEF-02: el buscador de artículos encuentra un SKU copiado con guiones Unicode', () => {
+  const filas = [{ nombre: 'Taza', sku: 'TZ-001-AZ', categoria_id: null, estado: 'publicado', usa_variantes: false, tienda_variantes: [] },
+    { nombre: 'Gorra', sku: 'GR-002', categoria_id: null, estado: 'publicado', usa_variantes: false, tienda_variantes: [] }];
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const r = filtrarArticulos(filas as any, { texto: 'tz‑001‑az' });
+  assert.deepEqual(r.map((a) => a.sku), ['TZ-001-AZ']);
+});

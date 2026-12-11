@@ -18,7 +18,7 @@
   };
 
   // ---------- utilidades ----------
-  const norm = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  const norm = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
   const byId = (id) => state.catalog.find((a) => a.id === id);
   const variantOf = (a, vid) => a.variantes.find((v) => v.id === vid);
   function mainImage(a) { return (a.imagenes && a.imagenes[0] && a.imagenes[0].url) || ""; }

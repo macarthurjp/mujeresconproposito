@@ -1,7 +1,7 @@
 /* Tienda Solidaria (pública) — misma identidad visual: vino, salmón/rosa, crema; Georgia + Manrope (como la web y la app). */
 :root {
   /* Sistema de diseño MCP930 · Tienda. Superficies neutras; el vino/salmón de la comunidad solo como acento. Retícula de 4 px. */
-  --ink:#2a1d1b; --muted:#6b5f5c; --soft:#8c817e; --wine:#a64b43; --wine-dark:#8f3f38; --salmon:#e7a8a0;
+  --ink:#2a1d1b; --muted:#6b5f5c; --soft:#6b5f5c; --wine:#a64b43; --wine-dark:#8f3f38; --salmon:#e7a8a0;
   --blush:#fbeeeb; --band:#f2efee; --bg:#f7f6f5; --card:#fff; --line:rgba(42,29,27,.10); --line-strong:rgba(42,29,27,.18);
   --ok:#1f7a4a; --ok-bg:#e6f4ec; --warn:#8a5a00; --warn-bg:#fdf3dc; --bad:#b3261e; --bad-bg:#fce8e6; --info:#2b5fab; --info-bg:#e8f0fb;
   --shadow:0 1px 2px rgba(42,29,27,.05), 0 6px 20px rgba(42,29,27,.06); --shadow-pop:0 12px 40px rgba(42,29,27,.18);
@@ -127,8 +127,7 @@ a { color:var(--wine); }
 .t-done .num { display:inline-block; margin:8px 0 18px; padding:6px 16px; border-radius:999px; background:#fff; border:1px solid var(--line); font-weight:700; }
 .t-toast { position:fixed; left:50%; bottom:max(20px,env(safe-area-inset-bottom)); transform:translateX(-50%); z-index:80; background:var(--ink); color:#fff; padding:12px 20px; border-radius:999px; font-weight:600; font-size:14px; box-shadow:var(--shadow); }
 .t-toast[hidden] { display:none; }
-.t-skeleton { aspect-ratio:3/4; border-radius:18px; background:linear-gradient(90deg,#f3e9e6,#fbf4f2,#f3e9e6); background-size:200% 100%; animation:shine 1.4s infinite; }
-@keyframes shine { to { background-position:-200% 0; } }
+.t-skeleton { aspect-ratio:3/4; border-radius:18px; background:linear-gradient(90deg,#f3e9e6,#fbf4f2,#f3e9e6); }
 @media (prefers-reduced-motion:reduce) { * { animation:none !important; transition:none !important; } }
 
 /* RC6 · vendedores (DR-47): un carrito, una operación por vendedor */

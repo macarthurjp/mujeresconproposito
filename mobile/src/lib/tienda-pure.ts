@@ -4,6 +4,12 @@ import type { TiendaArticulo, TiendaConfigPublica, TiendaOperacionPublica, Tiend
 // ---------- Importes (misma fórmula que el servidor: redondeo por línea, en centavos) ----------
 const cents = (value: number) => Math.round(Number(value) * 100);
 
+/** Texto de búsqueda: números de pedido, liquidación y SKU copiados con guiones Unicode (la app los muestra con guion no
+ *  separable U+2011 para que no se corten), espacios especiales o caracteres invisibles (WhatsApp, PDF). */
+export const textoBusqueda = (s: string | null | undefined) => String(s ?? '').normalize('NFKC')
+  .replace(/[\u2010-\u2015\u2212\uFE58\uFE63\uFF0D]/g, '-').replace(/[\u200B-\u200D\u2060\uFEFF]/g, '')
+  .replace(/[\u00A0\u2007\u2009\u200A\u202F]/g, ' ').replace(/\s+/g, ' ').trim();
+
 export function money(value: number, config?: Pick<TiendaConfigPublica, 'simbolo'> | null) {
   const symbol = config?.simbolo || 'RD$';
   const fixed = Math.abs(Number(value)).toFixed(2);

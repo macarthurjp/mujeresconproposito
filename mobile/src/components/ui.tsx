@@ -2,7 +2,6 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { Children, useCallback, useEffect, useState, type ReactNode } from 'react';
 import {
-  ActivityIndicator,
   AppState,
   Platform,
   Pressable,
@@ -16,6 +15,7 @@ import {
 } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSpring, withTiming } from 'react-native-reanimated';
 import { useA11yPrefs } from '@/lib/a11y-prefs';
+import { esErrorDeRed } from '@/lib/errores-red';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { C, FAB_SPACE, radius, sans, serif, TAB_BAR_SPACE } from '@/constants/theme';
@@ -235,7 +235,7 @@ const skeleton = StyleSheet.create({
 export function ErrorNote({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (
     <Card style={{ alignItems: 'flex-start', gap: 12 }}>
-      <Text style={{ color: C.text }}>{message}. Revisa tu conexión.</Text>
+      <Text style={{ color: C.text }}>{esErrorDeRed(message) ? 'No pudimos conectar con el servidor' : message}. Revisa tu conexión.</Text>
       <Button label="Reintentar" variant="ghost" icon="refresh" onPress={onRetry} />
     </Card>
   );

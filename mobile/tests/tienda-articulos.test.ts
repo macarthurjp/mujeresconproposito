@@ -152,3 +152,12 @@ test('DR-UX04: aporte por artículo → fila sin aporte_pct y tienda_articulo_ap
   assert.ok(!('aporte_pct' in filas[0])); assert.equal(rpcs.length, 0);   // sin permiso: queda sin fijar
   assert.deepEqual(validarArticulo({ ...F, aporte_pct: '' }, [V('M', 'B', '1')], [], { aporteOpcional: true }), []);
 });
+
+// Android en Demo mostraba «fetch failed: java.net.ConnectException: Failed to connect to /127.0.0.1:59321» al usuario.
+test('errores de red: se reconocen los textos de iOS, web y Android; los demás no', async () => {
+  const { esErrorDeRed } = await import('../src/lib/errores-red.ts');
+  for (const m of ['Network request failed', 'TypeError: Failed to fetch', 'fetch failed: java.net.ConnectException: Failed to connect to /127.0.0.1:59321',
+    'java.net.UnknownHostException: Unable to resolve host', 'java.net.SocketTimeoutException: timeout']) assert.equal(esErrorDeRed(m), true, m);
+  for (const m of ['Sin autorización.', 'duplicate key value', '', null, undefined]) assert.equal(esErrorDeRed(m), false, String(m));
+  assert.match(mensajeError(new Error('fetch failed: java.net.ConnectException: Failed to connect')), /^Sin conexión/);
+});

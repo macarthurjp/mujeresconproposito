@@ -11,7 +11,7 @@ import { Campo, Entrada, EntradaConUnidad, EntradaCorreo, opcionesMoneda, opcion
 import { Button } from '@/components/ui';
 import { C, sans } from '@/constants/theme';
 import { supabase } from '@/lib/supabase';
-import { money } from '@/lib/tienda';
+import { money, textoBusqueda } from '@/lib/tienda';
 import { analizarTelefono, errorEmail, errorPorcentaje, formatoTelefono, normalizarEmail, pais, pct, telefonoParaEditar } from '@/lib/tienda-form';
 import { accionesAjuste, accionesCobro, accionesLiquidacion, ESTADO_AJUSTE, ESTADO_AVISO, ESTADO_COBRO, etiquetaLiquidacion, importeValido, TIPO_AJUSTE, type Fin, type Liquidacion } from '@/lib/tienda-gestion';
 import type { TiendaConfigPublica } from '@/lib/api';
@@ -239,13 +239,14 @@ function VendedorSheet({ v, cfg, visible, onClose, onSaved, must, canEdit = true
   const [lectura, setLectura] = useState(!!v);   // un colaborador existente se abre en modo consulta
   const [adminDetail, setAdminDetail] = useState<Record<string, any> | null>(null);
   const [history, setHistory] = useState<Record<string, any>[]>([]);
+  const vendedorId = v?.id;
   useEffect(() => {
     let active = true;
-    if (visible && v && lectura) Promise.all([supabase.rpc('tienda_vendedor_admin_detalle',{p_vendedor:v.id}),supabase.rpc('tienda_vendedor_admin_historial',{p_vendedor:v.id})]).then(([d,h])=>{
+    if (visible && vendedorId && lectura) Promise.all([supabase.rpc('tienda_vendedor_admin_detalle',{p_vendedor:vendedorId}),supabase.rpc('tienda_vendedor_admin_historial',{p_vendedor:vendedorId})]).then(([d,h])=>{
       if (!active) return; if (!d.error) setAdminDetail(d.data as Record<string,any>); if (!h.error) setHistory((h.data as Record<string,any>[])||[]);
     });
     return () => { active = false; };
-  }, [visible, v?.id, lectura]);
+  }, [visible, vendedorId, lectura]);
   const ro = lectura;
   const set = <K extends keyof VForm>(k: K, val: VForm[K]) => { setF((p) => ({ ...p, [k]: val })); if (err[k as string]) setErr((e) => ({ ...e, [k]: '' })); };
   const acuerdoCambia = !!v && (f.aporte_modo !== (v.aporte_modo ?? 'por_articulo') || (f.aporte_modo === 'general' && String(Number(f.aporte_pct.replace(',', '.'))) !== (v.aporte_pct != null ? String(Number(v.aporte_pct)) : '')));
@@ -398,7 +399,7 @@ export function Categorias({ ask, guard, must, s }: GestionCtx) {
     if (actual) await must(supabase.from('tienda_categorias').update({ nombre: n }).eq('id', actual.id)); else await must(supabase.from('tienda_categorias').insert({ nombre: n }));
     await load();
   });
-  const t = q.trim().toLowerCase();
+  const t = textoBusqueda(q).toLowerCase();
   const items = (rows ?? []).filter((c) => (estado === 'todas' || (estado === 'activas') === c.activa) && (!t || c.nombre.toLowerCase().includes(t)));
   return (
     <View style={{ gap: 12 }}>

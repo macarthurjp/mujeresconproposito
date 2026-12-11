@@ -1907,7 +1907,6 @@ function createGalleryBlock(title, items) {
   stack.className = "gallery-stack-card";
   stack.setAttribute("role", "button");
   stack.setAttribute("tabindex", "0");
-  stack.setAttribute("aria-label", `Abrir galería de ${title}`);
 
   const sortedItems = [...items].sort((a, b) => Number(isGalleryPortada(b)) - Number(isGalleryPortada(a)));
   const imageList = sortedItems.map(item => getGalleryPhotoUrl(item)).filter(Boolean);
@@ -1921,7 +1920,7 @@ function createGalleryBlock(title, items) {
   previewImages.forEach((src, index) => {
     const img = document.createElement("img");
     img.src = src;
-    img.alt = title;
+    img.alt = "";
     img.loading = "lazy";
     img.className = `gallery-stack-photo stack-${Math.min(index + 1, 3)}`;
     stack.appendChild(img);

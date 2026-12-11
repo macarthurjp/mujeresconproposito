@@ -62,7 +62,10 @@ test('solo consulta: sin botones financieros ni preparación', async () => {
   mockLiqs = [liq({ estado: 'validada' })];
   render(<Finanzas cfg={cfg} can={permisos('store_finance.view')} ask={ask} guard={guard} must={must} s={s} />);
   // Rediseño: tarjeta compacta con colaborador, número, estado y cifras clave (esperado, recibido, pendiente).
-  expect(await screen.findByText('LIQ-0001')).toBeTruthy();
+  // El número se muestra con guion no separable (U+2011) para que no se parta entre líneas (sinCortes, d2b3c3c);
+  // el dato sigue siendo «LIQ-0001». Se comprueba el carácter exacto: un guion normal aquí sería una regresión.
+  expect(await screen.findByText('LIQ\u20110001')).toBeTruthy();
+  expect(screen.queryByText('LIQ-0001')).toBeNull();
   expect(screen.getByText('Taller Ana')).toBeTruthy();
   expect(screen.getByText('Esperado')).toBeTruthy();
   for (const b of ['Validar', 'Registrar cobro', 'Proponer ajuste', 'Cerrar liquidación', 'Descartar']) expect(screen.queryByText(b)).toBeNull();

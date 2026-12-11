@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { useNavigation } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -20,7 +20,11 @@ import { sinCortes } from '@/lib/avisos-tienda';
 
 const load = async () => ({ config: await api.tiendaConfig(), items: (await api.tiendaCatalogo()) ?? [] });
 
+// Vuelve al catálogo que ya está en la pila de la tienda (sin apilar otro encima); si no está, lo abre en lugar del carrito.
+const VOLVER_AL_CATALOGO = { type: 'POP_TO', payload: { name: 'index' } } as const;
+
 export default function Carrito() {
+  const navigation = useNavigation();
   const { data, error, loading, reload } = useAsync(load);
   const cart = useCart();
   const insets = useSafeAreaInsets();
@@ -145,14 +149,14 @@ export default function Carrito() {
           <View style={s.sr}><Text style={type.headline}>Total del pedido</Text><Text style={s.total}>{money(done.operaciones.reduce((t, o) => t + Number(o.total), 0), cfg)}</Text></View>
         </Surface> : null}
         <StoreButton label={pdfBusy ? 'Preparando PDF…' : 'Descargar mi orden (PDF)'} icon="download-outline" variant="secondary" onPress={() => { if (!pdfBusy) void pdf(); }} />
-        <StoreButton label="Volver a la tienda" onPress={() => router.replace('/tienda')} />
+        <StoreButton label="Volver a la tienda" onPress={() => navigation.dispatch(VOLVER_AL_CATALOGO)} />
       </ScrollView>);
   }
 
   if (!lines.length) return (
     <View style={{ flex: 1, backgroundColor: T.ivory, justifyContent: 'center' }}>
       <EmptyState icon="bag-handle-outline" title="Tu carrito está vacío" text={removed > 0 ? 'Algunos artículos ya no están disponibles y se quitaron del carrito.' : 'Descubre las piezas de nuestras colaboradoras.'}
-        action={<StoreButton label="Ver la tienda" onPress={() => router.replace('/tienda')} style={{ marginTop: 8, alignSelf: 'stretch' }} />} />
+        action={<StoreButton label="Ver la tienda" onPress={() => navigation.dispatch(VOLVER_AL_CATALOGO)} style={{ marginTop: 8, alignSelf: 'stretch' }} />} />
     </View>);
 
   const resumen = (

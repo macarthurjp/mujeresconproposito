@@ -2,10 +2,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
 import { Button } from '@/components/ui';
+import { SheetModal } from '@/components/sheet-modal';
 import { C, SITE_URL, sans } from '@/constants/theme';
 import { canAdmin } from '@/lib/admin';
 import { supabase } from '@/lib/supabase';
-import { accionesOperacion, accionesOrden, money, restante, shareOrderPdf, whatsappUrl } from '@/lib/tienda';
+import { accionesOperacion, accionesOrden, money, restante, shareOrderPdf, textoBusqueda, whatsappUrl } from '@/lib/tienda';
 import { disponible, esAgotado, filtrarArticulos } from '@/lib/tienda-articulos';
 import { useAdmin } from '@/lib/use-admin';
 import { abrirWhatsapp, Avisos, Categorias, Finanzas, Vendedores, useReembolsoMovil } from '@/components/tienda-gestion';
@@ -175,7 +176,7 @@ function Ordenes({ cfg, can, guard, must }: Ctx & { cfg: Cfg | null }) {
     try {
       let q = supabase.from('tienda_ordenes').select('id,numero,nombre,apellido,telefono,whatsapp,email,estado,estado_pago,total,aporte_total,created_at,reserva_vence_at,expirada_at,tienda_orden_lineas(nombre,cantidad),tienda_orden_vendedores(vendedor_nombre)').order('created_at', { ascending: false }).limit(100);
       if (estado) q = q.eq('estado', estado);
-      const t = text.trim().replace(/[%,()*]/g, '');
+      const t = textoBusqueda(text).replace(/[%,()*]/g, '');
       if (t) q = q.or(`numero.ilike.%${t}%,nombre.ilike.%${t}%,apellido.ilike.%${t}%,telefono.ilike.%${t}%`);
       if (/^\d{4}-\d{2}-\d{2}$/.test(desde)) q = q.gte('created_at', new Date(`${desde}T00:00:00`).toISOString());
       if (/^\d{4}-\d{2}-\d{2}$/.test(hasta)) q = q.lte('created_at', new Date(`${hasta}T23:59:59.999`).toISOString());
@@ -233,7 +234,7 @@ function Ordenes({ cfg, can, guard, must }: Ctx & { cfg: Cfg | null }) {
       })}
 
       {detail ? null : dialogo}
-      <Modal visible={!!detail} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setDetail(null)}>
+      <SheetModal visible={!!detail} onRequestClose={() => setDetail(null)}>
         {detail ? dialogo : null}
         {detail ? (
           <View style={{ flex: 1, backgroundColor: T.ivory }}>
@@ -335,7 +336,7 @@ function Ordenes({ cfg, can, guard, must }: Ctx & { cfg: Cfg | null }) {
               </View>
             </ScrollView>
           </View>) : null}
-      </Modal>
+      </SheetModal>
     </View>
   );
 }

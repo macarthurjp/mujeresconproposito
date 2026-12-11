@@ -138,7 +138,7 @@
       var d = addDays(today, i);
       var has = all.some(function (o) { return startOfDay(o.start).getTime() === d.getTime(); }) || birthdaysOn(d, now).length > 0;
       var name = new Intl.DateTimeFormat("es", { weekday: "short" }).format(d).replace(".", "").slice(0, 3).toUpperCase();
-      weekHtml += '<button type="button" role="tab" class="mt-day' + (i === selected ? " is-on" : "") + (i === 0 ? " is-today" : "") + '" data-mt-day="' + i + '" aria-selected="' + (i === selected) + '" aria-label="' + esc(new Intl.DateTimeFormat("es", { weekday: "long", day: "numeric" }).format(d)) + '">' +
+      weekHtml += '<button type="button" role="tab" class="mt-day' + (i === selected ? " is-on" : "") + (i === 0 ? " is-today" : "") + '" data-mt-day="' + i + '" aria-selected="' + (i === selected) + '">' +
         "<span>" + name + "</span><strong>" + d.getDate() + '</strong><i class="mt-dot' + (has ? "" : " is-empty") + '"></i></button>';
     }
 

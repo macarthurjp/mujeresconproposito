@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Mujeres con Propósito</title>
   <script>
     window.mcpTurnstileReady = false;
@@ -621,7 +621,7 @@
       }
     }
   </style>
-  <link rel="stylesheet" href="assets/css/app-parity.css?v=20261205-logo-cabeceras-1" />
+  <link rel="stylesheet" href="assets/css/app-parity.css?v=20261205-a11y-audit-1" />
 </head>
 <body id="top" class="theme-premium">
 
@@ -661,6 +661,7 @@
     </nav>
   </header>
 
+  <main id="main-content">
   <section id="home" class="hero hero-premium">
     <div class="p-hero-grain" aria-hidden="true"></div>
     <div class="hero-premium-content">
@@ -988,7 +989,7 @@
           </div>
           <img class="p-phone-shot" src="assets/images/app-screen.webp?v=2" alt="" loading="lazy" decoding="async" />
           <div class="p-phone-notif">
-            <img class="p-notif-icon" src="assets/images/app-icon.png?v=2" alt="" />
+            <img class="p-notif-icon" src="assets/images/app-icon.png?v=2" alt="" loading="lazy" decoding="async" />
             <div class="p-notif-body">
               <div class="p-notif-top"><span>Mujeres con Propósito</span><span>ahora</span></div>
               <b>La reunión ha comenzado</b>
@@ -1166,9 +1167,9 @@
   <div class="contact-layout">
     <div class="contact-form-card">
       <form id="contactForm">
-        <input type="text" name="nombre" id="cNombre" placeholder="Tu Nombre" required />
-        <input type="email" name="email" id="cEmail" placeholder="Correo Electrónico" required />
-        <textarea name="mensaje" id="cMensaje" placeholder="Tu mensaje" required></textarea>
+        <input type="text" name="nombre" id="cNombre" placeholder="Tu Nombre" autocomplete="name" aria-label="Tu nombre" required />
+        <input type="email" name="email" id="cEmail" placeholder="Correo Electrónico" autocomplete="email" aria-label="Correo electrónico" required />
+        <textarea name="mensaje" id="cMensaje" placeholder="Tu mensaje" aria-label="Tu mensaje" required></textarea>
 
         <div id="contactTurnstile" class="cf-turnstile-wrap"></div>
         <button type="submit" id="cSubmitBtn">Enviar</button>
@@ -1215,6 +1216,8 @@
     </aside>
   </div>
 </section>
+
+  </main>
 
 	  <!-- LIGHTBOX INVITADAS -->
   <div id="invitee-lightbox">
@@ -1267,7 +1270,7 @@
 
       <div class="donate-custom">
         <label>O escribe tu propio monto:</label>
-        <input type="number" id="customDonateAmount" placeholder="€0.00" min="1" step="0.01" />
+        <input type="number" id="customDonateAmount" placeholder="€0.00" min="1" step="0.01" aria-label="Monto personalizado de donación" />
       </div>
 
       <div class="donate-methods">
@@ -1526,11 +1529,11 @@
   </div>
 
   <div class="social-follow">
-    <a href="https://instagram.com/mujeresconproposito930" target="_blank" rel="noopener noreferrer" class="social-icon instagram">
+    <a href="https://instagram.com/mujeresconproposito930" target="_blank" rel="noopener noreferrer" class="social-icon instagram" aria-label="Instagram de Mujeres con Propósito">
       <i class="fab fa-instagram"></i>
     </a>
 
-    <a href="https://facebook.com/mujeresconproposito930" target="_blank" rel="noopener noreferrer" class="social-icon facebook">
+    <a href="https://facebook.com/mujeresconproposito930" target="_blank" rel="noopener noreferrer" class="social-icon facebook" aria-label="Facebook de Mujeres con Propósito">
       <i class="fab fa-facebook-f"></i>
     </a>
   </div>
@@ -1660,9 +1663,9 @@
     })();
   </script>
   <script src="assets/js/schedule.js?v=20261114-1"></script>
-  <script src="assets/js/meetings.js?v=20261116-ci-1"></script>
+  <script src="assets/js/meetings.js?v=20261205-a11y-audit-1"></script>
   <script src="assets/js/event-signup.js?v=20261120-maps-1"></script>
-  <script src="assets/js/main.js?v=20261130-comunidad-1"></script>
+  <script src="assets/js/main.js?v=20261205-a11y-audit-1"></script>
   <script src="assets/js/analytics.js?v=20260830-ga4-1" defer></script>
   <script src="assets/js/promo-banner.js?v=20261117-premium-1" defer></script>
   <script src="assets/js/confetti.js?v=20261119-1" defer></script>

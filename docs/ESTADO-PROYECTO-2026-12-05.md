@@ -138,14 +138,14 @@ Pruebas: harness 92/92 (M8-01 nueva), app 57/57, web 99 PASS, plantillas de corr
 
 ## Estado pendiente
 
-- Administración web, portal y app iOS (simulador): acciones principales y menores validadas en la Demo. Falta la aceptación
-  en un iPhone real con TestFlight.
-- iOS en simulador: compra, administración, portal, iPhone SE, texto grande y avisos revisados; falta la aceptación en un iPhone real.
-- Android: **BLOQUEADO** por almacenamiento. Libre 16 GiB, requerido 25 GiB, déficit 9 GiB (recomendado +12 GiB). No se liberó espacio.
+> **Actualizado el 2026-12-11 (cierre técnico): ver `docs/TIENDA-CIERRE-TECNICO-2026-12-11.md`.** Sustituye las líneas anteriores sobre Android y migraciones.
+
+- **Desarrollo: cerrado.** Sin funcionalidades pendientes ni defectos técnicos abiertos (DEF-01, DEF-02, DEF-03 y Android-01 a 04 corregidos, sin commit).
+- Android: **compilado (debug local) y validado en emulador** (comprador, administración, portal, sesión, texto grande, conexión). Falta un dispositivo físico y las compilaciones de producción.
+- iOS: validado en simulador. Falta la aceptación en un iPhone real con TestFlight (OTA nueva preparada, sin publicar).
+- Migraciones `20261217100000` a `20261223100000` (7): procedimiento preparado y validado en una copia de RC8 (`docs/TIENDA-RC8-PROCEDIMIENTO-MIGRACIONES-20261217-23.md`). **No aplicadas a RC8**: esperan autorización.
 - Validación contable DR-10.
-- Aceptación final del propietario.
-- Autorización de publicación.
-- Migraciones `20261217100000` a `20261223100000` (7): pendientes de aplicar a la base validada (RC8 sigue en `20261216100000`, intacta).
+- Aceptación final del propietario y autorización de publicación.
 - Imágenes aprobadas para 3 artículos Demo (juego de pulseras, taza de viaje, polo).
 
 La auditoría integral **no está completada ni certificada**.

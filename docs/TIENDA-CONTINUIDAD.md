@@ -3,12 +3,33 @@
 > **Única fuente vigente: §1 (RC8.1).** Todo lo que aparece en §3 es **HISTÓRICO**: puede citar instancias, puertos, rutas de sandbox,
 > Staging, versiones o reglas ya sustituidas. **No lo ejecutes como instrucción vigente.**
 
-## 0. RETOMAR AQUÍ (actualizado el 2026-12-05)
+## 0. RETOMAR AQUÍ (actualizado el 2026-12-11)
+
+> **CIERRE TÉCNICO DEFINITIVO (2026-12-11) — fuente vigente: `docs/TIENDA-CIERRE-TECNICO-2026-12-11.md`.** Prevalece sobre los bloques de abajo.
+> - **Desarrollo cerrado:** sin funcionalidades pendientes ni defectos técnicos abiertos. Cambios preparados **sin commit** (esperan autorización).
+> - **`608da5c`:** integrado de forma selectiva (código; sin evidencias ni merge; la rama de auditoría queda como referencia). Excluido el
+>   color de «Unirme» en la tarjeta de Reuniones; restaurados el `aria-label` y el texto alternativo de las tarjetas web que la auditoría quitaba.
+> - **DEF-01** (Jest «solo consulta», guion U+2011), **DEF-02** (`textoBusqueda` en todas las búsquedas web y app, con pruebas de regresión)
+>   y **DEF-03** (`20261218100000` registrada solo en Demo, tras verificar en una copia que ya estaba aplicada): corregidos.
+> - **Android:** compilación debug local de hoy y validación en emulador (comprador, administración, portal, sesión, texto grande, conexión).
+>   Corregidos Android-01 («Atrás» tras «Volver a la tienda», también iOS), 02 (ficha de orden bajo la barra de estado), 03 (texto grande en
+>   el portal) y 04 (mensaje técnico sin conexión, también iOS). Falta un dispositivo físico y las compilaciones de producción.
+> - **Pruebas:** tsc y eslint 0 · node 61/61 · Jest 27/27 · web 99/99 · Deno 17/17 · harness 92/92 (emulada) y 113/113 (copia de RC8 + 7
+>   migraciones, 0 omitidas) · RBAC 107/107.
+> - **RC8:** procedimiento de las 7 migraciones validado en una copia (`docs/TIENDA-RC8-PROCEDIMIENTO-MIGRACIONES-20261217-23.md`).
+>   **No aplicado**: espera autorización específica. RC8 sigue en `20261216100000`.
+> - **TestFlight:** la OTA `ef53f6f7` lleva lo anterior al 6-dic. Lo de hoy es solo JS: OTA nueva al canal `testflight` preparada y **no
+>   publicada**. No hace falta una compilación iOS nueva.
+> - **Demo y web operativas:** `https://mcs-macbook-pro.tail3b2c0f.ts.net:8443/{tienda,tienda-admin,mi-tienda}.html` (tailnet). La URL de
+>   TestFlight no cambió. Correo limitado a una dirección `.invalid`.
+> - **Pendiente (no desarrollo):** aceptación del propietario (checklist del documento de cierre), DR-10, Brevo, Turnstile de producción, cron de
+>   reservas, contraste de migraciones con producción, compilaciones de producción 1.1.0. **Producción NO-GO.**
+
 
 > **TESTFLIGHT INTERNO 1.1.0 (8) — SUBIDO a App Store Connect el 2026-12-05 (app existente `org.mcp930.app`, ASC 6835226346).**
 > - IPA local `~/MCP930-respaldos-tienda/20261205-testflight-preparacion/ipa/MCP930-1.1.0-testflight.ipa` (SHA-256 `44f891f5…401b`),
 >   compilado en local (`eas build --profile testflight --local`) desde `ef9f115`; firma iPhone Distribution (equipo NNM7Q86Q6F, credenciales EAS).
-> - Canal `testflight`, runtime 1.1.0: las OTA de producción (runtime 1.0.0) no le aplican. **No publicar OTA en el canal testflight.**
+> - Canal `testflight`, runtime 1.1.0: las OTA de producción (runtime 1.0.0) no le aplican. *(Sustituido: desde el 5-dic se publican OTA en el canal testflight, siempre con autorización del propietario.)*
 > - Backend: SOLO la demostración `~/mcp930-demo` vía Tailscale Serve privado `https://mcs-macbook-pro.tail3b2c0f.ts.net` (tailnet only,
 >   Funnel desactivado) → 127.0.0.1:59321. `src/lib/entorno.ts` impide cualquier recurso a producción en la compilación de pruebas;
 >   el hook `eas-build-pre-install` bloquea compilaciones testflight sin backend HTTPS de demostración.
@@ -27,7 +48,7 @@
 > - **Auditoría técnica independiente M5 (Claude, 2026-12-05), sin commit:**
 >   - corregidos: retroceso «atascado» en el teléfono de la app (`formatearMientras`, defecto previo de 8481de2; prueba M5 en
 >     `mobile/tests/tienda-form.test.ts`) y etiqueta de `Row` truncada en mensajes de acceso (`mobile/src/components/form.tsx`);
->   - el mismo patrón del teléfono existe en la web (`assets/js/tienda-ui.js`): **pendiente**, la web está congelada;
+>   - *(Revisado el 2026-12-11: la web no tiene el defecto; `tienda-ui.js` no reformatea al borrar.)*;
 >   - migración `20261217100000_tienda_aviso_pedido_importe` auditada: M4-01 falla sin ella y pasa con ella; **no aplicada a la base
 >     validada RC8** (última: `20261216100000`), solo a la demostración y a clones desechables;
 >   - pruebas: tsc OK · lint 0 errores (16 avisos, ninguno defecto real) · Jest 21/21 · node 51/51 · harness tienda 107/107 en clon del

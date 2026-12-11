@@ -10,6 +10,7 @@ import { MaterialFill } from '@/components/glass';
 import { SheetModal } from '@/components/sheet-modal';
 import { tapFeedback } from '@/components/ui';
 import { sans, serif } from '@/constants/theme';
+import { textoBusqueda } from '@/lib/tienda-pure';
 
 // ---------- Tokens ----------
 export const T = {
@@ -207,7 +208,7 @@ export function SegmentRail({ items, value, onChange, max = 8, onSeeAll, seeAllL
 export function PickerSheet({ visible, title, items, value, onChange, onClose }: { visible: boolean; title: string; items: Seg[]; value: string | null; onChange: (id: string | null) => void; onClose: () => void }) {
   const [q, setQ] = useState('');
   const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-  const list = q.trim() ? items.filter((i) => norm(i.label).includes(norm(q.trim()))) : items;
+  const list = textoBusqueda(q) ? items.filter((i) => norm(i.label).includes(norm(textoBusqueda(q)))) : items;
   const close = () => { setQ(''); onClose(); };
   return (
     <SheetModal visible={visible} onRequestClose={close}>

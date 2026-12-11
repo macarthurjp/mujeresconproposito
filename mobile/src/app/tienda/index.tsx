@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AccountButton, BrandTitle, ESCALA, ShareButton, CartButton, HomeButton, StoreImage, EmptyState, PickerSheet, R, S, SearchField, SegmentRail, StoreButton, T, type, type Seg } from '@/components/tienda-ds';
 import { ErrorNote, Loading, tapFeedback, useAsync } from '@/components/ui';
 import { api, type TiendaArticulo, type TiendaConfigPublica } from '@/lib/api';
-import { loadCart, money, precioConDescuento, useCart } from '@/lib/tienda';
+import { loadCart, money, precioConDescuento, textoBusqueda, useCart } from '@/lib/tienda';
 import { useAdmin } from '@/lib/use-admin';
 import { compartirTienda } from '@/lib/compartir-tienda';
 
@@ -54,7 +54,7 @@ export default function Tienda() {
   useEffect(() => { void loadCart(); }, []);
 
   const items = useMemo(() => {
-    const text = norm(q.trim());
+    const text = norm(textoBusqueda(q));
     return (data?.items ?? []).filter((a) => (!cat || a.categoria_id === cat) && (!text || norm(`${a.nombre} ${a.descripcion} ${a.vendedor?.nombre ?? ''}`).includes(text)));
   }, [data, q, cat]);
   // Categorías con su número real de artículos: la fila muestra las que tienen artículos (las más pobladas primero) y

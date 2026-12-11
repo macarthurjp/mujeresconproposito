@@ -9,6 +9,7 @@ import { SheetModal } from '@/components/sheet-modal';
 import { tapFeedback } from '@/components/ui';
 import { C, sans } from '@/constants/theme';
 import { colorHex, formatearMientras, monedas, pais, paises } from '@/lib/tienda-form';
+import { textoBusqueda } from '@/lib/tienda-pure';
 
 export type Opcion = { value: string; label: string; sub?: string; leading?: string; disabled?: boolean; note?: string };
 
@@ -51,7 +52,7 @@ export function Selector({ value, options, placeholder, title, onChange, disable
   const [q, setQ] = useState('');
   const sel = options.find((o) => o.value === value);
   const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-  const lista = useMemo(() => { const x = norm(q.trim()); return x ? options.filter((o) => norm(`${o.label} ${o.sub ?? ''} ${o.value}`).includes(x)) : options; }, [q, options]);
+  const lista = useMemo(() => { const x = norm(textoBusqueda(q)); return x ? options.filter((o) => norm(`${o.label} ${o.sub ?? ''} ${o.value}`).includes(x)) : options; }, [q, options]);
   const cerrar = () => { setOpen(false); setQ(''); };
   return (
     <>

@@ -22,6 +22,9 @@ const corta = (t: string) => !t.trim().includes('\n') && t.trim().length <= 60;
 
 const load = async () => ({ config: await api.tiendaConfig(), items: (await api.tiendaCatalogo()) ?? [] });
 
+// Vuelve al catálogo que ya está en la pila de la tienda (sin apilar otro encima); si no está, lo abre en lugar de esta pantalla.
+const VOLVER_AL_CATALOGO = { type: 'POP_TO', payload: { name: 'index' } } as const;
+
 export default function Articulo() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const navigation = useNavigation();
@@ -66,7 +69,7 @@ export default function Articulo() {
 
   if (loading && !data) return <View style={{ padding: S.xl }}><Loading rows={3} /></View>;
   if (error && !data) return <View style={{ padding: S.xl }}><ErrorNote message={error} onRetry={reload} /></View>;
-  if (!a || !data?.config) return <EmptyState icon="pricetag-outline" title="Este artículo ya no está disponible" action={<StoreButton label="Volver a la tienda" onPress={() => router.replace('/tienda')} />} />;
+  if (!a || !data?.config) return <EmptyState icon="pricetag-outline" title="Este artículo ya no está disponible" action={<StoreButton label="Volver a la tienda" onPress={() => navigation.dispatch(VOLVER_AL_CATALOGO)} />} />;
 
   const cfg = data.config;
   const missing = a.usa_variantes && (!variante || (sizes.length > 0 && !talla) || (colors.length > 0 && !color));

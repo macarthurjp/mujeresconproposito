@@ -114,11 +114,11 @@
     const turno = ++state.turno;
     const rows = await must(client().from("tienda_articulos").select("*, tienda_variantes(id,talla,color,cantidad,reservada), tienda_imagenes(id,url,orden,principal)").order("created_at", { ascending: false }));
     state.articulos = rows || [];
-    const q = el("input", { type: "search", class: "grow", placeholder: "Buscar por nombre o SKU…", "aria-label": "Buscar artículos" });
-    const est = el("select", { "aria-label": "Estado" }, [el("option", { value: "", text: "Todos los estados" }), ...Object.entries(ESTADO_ART).map(([k, [t]]) => el("option", { value: k, text: t })), el("option", { value: "__rev", text: "Pendientes de revisión" })]);
+    const q = el("input", { id: "tiendaAdminArticuloBusqueda", name: "tiendaAdminArticuloBusqueda", type: "search", class: "grow", placeholder: "Buscar por nombre o SKU…", "aria-label": "Buscar artículos" });
+    const est = el("select", { id: "tiendaAdminArticuloEstado", name: "tiendaAdminArticuloEstado", "aria-label": "Estado" }, [el("option", { value: "", text: "Todos los estados" }), ...Object.entries(ESTADO_ART).map(([k, [t]]) => el("option", { value: k, text: t })), el("option", { value: "__rev", text: "Pendientes de revisión" })]);
     const list = el("div", { class: "ta-list" });
     const draw = () => {
-      const text = q.value.trim().toLowerCase();
+      const text = T.textoBusqueda(q.value).toLowerCase();
       list.replaceChildren();
       const items = state.articulos.filter((a) => (!est.value || (est.value === "__rev" ? a.revision_estado === "pendiente" : a.estado === est.value)) && (!text || a.nombre.toLowerCase().includes(text) || a.sku.toLowerCase().includes(text)));
       if (!items.length) list.appendChild(el("div", { class: "t-empty" }, [el("h2", { text: state.articulos.length ? "Sin resultados" : "Aún no hay artículos" }), el("p", { text: state.articulos.length ? "Cambia los filtros." : "Crea el primero con «Nuevo artículo»." })]));
@@ -151,7 +151,7 @@
     // §8: artículos anteriores a RC6 sin colaborador → revisión y asignación con motivo (no se publican sin colaborador activo).
     const sinVendedor = state.articulos.filter((a) => !a.vendedor_id).length;
     const enRevision = state.articulos.filter((a) => a.revision_estado === "pendiente").length;
-    const avisoRev = enRevision && can("store_articles", "review") ? el("aside", { class: "ta-review-banner", role: "status" }, [
+    const avisoRev = enRevision && can("store_articles", "review") ? el("aside", { class: "ta-review-banner", role: "region", "aria-label": "Revisión del catálogo" }, [
       el("span", { class: "ta-review-icon", "aria-hidden": "true", text: "!" }),
       el("div", { class: "ta-review-copy" }, [el("span", { class: "ta-review-eyebrow", text: "Revisión del catálogo" }),
         el("strong", { text: `${enRevision} ${enRevision === 1 ? "artículo espera" : "artículos esperan"} tu revisión` }),
@@ -623,7 +623,7 @@
       if (hasta.value) query = query.lte("created_at", new Date(`${hasta.value}T23:59:59.999`).toISOString());
       if (est.value) query = query.eq("estado", est.value);
       if (pago.value) query = query.eq("estado_pago", pago.value);
-      const text = q.value.trim().replace(/[%,()]/g, "");
+      const text = T.textoBusqueda(q.value).replace(/[%,()]/g, "");
       if (text) query = query.or(`numero.ilike.%${text}%,nombre.ilike.%${text}%,apellido.ilike.%${text}%,telefono.ilike.%${text}%`);
       const rows = await must(query);
       list.replaceChildren();
@@ -1435,7 +1435,7 @@
     const list = el("div", { class: "ta-list" });
     const manage = can("store_vendors", "manage");
     const draw = () => {
-      const t = q.value.trim().toLowerCase(); list.replaceChildren();
+      const t = T.textoBusqueda(q.value).toLowerCase(); list.replaceChildren();
       const items = rows.filter((v) => (!est.value || String(Number(v.activo)) === est.value) && (paisSel.value === "*" || (v.pais || "") === paisSel.value)
         && (!t || [v.nombre_comercial, v.codigo, v.contacto_nombre, v.contacto_email].filter(Boolean).some((x) => x.toLowerCase().includes(t))));
       if (!items.length) list.appendChild(el("div", { class: "ta-empty" }, [el("h3", { text: rows.length ? "Sin resultados" : "Aún no hay colaboradores" }), el("p", { text: rows.length ? "Cambia la búsqueda o los filtros." : "Crea el primero con «Nuevo colaborador»." })]));
@@ -1647,7 +1647,7 @@
       };
       const drawCats = () => {
         state.catBusqueda = catQ.value; const est = state.catEstado || "activas";
-        const t = catQ.value.trim().toLowerCase();
+        const t = T.textoBusqueda(catQ.value).toLowerCase();
         const items = state.categorias.filter((c) => (est === "todas" || (est === "activas") === !!c.activa) && (!t || c.nombre.toLowerCase().includes(t)));
         cuenta.textContent = `${items.length} de ${state.categorias.length}`;
         catList.replaceChildren(...(items.length ? items.map((cat) => {

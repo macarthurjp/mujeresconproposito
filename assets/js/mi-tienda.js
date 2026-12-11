@@ -180,7 +180,7 @@
     const est = el("select", { "aria-label": "Estado" }, [el("option", { value: "", text: "Todos los estados" }), ...Object.entries(ESTADO_ART).map(([k, [t]]) => el("option", { value: k, text: t }))]);
     const list = el("div", { class: "ta-list" });
     const draw = () => {
-      const t = q.value.trim().toLowerCase();
+      const t = T.textoBusqueda(q.value).toLowerCase();
       const rows = arts.filter((a) => (!t || a.nombre.toLowerCase().includes(t) || a.sku.toLowerCase().includes(t)) && (!est.value || a.estado_visible === est.value));
       list.replaceChildren(...(rows.length ? rows.map(filaArticulo) : [el("div", { class: "t-empty" }, [el("h2", { text: arts.length ? "Sin resultados" : "Todavía no tienes artículos" }),
         el("p", { text: arts.length ? "Prueba con otro filtro." : "Crea tu primer artículo: MCP930 lo revisará antes de publicarlo." })])]));
