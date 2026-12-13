@@ -21,6 +21,7 @@ export type OperacionPortal = {
 };
 export type LiquidacionPortal = {
   id: string; numero: string; estado: string; aporte_neto: number; aporte_bruto?: number; ajustes_aplicados?: number; preparada_at: string; saldo: { pendiente?: number } | null; operaciones: string[] | null;
+  periodo_desde?: string | null; periodo_hasta?: string | null; fecha_confirmacion?: string | null;
   declarados: { id: string; fecha: string; importe: number; referencia: string | null; estado: string; motivo: string | null }[] | null;
 };
 

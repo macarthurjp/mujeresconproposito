@@ -7,6 +7,8 @@ type EmailPayload = {
   text?: string;
   replyTo?: string;
   headers?: Record<string, string>;
+  /** Adjuntos (contenido en base64). Brevo: «attachment». */
+  attachments?: { name: string; content: string }[];
 };
 
 /**
@@ -23,7 +25,7 @@ export function filtrarDestinatarios(to: string[], allowlist = Deno.env.get("EMA
   });
 }
 
-export async function sendEmail({ to, subject, html, text, replyTo, headers }: EmailPayload) {
+export async function sendEmail({ to, subject, html, text, replyTo, headers, attachments }: EmailPayload) {
   const destinatarios = filtrarDestinatarios(Array.isArray(to) ? to : [to]);
   if (!destinatarios.length) {
     console.warn("Correo NO enviado: ningún destinatario está en EMAIL_ALLOWLIST (protección de Staging)");
@@ -46,6 +48,7 @@ export async function sendEmail({ to, subject, html, text, replyTo, headers }: E
       textContent: text,
       replyTo: replyTo ? { email: replyTo } : undefined,
       headers,
+      attachment: attachments?.length ? attachments : undefined,
     }),
   });
 

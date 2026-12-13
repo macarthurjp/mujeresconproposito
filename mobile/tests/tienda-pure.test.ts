@@ -170,3 +170,13 @@ test('descuento con fechas: estado, texto y «hoy» en hora de RD', () => {
   assert.equal(hoyTienda(new Date('2026-12-14T02:00:00Z')), '2026-12-13');
   assert.equal(hoyTienda(new Date('2026-12-14T05:00:00Z')), '2026-12-14');
 });
+
+test('orderHtml: agradecimiento y logo de Mujeres con Propósito al pie', async () => {
+  const { LOGO_PDF } = await import('../src/lib/logo-pdf.ts');
+  const o = { numero: 'MCP-2026-000001', fecha: '2026-12-13T12:00:00Z', comprador: { nombre: 'Ana', apellido: 'Pérez', telefono: '+1 809 555 0101', whatsapp: false, email: null },
+    lineas: [], subtotal: 0, descuento_total: 0, itbis_total: 0, total: 0, observaciones: null } as unknown as Parameters<typeof orderHtml>[0];
+  const h = orderHtml(o, null);
+  assert.ok(h.includes('¡Muchas gracias por tu compra!'));
+  assert.ok(h.includes('cada compra es también un apoyo a la comunidad'));
+  assert.ok(h.indexOf(LOGO_PDF) > h.indexOf('¡Muchas gracias'));
+});

@@ -3,6 +3,7 @@
 // reglas que la web). Exclusivo de la web: administración de permisos y exportaciones (Excel/PDF).
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
+import { router, type Href } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 
@@ -104,7 +105,12 @@ export function Finanzas({ cfg, can, ask, guard, must, s, vista = 'liquidaciones
     <View style={{ gap: 10 }}>
       {fail ? <Text style={s.err}>{fail}</Text> : null}
       {!vendRep && !fail ? <ActivityIndicator color={C.wine} /> : null}
-      <Text style={s.muted}>Consulta. Las exportaciones Excel y PDF se hacen desde la web.</Text>
+      <Pressable accessibilityRole="button" accessibilityLabel="Informe de aportes por tienda" onPress={() => router.push('/admin/tienda-informe' as Href)} style={({ pressed }) => [g.card, { flexDirection: 'row', alignItems: 'center', gap: 12 }, pressed && { opacity: 0.85 }]}>
+        <Ionicons name="document-text-outline" size={24} color={C.wine} />
+        <View style={{ flex: 1 }}><Text style={g.title}>Informe de aportes</Text><Text style={s.muted}>Pagado y pendiente de todas las tiendas en un periodo. Envíalo en PDF o imprímelo.</Text></View>
+        <Ionicons name="chevron-forward" size={18} color="#c4b3b0" />
+      </Pressable>
+      <Text style={s.muted}>Saldos acumulados de cada colaborador. Las exportaciones Excel se hacen desde la web.</Text>
       {vendRep?.map((r, i) => <View key={i} style={g.card}>
         <Text style={g.title}>{String(r.vendedor)} <Text style={g.code}>{String(r.codigo)}</Text></Text>
         <View style={g.figs}>{cifra('Exigible', Number(r.aporte_exigible))}{cifra('Por liquidar', Number(r.pendiente_liquidacion), true)}{cifra('Recibido', Number(r.recibido))}</View>

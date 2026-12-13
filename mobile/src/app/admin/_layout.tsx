@@ -52,6 +52,7 @@ export default function AdminLayout() {
         // Primera pantalla de esta pila (p. ej. abierta desde el portal o un enlace): canGoBack() mira también la pila padre, por eso se usa el índice propio.
         headerLeft: navigation.getState().index > 0 ? undefined : () => <Volver label="Administración" onPress={() => router.replace('/admin')} /> })} />
       <Stack.Screen name="tienda-articulo" options={{ title: 'Artículo' }} />
+      <Stack.Screen name="tienda-informe" options={{ title: 'Informe de aportes' }} />
     </Stack>
     <KeyboardDoneBar />
     </>

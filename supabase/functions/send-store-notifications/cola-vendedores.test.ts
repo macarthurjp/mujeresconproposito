@@ -2,6 +2,7 @@
 import { assert, assertEquals, assertStringIncludes } from "jsr:@std/assert@1";
 import { enviarAvisosVendedores } from "./cola-vendedores.ts";
 import { type DatosVendedor, vendorEmail } from "./plantillas.ts";
+import { CONSTANCIA } from "./constancia.test.ts";
 
 Deno.env.set("SUPABASE_URL", "http://kong:8000");
 Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", "clave-de-servicio-ficticia");
@@ -99,4 +100,37 @@ Deno.test("RC8-01: aviso de liquidación en la moneda única de la tienda (EUR),
   const { html } = vendorEmail({ evento: "liquidacion_validada", liquidacion: "LIQ-V0001-000020", moneda: "EUR", aporte_bruto: 120, ajustes_aplicados: 0, aporte_neto: 120,
     saldo: { esperado: 120, validado: 100, pendiente: 0, exceso: 0, regularizado: 20 }, operaciones: [{ referencia: "MCP-2026-000900-V0001", aporte: 120 }] });
   assertStringIncludes(html, "€ 120.00"); assertStringIncludes(html, "Ajustes autorizados"); assert(!html.includes("RD$") && !html.includes("DOP"));
+});
+
+Deno.test("liquidación cerrada: el correo adjunta la constancia en PDF; los demás avisos no llevan adjunto", async () => {
+  const cerrada: DatosVendedor = { evento: "liquidacion_cerrada", liquidacion: CONSTANCIA.numero, vendedor: "Librería Fe y Vida", moneda: "DOP",
+    aporte_bruto: 600, ajustes_aplicados: 100, aporte_neto: 500, constancia: CONSTANCIA };
+  const sim = simular([
+    { id: "n1", destinatario: "libreria@example.org", evento: "liquidacion_cerrada", datos: cerrada },
+    { id: "n2", destinatario: "taller@example.org", evento: "pedido_nuevo", datos: PEDIDO_A },
+  ], () => new Response(JSON.stringify({ messageId: "m" }), { status: 201 }));
+  try {
+    const r = await enviarAvisosVendedores();
+    assertEquals(r, { sent: 2, failed: 0 });
+    const brevo = sim.llamadas.filter((l) => l.url.startsWith("https://api.brevo.com/"));
+    const adj = brevo[0].body.attachment as { name: string; content: string }[];
+    assertEquals(adj.length, 1);
+    assertEquals(adj[0].name, "Constancia-aportes-LIQ-V0003-000020.pdf");
+    assertEquals(atob(adj[0].content).slice(0, 5), "%PDF-");
+    assertStringIncludes(String(brevo[0].body.htmlContent), "constancia");
+    assertEquals(brevo[1].body.attachment, undefined);
+  } finally { sim.restaurar(); }
+});
+
+Deno.test("cola: el correo «Recibimos tu pago» al comprador usa su plantilla (sin aporte)", async () => {
+  const datos = { para: "comprador", evento: "pago_registrado", pedido: "MCP-2026-000777", operacion: "MCP-2026-000777-V0001", nombre: "Ana",
+    moneda: "DOP", colaborador: "Taller A", telefono: "809-555-0101", lineas: [], subtotal: 500, descuento: 0, itbis: 0, total: 500, pendientes: 0 };
+  const s = simular([{ id: "c1", destinatario: "ana@example.org", evento: "pago_registrado", datos: datos as unknown as DatosVendedor }],
+    () => new Response(JSON.stringify({ messageId: "<msg-c1@brevo>" }), { status: 201 }));
+  try {
+    assertEquals(await enviarAvisosVendedores(), { sent: 1, failed: 0 });
+    const brevo = s.llamadas.find((l) => l.url.startsWith("https://api.brevo.com/"))!.body;
+    assertStringIncludes(String(brevo.subject), "Recibimos tu pago");
+    assert(!/aporte/i.test(String(brevo.htmlContent)), "el comprador no debe ver el aporte");
+  } finally { s.restaurar(); }
 });

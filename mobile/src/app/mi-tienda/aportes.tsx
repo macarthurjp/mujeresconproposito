@@ -14,6 +14,8 @@ import { C } from '@/constants/theme';
 import { ESTADO_DECL, ESTADO_LIQ, informePortalCsv, type LiquidacionPortal, type OperacionPortal } from '@/lib/mi-tienda';
 import { supabase } from '@/lib/supabase';
 import { money } from '@/lib/tienda-pure';
+import { compartirPdf } from '@/lib/tienda';
+import { constanciaHtml, fechaDoc, type Constancia } from '@/lib/informes-pdf';
 import { sinCortes } from '@/lib/avisos-tienda';
 
 const TONO: Record<string, string> = { preparada: 'warn', devuelta: 'warn', validada: 'info', conciliada_parcial: 'warn', confirmada: 'ok', presentado: 'info', procesado: 'ok', rechazado: 'bad' };
@@ -28,12 +30,22 @@ export default function Aportes() {
   const [pago, setPago] = useState<{ l: LiquidacionPortal; importe: string; fecha: string; ref: string; img: ImagePicker.ImagePickerAsset | null } | null>(null);
   const [busy, setBusy] = useState(false);
   const [exportando, setExportando] = useState(false);
+  const [pdfId, setPdfId] = useState<string | null>(null);
   const cargar = useCallback(async () => {
     const [r, l, p] = await Promise.all([supabase.rpc('tienda_portal_resumen', { p_desde: null, p_hasta: null }), supabase.rpc('tienda_portal_liquidaciones'), supabase.rpc('tienda_portal_perfil')]);
     setRes((r.data as Record<string, number>) ?? {}); setLiqs((l.data as LiquidacionPortal[]) ?? []); setPerfilId((p.data as { id?: string } | null)?.id ?? '');
   }, []);
   useFocusEffect(useCallback(() => { void cargar(); }, [cargar]));
 
+  // Constancia de aportes entregados (misma que llega por correo al cerrarse la liquidación).
+  const descargarConstancia = async (l: LiquidacionPortal) => {
+    if (pdfId) return; setPdfId(l.id);
+    try {
+      const r = await supabase.rpc('tienda_portal_constancia', { p_liquidacion: l.id });
+      if (r.error) throw new Error(r.error.message);
+      await compartirPdf(constanciaHtml(r.data as Constancia), `Constancia-aportes-${l.numero}`, `Constancia ${l.numero}`, { width: 595, height: 842 });
+    } catch (e) { Alert.alert('No se pudo preparar la constancia', e instanceof Error ? e.message : 'Inténtalo de nuevo.'); } finally { setPdfId(null); }
+  };
   const descargarInforme = async () => {
     if (exportando) return;
     setExportando(true);
@@ -88,7 +100,7 @@ export default function Aportes() {
       <Button label={exportando ? 'Preparando informe…' : 'Descargar informe propio (CSV)'} icon="download-outline" onPress={() => { if (!exportando) void descargarInforme(); }} />
       {liqs.length ? liqs.map((l) => <View key={l.id} style={m.card}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Text style={[m.filaTit, { flex: 1 }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{sinCortes(l.numero)}</Text><Pill label={ESTADO_LIQ[l.estado] ?? l.estado} tono={TONO[l.estado]} /></View>
-        <Text style={m.muted}>{(l.operaciones ?? []).length === 1 ? '1 operación' : `${(l.operaciones ?? []).length} operaciones`}{l.preparada_at ? ` · ${fechaCorta(l.preparada_at)}` : ''}</Text>
+        <Text style={m.muted}>{(l.operaciones ?? []).length === 1 ? '1 operación' : `${(l.operaciones ?? []).length} operaciones`}{l.periodo_desde && l.periodo_hasta ? ` · del ${fechaDoc(l.periodo_desde)} al ${fechaDoc(l.periodo_hasta)}` : l.preparada_at ? ` · ${fechaCorta(l.preparada_at)}` : ''}</Text>
         <View style={y.desglose}>
           {Number(l.ajustes_aplicados ?? 0) > 0 ? <>
             <Linea label="Aporte" valor={money(Number(l.aporte_bruto ?? 0))} />
@@ -105,6 +117,7 @@ export default function Aportes() {
           <View style={{ alignSelf: 'flex-start' }}><Pill label={ESTADO_DECL[d.estado] ?? d.estado} tono={TONO[d.estado]} /></View>
           {d.motivo ? <Text style={m.muted}>Motivo: {d.motivo}</Text> : null}
         </View>)}
+        {l.estado === 'confirmada' ? <Mini label={pdfId === l.id ? 'Preparando constancia…' : 'Descargar constancia (PDF)'} onPress={() => void descargarConstancia(l)} /> : null}
         {['validada', 'conciliada_parcial'].includes(l.estado) && pago?.l.id !== l.id ? <Mini label="Informar pago del aporte" onPress={() => setPago({ l, importe: l.saldo?.pendiente ? String(l.saldo.pendiente) : '', fecha: hoy(), ref: '', img: null })} /> : null}
         {pago?.l.id === l.id ? <View style={{ gap: 10 }}>
           <Campo label="Importe pagado" required><EntradaConUnidad prefijo="RD$" value={pago.importe} onChangeText={(x) => setPago({ ...pago, importe: x })} accessibilityLabel="Importe pagado" /></Campo>

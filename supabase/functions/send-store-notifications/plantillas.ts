@@ -1,7 +1,9 @@
 // Plantillas de los correos de una orden (funciones puras: se prueban sin red en plantillas.test.ts).
 // RC6 (DR-47): un pedido puede tener varias operaciones (una por colaborador). El comprador ve, por colaborador, sus artículos, el
 // importe y las instrucciones de pago; NUNCA el aporte ni datos privados del colaborador. La administración ve además el aporte.
-import { esc, formatDateEs, infoTable, messageBlock, paragraph, renderEmail } from "../_shared/email-layout.ts";
+import {
+  amountHero, dataTable, esc, formatDateEs, infoTable, messageBlock, noticeBand, paragraph, renderEmail, sectionTitle,
+} from "../_shared/email-layout.ts";
 
 export type Linea = {
   nombre: string; sku: string; talla: string; color: string; cantidad: number;
@@ -23,19 +25,22 @@ export function money(value: number, moneda: string) {
   const symbol = moneda === "DOP" ? "RD$" : moneda === "EUR" ? "€" : moneda;   // RC8-01: DOP o EUR
   return `${symbol} ${Number(value).toLocaleString("es-DO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
+const mayus = (t: string) => t.charAt(0).toUpperCase() + t.slice(1).replaceAll("_", " ");
+/** Texto importante en negrita (escapado). */
+const B = (t: unknown) => `<b style="color:#3f2623;font-weight:700;">${esc(t)}</b>`;
+
 function variante(l: Linea) {
   return [l.talla && `Talla ${l.talla}`, l.color && l.color].filter(Boolean).join(" · ");
 }
 function tablaLineas(lineas: Linea[], moneda: string) {
-  const rows = lineas.map((l) => `<tr>
-    <td style="padding:10px 12px;border-top:1px solid #efe3e0;font-size:14px;color:#3f2623;">${esc(l.nombre)}${variante(l) ? `<br><span style="color:#7a605d;font-size:12px;">${esc(variante(l))}</span>` : ""}</td>
-    <td style="padding:10px 12px;border-top:1px solid #efe3e0;font-size:14px;text-align:center;">${l.cantidad}</td>
-    <td style="padding:10px 12px;border-top:1px solid #efe3e0;font-size:14px;text-align:right;white-space:nowrap;">${esc(money(l.total, moneda))}</td></tr>`).join("");
-  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #efe3e0;border-radius:14px;margin:0 0 20px;border-collapse:separate;">
-    <tr><td style="padding:10px 12px;font-size:12px;font-weight:700;color:#7a605d;">ARTÍCULO</td><td style="padding:10px 12px;font-size:12px;font-weight:700;color:#7a605d;text-align:center;">CANT.</td><td style="padding:10px 12px;font-size:12px;font-weight:700;color:#7a605d;text-align:right;">TOTAL</td></tr>${rows}</table>`;
-}
-function titulo(texto: string) {
-  return `<p style="margin:8px 0 8px;font-size:15px;font-weight:700;color:#3f2623;">${esc(texto)}</p>`;
+  return dataTable(
+    [{ label: "Artículo" }, { label: "Cant.", align: "center" }, { label: "Total", align: "right" }],
+    lineas.map((l) => [
+      `<span style="font-weight:600;">${esc(l.nombre)}</span>${variante(l) ? `<br><span style="color:#7a605d;font-size:12px;">${esc(variante(l))}</span>` : ""}`,
+      String(l.cantidad),
+      `<b>${esc(money(l.total, moneda))}</b>`,
+    ]),
+  );
 }
 
 /** Operaciones con sus líneas, en orden de referencia. Pedidos sin operaciones (no debería ocurrir) → un único grupo. */
@@ -48,21 +53,21 @@ export function grupos(o: Orden): { op: Operacion | null; lineas: Linea[] }[] {
 function bloquesComprador(o: Orden) {
   const gs = grupos(o);
   if (gs.length === 1 && !gs[0].op?.vendedor_nombre) return tablaLineas(gs[0].lineas, o.moneda);
-  return gs.map(({ op, lineas }) => titulo(`${op?.vendedor_nombre ?? "Artículos"}${op ? ` · ${op.referencia}` : ""}`)
+  return gs.map(({ op, lineas }) => sectionTitle(op?.vendedor_nombre ?? "Artículos", op ? `Referencia ${op.referencia}` : "")
     + tablaLineas(lineas, o.moneda)
     + (op ? infoTable([
       { label: "Importe de este colaborador", value: money(op.total, o.moneda), accent: true },
-      { label: "Cómo pagar", value: op.vendedor_instrucciones ?? "Te contactaremos para coordinar el pago." },
-      { label: "Contacto", value: op.vendedor_telefono ?? "" },
+      { label: "Cómo pagar", value: op.vendedor_instrucciones ?? "Te contactaremos para coordinar el pago.", strong: true },
+      { label: "Contacto", value: op.vendedor_telefono ?? "", strong: true },
     ]) : "")).join("");
 }
 
 function bloquesAdmin(o: Orden) {
-  return grupos(o).map(({ op, lineas }) => (op ? titulo(`${op.vendedor_nombre ?? "Sin colaborador (anterior a RC6)"} · ${op.referencia}`) : "")
+  return grupos(o).map(({ op, lineas }) => (op ? sectionTitle(op.vendedor_nombre ?? "Sin colaborador (anterior a RC6)", `Referencia ${op.referencia}`) : "")
     + tablaLineas(lineas, o.moneda)
     + (op ? infoTable([
-      { label: "Total de la operación", value: money(op.total, o.moneda) },
-      { label: "Aporte estimado (se exige al entregar)", value: money(op.aporte, o.moneda) },
+      { label: "Total de la operación", value: money(op.total, o.moneda), strong: true },
+      { label: "Aporte estimado (se exige al entregar)", value: money(op.aporte, o.moneda), accent: true },
     ]) : "")).join("");
 }
 
@@ -70,26 +75,31 @@ export function adminEmail(o: Orden, site: string) {
   const n = grupos(o).filter((g) => g.op).length;
   const html = renderEmail({
     preheader: `Nueva orden ${o.numero} en la Tienda Solidaria`,
-    eyebrow: "Tienda Solidaria",
+    eyebrow: "Uso interno · Administración MCP930",
     title: `Nueva orden ${o.numero}`,
-    intro: n > 1
-      ? `Se registró una nueva orden con ${n} colaboradores. Cada operación se paga, entrega y liquida por separado.`
-      : "Se registró una nueva orden. Contacta a la persona para coordinar el pago y la entrega.",
-    body: infoTable([
-      { label: "Número de orden", value: o.numero },
-      { label: "Fecha", value: formatDateEs(o.created_at) },
-      { label: "Comprador", value: `${o.nombre} ${o.apellido}` },
-      { label: "Teléfono", value: `${o.telefono}${o.whatsapp ? " (tiene WhatsApp)" : ""}` },
-      { label: "Correo", value: o.email ?? "No indicó correo" },
-      { label: "Total de venta", value: money(o.total, o.moneda), accent: true },
-      { label: "Aporte estimado a la comunidad", value: money(o.aporte_total, o.moneda) },
-      { label: "Estado inicial", value: "Recibida · pago pendiente" },
-      { label: "La reserva vence", value: o.reserva_vence_at ? formatDateEs(o.reserva_vence_at) : "" },
-    ]) + bloquesAdmin(o) + (o.observaciones ? messageBlock("Observaciones", o.observaciones) : ""),
+    introHtml: n > 1
+      ? `Se registró una nueva orden con ${B(`${n} colaboradores`)}. Cada operación se paga, entrega y liquida por separado.`
+      : `Se registró una nueva orden. ${B("Contacta a la persona")} para coordinar el pago y la entrega.`,
+    body: amountHero("Total de venta", money(o.total, o.moneda), `Aporte estimado a la comunidad: <b style="white-space:nowrap;">${esc(money(o.aporte_total, o.moneda))}</b>`, true)
+      + infoTable([
+        { label: "Número de orden", value: o.numero, strong: true },
+        { label: "Fecha", value: formatDateEs(o.created_at) },
+        { label: "Comprador", value: `${o.nombre} ${o.apellido}`, strong: true },
+        { label: "Teléfono", value: `${o.telefono}${o.whatsapp ? " (tiene WhatsApp)" : ""}`, strong: true },
+        { label: "Correo", value: o.email ?? "No indicó correo" },
+        { label: "Estado inicial", value: "Recibida · pago pendiente" },
+        { label: "La reserva vence", value: o.reserva_vence_at ? formatDateEs(o.reserva_vence_at) : "", strong: true },
+      ]) + bloquesAdmin(o) + (o.observaciones ? messageBlock("Observaciones", o.observaciones) : ""),
     actions: [{ label: "Abrir en administración", url: `${site}/tienda-admin.html` }],
-    footnote: "Esta orden no es un comprobante de pago. El pago se confirma manualmente desde administración.",
+    footnote: "Correo interno: incluye el aporte a MCP930, no lo reenvíes al comprador. Esta orden no es un comprobante de pago.",
   });
   return { subject: `Nueva orden ${o.numero} · Tienda Solidaria`, html };
+}
+
+function pasos(items: string[]) {
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 20px;">${items.map((t, i) => `<tr>
+    <td width="34" style="padding:0 0 12px;vertical-align:top;"><div style="width:26px;height:26px;line-height:26px;border-radius:13px;background:#a64b43;color:#ffffff;text-align:center;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;font-weight:700;">${i + 1}</div></td>
+    <td style="padding:3px 0 12px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.5;color:#4a3330;">${t}</td></tr>`).join("")}</table>`;
 }
 
 export function buyerEmail(o: Orden, site: string) {
@@ -99,17 +109,27 @@ export function buyerEmail(o: Orden, site: string) {
     preheader: `Recibimos tu orden ${o.numero}`,
     eyebrow: "Tienda Solidaria",
     title: "¡Gracias por comprar con propósito!",
-    intro: `Hemos recibido tu orden ${o.numero}. ` + (n > 1
-      ? `Incluye artículos de ${n} colaboradores: cada uno coordina contigo su pago y su entrega por separado.`
+    introHtml: `Hemos recibido tu orden ${B(o.numero)}. ` + (n > 1
+      ? `Incluye artículos de ${B(`${n} colaboradores`)}: cada uno coordina contigo su pago y su entrega por separado.`
       : "Nuestro equipo se pondrá en contacto contigo para coordinar la forma de pago y la entrega."),
-    body: bloquesComprador(o) + infoTable([
-      { label: "Subtotal", value: money(o.subtotal, o.moneda) },
-      { label: "Descuentos", value: o.descuento_total > 0 ? `- ${money(o.descuento_total, o.moneda)}` : "" },
-      { label: "ITBIS", value: money(o.itbis_total, o.moneda) },
-      { label: "Total a pagar", value: money(o.total, o.moneda), accent: true },
-    ])
-      + (o.reserva_vence_at ? paragraph(`Tus artículos quedan reservados hasta el ${formatDateEs(o.reserva_vence_at)}. Si el pago no se coordina antes de esa fecha, la reserva se libera y tendrás que hacer una nueva orden.`) : "")
-      + paragraph("Cada compra contribuye al crecimiento de nuestra comunidad."),
+    body: amountHero("Total de tu orden", money(o.total, o.moneda),
+      o.reserva_vence_at ? `Reservado hasta el <b>${esc(formatDateEs(o.reserva_vence_at))}</b>` : "", true)
+      + sectionTitle("Qué sigue")
+      + pasos([
+        n > 1 ? `Cada colaborador ${B("te contactará")} para coordinar el pago.` : `${B("Te contactaremos")} para coordinar el pago.`,
+        `Paga según las ${B("instrucciones")} que ves abajo.`,
+        `Coordinen juntos la ${B("entrega")} de tus artículos.`,
+      ])
+      + bloquesComprador(o)
+      + sectionTitle("Resumen")
+      + infoTable([
+        { label: "Subtotal", value: money(o.subtotal, o.moneda) },
+        { label: "Descuentos", value: o.descuento_total > 0 ? `- ${money(o.descuento_total, o.moneda)}` : "" },
+        { label: "ITBIS", value: money(o.itbis_total, o.moneda) },
+        { label: "Total a pagar", value: money(o.total, o.moneda), accent: true },
+      ])
+      + (o.reserva_vence_at ? paragraph(`Tus artículos quedan reservados hasta el ${B(formatDateEs(o.reserva_vence_at))}. Si el pago no se coordina antes de esa fecha, la reserva se libera y tendrás que hacer una nueva orden.`) : "")
+      + paragraph("<b>¡Muchas gracias por tu compra!</b> Recuerda que cada compra es también un apoyo a la comunidad."),
     actions: [{ label: "Descargar mi orden", url }],
     footnote: "Este documento no es una factura fiscal ni un comprobante de pago.",
   });
@@ -133,6 +153,7 @@ export type DatosVendedor = {
   cobro?: { fecha: string; moneda: string; importe: number; equivalente_dop: number };
   ajuste?: { tipo: string; importe: number; motivo: string };
   reenvio?: boolean;
+  constancia?: import("./constancia.ts").Constancia | null;
 };
 
 const TITULOS: Record<string, string> = {
@@ -155,6 +176,8 @@ export function genericEmail(d: { titulo?: string; cuerpo?: string }) {
   return { subject: `${titulo} · Tienda Solidaria`, html };
 }
 
+const AVISO_PRIVADO = noticeBand("<b>Aviso solo para ti, colaborador.</b> Incluye tu aporte a MCP930: no lo reenvíes a la persona compradora.");
+
 export function vendorEmail(d: DatosVendedor) {
   if ((d as unknown as { generico?: boolean }).generico) return genericEmail(d as unknown as { titulo?: string; cuerpo?: string });
   const m = d.moneda ?? "DOP";
@@ -164,57 +187,122 @@ export function vendorEmail(d: DatosVendedor) {
   let intro = "";
   let cuerpo = "";
   if (esPedido) {
-    const aporteEtiqueta = d.aporte_tipo === "exigible" ? "Aporte solidario exigible" : "Aporte solidario estimado (exigible cuando esté pagado y entregado)";
+    const exigible = d.aporte_tipo === "exigible";
+    const aporteEtiqueta = exigible ? "Aporte solidario exigible" : "Aporte solidario estimado (exigible cuando esté pagado y entregado)";
+    const aporte = exigible ? d.aporte_exigible ?? 0 : d.aporte ?? 0;
     intro = ({
-      pedido_nuevo: `Tienes un pedido nuevo en la Tienda Solidaria. Todavía NO está pagado: coordina el pago con la persona compradora según tus instrucciones${d.reserva_vence_at ? ` antes del ${formatDateEs(d.reserva_vence_at)}` : ""}.`,
-      pago_registrado: "Se registró el pago de tu operación. Ya puedes coordinar la entrega.",
-      cancelacion: "Tu operación fue cancelada. Los artículos vuelven a estar disponibles.",
-      expiracion: "La reserva venció sin pago. Los artículos vuelven a estar disponibles.",
-      prorroga: `La reserva de tu operación se prorrogó hasta el ${d.prorroga ? formatDateEs(d.prorroga.nueva) : ""}.`,
-      reembolso: `Se registró un reembolso de ${money(d.reembolso?.total ?? 0, m)} en tu operación.`,
+      pedido_nuevo: `Tienes un pedido nuevo en la Tienda Solidaria. Todavía ${B("NO está pagado")}: coordina el pago con la persona compradora según tus instrucciones${d.reserva_vence_at ? ` antes del ${B(formatDateEs(d.reserva_vence_at))}` : ""}.`,
+      pago_registrado: `Se registró el ${B("pago")} de tu operación. Ya puedes ${B("coordinar la entrega")}.`,
+      cancelacion: `Tu operación fue ${B("cancelada")}. Los artículos vuelven a estar disponibles.`,
+      expiracion: `La reserva ${B("venció sin pago")}. Los artículos vuelven a estar disponibles.`,
+      prorroga: `La reserva de tu operación se prorrogó hasta el ${B(d.prorroga ? formatDateEs(d.prorroga.nueva) : "")}.`,
+      reembolso: `Se registró un reembolso de ${B(money(d.reembolso?.total ?? 0, m))} en tu operación. No tienes que hacer nada más.`,
     } as Record<string, string>)[d.evento] ?? "";
-    cuerpo = infoTable([
-      { label: "Pedido", value: d.pedido ?? "" }, { label: "Tu operación", value: d.operacion ?? "" },
-      { label: "Estado", value: `${d.estado ?? ""} · pago ${d.estado_pago ?? ""}` },
-      { label: "Compradora / comprador", value: d.comprador?.nombre ?? "" }, { label: "Teléfono", value: d.comprador?.telefono ?? "" },
-    ]) + tablaVendedor(d.lineas ?? [], m) + infoTable([
-      { label: "Subtotal", value: money(d.subtotal ?? 0, m) },
-      { label: "Descuentos", value: (d.descuento ?? 0) > 0 ? `- ${money(d.descuento ?? 0, m)}` : "" },
-      { label: "ITBIS", value: money(d.itbis ?? 0, m) },
-      { label: "Total de tu operación", value: money(d.total ?? 0, m), accent: true },
-      { label: aporteEtiqueta, value: money(d.aporte_tipo === "exigible" ? d.aporte_exigible ?? 0 : d.aporte ?? 0, m) },
-      ...(d.reembolso ? [{ label: "Efecto en el aporte", value: d.reembolso.efecto_aporte === "credito_a_favor"
-        ? `Crédito a tu favor de ${money(d.reembolso.aporte, m)} en tu próxima liquidación` : `El aporte se reduce en ${money(d.reembolso.aporte, m)}` }] : []),
-    ]);
+    cuerpo = AVISO_PRIVADO
+      + amountHero("Total de tu operación", money(d.total ?? 0, m), `${exigible ? "Aporte solidario exigible" : "Aporte solidario estimado"}: <b style="white-space:nowrap;">${esc(money(aporte, m))}</b>`, true)
+      + infoTable([
+        { label: "Pedido", value: d.pedido ?? "", strong: true }, { label: "Tu operación", value: d.operacion ?? "", strong: true },
+        { label: "Estado", value: `${mayus(d.estado ?? "")} · pago ${(d.estado_pago ?? "").replaceAll("_", " ")}` },
+        { label: "Compradora / comprador", value: d.comprador?.nombre ?? "", strong: true }, { label: "Teléfono", value: d.comprador?.telefono ?? "", strong: true },
+      ])
+      + sectionTitle("Artículos") + tablaVendedor(d.lineas ?? [], m)
+      + infoTable([
+        { label: "Subtotal", value: money(d.subtotal ?? 0, m) },
+        { label: "Descuentos", value: (d.descuento ?? 0) > 0 ? `- ${money(d.descuento ?? 0, m)}` : "" },
+        { label: "ITBIS", value: money(d.itbis ?? 0, m) },
+        { label: "Total de tu operación", value: money(d.total ?? 0, m), accent: true },
+        { label: aporteEtiqueta, value: money(aporte, m), strong: true },
+        ...(d.reembolso ? [{ label: "Efecto en el aporte", strong: true, value: d.reembolso.efecto_aporte === "credito_a_favor"
+          ? `Crédito a tu favor de ${money(d.reembolso.aporte, m)} en tu próxima liquidación` : `El aporte se reduce en ${money(d.reembolso.aporte, m)}` }] : []),
+      ]);
   } else {
     const s = d.saldo;
     const ml = d.moneda ?? "DOP";                                    // RC8-01: moneda de la liquidación
+    const liq = B(d.liquidacion ?? "");
     intro = ({
-      liquidacion_validada: `Tu liquidación ${d.liquidacion} está lista. Entrega el aporte solidario según lo acordado con Mujeres con Propósito.`,
-      aporte_recibido: `Recibimos tu entrega de ${d.cobro ? money(d.cobro.importe, d.cobro.moneda) : ""}. ¡Gracias!`,
-      liquidacion_cerrada: `Tu liquidación ${d.liquidacion} quedó cerrada. ¡Gracias por tu aporte!`,
-      liquidacion_descartada: `Tu liquidación ${d.liquidacion} se ha anulado: no entregues ese importe. Sus operaciones se incluirán en una nueva liquidación.`,
-      ajuste: `Se aprobó un ajuste de ${money(d.ajuste?.importe ?? 0, ml)} en tu liquidación ${d.liquidacion}.`,
+      liquidacion_validada: `Tu liquidación ${liq} está lista. Entrega el aporte solidario según lo acordado con Mujeres con Propósito.`,
+      aporte_recibido: `Recibimos tu entrega de ${B(d.cobro ? money(d.cobro.importe, d.cobro.moneda) : "")}. ¡Gracias!`,
+      liquidacion_cerrada: `Tu liquidación ${liq} quedó ${B("cerrada")}. ¡Gracias por tu aporte! Te adjuntamos la ${B("constancia en PDF")}; también la puedes descargar en Mi Tienda → Aportes y liquidaciones.`,
+      liquidacion_descartada: `Tu liquidación ${liq} se ha anulado: ${B("no entregues ese importe")}. Sus operaciones se incluirán en una nueva liquidación.`,
+      ajuste: `Se aprobó un ajuste de ${B(money(d.ajuste?.importe ?? 0, ml))} en tu liquidación ${liq}.`,
     } as Record<string, string>)[d.evento] ?? "";
-    cuerpo = infoTable([
-      { label: "Liquidación", value: d.liquidacion ?? "" },
-      { label: "Aporte bruto", value: money(d.aporte_bruto ?? 0, ml) },
-      { label: "Créditos a tu favor aplicados", value: (d.ajustes_aplicados ?? 0) > 0 ? `- ${money(d.ajustes_aplicados ?? 0, ml)}` : "" },
-      { label: "Aporte a entregar", value: money(d.aporte_neto ?? 0, ml), accent: true },
-      { label: "Recibido (validado)", value: s ? money(s.validado, ml) : "" },
-      { label: "Ajustes autorizados", value: s && Number(s.regularizado) > 0 ? money(s.regularizado, ml) : "" },
-      { label: "Pendiente", value: s ? money(s.pendiente, ml) : "" },
-      { label: "Exceso recibido (se te devolverá o quedará a tu favor)", value: s && s.exceso > 0 ? money(s.exceso, ml) : "" },
-    ]) + ((d.operaciones ?? []).length ? paragraph("Operaciones incluidas: " + (d.operaciones ?? []).map((o) => `${o.referencia} (${money(o.aporte, ml)})`).join(", ") + ".") : "");
+    const hero = ({
+      liquidacion_validada: ["Aporte a entregar", money(d.aporte_neto ?? 0, ml)],
+      aporte_recibido: ["Recibido", d.cobro ? money(d.cobro.importe, d.cobro.moneda) : money(s?.validado ?? 0, ml)],
+      liquidacion_cerrada: ["Aporte entregado", money(d.aporte_neto ?? 0, ml)],
+      liquidacion_descartada: ["Importe anulado", money(d.aporte_neto ?? 0, ml)],
+      ajuste: ["Ajuste aprobado", money(d.ajuste?.importe ?? 0, ml)],
+    } as Record<string, [string, string]>)[d.evento];
+    const pendiente = s && d.evento !== "liquidacion_descartada" ? `Pendiente: <b style="white-space:nowrap;">${esc(money(s.pendiente, ml))}</b>` : "";
+    const ops = d.operaciones ?? [];
+    cuerpo = (hero ? amountHero(hero[0], hero[1], pendiente, true) : "")
+      + infoTable([
+        { label: "Liquidación", value: d.liquidacion ?? "", strong: true },
+        { label: "Aporte bruto", value: money(d.aporte_bruto ?? 0, ml) },
+        { label: "Créditos a tu favor aplicados", value: (d.ajustes_aplicados ?? 0) > 0 ? `- ${money(d.ajustes_aplicados ?? 0, ml)}` : "" },
+        { label: "Aporte a entregar", value: money(d.aporte_neto ?? 0, ml), accent: true },
+        { label: "Recibido (validado)", value: s ? money(s.validado, ml) : "", strong: true },
+        { label: "Ajustes autorizados", value: s && Number(s.regularizado) > 0 ? money(s.regularizado, ml) : "" },
+        { label: "Pendiente", value: s ? money(s.pendiente, ml) : "", strong: true },
+        { label: "Exceso recibido (se te devolverá o quedará a tu favor)", value: s && s.exceso > 0 ? money(s.exceso, ml) : "" },
+      ])
+      + (ops.length
+        ? sectionTitle("Operaciones incluidas", `${ops.length} ${ops.length === 1 ? "venta" : "ventas"}`)
+          + dataTable([{ label: "Operación" }, { label: "Aporte", align: "right" }],
+            ops.map((o) => [esc(o.referencia), esc(money(o.aporte, ml))]),
+            ["Total", esc(money(ops.reduce((t, o) => t + Number(o.aporte), 0), ml))])
+        : "");
   }
   const html = renderEmail({
     preheader: `${titulo} · ${ref}`,
-    eyebrow: "Tienda Solidaria · Mujeres con Propósito",
+    eyebrow: "Tienda Solidaria · Aviso para el colaborador",
     title: titulo,
-    intro: (d.reenvio ? "(Reenvío) " : "") + intro,
+    introHtml: (d.reenvio ? "(Reenvío) " : "") + intro,
     body: cuerpo,
     actions: [],
     footnote: "Aviso informativo para el colaborador. No es una factura ni un comprobante fiscal. Si tienes dudas, responde a la persona de la tienda que te contactó.",
   });
   return { subject: `${titulo} · ${ref} · Tienda Solidaria`, html };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// 2026-12-13 · Correo «Recibimos tu pago» al COMPRADOR (cuando el equipo confirma el pago de una operación).
+// Instantánea de tienda_notif_pago_comprador: sin aporte, sin enlaces ni tokens.
+export type DatosPagoComprador = {
+  para: "comprador"; evento: "pago_registrado"; pedido: string; operacion: string; nombre?: string | null; moneda?: string;
+  colaborador?: string | null; telefono?: string | null; fecha_pago?: string;
+  lineas?: { articulo: string; talla: string; color: string; cantidad: number; total: number }[];
+  subtotal?: number; descuento?: number; itbis?: number; total?: number; pendientes?: number;
+};
+
+export function buyerPaymentEmail(d: DatosPagoComprador) {
+  const m = d.moneda ?? "DOP";
+  const quien = d.colaborador || "el colaborador";
+  const pend = Number(d.pendientes ?? 0);
+  const html = renderEmail({
+    preheader: `Confirmamos el pago de tu orden ${d.pedido}`,
+    eyebrow: "Tienda Solidaria",
+    title: "¡Recibimos tu pago!",
+    introHtml: `${d.nombre ? `Hola ${B(d.nombre)}, ` : ""}confirmamos el pago de tu compra a ${B(quien)} de la orden ${B(d.pedido)}.`,
+    body: amountHero("Pago confirmado", money(d.total ?? 0, m), d.fecha_pago ? `el <b>${esc(formatDateEs(d.fecha_pago))}</b>` : "", true)
+      + (pend > 0 ? noticeBand(`Tu orden tiene <b>${pend} ${pend === 1 ? "pago pendiente" : "pagos pendientes"}</b> con ${pend === 1 ? "otro colaborador" : "otros colaboradores"}: te avisaremos cuando se confirme${pend === 1 ? "" : "n"}.`) : "")
+      + sectionTitle("Qué sigue")
+      + pasos([
+        `${B(quien)} te contactará para coordinar la ${B("entrega")} de tus artículos.`,
+        d.telefono ? `Si tienes dudas, escríbele o llámale al ${B(d.telefono)}.` : `Si tienes dudas, responde a la persona que te atendió.`,
+      ])
+      + sectionTitle(quien, `Referencia ${d.operacion}`)
+      + tablaLineas((d.lineas ?? []).map((l) => ({ nombre: l.articulo, sku: "", talla: l.talla, color: l.color, cantidad: l.cantidad,
+        precio_unitario: 0, descuento: 0, itbis: 0, total: l.total })), m)
+      + infoTable([
+        { label: "Subtotal", value: money(d.subtotal ?? 0, m) },
+        { label: "Descuentos", value: (d.descuento ?? 0) > 0 ? `- ${money(d.descuento ?? 0, m)}` : "" },
+        { label: "ITBIS", value: money(d.itbis ?? 0, m) },
+        { label: "Total pagado", value: money(d.total ?? 0, m), accent: true },
+      ])
+      + paragraph("<b>¡Muchas gracias por tu compra!</b> Recuerda que cada compra es también un apoyo a la comunidad."),
+    actions: [],
+    footnote: "Este correo confirma tu pago. No es una factura fiscal.",
+  });
+  return { subject: `Recibimos tu pago · ${d.pedido} · Mujeres con Propósito`, html };
 }

@@ -63,15 +63,15 @@ export async function readLastOrder(): Promise<{ numero: string; token: string }
 
 let compartiendoPdf = false;
 /**
- * Genera el PDF en el teléfono y abre la hoja de compartir/guardar.
+ * Genera un PDF en el teléfono a partir de HTML y abre la hoja de compartir (Mail, WhatsApp, Imprimir, Archivos…).
  * Cada llamada usa su propia carpeta: antes, un segundo toque borraba el archivo que la primera iba a compartir
  * («You don't have access to the provided file»). Mientras una está en curso, los toques repetidos se ignoran.
  */
-export async function shareOrderPdf(o: OrdenPdf, config: TiendaConfigPublica | null, interno = false) {
+export async function compartirPdf(html: string, nombre: string, titulo: string, tam: { width: number; height: number } = { width: 612, height: 792 }) {
   if (compartiendoPdf) return;
   compartiendoPdf = true;
   try {
-    const { uri: temporal } = await Print.printToFileAsync({ html: orderHtml(o, config, interno), width: 612, height: 792 });
+    const { uri: temporal } = await Print.printToFileAsync({ html, ...tam });
     if (!temporal || !new File(temporal).exists) throw new Error('No se pudo generar el PDF. Inténtalo de nuevo.');
     if (!(await Sharing.isAvailableAsync())) throw new Error('Este dispositivo no permite compartir archivos.');
     // Nombre legible para quien lo recibe («Pedido-MCP-2026-000021.pdf»); si no se puede renombrar, se comparte el temporal.
@@ -81,12 +81,21 @@ export async function shareOrderPdf(o: OrdenPdf, config: TiendaConfigPublica | n
       if (raiz.exists) raiz.delete();   // PDF de veces anteriores (la hoja de compartir ya se cerró: la llamada anterior terminó)
       const carpeta = new Directory(raiz, String(Date.now()));
       carpeta.create({ intermediates: true, idempotent: true });
-      const destino = new File(carpeta, `Pedido-${o.numero.replace(/[^\w.-]+/g, '-')}.pdf`);
+      const destino = new File(carpeta, `${nombre.replace(/[^\w.-]+/g, '-')}.pdf`);
       new File(temporal).copy(destino);
       if (destino.exists) uri = destino.uri;
     } catch { /* se comparte el archivo temporal */ }
-    await Sharing.shareAsync(uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: `Orden ${o.numero}` });
+    await Sharing.shareAsync(uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: titulo });
   } finally {
     compartiendoPdf = false;
   }
+}
+
+export async function shareOrderPdf(o: OrdenPdf, config: TiendaConfigPublica | null, interno = false) {
+  await compartirPdf(orderHtml(o, config, interno), `Pedido-${o.numero}`, `Orden ${o.numero}`);
+}
+
+/** Imprime directamente (AirPrint) un HTML. */
+export async function imprimirHtml(html: string) {
+  await Print.printAsync({ html });
 }

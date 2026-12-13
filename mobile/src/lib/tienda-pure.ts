@@ -1,3 +1,4 @@
+import { pieLogoHtml } from './logo-pdf.ts';
 import type { TiendaArticulo, TiendaConfigPublica, TiendaOperacionPublica, TiendaOrdenPublica } from './api';
 
 // Funciones puras de la tienda (sin React Native): se prueban con `node --test` y se reutilizan en la app.
@@ -141,6 +142,7 @@ table.lin .r,.r{text-align:right} table.lin .c,.c{text-align:center}
 .tot{width:52%;margin-left:auto;background:#f8f5f2;border-radius:8px;padding:9px 12px} .tot div{display:flex;justify-content:space-between;padding:2px 0;font-variant-numeric:tabular-nums}
 .tot .rem{color:#a64b43}
 .big{font-size:13px;font-weight:700;color:#a64b43;border-top:1px solid #e6d6d2;margin-top:4px;padding-top:6px!important}
+.gracias{margin-top:18px;text-align:center;color:#3f2623;font-size:11px;line-height:1.5;page-break-inside:avoid} .gracias b{display:block;font-family:Georgia,serif;font-size:15px;color:#a64b43;margin-bottom:2px}
 .obs{margin-top:14px} .foot{margin-top:22px;border-top:1px solid #efe3e0;padding-top:8px;color:#7a605d;font-size:8.5px}
 </style></head><body>
 <div class="top"><div><h1>Mujeres con Propósito</h1><div class="sub">Tienda Solidaria</div></div><div class="doc"><h2>Orden de compra</h2><div class="numero">Número: ${esc(o.numero)}</div><div class="fecha">Fecha: ${esc(fecha)}</div></div></div>
@@ -150,6 +152,8 @@ ${cuerpo}
 <div class="pie">${resumen}<div class="tot"><div><span>Subtotal</span><span>${m(o.subtotal)}</span></div>${Number(o.descuento_total) > 0 ? `<div><span>Descuentos</span><span>- ${m(o.descuento_total)}</span></div>` : ''}<div><span>ITBIS</span><span>${m(o.itbis_total)}</span></div>${reemb.lista.length ? `<div><span>Total del pedido</span><span>${m(o.total)}</span></div>${reemb.lista.map((r) => `<div class="rem"><span>Reembolsado · ${esc(fechaCorta(r.fecha))}</span><span>- ${m(r.total)}</span></div>`).join('')}<div class="big"><span>Total final</span><span>${m(reemb.final)}</span></div>` : `<div class="big"><span>Total a pagar</span><span>${m(o.total)}</span></div>`}${interno && o.aporte_total !== undefined ? `<div><span>Aporte a la comunidad${reemb.aporteReembolsado > 0 ? ' (tras reembolsos)' : ''}</span><span>${m(Number(o.aporte_total) - reemb.aporteReembolsado)}</span></div>` : ''}</div></div>
 ${o.observaciones ? `<div class="obs caja"><div class="eti">Observaciones</div>${esc(o.observaciones)}</div>` : ''}
 <div class="foot"><b style="color:#a64b43">Este documento no constituye una factura fiscal ni un comprobante de pago.</b><br>${varios ? 'Cada colaborador coordinará contigo el pago y la entrega de su parte por separado.' : 'Nuestro equipo se pondrá en contacto contigo para coordinar el pago y la entrega.'}<br>Contacto: ${contacto}</div>
+<div class="gracias"><b>¡Muchas gracias por tu compra!</b>Recuerda que cada compra es también un apoyo a la comunidad.</div>
+${pieLogoHtml(46)}
 </body></html>`;
 }
 
