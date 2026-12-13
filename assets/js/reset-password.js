@@ -119,9 +119,11 @@ savePasswordBtn?.addEventListener("click", async function () {
     try {
       const inv = await resetClient.rpc("tienda_colab_mi_invitacion");
       colaborador = Boolean(!inv.error && inv.data);
+      // Solo quien tiene una tienda de colaborador vinculada. No basta el permiso «store_portal.access»: el superadministrador
+      // también lo tiene y acabaría en Mi Tienda con «Sin acceso».
       if (!colaborador) {
-        const p = await resetClient.rpc("has_admin_module_permission", { p_module: "store_portal", p_action: "access" });
-        colaborador = !p.error && p.data === true;
+        const p = await resetClient.rpc("tienda_portal_perfil");
+        colaborador = !p.error && Boolean(p.data);
       }
     } catch (_) { colaborador = false; }
     await resetClient.auth.signOut({ scope: "local" }).catch(() => {});

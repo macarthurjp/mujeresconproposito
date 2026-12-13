@@ -59,7 +59,7 @@ export function Selector({ value, options, placeholder, title, onChange, disable
     <>
       <Pressable accessibilityRole="button" accessibilityLabel={`${accessibilityLabel ?? title}: ${sel ? sel.label : 'sin seleccionar'}`} accessibilityState={{ disabled: !!disabled }} accessibilityHint="Abre la lista de opciones"
         disabled={disabled} onPress={() => { tapFeedback(); setOpen(true); }} style={({ pressed }) => [t.input, t.select, compact && t.compact, !!error && t.inputErr, disabled && t.inputRo, pressed && { opacity: 0.7 }]}>
-        <Text style={[t.selText, !sel && { color: '#a99a97' }]} numberOfLines={1}>{sel ? [compact ? sel.leading : sel.leading, compact ? sel.sub ?? sel.label : sel.label].filter(Boolean).join('  ') : (placeholder ?? 'Seleccionar')}</Text>
+        <Text style={[t.selText, compact && t.selTextCompact, !sel && { color: '#a99a97' }]} numberOfLines={1}>{sel ? [compact ? sel.leading : sel.leading, compact ? sel.sub ?? sel.label : sel.label].filter(Boolean).join('  ') : (placeholder ?? 'Seleccionar')}</Text>
         {!disabled ? <Ionicons name="chevron-down" size={16} color={C.muted} /> : null}
       </Pressable>
       {open ? <SheetModal visible onRequestClose={cerrar}>
@@ -91,7 +91,8 @@ export function Telefono({ pais: cc, numero, onChange, error, accessibilityLabel
   const p = pais(cc);
   return (
     <View style={{ flexDirection: 'row', gap: 8 }}>
-      <View style={{ width: 112 }}><Selector compact disabled={disabled} value={p?.code ?? 'DO'} options={opciones} title="Prefijo del país" accessibilityLabel="Prefijo telefónico" onChange={(v) => onChange({ pais: v, numero: formatearMientras(numero, v) })} /></View>
+      {/* El prefijo se ajusta a su contenido (+1, +352, +1 868) y a la letra grande de iOS: nunca «+3…». */}
+      <View style={{ minWidth: 112, flexShrink: 0 }}><Selector compact disabled={disabled} value={p?.code ?? 'DO'} options={opciones} title="Prefijo del país" accessibilityLabel="Prefijo telefónico" onChange={(v) => onChange({ pais: v, numero: formatearMientras(numero, v) })} /></View>
       <View style={{ flex: 1 }}><Entrada editable={!disabled} value={numero} error={error} onChangeText={(v) => onChange({ pais: cc, numero: formatearMientras(v, cc, numero) })} keyboardType="phone-pad" inputMode="tel" autoComplete="tel" textContentType="telephoneNumber" maxLength={24} accessibilityLabel={accessibilityLabel ?? 'Número de teléfono'} placeholder="Número" /></View>
     </View>
   );
@@ -151,7 +152,8 @@ export const t = StyleSheet.create({
   inputErr: { borderColor: '#b3261e' },
   inputRo: { backgroundColor: '#f7f6f5', borderColor: 'transparent', color: C.ink },
   select: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  compact: { paddingHorizontal: 10 },
+  compact: { paddingHorizontal: 12 },
+  selTextCompact: { flex: 0, flexShrink: 0 },
   selText: { flex: 1, fontFamily: sans, fontSize: 16, color: C.ink },
   affix: { minHeight: 48, borderRadius: 12, backgroundColor: '#fff', flexDirection: 'row', alignItems: 'center', borderWidth: StyleSheet.hairlineWidth * 2, borderColor: 'rgba(42,29,27,0.18)', paddingHorizontal: 14, gap: 6 },
   affixInput: { flex: 1, fontFamily: sans, fontSize: 16, color: C.ink, textAlign: 'right', paddingVertical: 10, fontVariant: ['tabular-nums'] },
