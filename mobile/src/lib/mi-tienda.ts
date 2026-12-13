@@ -5,7 +5,7 @@ import type { OrdenPdf } from './tienda-pure.ts';
 
 export type EstadoArticulo = 'borrador' | 'pendiente' | 'rechazado' | 'publicado' | 'publicado_cambios' | 'retirado' | 'agotado' | 'desactivado';
 export type ArticuloPortal = {
-  id: string; sku: string; nombre: string; descripcion: string; categoria_id: string; precio: number; descuento_pct: number; descuento_desde?: string | null; descuento_hasta?: string | null; descuento_vigente?: number; descuento_origen?: 'articulo' | 'categoria' | null;
+  id: string; sku: string; nombre: string; descripcion: string; categoria_id: string; precio: number; descuento_pct: number; descuento_desde?: string | null; descuento_hasta?: string | null; descuento_vigente?: number; descuento_origen?: 'articulo' | 'categoria' | 'colaborador' | null;
   categoria_descuento?: { nombre: string; pct: number; desde: string | null; hasta: string | null; vigente: number } | null; itbis_pct: number; aporte_pct: number | null;
   usa_variantes: boolean; estado: string; estado_visible: EstadoArticulo; revision_estado: string; revision_motivo: string | null; contenido_pendiente: Record<string, unknown> | null;
   aprobado_at: string | null; variantes: { id: string; talla: string; color: string; cantidad: number; reservada: number }[]; imagenes: { id: string; url: string; orden: number; principal: boolean }[];
@@ -165,4 +165,20 @@ export function operacionDeAviso<T extends { referencia: string; pedido: string 
   for (const c of codigos) { const x = ops.find((o) => o.referencia === c); if (x) return x; }
   for (const c of codigos) { const x = ops.find((o) => o.pedido === c); if (x) return x; }
   return null;
+}
+
+// ---------- Promociones del colaborador (todas sus artículos o los de una categoría; se aplica el mayor) ----------
+export type PromocionPortal = { id: string; categoria_id: string | null; categoria: string | null; descuento_pct: number; descuento_desde: string | null; descuento_hasta: string | null; vigente: number; articulos: number };
+/** Promociones propias que alcanzan a un artículo de esa categoría. */
+export const promosDelArticulo = (promos: PromocionPortal[], categoriaId: string) => promos.filter((p) => !p.categoria_id || p.categoria_id === categoriaId);
+export const tituloPromo = (p: Pick<PromocionPortal, 'categoria'>, de: 'tu' | 'colaborador' = 'tu') =>
+  p.categoria ? `${de === 'tu' ? 'Tu promoción' : 'La promoción del colaborador'} en «${p.categoria}»` : `${de === 'tu' ? 'Tu promoción' : 'La promoción del colaborador'} para todos ${de === 'tu' ? 'tus' : 'sus'} artículos`;
+/** Errores del formulario de promoción, o {} si es válido. `usados`: alcances que ya tienen promoción (null = todos). */
+export function validarPromocion(f: { categoria_id: string | null; pct: string; desde: string; hasta: string }, usados: (string | null)[]) {
+  const e: { pct?: string; hasta?: string; alcance?: string } = {};
+  const p = num(f.pct);
+  if (!(p > 0 && p <= 100) || Math.round(p * 100) !== p * 100) e.pct = 'Escribe un descuento mayor que 0 % y hasta 100 %, con hasta 2 decimales.';
+  if (f.desde && f.hasta && f.hasta < f.desde) e.hasta = 'La fecha de fin no puede ser anterior a la de inicio.';
+  if (usados.includes(f.categoria_id)) e.alcance = f.categoria_id ? 'Ya tienes una promoción en esa categoría: cámbiala en lugar de crear otra.' : 'Ya tienes una promoción para todos tus artículos: cámbiala en lugar de crear otra.';
+  return e;
 }

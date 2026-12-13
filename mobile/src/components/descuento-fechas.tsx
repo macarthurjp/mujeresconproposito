@@ -15,13 +15,18 @@ const aFecha = (v: string) => { const [y, m, d] = v.split('-').map(Number); retu
  */
 export type PromoCategoria = { nombre: string; descuento_pct: number; descuento_desde: string | null; descuento_hasta: string | null };
 
-export function DescuentoFechas({ pct, desde, hasta, onChange, readOnly, categoria }: {
+export type OtraPromo = { titulo: string; descuento_pct: number; descuento_desde: string | null; descuento_hasta: string | null };
+
+export function DescuentoFechas({ pct, desde, hasta, onChange, readOnly, categoria, otras }: {
   pct: number; desde: string; hasta: string; onChange: (campo: 'descuento_desde' | 'descuento_hasta', valor: string) => void; readOnly?: boolean;
   /** Promoción de la categoría del artículo (si tiene): se informa y se aplica el mayor de los dos. */
   categoria?: PromoCategoria | null;
+  /** Otras promociones que alcanzan al artículo (p. ej. las del colaborador). */
+  otras?: OtraPromo[];
 }) {
   const hoy = hoyTienda();
-  const notaCat = <NotaCategoria categoria={categoria} pct={pct} hoy={hoy} />;
+  const lista: OtraPromo[] = [...(otras ?? []), ...(categoria ? [{ titulo: `La categoría «${categoria.nombre}»`, descuento_pct: categoria.descuento_pct, descuento_desde: categoria.descuento_desde, descuento_hasta: categoria.descuento_hasta }] : [])];
+  const notaCat = <NotasPromo promos={lista} pct={pct} desde={desde} hasta={hasta} hoy={hoy} />;
   if (!(pct > 0)) return notaCat;
   const estado = estadoDescuento(pct, desde, hasta, hoy);
   const error = errorFechasDescuento(desde, hasta);
@@ -48,15 +53,18 @@ export function DescuentoFechas({ pct, desde, hasta, onChange, readOnly, categor
   );
 }
 
-function NotaCategoria({ categoria, pct, hoy }: { categoria?: PromoCategoria | null; pct: number; hoy: string }) {
-  if (!categoria || !(Number(categoria.descuento_pct) > 0)) return null;
-  const c = categoria; const cp = Number(c.descuento_pct);
-  const e = estadoDescuento(cp, c.descuento_desde, c.descuento_hasta, hoy);
-  if (e === 'vencido') return null;
-  const v = textoVigencia(c.descuento_desde, c.descuento_hasta, hoy).toLowerCase();
-  const cuando = e === 'programado' ? `programada, ${v}` : v || 'sin fecha de fin';
-  const efecto = !(pct > 0) ? 'Este artículo la recibe.' : cp > pct ? `Es mayor que la del artículo: se aplica el ${cp} % de la categoría.` : `Se mantiene el ${pct} % del artículo (el mayor); nunca se suman.`;
-  return <View style={[s.nota, { backgroundColor: '#f3f7fd' }]}><Ionicons name="pricetag-outline" size={16} color="#2b5fab" /><Text style={[s.notaText, { color: '#2b5fab' }]}>{`La categoría «${c.nombre}» tiene una promoción de −${cp} % (${cuando}). ${efecto}`}</Text></View>;
+function NotasPromo({ promos, pct, desde, hasta, hoy }: { promos: OtraPromo[]; pct: number; desde: string; hasta: string; hoy: string }) {
+  const visibles = promos.filter((p) => Number(p.descuento_pct) > 0 && estadoDescuento(p.descuento_pct, p.descuento_desde, p.descuento_hasta, hoy) !== 'vencido');
+  if (!visibles.length) return null;
+  const propio = estadoDescuento(pct, desde, hasta, hoy) === 'vigente' ? pct : 0;
+  const activas = visibles.filter((p) => estadoDescuento(p.descuento_pct, p.descuento_desde, p.descuento_hasta, hoy) === 'vigente');
+  const mejor = activas.reduce<OtraPromo | null>((m, p) => (!m || Number(p.descuento_pct) > Number(m.descuento_pct) ? p : m), null);
+  const efecto = !mejor ? '' : Number(mejor.descuento_pct) > propio ? ` Hoy se aplica el ${Number(mejor.descuento_pct)} % (el mayor).` : propio > 0 ? ` Hoy se mantiene el ${propio} % del artículo (el mayor); nunca se suman.` : '';
+  const lineas = visibles.map((p) => {
+    const e = estadoDescuento(p.descuento_pct, p.descuento_desde, p.descuento_hasta, hoy); const v = textoVigencia(p.descuento_desde, p.descuento_hasta, hoy).toLowerCase();
+    return `${p.titulo} tiene una promoción de −${Number(p.descuento_pct)} % (${e === 'programado' ? `programada, ${v}` : v || 'sin fecha de fin'}).`;
+  });
+  return <View style={[s.nota, { backgroundColor: '#f3f7fd' }]}><Ionicons name="pricetag-outline" size={16} color="#2b5fab" /><Text style={[s.notaText, { color: '#2b5fab' }]}>{lineas.join(' ') + efecto}</Text></View>;
 }
 
 const s = StyleSheet.create({

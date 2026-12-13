@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { DescuentoFechas } from '@/components/descuento-fechas';
+import { tituloPromo } from '@/lib/mi-tienda';
 import { Campo as CampoF, EntradaConUnidad, Fichas, Segmentado, Selector } from '@/components/tienda-form';
 import { Button } from '@/components/ui';
 import { C, sans } from '@/constants/theme';
@@ -65,6 +66,15 @@ export default function TiendaArticulo() {
   const [progreso, setProgreso] = useState('');
   const imgsRef = useRef(imgs);
   useEffect(() => { imgsRef.current = imgs; }, [imgs]);
+  // Promociones que el colaborador del artículo definió en su portal (solo lectura aquí): se informan en el precio.
+  const [promosCol, setPromosCol] = useState<{ categoria_id: string | null; descuento_pct: number; descuento_desde: string | null; descuento_hasta: string | null }[]>([]);
+  useEffect(() => {
+    let vivo = true;
+    if (!f.vendedor_id) { const t0 = setTimeout(() => { if (vivo) setPromosCol([]); }, 0); return () => { vivo = false; clearTimeout(t0); }; }
+    void supabase.from('tienda_promociones_colaborador').select('categoria_id,descuento_pct,descuento_desde,descuento_hasta').eq('vendedor_id', f.vendedor_id)
+      .then((r) => { if (vivo) setPromosCol((r.data as typeof promosCol | null) ?? []); });
+    return () => { vivo = false; };
+  }, [f.vendedor_id]);
 
   // Carga de categorías y, si se edita, del artículo.
   useEffect(() => {
@@ -193,7 +203,7 @@ export default function TiendaArticulo() {
                 <View style={{ flex: 1.3 }}><CampoF label="Precio sin ITBIS" required><EntradaConUnidad prefijo="RD$" value={f.precio} onChangeText={(v) => set('precio', v)} editable={!ro} accessibilityLabel="Precio unitario sin ITBIS" /></CampoF></View>
                 <View style={{ flex: 1 }}><CampoF label="Descuento"><EntradaConUnidad unidad="%" value={f.descuento_pct} onChangeText={(v) => set('descuento_pct', v)} editable={!ro} accessibilityLabel="Descuento en porcentaje" /></CampoF></View>
               </View>
-              <DescuentoFechas pct={Number(String(f.descuento_pct).replace(',', '.')) || 0} desde={f.descuento_desde ?? ''} hasta={f.descuento_hasta ?? ''} readOnly={ro} categoria={(() => { const c = cats.find((x) => x.id === f.categoria_id); return c ? { nombre: c.nombre, descuento_pct: Number(c.descuento_pct ?? 0), descuento_desde: c.descuento_desde ?? null, descuento_hasta: c.descuento_hasta ?? null } : null; })()} onChange={(k, v) => set(k, v)} />
+              <DescuentoFechas pct={Number(String(f.descuento_pct).replace(',', '.')) || 0} desde={f.descuento_desde ?? ''} hasta={f.descuento_hasta ?? ''} readOnly={ro} otras={promosCol.filter((x) => !x.categoria_id || x.categoria_id === f.categoria_id).map((x) => ({ titulo: tituloPromo({ categoria: x.categoria_id ? cats.find((c) => c.id === x.categoria_id)?.nombre ?? 'su categoría' : null }, 'colaborador'), descuento_pct: x.descuento_pct, descuento_desde: x.descuento_desde, descuento_hasta: x.descuento_hasta }))} categoria={(() => { const c = cats.find((x) => x.id === f.categoria_id); return c ? { nombre: c.nombre, descuento_pct: Number(c.descuento_pct ?? 0), descuento_desde: c.descuento_desde ?? null, descuento_hasta: c.descuento_hasta ?? null } : null; })()} onChange={(k, v) => set(k, v)} />
               <View style={s.row2}>
                 <View style={{ flex: 1 }}><CampoF label="ITBIS"><EntradaConUnidad unidad="%" value={f.itbis_pct} onChangeText={(v) => set('itbis_pct', v)} editable={!ro} accessibilityLabel="ITBIS en porcentaje" /></CampoF></View>
                 <View style={{ flex: 1 }}><CampoF label="Aporte solidario" required={puedeAcuerdo}>

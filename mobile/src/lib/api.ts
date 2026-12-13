@@ -75,7 +75,7 @@ async function submitContact(payload: { nombre: string; email: string; mensaje: 
 export type TiendaConfigPublica = { activa: boolean; moneda: string; simbolo: string; contacto_email?: string | null; contacto_telefono?: string | null; mensaje_confirmacion: string; reserva_horas?: number; categorias: { id: string; nombre: string }[] };
 export type TiendaVariante = { id: string; talla: string; color: string; disponible: number };
 export type TiendaVendedorPublico = { id: string; codigo: string; nombre: string };
-export type TiendaArticulo = { id: string; nombre: string; descripcion: string; categoria_id: string | null; precio: number; descuento_pct: number; descuento_hasta?: string | null; descuento_origen?: 'articulo' | 'categoria' | null; itbis_pct: number; agotado: boolean; usa_variantes: boolean; imagenes: { url: string; principal: boolean }[]; variantes: TiendaVariante[]; vendedor?: TiendaVendedorPublico | null };
+export type TiendaArticulo = { id: string; nombre: string; descripcion: string; categoria_id: string | null; precio: number; descuento_pct: number; descuento_hasta?: string | null; descuento_origen?: 'articulo' | 'categoria' | 'colaborador' | null; itbis_pct: number; agotado: boolean; usa_variantes: boolean; imagenes: { url: string; principal: boolean }[]; variantes: TiendaVariante[]; vendedor?: TiendaVendedorPublico | null };
 /** RC6 (DR-47): una operación por colaborador; lo que ve el comprador (nunca el aporte). */
 export type TiendaOperacionPublica = { referencia: string; vendedor: string | null; telefono?: string | null; instrucciones_pago?: string | null; estado?: string; estado_pago?: string; subtotal?: number; descuento?: number; itbis?: number; total: number };
 export type TiendaOrdenPublica = {

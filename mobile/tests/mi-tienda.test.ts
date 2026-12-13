@@ -144,3 +144,18 @@ test('Mi Tienda: fechas del descuento (validación y datos)', () => {
   const z = datosArticulo({ ...base, descuento_pct: '0', descuento_desde: '2026-12-10', descuento_hasta: '2026-12-31' });
   assert.equal(z.descuento_desde, null); assert.equal(z.descuento_hasta, null);
 });
+
+import { promosDelArticulo, tituloPromo, validarPromocion, type PromocionPortal } from '../src/lib/mi-tienda.ts';
+test('promociones del colaborador: alcance, títulos y validación', () => {
+  const pr = (o: Partial<PromocionPortal>): PromocionPortal => ({ id: 'p', categoria_id: null, categoria: null, descuento_pct: 10, descuento_desde: null, descuento_hasta: null, vigente: 10, articulos: 3, ...o });
+  const todas = pr({ id: 'a' }); const hogar = pr({ id: 'b', categoria_id: 'h', categoria: 'Hogar' });
+  assert.deepEqual(promosDelArticulo([todas, hogar], 'h').map((p) => p.id), ['a', 'b']);
+  assert.deepEqual(promosDelArticulo([todas, hogar], 'x').map((p) => p.id), ['a']);
+  assert.equal(tituloPromo(hogar), 'Tu promoción en «Hogar»');
+  assert.equal(tituloPromo(todas, 'colaborador'), 'La promoción del colaborador para todos sus artículos');
+  assert.deepEqual(validarPromocion({ categoria_id: null, pct: '15', desde: '', hasta: '' }, []), {});
+  assert.ok(validarPromocion({ categoria_id: null, pct: '0', desde: '', hasta: '' }, []).pct);
+  assert.ok(validarPromocion({ categoria_id: null, pct: '12.345', desde: '', hasta: '' }, []).pct);
+  assert.ok(validarPromocion({ categoria_id: 'h', pct: '10', desde: '2026-12-20', hasta: '2026-12-10' }, []).hasta);
+  assert.ok(validarPromocion({ categoria_id: 'h', pct: '10', desde: '', hasta: '' }, ['h']).alcance);
+});

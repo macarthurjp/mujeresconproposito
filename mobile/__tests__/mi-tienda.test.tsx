@@ -87,3 +87,20 @@ test('colaborador activo: resumen propio, acuerdo de solo lectura y avisos', asy
   expect(screen.getByText('Artículo aprobado · Bolso')).toBeTruthy();
   expect(screen.getByText('Mis artículos')).toBeTruthy();
 });
+
+// ---------- Mis promociones ----------
+import { MisPromociones } from '../src/components/promociones-colaborador';
+jest.mock('react-native-safe-area-context', () => jest.requireActual('react-native-safe-area-context/jest/mock').default);
+
+test('mis promociones: crea una para todos los artículos y no deja duplicar el alcance', async () => {
+  mockCalls.length = 0;
+  const onChanged = jest.fn();
+  const existente = { id: 'p1', categoria_id: 'h', categoria: 'Hogar', descuento_pct: 25, descuento_desde: null, descuento_hasta: null, vigente: 25, articulos: 4 };
+  render(<MisPromociones promos={[existente]} cats={[{ id: 'h', nombre: 'Hogar', activa: true }]} categoriasConArticulos={['h']} onChanged={onChanged} />);
+  expect(screen.getByText('«Hogar»')).toBeTruthy();
+  fireEvent.press(screen.getByText('Nueva promoción'));
+  fireEvent.changeText(await screen.findByLabelText('Descuento de la promoción en porcentaje'), '15');
+  await act(async () => { fireEvent.press(screen.getByText('Guardar')); });
+  expect(mockCalls).toEqual(['tienda_portal_promocion_guardar {"p_id":null,"p_categoria":null,"p_pct":15,"p_desde":null,"p_hasta":null}']);
+  expect(onChanged).toHaveBeenCalled();
+});
