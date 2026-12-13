@@ -15,7 +15,7 @@ import { abrirWhatsapp, Avisos, Categorias, Finanzas, Vendedores, useReembolsoMo
 import { Segmentado } from '@/components/tienda-form';
 import { formatoTelefono, pct } from '@/lib/tienda-form';
 import { whatsappVendedor } from '@/lib/tienda-gestion';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import type { TiendaConfigPublica, TiendaOrdenPublica } from '@/lib/api';
 import { sinCortes } from '@/lib/avisos-tienda';
 import { Ionicons } from '@expo/vector-icons';
@@ -85,7 +85,8 @@ export default function TiendaAdmin() {
     can('store_articles', 'view') && 'articulos', (can('store_vendors', 'view') || can('store_vendors', 'manage')) && 'vendedores',
     can('store_settings', 'params') && 'categorias', (can('store_orders', 'view') || can('store_finance', 'view')) && 'avisos',
   ].filter(Boolean) as Tab[], [can]);
-  const [tab, setTab] = useState<Tab>('ordenes');
+  const { tab: tabInicial } = useLocalSearchParams<{ tab?: string }>();   // p. ej. «Ver ficha» desde Roles abre Colaboradores
+  const [tab, setTab] = useState<Tab>(() => (tabInicial && tabInicial in TAB_LABEL ? tabInicial as Tab : 'ordenes'));
   const [vistaAportes, setVistaAportes] = useState<'resumen' | 'liquidaciones' | 'saldos'>('resumen');
   const [cfg, setCfg] = useState<Cfg | null>(null);
   const [busy, setBusy] = useState(false);

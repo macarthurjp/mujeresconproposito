@@ -15,6 +15,10 @@ import { useAdmin } from '@/lib/use-admin';
 import { SheetHeader } from '@/components/sheet-header';
 import { SheetModal } from '@/components/sheet-modal';
 import { usePullToRefresh } from '@/components/pull-refresh';
+import { supabase } from '@/lib/supabase';
+
+// Rol fijo del portal de colaboradores: lo asigna la invitación; no se elige aquí.
+const COLAB_ROLE = '00000000-0000-4000-8000-00000000c01a';
 
 type Assignment = { user_id: string; role_id: string; assigned_at: string };
 
@@ -81,6 +85,8 @@ export default function AdminRoles() {
   const [assignments, setAssignments] = useState<Assignment[]>([]);
   const [users, setUsers] = useState<ManagedUser[]>([]);
   const [loaded, setLoaded] = useState(false);
+  // Cuentas vinculadas a una ficha de colaborador: su único rol es el del portal (lo impone también el servidor).
+  const [vinculos, setVinculos] = useState<Record<string, { vendedor_id: string; nombre: string; codigo: string | null }>>({});
   const [busy, setBusy] = useState(false);
 
   // Step 1: pick people.
@@ -100,7 +106,10 @@ export default function AdminRoles() {
 
   const refresh = useCallback(async () => {
     const [r, p, a, u] = await Promise.all([listAdminRoles(), listAllAdminRolePermissions(), listAdminRoleAssignments(), listUsers()]);
-    setRoles(r); setRolePerms(p); setAssignments(a as Assignment[]); setUsers(u); setLoaded(true);
+    setRoles(r); setRolePerms(p); setAssignments(a as Assignment[]); setUsers(u);
+    const v = await supabase.rpc('tienda_admin_vinculos_usuarios');
+    setVinculos(Object.fromEntries(((v.data as { user_id: string; vendedor_id: string; nombre: string; codigo: string | null }[] | null) ?? []).map((x) => [x.user_id, x])));
+    setLoaded(true);
   }, []);
   const pull = usePullToRefresh(refresh);
   useEffect(() => {
@@ -120,7 +129,15 @@ export default function AdminRoles() {
     return assignable.filter((u) => `${u.nombre} ${u.email}`.toLocaleLowerCase('es').includes(q)).slice(0, 8);
   }, [assignable, query]);
   const pickedUsers = picked.map((id) => users.find((u) => u.userId === id)).filter((u): u is ManagedUser => Boolean(u));
+  const esColab = useCallback((userId: string) => Boolean(vinculos[userId]) || assignments.some((a) => a.user_id === userId && a.role_id === COLAB_ROLE), [vinculos, assignments]);
   const withRole = assignable.filter((u) => roleOf(u.userId)).sort((a, b) => (roleOf(a.userId)?.name ?? '').localeCompare(roleOf(b.userId)?.name ?? '', 'es') || a.email.localeCompare(b.email));
+
+  const equipo = withRole.filter((u) => !esColab(u.userId));
+  const tiendas = useMemo(() => {
+    const g: Record<string, { v: (typeof vinculos)[string] | undefined; personas: ManagedUser[] }> = {};
+    withRole.filter((u) => esColab(u.userId)).forEach((u) => { const v = vinculos[u.userId]; (g[v?.vendedor_id ?? 'sin-ficha'] ??= { v, personas: [] }).personas.push(u); });
+    return Object.values(g).sort((a, b) => (a.v?.nombre ?? '~').localeCompare(b.v?.nombre ?? '~', 'es'));
+  }, [withRole, esColab, vinculos]);
 
   const run = async (task: () => Promise<unknown>) => {
     setBusy(true);
@@ -229,6 +246,16 @@ export default function AdminRoles() {
           {query.trim().length >= 3 && !results.length ? <Text style={s.hint}>No hay cuentas con ese nombre o correo. Invítala primero en Usuarios y roles.</Text> : null}
           {results.map((u) => {
             const on = picked.includes(u.userId); const r = roleOf(u.userId);
+            if (esColab(u.userId)) return (
+              <View key={u.userId} style={[s.person, { opacity: 0.7 }]} accessible accessibilityLabel={`${u.nombre || u.email}: colaborador de ${vinculos[u.userId]?.nombre ?? 'la Tienda Solidaria'}. Su acceso se gestiona desde su ficha`}>
+                <View style={s.avatar}><Text style={s.avatarText}>{initials(u)}</Text></View>
+                <View style={s.personText}>
+                  <Text style={s.personName}>{u.nombre || 'Sin nombre'}</Text>
+                  <Text style={s.personEmail}>{u.email}</Text>
+                  <Text style={s.personRole}>Colaborador · {vinculos[u.userId]?.nombre ?? 'Tienda Solidaria'}: su acceso se gestiona desde su ficha</Text>
+                </View>
+                <Ionicons name="lock-closed" size={20} color="#c9b9b6" />
+              </View>);
             return (
               <Pressable key={u.userId} onPress={() => togglePick(u)} style={({ pressed }) => [s.person, pressed && { backgroundColor: C.fill }]}>
                 <View style={s.avatar}><Text style={s.avatarText}>{initials(u)}</Text></View>
@@ -256,10 +283,10 @@ export default function AdminRoles() {
           </Pressable>
         </View>
 
-        {/* People with a role */}
-        <Text style={s.section}>Personas con rol · {withRole.length}</Text>
-        {withRole.length ? <View style={s.card}>
-          {withRole.map((u, i) => {
+        {/* Equipo con rol */}
+        <Text style={s.section}>Equipo con rol · {equipo.length}</Text>
+        {equipo.length ? <View style={s.card}>
+          {equipo.map((u, i) => {
             const r = roleOf(u.userId)!;
             return (
               <View key={u.userId} style={[s.assigned, i > 0 && s.sep]}>
@@ -269,8 +296,8 @@ export default function AdminRoles() {
                     <Text style={s.personName}>{u.nombre || 'Sin nombre'}</Text>
                     <Text style={s.personEmail}>{u.email}</Text>
                   </View>
-                  <View style={[s.rolePill, r.view_only && s.rolePillRead]}><Text style={s.rolePillText}>{r.name}</Text></View>
                 </View>
+                <View style={s.badges}><View style={[s.rolePill, r.view_only && s.rolePillRead]}><Text style={s.rolePillText}>{r.name}</Text></View></View>
                 <View style={s.actions}>
                   <Pressable onPress={() => openAssign([u.userId])} style={s.action}><Ionicons name="swap-horizontal" size={14} color={C.wine} /><Text style={s.actionText}>Cambiar rol</Text></Pressable>
                   <Pressable onPress={() => void openOverrides(u)} style={s.action}><Ionicons name="options-outline" size={14} color={C.wine} /><Text style={s.actionText}>Excepciones</Text></Pressable>
@@ -279,7 +306,35 @@ export default function AdminRoles() {
               </View>
             );
           })}
-        </View> : <Text style={s.hint}>Todavía nadie tiene un rol asignado.</Text>}
+        </View> : <Text style={s.hint}>Todavía nadie del equipo tiene un rol asignado.</Text>}
+
+        {/* Colaboradores agrupados por tienda */}
+        <Text style={s.section}>Colaboradores · {tiendas.length} {tiendas.length === 1 ? 'tienda' : 'tiendas'}</Text>
+        {tiendas.length ? <>
+          {tiendas.map(({ v, personas }) => (
+            <View key={v?.vendedor_id ?? 'sin-ficha'} style={[s.card, { marginBottom: 10 }]}>
+              <View style={s.storeHead}>
+                <View style={s.roleIcon}><Ionicons name="storefront-outline" size={16} color={C.wine} /></View>
+                <View style={s.personText}>
+                  <Text style={s.personName}>{v?.nombre ?? 'Sin ficha vinculada'}</Text>
+                  <Text style={s.personEmail}>{v?.codigo ? `${v.codigo} · ` : ''}{countLabel(personas.length, 'cuenta', 'cuentas')} · rol Colaborador</Text>
+                </View>
+                {v ? <Pressable accessibilityRole="button" accessibilityLabel={`Ver la ficha de ${v.nombre}`} onPress={() => router.push({ pathname: '/admin/tienda', params: { tab: 'vendedores' } })} style={s.action}>
+                  <Text style={s.actionText}>Ver ficha</Text><Ionicons name="chevron-forward" size={14} color={C.wine} /></Pressable> : null}
+              </View>
+              {personas.map((u) => (
+                <View key={u.userId} style={[s.assignedTop, s.sep, { paddingHorizontal: 14, paddingVertical: 10 }]}>
+                  <View style={s.avatar}><Text style={s.avatarText}>{initials(u)}</Text></View>
+                  <View style={s.personText}>
+                    <Text style={s.personName}>{u.nombre || 'Sin nombre'}</Text>
+                    <Text style={s.personEmail}>{u.email}</Text>
+                  </View>
+                </View>
+              ))}
+            </View>
+          ))}
+          <Text style={s.hint}>Cada colaborador solo accede a Mi Tienda Solidaria con sus propios datos. No admite otro rol ni excepciones; su acceso se suspende o reactiva desde su ficha.</Text>
+        </> : <Text style={s.hint}>Ningún colaborador tiene todavía una cuenta vinculada.</Text>}
 
         {/* Roles */}
         <Text style={s.section}>Roles</Text>
@@ -311,7 +366,7 @@ export default function AdminRoles() {
           <View style={[s.chips, { paddingHorizontal: 0 }]}>{pickedUsers.map((u) => <View key={u.userId} style={s.chipStatic}><Text style={s.chipText}>{u.nombre || u.email}</Text></View>)}</View>
           <Text style={[s.miniLabel, { marginTop: 18 }]}>Elige un rol</Text>
           <View style={s.card}>
-            {roles.map((r, i) => {
+            {roles.filter((r) => r.id !== COLAB_ROLE).map((r, i) => {
               const on = assignRole?.id === r.id; const p = (rolePerms[r.id] ?? []).length;
               return (
                 <Pressable key={r.id} onPress={() => chooseRole(r)} style={[s.roleRow, i > 0 && s.sep]}>
@@ -401,6 +456,8 @@ const s = StyleSheet.create({
   disabled: { backgroundColor: '#d8c9c6' },
   assigned: { paddingHorizontal: 14, paddingVertical: 12 },
   assignedTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8, marginLeft: 50 },
+  storeHead: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 12 },
   sep: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.separator },
   rolePill: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, backgroundColor: C.wine },
   rolePillRead: { backgroundColor: '#8e8187' },

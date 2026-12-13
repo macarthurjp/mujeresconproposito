@@ -90,6 +90,9 @@
 
   const state = { users: [], superadmins: [], roles: [], perms: {}, assignments: [], overrideCounts: {}, picked: [], vinculos: {}, ready: false };
   let sheet = null; // { kind: 'assign' | 'role' | 'overrides', ... }
+  // Rol fijo del portal de colaboradores: lo asigna la invitación; no se elige aquí (el servidor lo impone igualmente).
+  const COLAB_ROLE = "00000000-0000-4000-8000-00000000c01a";
+  const esColab = (userId) => Boolean(state.vinculos[userId]) || state.assignments.some((a) => a.user_id === userId && a.role_id === COLAB_ROLE);
 
   async function rpc(name, args) {
     const { data, error } = await client().rpc(name, args);
@@ -192,6 +195,10 @@
       : q.length >= 3 && !results.length ? '<p class="rp-hint">No hay cuentas con ese nombre o correo. Invítala primero en Usuarios y roles.</p>'
       : results.map((u) => {
         const on = state.picked.includes(u.userId); const r = roleOf(u.userId);
+        if (esColab(u.userId)) return `<div class="rp-person is-locked" aria-disabled="true">
+          <span class="rp-avatar">${esc((u.nombre || u.email).charAt(0).toUpperCase())}</span>
+          <span class="rp-person-text"><strong>${esc(u.nombre || "Sin nombre")}</strong><span>${esc(u.email)}</span><em>Colaborador · ${esc(state.vinculos[u.userId]?.nombre || "Tienda Solidaria")}: su acceso se gestiona desde su ficha</em></span>
+          <i class="fa-solid fa-lock rp-check" aria-hidden="true"></i></div>`;
         return `<button type="button" class="rp-person${on ? " is-on" : ""}" data-rp-pick="${esc(u.userId)}" aria-pressed="${on}">
           <span class="rp-avatar">${esc((u.nombre || u.email).charAt(0).toUpperCase())}</span>
           <span class="rp-person-text"><strong>${esc(u.nombre || "Sin nombre")}</strong><span>${esc(u.email)}</span><em>${r ? `Rol actual: ${esc(r.name)}` : "Sin rol"}</em></span>
@@ -202,20 +209,38 @@
     btn.disabled = !picked.length;
     btn.innerHTML = `<i class="fa-solid fa-shield-halved"></i> ${picked.length ? `Asignar rol a ${plural(picked.length, "persona", "personas")}` : "Selecciona personas para asignar"}`;
 
-    $("rpWithRoleCount").textContent = withRole.length;
-    $("rpWithRole").innerHTML = withRole.length ? withRole.map((u) => {
+    const equipo = withRole.filter((u) => !esColab(u.userId));
+    const colabs = withRole.filter((u) => esColab(u.userId));
+    const persona = (u, extra) => `<span class="rp-avatar">${esc((u.nombre || u.email).charAt(0).toUpperCase())}</span>
+        <span class="rp-person-text"><strong>${esc(u.nombre || "Sin nombre")}</strong><span class="rp-email">${esc(u.email)}</span>${extra || ""}</span>`;
+    $("rpWithRoleCount").textContent = equipo.length;
+    $("rpWithRole").innerHTML = equipo.length ? equipo.map((u) => {
       const r = roleOf(u.userId);
-      const vinculo = state.vinculos[u.userId];
       return `<div class="rp-assigned">
-        <span class="rp-avatar">${esc((u.nombre || u.email).charAt(0).toUpperCase())}</span>
-        <span class="rp-person-text"><strong>${esc(u.nombre || "Sin nombre")}</strong><span>${esc(u.email)}</span></span>
-        <span class="rp-role-badges"><span class="rp-role-pill${r.view_only ? " is-read" : ""}">${esc(r.name)}</span>${state.overrideCounts[u.userId] ? `<span class="rp-exception-badge">Excepción (${state.overrideCounts[u.userId]})</span>` : ""}${vinculo ? `<a class="rp-store-link" href="tienda-admin.html?vendedor=${encodeURIComponent(vinculo.vendedor_id)}">Colaborador · ${esc(vinculo.nombre)}</a>` : ""}</span>
+        ${persona(u)}
+        <span class="rp-role-badges"><span class="rp-role-pill${r.view_only ? " is-read" : ""}">${esc(r.name)}</span>${state.overrideCounts[u.userId] ? `<span class="rp-exception-badge">Excepción (${state.overrideCounts[u.userId]})</span>` : ""}</span>
         <span class="rp-actions">
           <button type="button" data-rp-change="${esc(u.userId)}"><i class="fa-solid fa-right-left"></i> Cambiar rol</button>
           <button type="button" data-rp-overrides="${esc(u.userId)}"><i class="fa-solid fa-sliders"></i> Excepciones${state.overrideCounts[u.userId] ? ` (${state.overrideCounts[u.userId]})` : ""}</button>
           <button type="button" class="danger" data-rp-remove="${esc(u.userId)}"><i class="fa-regular fa-circle-xmark"></i> Quitar</button>
         </span></div>`;
-    }).join("") : '<div class="admin-empty">Todavía nadie tiene un rol asignado.</div>';
+    }).join("") : '<div class="admin-empty">Todavía nadie del equipo tiene un rol asignado.</div>';
+
+    // Colaboradores agrupados por tienda: su único rol es el del portal y se gestiona desde la ficha (suspender/reactivar).
+    const tiendas = {};
+    colabs.forEach((u) => { const v = state.vinculos[u.userId]; const k = v?.vendedor_id || "sin-ficha"; (tiendas[k] ||= { v, personas: [] }).personas.push(u); });
+    const grupos = Object.values(tiendas).sort((a, b) => (a.v?.nombre || "~").localeCompare(b.v?.nombre || "~", "es"));
+    const caja = $("rpColabs");
+    if (caja) {
+      $("rpColabsCount").textContent = grupos.length;
+      caja.innerHTML = grupos.length ? grupos.map(({ v, personas }) => `<div class="rp-store">
+        <div class="rp-store-head"><span class="rp-role-icon"><i class="fa-solid fa-store"></i></span>
+          <span class="rp-person-text"><strong>${esc(v?.nombre || "Sin ficha vinculada")}</strong><span>${v?.codigo ? `${esc(v.codigo)} · ` : ""}${plural(personas.length, "cuenta", "cuentas")} · rol Colaborador · Tienda Solidaria</span></span>
+          ${v ? `<a class="rp-store-link" href="tienda-admin.html?vendedor=${encodeURIComponent(v.vendedor_id)}">Ver ficha <i class="fa-solid fa-chevron-right"></i></a>` : ""}</div>
+        ${personas.map((u) => `<div class="rp-assigned is-colab">${persona(u)}</div>`).join("")}
+      </div>`).join("") + '<p class="rp-hint">Cada colaborador solo accede a Mi Tienda Solidaria con sus propios datos. No admite otro rol ni excepciones; su acceso se suspende o reactiva desde su ficha.</p>'
+        : '<div class="admin-empty">Ningún colaborador tiene todavía una cuenta vinculada.</div>';
+    }
 
     $("rpRoles").innerHTML = state.roles.map((r) => {
       const assigned = state.assignments.filter((a) => a.role_id === r.id);
@@ -282,7 +307,7 @@
       const value = role ? (sheet?.draft ?? (state.perms[role.id] || [])) : [];
       $("rpSheetBody").innerHTML = `<p class="rp-mini">Para</p><div class="rp-chips">${people.map((u) => `<span class="rp-chip is-static">${esc(u.nombre || u.email)}</span>`).join("")}</div>
         <p class="rp-mini" style="margin-top:16px">Elige un rol</p>
-        <div class="rp-card">${state.roles.map((r) => `<label class="rp-radio"><input type="radio" name="rpRole" value="${esc(r.id)}" ${role?.id === r.id ? "checked" : ""}>
+        <div class="rp-card">${state.roles.filter((r) => r.id !== COLAB_ROLE).map((r) => `<label class="rp-radio"><input type="radio" name="rpRole" value="${esc(r.id)}" ${role?.id === r.id ? "checked" : ""}>
           <span class="rp-person-text"><strong>${esc(r.name)}</strong><span>${(state.perms[r.id] || []).length ? plural((state.perms[r.id] || []).length, "permiso", "permisos") : "Sin configurar"}${r.view_only ? " · solo lectura" : ""}</span></span></label>`).join("")}</div>
         ${role ? `<p class="rp-mini" style="margin-top:16px">Permisos de ${esc(role.name)}</p><p class="rp-hint">Los cambios se aplican a todas las personas con el rol ${esc(role.name)}.</p><div id="rpEditor">${editorHtml(Boolean(role.view_only), value)}</div>` : '<p class="rp-hint">Elige un rol para ver y ajustar sus permisos.</p>'}`;
     };
