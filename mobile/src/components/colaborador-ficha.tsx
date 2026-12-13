@@ -97,7 +97,7 @@ export function Grupo({ titulo, children }: { titulo: string; children: React.Re
   return <View style={{ gap: 6 }}><Text style={f.cap}>{titulo}</Text><View style={f.card}>{children}</View></View>;
 }
 
-export function FichaColaborador({ v, detalle, historial, frecuencia }: { v: Colab; detalle: Detalle; historial: Evento[]; frecuencia: string }) {
+export function FichaColaborador({ v, detalle, historial, frecuencia, bloqueAcceso }: { v: Colab; detalle: Detalle; historial: Evento[]; frecuencia: string; bloqueAcceso?: React.ReactNode }) {
   const [tab, setTab] = useState<(typeof TABS)[number]>('Perfil');
   const [etiquetas, setEtiquetas] = useState<Record<string, string>>({});
   useEffect(() => {
@@ -176,7 +176,7 @@ export function FichaColaborador({ v, detalle, historial, frecuencia }: { v: Col
             <Text style={[f.valor, { flex: 1 }]}>{etiquetas[p] || p}</Text></View>)
             : <Text style={[f.valor, f.vacio, { padding: 14 }]}>Sin permisos adicionales</Text>}
         </Grupo>
-        <Text style={f.nota}>Las invitaciones se gestionan desde Mi Tienda Solidaria en la web.</Text>
+        {bloqueAcceso}
       </> : null}
 
       {tab === 'Historial' ? (historial.length ? <View>

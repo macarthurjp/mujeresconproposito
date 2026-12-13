@@ -8,6 +8,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { DescuentoFechas } from '@/components/descuento-fechas';
+import { AccesoColaborador } from '@/components/colaborador-acceso';
 import { FichaColaborador } from '@/components/colaborador-ficha';
 import { SheetHeader } from '@/components/sheet-header';
 import { SheetModal } from '@/components/sheet-modal';
@@ -256,6 +257,7 @@ function VendedorSheet({ v, cfg, visible, onClose, onSaved, must, canEdit = true
   const [lectura, setLectura] = useState(!!v);   // un colaborador existente se abre en modo consulta
   const [adminDetail, setAdminDetail] = useState<Record<string, any> | null>(null);
   const [history, setHistory] = useState<Record<string, any>[]>([]);
+  const [recarga, setRecarga] = useState(0);   // tras invitar / revocar / suspender: estado y historial al día
   const vendedorId = v?.id;
   useEffect(() => {
     let active = true;
@@ -263,7 +265,7 @@ function VendedorSheet({ v, cfg, visible, onClose, onSaved, must, canEdit = true
       if (!active) return; if (!d.error) setAdminDetail(d.data as Record<string,any>); if (!h.error) setHistory((h.data as Record<string,any>[])||[]);
     });
     return () => { active = false; };
-  }, [visible, vendedorId, lectura]);
+  }, [visible, vendedorId, lectura, recarga]);
   const ro = lectura;
   const set = <K extends keyof VForm>(k: K, val: VForm[K]) => { setF((p) => ({ ...p, [k]: val })); if (err[k as string]) setErr((e) => ({ ...e, [k]: '' })); };
   const acuerdoCambia = !!v && (f.aporte_modo !== (v.aporte_modo ?? 'por_articulo') || (f.aporte_modo === 'general' && String(Number(f.aporte_pct.replace(',', '.'))) !== (v.aporte_pct != null ? String(Number(v.aporte_pct)) : '')));
@@ -305,7 +307,8 @@ function VendedorSheet({ v, cfg, visible, onClose, onSaved, must, canEdit = true
           right={lectura ? (canEdit ? { label: 'Editar', strong: true, onPress: () => setLectura(false) } : null) : { label: busy ? '…' : 'Guardar', strong: true, disabled: busy, onPress: () => void guardar() }} />
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <ScrollView contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
-            {ro && v ? <FichaColaborador v={v} detalle={adminDetail} historial={history} frecuencia={FRECUENCIAS.find((x) => x.value === v.frecuencia_liquidacion)?.label || v.frecuencia_liquidacion} /> : null}
+            {ro && v ? <FichaColaborador v={v} detalle={adminDetail} historial={history} frecuencia={FRECUENCIAS.find((x) => x.value === v.frecuencia_liquidacion)?.label || v.frecuencia_liquidacion}
+              bloqueAcceso={<AccesoColaborador v={v} puedeGestionar={canEdit} onCambio={() => setRecarga((n) => n + 1)} />} /> : null}
             {ro ? null : <>
             {v ? <Text style={t.hint}>Código {v.codigo} · se asigna automáticamente y no cambia.</Text> : null}
             <View style={t.section}>

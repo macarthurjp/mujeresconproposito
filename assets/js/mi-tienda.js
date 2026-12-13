@@ -60,8 +60,26 @@
     if (perfil) { state.perfil = perfil; await cargarComun(); show("app"); pintarHero(); selectTab(state.tab); return true; }
     let inv = null; try { inv = await rpc("tienda_colab_mi_invitacion"); } catch (_) { inv = null; }
     if (inv) { pintarInvitacion(inv); return true; }
-    $("deniedText").textContent = "Esta cuenta no está vinculada a ningún colaborador con acceso activo. Si MCP930 te invitó, revisa que entras con el correo invitado; si tu acceso fue suspendido, contacta con MCP930.";
+    // Sin perfil de colaborador: nunca un callejón sin salida (igual que la app). Una cuenta de administración de la tienda
+    // (superadministrador incluido) va a su panel; el resto ve la explicación de siempre.
+    const admin = await esAdminTienda();
+    $("deniedTitle").textContent = admin ? "Esta es una cuenta de administración" : "Sin acceso a Mi Tienda Solidaria";
+    $("deniedText").textContent = admin
+      ? "Mi Tienda Solidaria es el espacio de los colaboradores. Tu cuenta gestiona la tienda desde la administración."
+      : "Esta cuenta no está vinculada a ningún colaborador con acceso activo. Si MCP930 te invitó, revisa que entras con el correo invitado; si tu acceso fue suspendido, contacta con MCP930.";
+    const acciones = $("deniedActions");
+    acciones.replaceChildren(...(admin ? [el("a", { class: "t-btn", href: "tienda-admin.html", text: "Abrir la administración de la tienda" })] : []),
+      el("a", { class: admin ? "t-btn secondary" : "t-btn", href: "tienda.html", text: "Volver a la tienda" }));
+    acciones.hidden = false;
     show("denied"); return true;
+  }
+  // Mismo criterio que la app (mi-tienda/index.tsx): puede consultar artículos, pedidos o finanzas de la tienda.
+  async function esAdminTienda() {
+    try {
+      const filas = (await rpc("admin_current_module_permissions")) || [];
+      const claves = new Set(filas.filter((r) => r.allowed).map((r) => r.permission_key));
+      return ["store_articles.view", "store_orders.view", "store_finance.view", "store_finance.contributions"].some((k) => claves.has(k));
+    } catch (_) { return false; }
   }
   function pintarInvitacion(inv) {
     const box = $("inviteBox");
