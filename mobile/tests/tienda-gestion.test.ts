@@ -84,3 +84,21 @@ test('excepción superadministradora: quien preparó puede validar, cerrar, vali
   assert.equal(accionesAjuste(viva, a, 'yo', fin).aprobar, false);
   assert.equal(accionesAjuste(viva, a, 'yo', fin, true).aprobar, true);
 });
+
+test('reembolso admin por líneas: valida unidades, importes, fecha y motivo como la web', async () => {
+  const { prepararReembolsoAdmin, lineasConReembolso, tratamientosPara } = await import('../src/lib/tienda-gestion.ts');
+  const ls = [{ id: 'a', nombre: 'Blusa', cantidad: 2, cantidad_reembolsada: 1, total: 200, reemb_total: 100 }, { id: 'b', nombre: 'Falda', cantidad: 1, total: 150 }, { id: 'c', nombre: 'Hecha', cantidad: 1, cantidad_reembolsada: 1, total: 50, reemb_total: 50 }];
+  assert.deepEqual(lineasConReembolso(ls).map((l) => l.id), ['a', 'b']);
+  assert.ok(!tratamientosPara('entregada').some(([v]) => v === 'cancelacion_previa'));
+  assert.ok(tratamientosPara('en_proceso').some(([v]) => v === 'cancelacion_previa'));
+  const d = { motivo: 'Talla equivocada', referencia: '', fecha: '2026-12-13', tratamientoTotal: 'sin_devolucion' as const };
+  const hoy = '2026-12-13';
+  assert.deepEqual(prepararReembolsoAdmin('lineas', ls, {}, d, hoy), { error: 'Elige al menos una línea a reembolsar.' });
+  assert.deepEqual(prepararReembolsoAdmin('lineas', ls, { a: { tipo: 'unidades', valor: '2', tratamiento: 'sin_devolucion' } }, d, hoy), { error: 'Blusa: como máximo 1 unidad.' });
+  assert.deepEqual(prepararReembolsoAdmin('lineas', ls, { b: { tipo: 'importe', valor: '150,01', tratamiento: 'sin_devolucion' } }, d, hoy), { error: 'Falda: el importe supera lo pendiente de la línea.' });
+  assert.deepEqual(prepararReembolsoAdmin('lineas', ls, { a: { tipo: 'unidades', valor: '1', tratamiento: 'devolucion_reponer' }, b: { tipo: 'importe', valor: '75,50', tratamiento: 'sin_devolucion' } }, d, hoy),
+    { rpc: 'tienda_reembolsar', lineas: [{ linea_id: 'a', cantidad: 1, tratamiento: 'devolucion_reponer' }, { linea_id: 'b', importe: 75.5, tratamiento: 'sin_devolucion' }] });
+  assert.deepEqual(prepararReembolsoAdmin('total', ls, {}, { ...d, motivo: 'no' }, hoy), { error: 'Indica el motivo del reembolso (mínimo 5 caracteres).' });
+  assert.deepEqual(prepararReembolsoAdmin('total', ls, {}, { ...d, fecha: '2026-12-14' }, hoy), { error: 'La fecha del reembolso no puede ser futura.' });
+  assert.deepEqual(prepararReembolsoAdmin('total', ls, {}, d, hoy), { rpc: 'tienda_reembolsar_total', tratamiento: 'sin_devolucion' });
+});

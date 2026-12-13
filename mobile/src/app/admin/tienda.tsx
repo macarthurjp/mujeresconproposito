@@ -5,13 +5,16 @@ import { Button } from '@/components/ui';
 import { DateField } from '@/components/date-field';
 import { SheetHeader } from '@/components/sheet-header';
 import { SheetModal } from '@/components/sheet-modal';
-import { C, SITE_URL, sans } from '@/constants/theme';
+import { C, sans } from '@/constants/theme';
 import { canAdmin } from '@/lib/admin';
 import { supabase } from '@/lib/supabase';
 import { accionesOperacion, accionesOrden, money, restante, shareOrderPdf, textoBusqueda, whatsappUrl } from '@/lib/tienda';
 import { disponible, esAgotado, filtrarArticulos } from '@/lib/tienda-articulos';
 import { useAdmin } from '@/lib/use-admin';
-import { abrirWhatsapp, Avisos, Categorias, Finanzas, Vendedores, useReembolsoMovil } from '@/components/tienda-gestion';
+import { abrirWhatsapp, Avisos, Categorias, Finanzas, procesarAvisos, Vendedores, useReembolsoMovil } from '@/components/tienda-gestion';
+import type { AskField } from '@/components/tienda-gestion';
+import { ReembolsoAdmin } from '@/components/reembolso-admin';
+import { hoyTienda } from '@/lib/tienda-pure';
 import { Segmentado } from '@/components/tienda-form';
 import { formatoTelefono, pct } from '@/lib/tienda-form';
 import { whatsappVendedor } from '@/lib/tienda-gestion';
@@ -29,7 +32,7 @@ type Operacion = { id: string; referencia: string; vendedor_id: string | null; v
   liquidacion?: { numero: string; estado: string } | null; liquidada_rc5?: boolean; reembolsos?: { id: string; fecha: string; total: number; ejecutado_at?: string | null; estado_ejecucion?: string }[];
   vendedor_contacto?: { telefono: string | null; tiene_email: boolean } | null };
 type OrdenDetalle = Omit<TiendaOrdenPublica, 'lineas' | 'operaciones'> & { id: string; aporte_total: number; expirada_at?: string | null; prorrogas?: { anterior: string; nueva: string; motivo: string; fecha: string }[];
-  lineas: (TiendaOrdenPublica['lineas'][number] & { aporte?: number; orden_vendedor_id?: string; reemb_total?: number })[]; operaciones?: Operacion[] };
+  lineas: (TiendaOrdenPublica['lineas'][number] & { id?: string; aporte?: number; orden_vendedor_id?: string; reemb_total?: number; cantidad_reembolsada?: number })[]; operaciones?: Operacion[] };
 type Articulo = { id: string; sku: string; nombre: string; precio: number; aporte_pct: number | null; estado: string; categoria_id: string | null; revision_estado?: string; aprobado_at?: string | null; creado_por_colaborador?: boolean; contenido_pendiente?: Record<string, unknown> | null; tienda_variantes: { cantidad: number; reservada: number }[]; tienda_imagenes: { id: string; url?: string | null; principal?: boolean | null; orden?: number | null }[]; vendedor?: { nombre_comercial: string | null } | null };
 type Dash = { ordenes: Record<string, number>; ventas_pagadas: number; ventas_pendientes_pago: number; total_descuentos: number; total_itbis: number; reembolsos?: number;
   aportes: Partial<Record<'estimado' | 'confirmado' | 'pendiente_entrega' | 'entregado' | 'ajustes_por_reembolso' | 'devengado' | 'exigible' | 'pendiente_liquidacion' | 'en_liquidacion' | 'liquidado' | 'saldo_favor_vendedores' | 'recibido', number>> };
@@ -43,12 +46,12 @@ const fechaLocal = (v: string) => { const [y, m, d] = v.split('-').map(Number); 
 
 /** Diálogo con campos (Alert.prompt solo existe en iOS). Devuelve null si se cancela. */
 function useAsk() {
-  const [dlg, setDlg] = useState<null | { title: string; text?: string; confirm: string; cancel?: string; danger?: boolean; fields: { key: string; label: string; required?: boolean; multiline?: boolean; value?: string; toggle?: boolean }[]; resolve: (v: Record<string, string | boolean> | null) => void }>(null);
+  const [dlg, setDlg] = useState<null | { title: string; text?: string; confirm: string; cancel?: string; danger?: boolean; fields: AskField[]; resolve: (v: Record<string, string | boolean> | null) => void }>(null);
   const [vals, setVals] = useState<Record<string, string | boolean>>({});
   const [err, setErr] = useState('');
-  const ask = useCallback((o: { title: string; text?: string; confirm: string; cancel?: string; danger?: boolean; fields?: { key: string; label: string; required?: boolean; multiline?: boolean; value?: string; toggle?: boolean }[] }) => new Promise<Record<string, string | boolean> | null>((resolve) => {
+  const ask = useCallback((o: { title: string; text?: string; confirm: string; cancel?: string; danger?: boolean; fields?: AskField[] }) => new Promise<Record<string, string | boolean> | null>((resolve) => {
     const fields = o.fields ?? [];
-    setVals(Object.fromEntries(fields.map((f) => [f.key, f.toggle ? false : f.value ?? '']))); setErr('');
+    setVals(Object.fromEntries(fields.map((f) => [f.key, f.toggle ? false : f.value ?? (f.date ? hoyTienda() : f.options?.[0]?.[0] ?? '')]))); setErr('');
     setDlg({ ...o, fields, resolve });
   }), []);
   const close = (v: Record<string, string | boolean> | null) => { dlg?.resolve(v); setDlg(null); };
@@ -57,7 +60,12 @@ function useAsk() {
       <View style={s.backdrop}><View style={s.sheet}>
         <Text style={s.h2}>{dlg?.title}</Text>
         {dlg?.text ? <Text style={s.muted}>{dlg.text}</Text> : null}
-        {dlg?.fields.map((f) => f.toggle ? (
+        {dlg?.fields.map((f) => f.date ? (
+          <View key={f.key}><Text style={s.label}>{f.label}</Text><DateField calendar title={f.label} value={String(vals[f.key] ?? '')} onChange={(v) => setVals((p) => ({ ...p, [f.key]: v }))}
+            minimumDate={new Date(2024, 0, 1)} maximumDate={new Date()} defaultDate={new Date()} /></View>
+        ) : f.options ? (
+          <View key={f.key} style={{ gap: 6 }}><Text style={s.label}>{f.label}</Text><Segmentado opciones={f.options} value={String(vals[f.key] ?? '')} onChange={(v) => setVals((p) => ({ ...p, [f.key]: v }))} /></View>
+        ) : f.toggle ? (
           <View key={f.key} style={s.switchRow}><Text style={[s.muted, { flex: 1 }]}>{f.label}</Text><Switch value={!!vals[f.key]} onValueChange={(v) => setVals((p) => ({ ...p, [f.key]: v }))} trackColor={{ true: C.wine }} /></View>
         ) : (
           <View key={f.key}><Text style={s.label}>{f.label}</Text><TextInput style={[s.input, f.multiline && { height: 80, textAlignVertical: 'top' }]} multiline={f.multiline} value={String(vals[f.key] ?? '')} onChangeText={(v) => setVals((p) => ({ ...p, [f.key]: v }))} accessibilityLabel={f.label} /></View>))}
@@ -215,7 +223,8 @@ function Ordenes({ cfg, can, guard, must }: Ctx & { cfg: Cfg | null }) {
   const cancelarTodo = ops.length > 1 && ops.some((x) => accionesOperacion(x, (y) => can('store_orders', y)).cancelar)
     && !ops.some((x) => !['cancelada', 'expirada'].includes(x.estado) && x.estado_pago !== 'pendiente');
   const call = (fn: string, args: Record<string, unknown>, done = 'Orden actualizada') => guard(async () => { await must(supabase.rpc(fn, args)); setDetail(null); await load(); Alert.alert(done); });
-  const { reembolsar, declarar } = useReembolsoMovil({ ask, guard, must }, async () => { setDetail(null); await load(); });
+  const [reemb, setReemb] = useState<Operacion | null>(null);
+  const { declarar } = useReembolsoMovil({ ask, guard, must }, async () => { setDetail(null); await load(); });
 
   return (
     <View style={{ gap: 10 }}>
@@ -331,7 +340,7 @@ function Ordenes({ cfg, can, guard, must }: Ctx & { cfg: Cfg | null }) {
                       {a.completar ? <Button label="Marcar completada" variant="ghost" onPress={() => void call('tienda_op_cambiar_estado', { p_operacion: op.id, p_estado: 'completada' })} /> : null}
                       {a.entregar ? <Button label="Marcar entregada" variant="ghost" onPress={() => void (async () => { const r = await ask({ title: 'Marcar entregada', text: `${op.referencia} (${nombre}) pasará a «Entregada». Desde ese momento su aporte es exigible.`, confirm: 'Entregada' }); if (r) await call('tienda_op_entregar', { p_operacion: op.id }); })()} /> : null}
                       {whatsappVendedor(op.vendedor_contacto?.telefono, op.referencia) ? <Button label="WhatsApp al colaborador" icon="logo-whatsapp" variant="ghost" onPress={() => abrirWhatsapp(whatsappVendedor(op.vendedor_contacto?.telefono, op.referencia))} /> : null}
-                      {can('store_finance', 'refund') && ['pagado', 'reembolsado_parcial'].includes(op.estado_pago) ? <Button label="Reembolso total" variant="ghost" onPress={() => void reembolsar(op)} /> : null}
+                      {can('store_finance', 'refund') && ['pagado', 'reembolsado_parcial'].includes(op.estado_pago) ? <Button label="Reembolsar" variant="ghost" onPress={() => setReemb(op)} /> : null}
                       {a.cancelar ? <Button label={`Cancelar la parte de ${nombre}`} variant="ghost" onPress={() => void (async () => {
                     const r = await ask({ title: `Cancelar la parte de ${nombre}`, cancel: 'Volver', text: `Se cancelan solo los artículos de ${nombre} (${sinCortes(op.referencia)}) y se liberan sus existencias reservadas. Las demás partes del pedido no cambian. No se puede deshacer.`, confirm: 'Cancelar esta parte', danger: true, fields: [{ key: 'motivo', label: 'Motivo', required: true, multiline: true }] });
                     if (r) await call('tienda_op_cancelar', { p_operacion: op.id, p_motivo: r.motivo });
@@ -347,7 +356,6 @@ function Ordenes({ cfg, can, guard, must }: Ctx & { cfg: Cfg | null }) {
                 <Fila label="Total del pedido" valor={money(detail.total, cfg)} fuerte />
                 <Fila label="Aporte solidario" valor={money(detail.aporte_total, cfg)} />
               </View>
-              {ops.some((o) => o.estado_pago === 'pagado' || o.estado_pago === 'reembolsado_parcial') ? <Text style={s.muted} onPress={() => void Linking.openURL(`${SITE_URL}/tienda-admin.html`)}>Los reembolsos parciales por línea se registran desde la administración web.</Text> : null}
               <View style={d.acciones}>
                 {!ops.length && acc?.confirmarPago ? <Button label="Confirmar pago" onPress={() => void (async () => {
                 const r = await ask({ title: 'Confirmar pago', text: `Confirmas que recibiste ${money(detail.total, cfg)}. El inventario reservado queda descontado.`, confirm: 'Confirmar pago', fields: [{ key: 'ref', label: 'Referencia del pago (opcional)' }] });
@@ -373,6 +381,9 @@ function Ordenes({ cfg, can, guard, must }: Ctx & { cfg: Cfg | null }) {
               })()} /> : null}
               </View>
             </ScrollView>
+            {reemb ? <ReembolsoAdmin op={reemb} cfg={cfg} lineas={detail.lineas.filter((l) => l.orden_vendedor_id === reemb.id)}
+              onClose={() => setReemb(null)} onDone={(msg) => { setReemb(null); setDetail(null); void load(); void procesarAvisos(); Alert.alert(msg); }} />
+              : null}
           </View>) : null}
       </SheetModal>
     </View>

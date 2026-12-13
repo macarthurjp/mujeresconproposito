@@ -405,7 +405,7 @@
         el("p", { class: "muted", text: o.reembolsos.some((r) => r.aporte_ya_liquidado && Number(r.aporte) > 0) ? "El aporte que ya habías pagado por lo reembolsado se descuenta de tu próxima liquidación." : "El aporte solidario de lo reembolsado ya no se cobra." })]) : null,
       el("div", { class: "mt-acciones" }, [el("button", { class: "ta-btn small ghost", type: "button", text: "Descargar pedido (PDF)", onclick: () => run(async () => { await T.downloadOrderPdf(ordenPdfDeOperacion(o), null); }) })]),
       o.colab_nota ? el("p", { class: "ta-note", text: `Tu nota: ${o.colab_nota}` }) : null,
-      acciones.children.length ? el("p", { class: "muted", text: "Pago, entrega y cancelación: avisos para que MCP930 los confirme. El reembolso lo haces tú y queda registrado al informarlo." }) : null, acciones.children.length ? acciones : null]), { wide: true });
+      acciones.children.length ? el("p", { class: "muted", text: "Tú confirmas el pago, la entrega y la cancelación; se aplican al momento y MCP930 recibe un aviso de cada paso. El reembolso lo haces tú y queda registrado al informarlo." }) : null, acciones.children.length ? acciones : null]), { wide: true });
   }
   /** Líneas con unidades aún sin reembolsar. */
   const pendientesReembolso = (o) => (o.lineas || []).filter((l) => l.id && Number(l.cantidad) - Number(l.cantidad_reembolsada || 0) > 0);

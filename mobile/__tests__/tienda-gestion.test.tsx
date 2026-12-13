@@ -10,6 +10,10 @@ let mockYo = 'u-yo';
 const mockUpdates: { t: string; payload: unknown }[] = [];
 
 jest.mock('expo-image-picker', () => ({ requestMediaLibraryPermissionsAsync: jest.fn(async () => ({ granted: true })), launchImageLibraryAsync: jest.fn(async () => ({ canceled: true, assets: [] })) }));
+// Hojas propias (preparar liquidación, exportar Excel) y selector de justificantes: fuera del alcance de estas pruebas.
+jest.mock('@/components/liquidacion-preparar', () => ({ PrepararLiquidacion: () => null }));
+jest.mock('@/components/exportar-excel', () => ({ ExportarExcel: () => null }));
+jest.mock('@/lib/justificante', () => ({ elegirJustificante: jest.fn(async () => null), bytesJustificante: jest.fn() }));
 jest.mock('react-native-safe-area-context', () => jest.requireActual('react-native-safe-area-context/jest/mock').default);
 jest.mock('@/lib/tienda', () => ({ ...jest.requireActual('../src/lib/tienda-pure'), money: (n: number, c: { simbolo?: string } | null) => `${c?.simbolo ?? ''}${Number(n).toFixed(2)}` }));
 jest.mock('@/components/ui', () => {
@@ -79,11 +83,11 @@ test('solo consulta: sin botones financieros ni preparación', async () => {
 test('registrar cobro: moneda única, sin moneda ni tipo de cambio en los datos', async () => {
   mockLiqs = [liq({ estado: 'validada' })];
   render(<Finanzas cfg={cfg} can={permisos('store_finance.view', 'store_finance.prepare')} ask={ask} guard={guard} must={must} s={s} />);
-  respuesta = { importe: '250.50', comision: '5', ref: 'TRF-1' };   // la fecha de recepción es hoy (sin campo de texto libre)
+  respuesta = { fecha: '2026-12-10', metodo: 'deposito', importe: '250.50', comision: '5', ref: 'TRF-1', obs: '' };   // fecha elegida en el calendario (antes solo «hoy»)
   const boton = await screen.findByText('Registrar cobro');
   await act(async () => { fireEvent.press(boton); });
   const call = mockRpc.find((c) => c.fn === 'tienda_conciliacion_registrar');
-  expect(call?.args).toEqual({ p_liquidacion: 'l1', p_datos: { fecha: new Date().toISOString().slice(0, 10), importe_bruto: 250.5, comision: 5, referencia_bancaria: 'TRF-1' }, p_excepcion: null });
+  expect(call?.args).toEqual({ p_liquidacion: 'l1', p_datos: { fecha: '2026-12-10', metodo: 'deposito', importe_bruto: 250.5, comision: 5, referencia_bancaria: 'TRF-1' }, p_excepcion: null });
 });
 
 test('ajuste de crédito a favor: lo aprueba otra persona sin evidencia; quien lo propuso solo puede retirarlo', async () => {

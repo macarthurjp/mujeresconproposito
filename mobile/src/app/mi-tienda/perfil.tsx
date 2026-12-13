@@ -6,6 +6,7 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 
+import { AccesoCuenta, type CambioAcceso } from '@/components/acceso-cuenta';
 import { Fila, Grupo, iniciales } from '@/components/colaborador-ficha';
 import { m, Nota } from '@/components/mi-tienda-ui';
 import { T } from '@/components/tienda-ds';
@@ -35,6 +36,7 @@ export default function PerfilColaborador() {
   const [err, setErr] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [subiendo, setSubiendo] = useState(false);
+  const [cambio, setCambio] = useState<CambioAcceso | null>(null);
   const cargar = useCallback(async () => { const r = await supabase.rpc('tienda_portal_perfil'); setP((r.data as Perfil) ?? null); }, []);
   useFocusEffect(useCallback(() => { void cargar(); }, [cargar]));
 
@@ -188,10 +190,11 @@ export default function PerfilColaborador() {
         <Fila icon="cash-outline" label="Moneda" valor={p.moneda} last />
       </Grupo>
       <Grupo titulo="Acceso">
-        <Fila icon="key-outline" label="Correo de acceso" valor={s(p.correo_acceso)} last />
+        <Fila icon="mail-outline" label="Correo de acceso" valor={s(p.correo_acceso)} onPress={() => setCambio('correo')} />
+        <Fila icon="key-outline" label="Contraseña" accion="Cambiar contraseña" onPress={() => setCambio('clave')} last />
       </Grupo>
-      <Text style={[m.muted, { marginHorizontal: 4 }]}>Para cambiar la contraseña o el correo de acceso usa Mi Tienda Solidaria en la web.</Text>
       <Button label="Editar perfil" icon="create-outline" onPress={editar} />
+      {cambio ? <AccesoCuenta tipo={cambio} correoActual={s(p.correo_acceso) || null} onClose={() => { setCambio(null); void cargar(); }} /> : null}
     </ScrollView>
   );
 }

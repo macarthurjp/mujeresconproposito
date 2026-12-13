@@ -1,4 +1,3 @@
-import * as ImagePicker from 'expo-image-picker';
 import { File, Paths } from 'expo-file-system';
 import { useFocusEffect } from 'expo-router';
 import * as Sharing from 'expo-sharing';
@@ -12,6 +11,7 @@ import { T } from '@/components/tienda-ds';
 import { Button } from '@/components/ui';
 import { C } from '@/constants/theme';
 import { ESTADO_DECL, ESTADO_LIQ, informePortalCsv, type LiquidacionPortal, type OperacionPortal } from '@/lib/mi-tienda';
+import { bytesJustificante, elegirJustificante, pdfDisponible, type Justificante } from '@/lib/justificante';
 import { supabase } from '@/lib/supabase';
 import { money } from '@/lib/tienda-pure';
 import { compartirPdf } from '@/lib/tienda';
@@ -27,7 +27,7 @@ export default function Aportes() {
   const [res, setRes] = useState<Record<string, number> | null>(null);
   const [liqs, setLiqs] = useState<LiquidacionPortal[]>([]);
   const [perfilId, setPerfilId] = useState('');
-  const [pago, setPago] = useState<{ l: LiquidacionPortal; importe: string; fecha: string; ref: string; img: ImagePicker.ImagePickerAsset | null } | null>(null);
+  const [pago, setPago] = useState<{ l: LiquidacionPortal; importe: string; fecha: string; ref: string; img: Justificante | null } | null>(null);
   const [busy, setBusy] = useState(false);
   const [exportando, setExportando] = useState(false);
   const [pdfId, setPdfId] = useState<string | null>(null);
@@ -65,25 +65,23 @@ export default function Aportes() {
   };
 
   const elegir = async () => {
-    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.8 });
-    if (r.canceled || !pago) return;
-    const a = r.assets[0]; if ((a.fileSize ?? 0) > 10 * 1024 * 1024) return Alert.alert('Archivo demasiado grande', 'El justificante supera los 10 MB.');
-    setPago({ ...pago, img: a });
+    if (!pago) return;
+    try { const j = await elegirJustificante(); if (j) setPago({ ...pago, img: j }); }
+    catch (e) { Alert.alert('No se pudo adjuntar', e instanceof Error ? e.message : 'Inténtalo de nuevo.'); }
   };
   const enviar = async () => {
     if (!pago || busy) return;
     const importe = Number(pago.importe.replace(',', '.'));
     if (!(importe > 0)) return Alert.alert('Falta el importe', 'Indica el importe pagado.');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(pago.fecha)) return Alert.alert('Falta la fecha', 'Elige en el calendario la fecha del pago.');
-    if (!pago.img) return Alert.alert('Falta el justificante', 'Adjunta una foto del justificante (los PDF se envían desde la web).');
+    if (!pago.img) return Alert.alert('Falta el justificante', pdfDisponible() ? 'Adjunta una foto o un PDF del justificante.' : 'Adjunta una foto o captura del justificante.');
     setBusy(true);
     try {
-      const tipo = pago.img.mimeType === 'image/png' ? 'png' : pago.img.mimeType === 'image/webp' ? 'webp' : 'jpg';
-      const ruta = `aportes/${perfilId}/${uuid()}.${tipo}`;
-      const bytes = await (await fetch(pago.img.uri)).arrayBuffer();
-      const up = await supabase.storage.from('tienda-justificantes').upload(ruta, bytes, { contentType: tipo === 'jpg' ? 'image/jpeg' : `image/${tipo}`, upsert: false });
+      const ruta = `aportes/${perfilId}/${uuid()}.${pago.img.ext}`;
+      const bytes = await bytesJustificante(pago.img);
+      const up = await supabase.storage.from('tienda-justificantes').upload(ruta, bytes, { contentType: pago.img.mime, upsert: false });
       if (up.error) throw new Error(up.error.message);
-      const r = await supabase.rpc('tienda_portal_aporte_declarar', { p_liquidacion: pago.l.id, p_importe: importe, p_fecha: pago.fecha, p_referencia: pago.ref.trim() || null, p_ruta: ruta, p_nombre: pago.img.fileName ?? `justificante.${tipo}` });
+      const r = await supabase.rpc('tienda_portal_aporte_declarar', { p_liquidacion: pago.l.id, p_importe: importe, p_fecha: pago.fecha, p_referencia: pago.ref.trim() || null, p_ruta: ruta, p_nombre: pago.img.nombre });
       if (r.error) throw new Error(r.error.message);
       setPago(null); Alert.alert('Justificante enviado', 'MCP930 lo registrará como cobro con su doble validación.'); void cargar();
     } catch (e) { Alert.alert('No se pudo enviar', (e as Error).message); }
@@ -123,8 +121,8 @@ export default function Aportes() {
           <Campo label="Importe pagado" required><EntradaConUnidad prefijo="RD$" value={pago.importe} onChangeText={(x) => setPago({ ...pago, importe: x })} accessibilityLabel="Importe pagado" /></Campo>
           <Campo label="Fecha del pago" required><DateField calendar title="Fecha del pago" value={pago.fecha} onChange={(x) => setPago({ ...pago, fecha: x })} minimumDate={new Date(2024, 0, 1)} maximumDate={new Date()} defaultDate={new Date()} /></Campo>
           <Campo label="Referencia" optional><Entrada value={pago.ref} onChangeText={(x) => setPago({ ...pago, ref: x })} maxLength={200} accessibilityLabel="Referencia" /></Campo>
-          <Mini label={pago.img ? 'Cambiar foto del justificante' : 'Adjuntar foto del justificante'} onPress={() => void elegir()} />
-          {pago.img ? <Text style={m.muted}>Justificante listo: {pago.img.fileName ?? 'foto'}</Text> : null}
+          <Mini label={pago.img ? 'Cambiar justificante' : pdfDisponible() ? 'Adjuntar justificante (foto o PDF)' : 'Adjuntar foto del justificante'} onPress={() => void elegir()} />
+          {pago.img ? <Text style={m.muted}>Justificante listo: {pago.img.nombre}</Text> : null}
           <Button label={busy ? 'Enviando…' : 'Enviar a MCP930'} icon="paper-plane-outline" onPress={() => void enviar()} />
           <Mini label="Cancelar" onPress={() => setPago(null)} />
         </View> : null}
