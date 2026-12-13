@@ -14,7 +14,7 @@ import { errorEmail, normalizarEmail } from '@/lib/tienda-form';
 
 const T = { terracotta: '#A44840', charcoal: '#292524', muted: '#8A817C' };
 const ESTADO_INV: Record<string, [string, string]> = {
-  pendiente: ['Pendiente', '#9a6a00'], usada: ['Aceptada', '#2f7a4f'], revocada: ['Revocada', T.muted], expirada: ['Caducada', '#9a6a00'], bloqueada: ['Bloqueada · decide el propietario', '#b3261e'],
+  pendiente: ['Pendiente', '#9a6a00'], usada: ['Aceptada', '#2f7a4f'], revocada: ['Revocada', T.muted], expirada: ['Caducada', '#9a6a00'], bloqueada: ['Bloqueada', '#b3261e'],
 };
 type Invitacion = { id: string; email: string; estado: string; expira_at: string; created_at: string; motivo?: string | null };
 type Acceso = { acceso_estado?: string | null; cuenta?: { email: string; nombre?: string | null } | null; invitaciones?: Invitacion[] };
@@ -26,7 +26,7 @@ const confirmar = (titulo: string, texto: string, accion: string, destructivo = 
   Alert.alert(titulo, texto, [{ text: 'Cancelar', style: 'cancel', onPress: () => res(false) }, { text: accion, style: destructivo ? 'destructive' : 'default', onPress: () => res(true) }]));
 
 /** Llama a manage-users conservando el cuerpo de la respuesta de error (needsConfirmation, cuenta). */
-async function invitar(body: Record<string, unknown>): Promise<{ ok?: boolean; error?: string; message?: string; needsConfirmation?: boolean; cuenta?: { nombre?: string; email?: string } }> {
+async function invitar(body: Record<string, unknown>): Promise<{ ok?: boolean; error?: string; message?: string; needsConfirmation?: boolean; conflicto?: boolean; cuenta?: { nombre?: string; email?: string } }> {
   const { data, error } = await supabase.functions.invoke('manage-users', { body: { action: 'invite_collaborator', ...body } });
   if (!error) return data;
   const ctx = (error as { context?: Response }).context;
@@ -63,6 +63,7 @@ export function AccesoColaborador({ v, puedeGestionar, onCambio }: { v: Colab; p
       if (!ok) return;
       r = await invitar({ vendedorId: v.id, email, confirmExisting: true });
     }
+    if (r.conflicto) { Alert.alert('No se puede invitar a esa cuenta', r.error || ''); return; }
     if (!r.ok) throw new Error(r.error || 'No se pudo crear la invitación.');
     setForm(null); await tras();
     Alert.alert('Invitación enviada', r.message || `Le llegará un correo a ${email} para crear su contraseña y entrar en Mi Tienda Solidaria.`);
@@ -97,8 +98,13 @@ export function AccesoColaborador({ v, puedeGestionar, onCambio }: { v: Colab; p
 
   if (fallo) return <Text style={a.error}>{fallo}</Text>;
   if (!acc) return <ActivityIndicator color={T.terracotta} style={{ marginVertical: 12 }} />;
+  const bloqueo = acc.acceso_estado === 'bloqueado' ? invs.find((i) => i.estado === 'bloqueada') : undefined;
   return (
     <View style={{ gap: 12 }}>
+      {bloqueo ? <View style={a.bloqueo} accessibilityRole="alert">
+        <Text style={a.bloqueoTit}>No se pudo vincular la cuenta</Text>
+        <Text style={a.bloqueoTxt}>{bloqueo.email}: {bloqueo.motivo || 'la cuenta no puede ser colaborador'}. Envía una invitación nueva a otro correo, o quita antes a esa cuenta su rol o permisos en Usuarios y roles y vuelve a invitarla.</Text>
+      </View> : null}
       {invs.length ? <View style={{ gap: 6 }}>
         <Text style={a.cap}>Invitaciones</Text>
         <View style={a.card}>
@@ -155,4 +161,7 @@ const a = StyleSheet.create({
   titulo: { fontFamily: sans, fontSize: 17, fontWeight: '700', color: T.charcoal },
   nota: { fontFamily: sans, fontSize: 13, color: T.muted, marginHorizontal: 4 },
   error: { fontFamily: sans, fontSize: 14, color: '#b3261e' },
+  bloqueo: { backgroundColor: '#fdf0ee', borderRadius: 14, padding: 14, gap: 4 },
+  bloqueoTit: { fontFamily: sans, fontSize: 15, fontWeight: '700', color: '#7a2a22' },
+  bloqueoTxt: { fontFamily: sans, fontSize: 14, lineHeight: 20, color: '#7a2a22' },
 });

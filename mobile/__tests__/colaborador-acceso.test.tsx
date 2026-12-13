@@ -82,3 +82,21 @@ test('reenviar una invitación pendiente manda otra al mismo correo; si caducó 
   expect(screen.getByText('Caducada')).toBeTruthy();
   expect(screen.getByText('Enviar una invitación nueva')).toBeTruthy();
 });
+
+test('vinculación bloqueada: explica el motivo y ofrece una invitación nueva', async () => {
+  mockAcceso = { acceso_estado: 'bloqueado', cuenta: null, invitaciones: [{ id: 'inv1', email: 'ana@ejemplo.com', estado: 'bloqueada', motivo: 'la cuenta ya tiene un rol administrativo', created_at: '2026-12-13T10:00:00Z', expira_at: '2026-12-20T10:00:00Z' }] };
+  await pintar();
+  expect(screen.getByText('No se pudo vincular la cuenta')).toBeTruthy();
+  expect(screen.getAllByText(/la cuenta ya tiene un rol administrativo/).length).toBeGreaterThan(0);
+  expect(screen.getByText('Enviar una invitación nueva')).toBeTruthy();
+});
+
+test('si la cuenta tiene un rol administrativo, avisa al invitar sin pedir confirmación', async () => {
+  const conflicto = new Response(JSON.stringify({ ok: false, conflicto: true, error: 'Esa cuenta tiene el rol «Editor» en MCP930.' }), { status: 409 });
+  mockInvoke.mockResolvedValueOnce({ data: null, error: { message: 'non-2xx', context: conflicto } });
+  await pintar();
+  fireEvent.press(screen.getByText('Invitar a Mi Tienda Solidaria'));
+  await act(async () => { fireEvent.press(screen.getByText('Enviar invitación')); });
+  expect(alertas().some(([t, m]) => t === 'No se puede invitar a esa cuenta' && String(m).includes('Editor'))).toBe(true);
+  expect(mockInvoke).toHaveBeenCalledTimes(1);
+});

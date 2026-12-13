@@ -22,6 +22,26 @@ function parsePermissions(value: unknown): string[] | null {
   return Array.from(new Set<string>(["read_only", ...requested]));
 }
 
+const ROL_COLABORADOR = "00000000-0000-4000-8000-00000000c01a"; // public.tienda_rol_colaborador()
+
+/** Motivo por el que una cuenta EXISTENTE no puede vincularse como colaborador (mismas reglas que tienda_colab_aceptar), o null. */
+// deno-lint-ignore no-explicit-any
+async function conflictoCuentaColaborador(admin: any, userId: string, vendedorId: string): Promise<string | null> {
+  const { data: ur } = await admin.from("user_roles").select("is_super_admin,is_revoked").eq("user_id", userId).maybeSingle();
+  if (ur?.is_revoked) return "Esa cuenta tiene el acceso revocado en MCP930. Usa otro correo para la tienda o restaura antes la cuenta.";
+  if (ur?.is_super_admin) return "Esa cuenta es de Super Admin en MCP930 y no puede ser colaborador. Usa otro correo para la tienda.";
+  const { data: asignacion } = await admin.from("admin_role_assignments").select("role_id,admin_roles(name)").eq("user_id", userId).maybeSingle();
+  if (asignacion && asignacion.role_id !== ROL_COLABORADOR) {
+    const rol = Array.isArray(asignacion.admin_roles) ? asignacion.admin_roles[0]?.name : asignacion.admin_roles?.name;
+    return `Esa cuenta tiene el rol «${rol || "administrativo"}» en MCP930 y una cuenta solo puede tener un rol. Usa otro correo para la tienda o quita antes ese rol en Usuarios y roles.`;
+  }
+  const { data: permisos } = await admin.from("admin_user_permission_overrides").select("permission_key").eq("user_id", userId).eq("allowed", true).limit(1);
+  if (permisos?.length) return "Esa cuenta tiene permisos administrativos individuales en MCP930. Usa otro correo para la tienda o quítale antes esos permisos en Usuarios y roles.";
+  const { data: otra } = await admin.from("tienda_vendedores").select("id,nombre_comercial").eq("user_id", userId).neq("id", vendedorId).limit(1);
+  if (otra?.length) return `Esa cuenta ya está vinculada al colaborador «${otra[0].nombre_comercial}». Una cuenta solo puede gestionar una ficha.`;
+  return null;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return jsonResponse({ ok: false, error: "Method not allowed" }, 405);
@@ -159,6 +179,10 @@ Deno.serve(async (req) => {
       let reenvio = false;
       const siteUrl = (Deno.env.get("SITE_URL") || "https://mcp930.org").replace(/\/$/, "");
       if (existente?.user_id) {
+        // 2026-12-13: mismas reglas que tienda_colab_aceptar, ANTES de enviar nada. Una cuenta tiene un solo rol: si ya es de
+        // administración, la invitación se bloquearía al aceptarla. Se avisa ahora, sin crear invitación ni enviar correo.
+        const conflicto = await conflictoCuentaColaborador(admin, existente.user_id, vendedorId);
+        if (conflicto) return jsonResponse({ ok: false, conflicto: true, error: conflicto }, 409);
         const { data: cuentaAuth } = await admin.auth.admin.getUserById(existente.user_id);
         sinActivar = Boolean(cuentaAuth?.user) && !cuentaAuth?.user?.last_sign_in_at;
         if (sinActivar) {
