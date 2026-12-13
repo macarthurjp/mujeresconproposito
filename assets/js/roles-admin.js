@@ -339,7 +339,8 @@
 
     const initial = JSON.stringify({ name: role?.name || "", description: role?.description || "", permissions: [...(role ? state.perms[role.id] || [] : [])].sort() });
     openSheet(`<p class="rp-mini">Nombre</p><input class="rp-input" id="rpRoleName" maxlength="80" value="${esc(role?.name || "")}" placeholder="Ej. Coordinadora Europa">
-      <p class="rp-mini" style="margin-top:12px">Descripción</p><textarea class="rp-input" id="rpRoleDesc" maxlength="300" rows="3" placeholder="Para qué sirve este rol">${esc(role?.description || "")}</textarea>
+      <p class="rp-mini" style="margin-top:12px">Descripción</p><textarea class="rp-input" id="rpRoleDesc" maxlength="300" rows="3" placeholder="Para qué sirve este rol">${esc(role?.description || "")}</textarea>${role && role.id !== COLAB_ROLE ? `<button type="button" class="rp-duplicate" data-rp-duplicate="${esc(role.id)}"><i class="fa-regular fa-copy"></i> Duplicar rol</button>
+      <p class="rp-hint" style="text-align:center">Crea un rol nuevo con estos permisos, sin personas, para ajustarlo sin tocar este.</p>` : ""}
       <div id="rpDiff"></div><p class="rp-mini" style="margin-top:16px">Permisos</p><div id="rpEditor">${editorHtml(Boolean(role?.view_only), role ? state.perms[role.id] || [] : [])}</div>`, async () => {
       const name = $("rpRoleName").value.trim();
       if (!name) return toast("error", "Falta el nombre", "Escribe un nombre para el rol.");
@@ -357,6 +358,24 @@
       permissions: readEditor($("rpSheetBody")).sort()
     }) !== initial;
     syncSheetSave();
+  }
+
+  // Duplicar: copia el rol guardado en «Nombre (copia)» (sin personas) y abre la copia para ajustarla.
+  function nombreCopia(base) {
+    const usados = new Set(state.roles.map((r) => r.name.toLocaleLowerCase("es")));
+    let n = `${base} (copia)`; let i = 2;
+    while (usados.has(n.toLocaleLowerCase("es"))) n = `${base} (copia ${i++})`;
+    return n.slice(0, 80);
+  }
+  async function duplicateRole(roleId) {
+    const role = state.roles.find((r) => r.id === roleId); if (!role) return;
+    const nombre = nombreCopia(role.name);
+    if (!window.confirm(`Se crea «${nombre}» con los permisos guardados de «${role.name}» y sin personas asignadas. Después podrás cambiarle el nombre y ajustar sus permisos.`)) return;
+    try {
+      const id = await rpc("admin_duplicar_rol", { p_role_id: role.id, p_nombre: nombre });
+      closeSheet(); await refresh(); openRole(id);
+      toast("success", "Rol duplicado", `${nombre}: cámbiale el nombre y ajusta sus permisos.`);
+    } catch (err) { toast("error", "No se pudo duplicar", err.message); }
   }
 
   async function openOverrides(userId) {
@@ -442,6 +461,7 @@
       if (e.target.matches("[data-rp-perm]")) { const box = $("rpEditor"); if (box) { const v = readEditor(box); if (sheet) sheet.draft = v; const vo = Boolean(box.querySelector(".rp-note")); box.innerHTML = editorHtml(vo, v); syncSheetSave(); } }
     });
     $("rpSheetBody").addEventListener("click", (e) => {
+      const dup = e.target.closest("[data-rp-duplicate]"); if (dup) { void duplicateRole(dup.dataset.rpDuplicate); return; }
       const preset = e.target.closest("[data-rp-preset]");
       if (preset) {
         const box = $("rpEditor"); const vo = Boolean(box.querySelector(".rp-note"));

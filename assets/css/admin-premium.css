@@ -1052,6 +1052,8 @@ body.perm-no-gallery-edit #adminGaleriaList .admin-item-body {
 .rp-store-link { display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border-radius: 999px; background: var(--a-sand); color: var(--a-wine); font-size: 12px; font-weight: 700; text-decoration: none; white-space: nowrap; }
 .rp-store-link:hover { text-decoration: none; filter: brightness(.97); }
 .rp-person.is-locked { cursor: not-allowed; opacity: .75; }
+.rp-duplicate { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin-top: 14px; min-height: 46px; border: 1px solid rgba(166, 75, 67, .25); border-radius: 14px; background: #fff; color: var(--a-wine); font: 700 14px/1 inherit; cursor: pointer; }
+.rp-duplicate:hover { background: var(--a-sand); }
 .rp-assigned:first-child { border-top: 0; }
 .rp-role-pill { padding: 5px 11px; border-radius: 999px; background: var(--a-wine); color: #fff; font-size: 12px; font-weight: 700; white-space: nowrap; }
 .rp-role-pill.is-read { background: #8e8187; }

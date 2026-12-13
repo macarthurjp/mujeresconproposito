@@ -196,6 +196,27 @@ export default function AdminRoles() {
     if (role) confirmSensitive(role, draft, go); else go();
   };
 
+  // Duplicar: copia el rol guardado (permisos, descripción, solo lectura) en «Nombre (copia)» sin personas y lo abre para ajustarlo.
+  const nombreCopia = (base: string) => {
+    const usados = new Set(roles.map((r) => r.name.toLocaleLowerCase('es')));
+    let n = `${base} (copia)`; let i = 2;
+    while (usados.has(n.toLocaleLowerCase('es'))) n = `${base} (copia ${i++})`;
+    return n.slice(0, 80);
+  };
+  const duplicateRole = (role: AdminRole) => {
+    const nombre = nombreCopia(role.name);
+    Alert.alert('Duplicar rol', `Se crea «${nombre}» con los permisos guardados de «${role.name}» y sin personas asignadas. Después podrás cambiarle el nombre y ajustar sus permisos.`, [
+      { text: 'Cancelar', style: 'cancel' },
+      { text: 'Duplicar', onPress: () => void run(async () => {
+        const { data, error } = await supabase.rpc('admin_duplicar_rol', { p_role_id: role.id, p_nombre: nombre }); if (error) throw error;
+        const [r, p] = await Promise.all([listAdminRoles(), listAllAdminRolePermissions()]);
+        setRoles(r); setRolePerms(p);
+        const nuevo = r.find((x) => x.id === data);
+        if (nuevo) { setRoleSheet({ role: nuevo }); setRoleName(nuevo.name); setRoleDescription(nuevo.description ?? ''); setDraft(p[nuevo.id] ?? []); }
+      }) },
+    ]);
+  };
+
   const removeRole = (u: ManagedUser) => {
     const r = roleOf(u.userId);
     Alert.alert('Quitar rol', `¿Quitar el rol ${r?.name ?? ''} a ${u.nombre || u.email}? Dejará de ver los módulos del panel.`, [
@@ -397,6 +418,12 @@ export default function AdminRoles() {
           <TextInput value={roleName} onChangeText={setRoleName} placeholder="Ej. Coordinadora Europa" placeholderTextColor="#a58e88" maxLength={80} style={s.input} />
           <Text style={[s.miniLabel, { marginTop: 14 }]}>Descripción</Text>
           <TextInput value={roleDescription} onChangeText={setRoleDescription} placeholder="Para qué sirve este rol" placeholderTextColor="#a58e88" maxLength={300} multiline style={[s.input, { minHeight: 80 }]} textAlignVertical="top" />
+          {roleSheet?.role && roleSheet.role.id !== COLAB_ROLE ? <>
+            <Pressable accessibilityRole="button" accessibilityLabel={`Duplicar el rol ${roleSheet.role.name}`} disabled={busy} onPress={() => roleSheet.role && duplicateRole(roleSheet.role)} style={({ pressed }) => [s.secondaryBtn, pressed && { opacity: 0.7 }]}>
+              <Ionicons name="copy-outline" size={17} color={C.wine} /><Text style={s.secondaryBtnText}>Duplicar rol</Text>
+            </Pressable>
+            <Text style={[s.hint, { marginHorizontal: 4, marginTop: 6, textAlign: 'center' }]}>Crea un rol nuevo con estos permisos, sin personas, para ajustarlo sin tocar este.</Text>
+          </> : null}
           <Text style={[s.miniLabel, { marginTop: 18 }]}>Permisos</Text>
           <PermissionEditor viewOnly={Boolean(roleSheet?.role?.view_only)} value={draft} onChange={setDraft} />
         </ScrollView>
@@ -453,6 +480,8 @@ const s = StyleSheet.create({
   chipText: { fontFamily: sans, fontSize: 13, fontWeight: '600', color: C.ink },
   primary: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, margin: 12, minHeight: 50, borderRadius: 14, backgroundColor: C.wine },
   primaryText: { fontFamily: sans, fontSize: 15, fontWeight: '700', color: '#fff' },
+  secondaryBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 14, minHeight: 48, borderRadius: 14, backgroundColor: '#fff', borderWidth: 1, borderColor: 'rgba(122,46,40,0.22)' },
+  secondaryBtnText: { fontFamily: sans, fontSize: 15, fontWeight: '700', color: C.wine },
   disabled: { backgroundColor: '#d8c9c6' },
   assigned: { paddingHorizontal: 14, paddingVertical: 12 },
   assignedTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
