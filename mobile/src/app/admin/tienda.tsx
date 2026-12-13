@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
 import { Button } from '@/components/ui';
@@ -89,7 +89,6 @@ export default function TiendaAdmin() {
   const [tab, setTab] = useState<Tab>(() => (tabInicial && tabInicial in TAB_LABEL ? tabInicial as Tab : 'ordenes'));
   const [vistaAportes, setVistaAportes] = useState<'resumen' | 'liquidaciones' | 'saldos'>('resumen');
   const [cfg, setCfg] = useState<Cfg | null>(null);
-  const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [version, setVersion] = useState(0);
   const { ask, node } = useAsk();
@@ -98,8 +97,11 @@ export default function TiendaAdmin() {
 
   useEffect(() => { void supabase.from('tienda_config').select('*').maybeSingle().then(({ data }) => setCfg(data as Cfg | null)); }, []);
   const refresh = async () => { setRefreshing(true); setVersion((v) => v + 1); setTimeout(() => setRefreshing(false), 500); };
-  const guard = async (fn: () => Promise<void>) => { if (busy) return; setBusy(true); try { await fn(); } catch (e) { Alert.alert('No se pudo completar', msg(e)); } finally { setBusy(false); } };
-  const must = async <T,>(p: PromiseLike<{ data: T; error: { message: string } | null }>) => { const { data, error } = await p; if (error) throw new Error(error.message); return data; };
+  // guard y must deben ser estables: las pestañas los usan en dependencias de efectos (si cambian en cada render,
+  // Categorías y Avisos recargan sin fin y «ocupado» queda casi siempre activo, así que los botones no responden).
+  const busyRef = useRef(false);
+  const guard = useCallback(async (fn: () => Promise<void>) => { if (busyRef.current) return; busyRef.current = true; try { await fn(); } catch (e) { Alert.alert('No se pudo completar', msg(e)); } finally { busyRef.current = false; } }, []);
+  const must = useCallback(async <T,>(p: PromiseLike<{ data: T; error: { message: string } | null }>) => { const { data, error } = await p; if (error) throw new Error(error.message); return data; }, []);
 
   if (!ready) return <View style={s.center}><ActivityIndicator color={C.wine} /></View>;
   if (!tabs.length || !active) return <View style={[s.center, { gap: 14, padding: 24 }]}><Text style={[s.muted, { textAlign: 'center' }]}>Tu rol no tiene acceso a la administración de la tienda.</Text>
