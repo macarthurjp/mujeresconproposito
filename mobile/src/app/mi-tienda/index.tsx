@@ -128,7 +128,7 @@ export default function MiTienda() {
 
       {pendPago || pendEntrega || noLeidos ? (
         <View style={[d.todo, apilar && { flexDirection: 'column' }]} onLayout={(e) => setFilaW(e.nativeEvent.layout.width)}>
-          {pendPago ? <View style={celda}><PressScale style={d.todoCard} accessibilityLabel={`${pendPago} pedidos pendientes de pago`} onPress={() => router.push('/mi-tienda/pedidos' as Href)}><Text style={d.todoNum} maxFontSizeMultiplier={ESCALA.titulo}>{pendPago}</Text><Text style={type.footnote}>Pendientes de pago</Text></PressScale></View> : null}
+          {pendPago ? <View style={celda}><PressScale style={d.todoCard} accessibilityLabel={`${pendPago} pedidos con el pago por recibir`} onPress={() => router.push('/mi-tienda/pedidos' as Href)}><Text style={d.todoNum} maxFontSizeMultiplier={ESCALA.titulo}>{pendPago}</Text><Text style={type.footnote}>Pagos por recibir</Text></PressScale></View> : null}
           {pendEntrega ? <View style={celda}><PressScale style={d.todoCard} accessibilityLabel={`${pendEntrega} pedidos pendientes de entrega`} onPress={() => router.push('/mi-tienda/pedidos' as Href)}><Text style={d.todoNum} maxFontSizeMultiplier={ESCALA.titulo}>{pendEntrega}</Text><Text style={type.footnote}>Por entregar</Text></PressScale></View> : null}
           {noLeidos ? <View style={celda}><View style={d.todoCard}><Text style={d.todoNum} maxFontSizeMultiplier={ESCALA.titulo}>{noLeidos}</Text><Text style={type.footnote}>Avisos nuevos</Text></View></View> : null}
         </View>) : null}

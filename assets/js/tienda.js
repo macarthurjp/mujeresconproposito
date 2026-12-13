@@ -395,7 +395,9 @@
   }
 
   // ---------- carga ----------
-  async function loadCatalog() { state.catalog = await T.rpc("tienda_catalogo", { p_busqueda: null, p_categoria: null }) || []; }
+  // Agotado también cuando ninguna variante tiene existencias, aunque siga «Publicado» (el servidor solo marca el estado manual).
+  const conAgotado = (a) => Object.assign(a, { agotado: !!a.agotado || ((a.variantes || []).length > 0 && a.variantes.every((v) => !(Number(v.disponible) > 0))) });
+  async function loadCatalog() { state.catalog = (await T.rpc("tienda_catalogo", { p_busqueda: null, p_categoria: null }) || []).map(conAgotado); }
   async function init() {
     // Acceso de colaboradoras (como el botón de cuenta de la app): con sesión iniciada, el icono se marca y lleva a Mi Tienda Solidaria.
     try {

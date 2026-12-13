@@ -56,7 +56,7 @@ export const ESTADO_ARTICULO: Record<EstadoArticulo, { label: string; tono: 'ok'
   agotado: { label: 'Agotado', tono: 'bad' }, desactivado: { label: 'Desactivado por MCP930', tono: '' },
 };
 export const ESTADO_OP: Record<string, string> = { recibida: 'Recibido', en_proceso: 'En proceso', completada: 'Completado', entregada: 'Entregado', cancelada: 'Cancelado', expirada: 'Reserva vencida' };
-export const ESTADO_PAGO: Record<string, string> = { pendiente: 'Pago pendiente', parcial: 'Pago parcial', pagado: 'Pagado', reembolsado_parcial: 'Reembolso parcial', reembolsado: 'Reembolsado' };
+export const ESTADO_PAGO: Record<string, string> = { pendiente: 'Pago por recibir', parcial: 'Pago parcial', pagado: 'Pagado', reembolsado_parcial: 'Reembolso parcial', reembolsado: 'Reembolsado' };
 export const ESTADO_LIQ: Record<string, string> = { preparada: 'En preparación', devuelta: 'En corrección', validada: 'Validada · pendiente de pago', conciliada_parcial: 'Pago parcial recibido', confirmada: 'Liquidada' };
 export const ESTADO_DECL: Record<string, string> = { presentado: 'Informado · en revisión', procesado: 'Registrado por MCP930', rechazado: 'No aceptado' };
 
@@ -78,14 +78,14 @@ export function enFiltro(o: Pick<OperacionPortal, 'estado' | 'estado_pago'>, f: 
   return cerrada;
 }
 
-/** Avisos operativos que el colaborador puede enviar a MCP930 (nunca cambian el estado oficial). */
+/** Acciones del colaborador sobre su parte del pedido (2026-12-13: el comprador le paga a él, así que las confirma él y
+ *  tienen efecto inmediato). Pago y cancelación mientras el pago esté por recibir; la entrega, con el pago recibido. */
 export function declaracionesPosibles(o: OperacionPortal): ('pago' | 'entrega' | 'cancelacion' | 'reembolso')[] {
   if (o.estado === 'cancelada' || o.estado === 'expirada') return [];
   const r: ('pago' | 'entrega' | 'cancelacion' | 'reembolso')[] = [];
-  if (o.estado_pago === 'pendiente' && !o.colab_pago_declarado_at) r.push('pago');
-  if (o.estado !== 'entregada' && !o.colab_entrega_declarada_at) r.push('entrega');
-  if (o.estado_pago === 'pendiente' && !o.colab_cancelacion_solicitada_at) r.push('cancelacion');
-  return r;   // El reembolso ya no se «solicita»: la colaboradora lo registra (ver lineasReembolsables).
+  if (o.estado_pago === 'pendiente') r.push('pago', 'cancelacion');
+  if ((o.estado_pago === 'pagado' || o.estado_pago === 'reembolsado_parcial') && o.estado !== 'entregada') r.push('entrega');
+  return r;   // El reembolso no se «solicita»: la colaboradora lo registra (ver lineasReembolsables).
 }
 
 /** Regla 2026-12-06: la colaboradora devuelve el dinero y registra el reembolso. Líneas con unidades aún sin reembolsar. */

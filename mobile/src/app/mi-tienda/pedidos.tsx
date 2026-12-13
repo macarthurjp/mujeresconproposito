@@ -21,15 +21,16 @@ import { api } from '@/lib/api';
 import { procesarAvisos } from '@/components/tienda-gestion';
 import { sinCortes } from '@/lib/avisos-tienda';
 
-const FILTROS: { value: FiltroPedido; label: string }[] = [{ value: '', label: 'Todos' }, { value: 'pago', label: 'Pendientes de pago' }, { value: 'entrega', label: 'Pendientes de entrega' }, { value: 'completados', label: 'Completados' }, { value: 'cancelados', label: 'Cancelados' }];
+const FILTROS: { value: FiltroPedido; label: string }[] = [{ value: '', label: 'Todos' }, { value: 'pago', label: 'Pagos por recibir' }, { value: 'entrega', label: 'Pendientes de entrega' }, { value: 'completados', label: 'Completados' }, { value: 'cancelados', label: 'Cancelados' }];
 const TONO_OP: Record<string, string> = { recibida: 'info', en_proceso: 'warn', completada: 'ok', entregada: 'ok', cancelada: 'bad', expirada: 'bad' };
 const TONO_PAGO: Record<string, string> = { pendiente: 'warn', parcial: 'warn', pagado: 'ok', reembolsado_parcial: 'warn', reembolsado: 'bad' };
-// [texto del botón, campo de texto, motivo obligatorio, nombre en la rueda, explicación]
+// [texto del botón, campo de texto, motivo obligatorio, nombre en la rueda, explicación, mensaje al terminar]
+// 2026-12-13: el comprador paga al colaborador; el colaborador confirma y el cambio se aplica al momento (MCP930 recibe el aviso).
 const DECL = {
-  pago: ['Informar pago recibido', 'Referencia del pago (opcional)', false, 'Pago recibido', 'El comprador te pagó su parte. MCP930 lo verifica y lo confirma.'],
-  entrega: ['Informar entrega', '', false, 'Entrega realizada', 'Entregaste los artículos al comprador. MCP930 lo confirma.'],
-  cancelacion: ['Solicitar cancelación', 'Motivo', true, 'Cancelación', 'Pides a MCP930 cancelar tu parte del pedido. Explica el motivo.'],
-  reembolso: ['Solicitar reembolso', 'Motivo', true, 'Reembolso', ''],
+  pago: ['Confirmar pago recibido', 'Referencia del pago (opcional)', false, 'Pago recibido', 'El comprador te pagó su parte. Las existencias reservadas se descuentan y el comprador recibe la confirmación por correo.', 'Pago confirmado'],
+  entrega: ['Marcar entregado', '', false, 'Entrega realizada', 'Entregaste los artículos al comprador. Desde ese momento el aporte solidario de este pedido entra en tu próxima liquidación.', 'Entrega confirmada'],
+  cancelacion: ['Cancelar pedido', 'Motivo', true, 'Cancelar el pedido', 'Se cancela tu parte del pedido y las existencias reservadas vuelven a estar disponibles. No se puede deshacer.', 'Pedido cancelado'],
+  reembolso: ['Solicitar reembolso', 'Motivo', true, 'Reembolso', '', 'Solicitud enviada'],
 } as const;
 type TipoDecl = keyof typeof DECL;
 const fecha = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('es-DO', { dateStyle: 'medium' }) : '');
@@ -51,7 +52,7 @@ export default function Pedidos() {
     <>
       <ScrollView contentContainerStyle={m.page} refreshControl={<RefreshControl refreshing={false} onRefresh={() => void cargar()} tintColor={C.wine} />}>
         {(op || pedido) && !desdeAviso ? <Nota tono="alerta">El pedido {sinCortes(pedido || op || '')} ya no aparece en tu portal.</Nota> : null}
-        <Nota>Solo tu parte de cada pedido. MCP930 confirma pagos, entregas y cancelaciones; los reembolsos los haces tú y los registras aquí.</Nota>
+        <Nota>Solo tu parte de cada pedido. Tú coordinas con el comprador el pago, la entrega y los reembolsos, y los confirmas aquí; MCP930 recibe un aviso de cada paso.</Nota>
         <Campo label="Situación"><Selector value={filtro} title="Situación" searchable={false} options={FILTROS} onChange={(x) => setFiltro(x as FiltroPedido)} /></Campo>
         {lista.length ? lista.map((o) => <Pressable key={o.id} accessibilityRole="button" accessibilityLabel={`Pedido ${o.pedido}, ${o.comprador.nombre} ${o.comprador.apellido}, total ${money(o.total)}`} onPress={() => setVer(o)} style={({ pressed }) => [m.card, pressed && { opacity: 0.8 }]}>
           <View style={x.cabeza}>
@@ -68,7 +69,7 @@ export default function Pedidos() {
           <Text style={x.comprador}>{o.comprador.nombre} {o.comprador.apellido}</Text>
           {(o.lineas ?? []).map((l, i) => <Text key={i} style={x.linea}>{l.cantidad}× {l.nombre}</Text>)}
           <View style={m.acciones}><Pill label={ESTADO_OP[o.estado] ?? o.estado} tono={TONO_OP[o.estado]} /><Pill label={ESTADO_PAGO[o.estado_pago] ?? o.estado_pago} tono={TONO_PAGO[o.estado_pago]} />
-            {o.colab_pago_declarado_at ? <Pill label="Pago informado" tono="info" /> : null}{o.colab_entrega_declarada_at ? <Pill label="Entrega informada" tono="info" /> : null}</View>
+            {o.colab_pago_declarado_at && o.estado_pago === 'pendiente' ? <Pill label="Pago informado" tono="info" /> : null}{o.colab_entrega_declarada_at && o.estado !== 'entregada' ? <Pill label="Entrega informada" tono="info" /> : null}</View>
         </Pressable>) : <View style={m.vacio}><Text style={m.vacioTit}>Sin pedidos</Text><Text style={[m.muted, { textAlign: 'center' }]}>{ops.length ? 'No hay pedidos con ese filtro.' : 'Cuando alguien compre tus artículos los verás aquí.'}</Text></View>}
       </ScrollView>
       {abierto ? <Detalle o={abierto} onClose={cerrar} onDone={() => { cerrar(); void cargar(); }} /> : null}
@@ -109,14 +110,21 @@ function Detalle({ o, onClose, onDone }: { o: OperacionPortal; onClose: () => vo
     } catch (e) { Alert.alert('No se pudo compartir', e instanceof Error ? e.message : 'Inténtalo de nuevo.'); } finally { setPdf(false); }
   };
   const wa = o.comprador.telefono ? whatsappUrl(o.comprador.nombre, o.pedido, o.comprador.telefono) : null;
-  const enviar = async () => {
+  const aplicar = async () => {
     if (!tipo || busy) return;
-    if (DECL[tipo][2] && texto.trim().length < 10) return Alert.alert('Falta el motivo', 'Explica el motivo (mínimo 10 caracteres).');
     setBusy(true);
     const r = await supabase.rpc('tienda_portal_operacion_declarar', { p_operacion: o.id, p_tipo: tipo, p_texto: texto.trim() || null });
     setBusy(false);
-    if (r.error) return Alert.alert('No se pudo enviar', r.error.message);
-    Alert.alert('Informado a MCP930', 'MCP930 lo revisará y confirmará oficialmente.'); onDone();
+    if (r.error) return Alert.alert('No se pudo completar', r.error.message);
+    void procesarAvisos();
+    Alert.alert(DECL[tipo][5], tipo === 'pago' ? 'Ya puedes coordinar la entrega con el comprador.' : tipo === 'entrega' ? 'El pedido queda completado.' : 'MCP930 recibe el aviso.'); onDone();
+  };
+  const enviar = () => {
+    if (!tipo || busy) return;
+    if (DECL[tipo][2] && texto.trim().length < 10) return Alert.alert('Falta el motivo', 'Explica el motivo (mínimo 10 caracteres).');
+    if (tipo !== 'cancelacion') return void aplicar();
+    Alert.alert('¿Cancelar tu parte del pedido?', 'Las existencias reservadas vuelven a estar disponibles. No se puede deshacer.', [
+      { text: 'Volver', style: 'cancel' }, { text: 'Cancelar pedido', style: 'destructive', onPress: () => void aplicar() }]);
   };
   return (
     <SheetModal visible onRequestClose={onClose}>
@@ -174,12 +182,12 @@ function Detalle({ o, onClose, onDone }: { o: OperacionPortal; onClose: () => vo
           <Button label={pdf ? 'Preparando PDF…' : 'Compartir pedido (PDF)'} icon="document-outline" variant="ghost" onPress={() => void compartirPdf()} />
           {o.colab_nota ? <Nota>Tu nota: {o.colab_nota}</Nota> : null}
           {opciones.length ? <View style={m.card}>
-            <Text style={x.seccion}>Informar a MCP930</Text>
-            <Text style={m.muted}>Desliza para elegir qué quieres informar.</Text>
+            <Text style={x.seccion}>Gestionar el pedido</Text>
+            <Text style={m.muted}>Desliza para elegir qué quieres confirmar.</Text>
             <SelectorAviso value={tipo ?? ''} opciones={opciones} onChange={(t) => { setTipo(t ? t as TipoDecl : null); setTexto(''); }} />
             {tipo ? <View style={x.explica}><Ionicons name="information-circle-outline" size={18} color={T.terracotta} /><Text style={[m.muted, { flex: 1 }]}>{DECL[tipo][4]}</Text></View> : null}
             {tipo && DECL[tipo][1] ? <Campo label={DECL[tipo][1]} required={DECL[tipo][2]}><Entrada value={texto} onChangeText={setTexto} multiline={DECL[tipo][2]} maxLength={500} accessibilityLabel={DECL[tipo][1]} /></Campo> : null}
-            <StoreButton label={busy ? 'Enviando…' : tipo ? DECL[tipo][0] : 'Elige qué informar'} icon="paper-plane-outline" disabled={!tipo || busy} onPress={() => void enviar()} style={{ minHeight: 48, borderRadius: 18, marginTop: 4 }} />
+            <StoreButton label={busy ? 'Guardando…' : tipo ? DECL[tipo][0] : 'Elige una acción'} icon={tipo === 'cancelacion' ? 'close-circle-outline' : 'checkmark-circle-outline'} disabled={!tipo || busy} onPress={enviar} style={{ minHeight: 48, borderRadius: 18, marginTop: 4 }} />
           </View> : null}
           {reembolsables.length ? <View style={m.card}>
             <Text style={x.seccion}>Reembolso al comprador</Text>
@@ -191,7 +199,7 @@ function Detalle({ o, onClose, onDone }: { o: OperacionPortal; onClose: () => vo
               <Campo label="¿El comprador devolvió los artículos?"><Segmentado opciones={[['no', 'No'], ['si', 'Sí, a mis existencias']]} value={reemb.reponer ? 'si' : 'no'} onChange={(v) => setReemb({ ...reemb, reponer: v === 'si' })} /></Campo>
               <Campo label="Motivo" required><Entrada value={reemb.motivo} onChangeText={(v) => setReemb({ ...reemb, motivo: v })} multiline maxLength={500} accessibilityLabel="Motivo del reembolso" /></Campo>
               <Campo label="Cómo devolviste el dinero" required hint="Por ejemplo: transferencia BHD 12345 o efectivo en mano"><Entrada value={reemb.ref} onChangeText={(v) => setReemb({ ...reemb, ref: v })} maxLength={200} accessibilityLabel="Cómo devolviste el dinero" /></Campo>
-              <Button label={busy ? 'Registrando…' : 'Registrar e informar a MCP930'} icon="return-down-back-outline" onPress={() => void registrarReembolso()} />
+              <Button label={busy ? 'Registrando…' : 'Registrar reembolso'} icon="return-down-back-outline" onPress={() => void registrarReembolso()} />
               <Mini label="Volver" onPress={() => setReemb(null)} />
             </View>}
           </View> : null}
@@ -204,11 +212,11 @@ function Detalle({ o, onClose, onDone }: { o: OperacionPortal; onClose: () => vo
 /** Rueda al estilo iOS (en línea, sin otra hoja) para elegir el aviso; en Android, el selector nativo del sistema. */
 function SelectorAviso({ value, opciones, onChange }: { value: string; opciones: TipoDecl[]; onChange: (t: string) => void }) {
   if (Platform.OS !== 'ios') {
-    return <WheelPicker value={value} title="Qué quieres informar" placeholder="Elige una opción" options={opciones.map((t) => ({ value: t, label: DECL[t][3] }))} onChange={onChange} />;
+    return <WheelPicker value={value} title="Qué quieres confirmar" placeholder="Elige una opción" options={opciones.map((t) => ({ value: t, label: DECL[t][3] }))} onChange={onChange} />;
   }
   return (
     <View style={x.rueda}>
-      <Picker selectedValue={value} onValueChange={(v) => onChange(String(v))} itemStyle={x.ruedaItem} accessibilityLabel="Qué quieres informar">
+      <Picker selectedValue={value} onValueChange={(v) => onChange(String(v))} itemStyle={x.ruedaItem} accessibilityLabel="Qué quieres confirmar">
         <Picker.Item label="Elige una opción" value="" color={T.muted} />
         {opciones.map((t) => <Picker.Item key={t} label={DECL[t][3]} value={t} color={T.charcoal} />)}
       </Picker>

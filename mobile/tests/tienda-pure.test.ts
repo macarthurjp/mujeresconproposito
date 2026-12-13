@@ -180,3 +180,12 @@ test('orderHtml: agradecimiento y logo de Mujeres con Propósito al pie', async 
   assert.ok(h.includes('cada compra es también un apoyo a la comunidad'));
   assert.ok(h.indexOf(LOGO_PDF) > h.indexOf('¡Muchas gracias'));
 });
+
+test('conAgotado: publicado sin existencias en ninguna variante → agotado; con alguna existencia o sin variantes, no', async () => {
+  const { conAgotado } = await import('../src/lib/tienda-pure.ts');
+  const v = (disponible: number) => ({ id: 'v', talla: '', color: 'X', disponible });
+  assert.equal(conAgotado({ agotado: false, variantes: [v(0), v(0)] }).agotado, true);
+  assert.equal(conAgotado({ agotado: false, variantes: [v(0), v(3)] }).agotado, false);
+  assert.equal(conAgotado({ agotado: false, variantes: [] }).agotado, false);
+  assert.equal(conAgotado({ agotado: true, variantes: [v(5)] }).agotado, true);   // estado manual «Agotado» se respeta
+});

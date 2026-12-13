@@ -2,7 +2,7 @@
 // RC6 (DR-47): un pedido puede tener varias operaciones (una por colaborador). El comprador ve, por colaborador, sus artículos, el
 // importe y las instrucciones de pago; NUNCA el aporte ni datos privados del colaborador. La administración ve además el aporte.
 import {
-  amountHero, dataTable, esc, formatDateEs, infoTable, messageBlock, noticeBand, paragraph, renderEmail, sectionTitle,
+  amountHero, amountTable, amountText, dataTable, esc, formatDateEs, infoTable, messageBlock, noticeBand, paragraph, renderEmail, sectionTitle,
 } from "../_shared/email-layout.ts";
 
 export type Linea = {
@@ -38,7 +38,7 @@ function tablaLineas(lineas: Linea[], moneda: string) {
     lineas.map((l) => [
       `<span style="font-weight:600;">${esc(l.nombre)}</span>${variante(l) ? `<br><span style="color:#7a605d;font-size:12px;">${esc(variante(l))}</span>` : ""}`,
       String(l.cantidad),
-      `<b>${esc(money(l.total, moneda))}</b>`,
+      `<b>${amountText(money(l.total, moneda))}</b>`,
     ]),
   );
 }
@@ -55,8 +55,7 @@ function bloquesComprador(o: Orden) {
   if (gs.length === 1 && !gs[0].op?.vendedor_nombre) return tablaLineas(gs[0].lineas, o.moneda);
   return gs.map(({ op, lineas }) => sectionTitle(op?.vendedor_nombre ?? "Artículos", op ? `Referencia ${op.referencia}` : "")
     + tablaLineas(lineas, o.moneda)
-    + (op ? infoTable([
-      { label: "Importe de este colaborador", value: money(op.total, o.moneda), accent: true },
+    + (op ? amountTable([{ label: "Importe de este colaborador", value: money(op.total, o.moneda), accent: true }]) + infoTable([
       { label: "Cómo pagar", value: op.vendedor_instrucciones ?? "Te contactaremos para coordinar el pago.", strong: true },
       { label: "Contacto", value: op.vendedor_telefono ?? "", strong: true },
     ]) : "")).join("");
@@ -65,7 +64,7 @@ function bloquesComprador(o: Orden) {
 function bloquesAdmin(o: Orden) {
   return grupos(o).map(({ op, lineas }) => (op ? sectionTitle(op.vendedor_nombre ?? "Sin colaborador (anterior a RC6)", `Referencia ${op.referencia}`) : "")
     + tablaLineas(lineas, o.moneda)
-    + (op ? infoTable([
+    + (op ? amountTable([
       { label: "Total de la operación", value: money(op.total, o.moneda), strong: true },
       { label: "Aporte estimado (se exige al entregar)", value: money(op.aporte, o.moneda), accent: true },
     ]) : "")).join("");
@@ -122,7 +121,7 @@ export function buyerEmail(o: Orden, site: string) {
       ])
       + bloquesComprador(o)
       + sectionTitle("Resumen")
-      + infoTable([
+      + amountTable([
         { label: "Subtotal", value: money(o.subtotal, o.moneda) },
         { label: "Descuentos", value: o.descuento_total > 0 ? `- ${money(o.descuento_total, o.moneda)}` : "" },
         { label: "ITBIS", value: money(o.itbis_total, o.moneda) },
@@ -202,17 +201,17 @@ export function vendorEmail(d: DatosVendedor) {
       + amountHero("Total de tu operación", money(d.total ?? 0, m), `${exigible ? "Aporte solidario exigible" : "Aporte solidario estimado"}: <b style="white-space:nowrap;">${esc(money(aporte, m))}</b>`, true)
       + infoTable([
         { label: "Pedido", value: d.pedido ?? "", strong: true }, { label: "Tu operación", value: d.operacion ?? "", strong: true },
-        { label: "Estado", value: `${mayus(d.estado ?? "")} · pago ${(d.estado_pago ?? "").replaceAll("_", " ")}` },
+        { label: "Estado", value: `${mayus(d.estado ?? "")} · pago ${d.estado_pago === "pendiente" ? "por recibir" : (d.estado_pago ?? "").replaceAll("_", " ")}` },
         { label: "Compradora / comprador", value: d.comprador?.nombre ?? "", strong: true }, { label: "Teléfono", value: d.comprador?.telefono ?? "", strong: true },
       ])
       + sectionTitle("Artículos") + tablaVendedor(d.lineas ?? [], m)
-      + infoTable([
+      + amountTable([
         { label: "Subtotal", value: money(d.subtotal ?? 0, m) },
         { label: "Descuentos", value: (d.descuento ?? 0) > 0 ? `- ${money(d.descuento ?? 0, m)}` : "" },
         { label: "ITBIS", value: money(d.itbis ?? 0, m) },
         { label: "Total de tu operación", value: money(d.total ?? 0, m), accent: true },
         { label: aporteEtiqueta, value: money(aporte, m), strong: true },
-        ...(d.reembolso ? [{ label: "Efecto en el aporte", strong: true, value: d.reembolso.efecto_aporte === "credito_a_favor"
+        ...(d.reembolso ? [{ label: "Efecto en el aporte", strong: true, text: true, value: d.reembolso.efecto_aporte === "credito_a_favor"
           ? `Crédito a tu favor de ${money(d.reembolso.aporte, m)} en tu próxima liquidación` : `El aporte se reduce en ${money(d.reembolso.aporte, m)}` }] : []),
       ]);
   } else {
@@ -236,7 +235,7 @@ export function vendorEmail(d: DatosVendedor) {
     const pendiente = s && d.evento !== "liquidacion_descartada" ? `Pendiente: <b style="white-space:nowrap;">${esc(money(s.pendiente, ml))}</b>` : "";
     const ops = d.operaciones ?? [];
     cuerpo = (hero ? amountHero(hero[0], hero[1], pendiente, true) : "")
-      + infoTable([
+      + amountTable([
         { label: "Liquidación", value: d.liquidacion ?? "", strong: true },
         { label: "Aporte bruto", value: money(d.aporte_bruto ?? 0, ml) },
         { label: "Créditos a tu favor aplicados", value: (d.ajustes_aplicados ?? 0) > 0 ? `- ${money(d.ajustes_aplicados ?? 0, ml)}` : "" },
@@ -249,8 +248,8 @@ export function vendorEmail(d: DatosVendedor) {
       + (ops.length
         ? sectionTitle("Operaciones incluidas", `${ops.length} ${ops.length === 1 ? "venta" : "ventas"}`)
           + dataTable([{ label: "Operación" }, { label: "Aporte", align: "right" }],
-            ops.map((o) => [esc(o.referencia), esc(money(o.aporte, ml))]),
-            ["Total", esc(money(ops.reduce((t, o) => t + Number(o.aporte), 0), ml))])
+            ops.map((o) => [esc(o.referencia), amountText(money(o.aporte, ml))]),
+            ["Total", amountText(money(ops.reduce((t, o) => t + Number(o.aporte), 0), ml))])
         : "");
   }
   const html = renderEmail({
@@ -294,7 +293,7 @@ export function buyerPaymentEmail(d: DatosPagoComprador) {
       + sectionTitle(quien, `Referencia ${d.operacion}`)
       + tablaLineas((d.lineas ?? []).map((l) => ({ nombre: l.articulo, sku: "", talla: l.talla, color: l.color, cantidad: l.cantidad,
         precio_unitario: 0, descuento: 0, itbis: 0, total: l.total })), m)
-      + infoTable([
+      + amountTable([
         { label: "Subtotal", value: money(d.subtotal ?? 0, m) },
         { label: "Descuentos", value: (d.descuento ?? 0) > 0 ? `- ${money(d.descuento ?? 0, m)}` : "" },
         { label: "ITBIS", value: money(d.itbis ?? 0, m) },
