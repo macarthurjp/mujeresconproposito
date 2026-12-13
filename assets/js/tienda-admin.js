@@ -97,7 +97,7 @@
   function pill(text, cls) { return el("span", { class: `pill ${cls || ""}`, text }); }
   const ESTADO_ART = { borrador: ["Borrador", "warn"], publicado: ["Publicado", "ok"], agotado: ["Agotado", "bad"], desactivado: ["Desactivado", ""] };
   const ESTADO_ORD = { recibida: ["Recibida", "info"], en_proceso: ["En proceso", "warn"], completada: ["Completada", "ok"], entregada: ["Entregada", "ok"], cancelada: ["Cancelada", "bad"], expirada: ["Expirada", "bad"] };
-  const ESTADO_PAGO = { pendiente: ["Pago pendiente", "warn"], parcial: ["Pago parcial", "warn"], pagado: ["Pagado", "ok"], reembolsado_parcial: ["Reembolso parcial", "warn"], reembolsado: ["Reembolsado", "bad"] };
+  const ESTADO_PAGO = { pendiente: ["Pago por recibir", "warn"], parcial: ["Pago parcial", "warn"], pagado: ["Pagado", "ok"], reembolsado_parcial: ["Reembolso parcial", "warn"], reembolsado: ["Reembolsado", "bad"] };
   // Tiempo restante de una reserva (la fecha la calcula el servidor; aquí solo se presenta).
   function restante(iso) {
     const ms = new Date(iso).getTime() - Date.now();
@@ -668,7 +668,7 @@
     const o = await must(client().rpc("tienda_orden_admin", { p_orden: id }));
     const notifs = await must(client().from("tienda_notificaciones").select("*").eq("orden_id", id).order("created_at"));
     const ops = o.operaciones || [];
-    // DR-UX07: avisos operativos del colaborador (no cambian el estado oficial; MCP930 confirma).
+    // Avisos del colaborador. Desde 2026-12-13 confirma pago, entrega y cancelación directamente; aquí solo quedan avisos antiguos sin reflejar.
     try { const decl = (await must(client().from("tienda_orden_vendedores").select("id,colab_pago_declarado_at,colab_pago_referencia,colab_entrega_declarada_at,colab_cancelacion_solicitada_at,colab_reembolso_solicitado_at,colab_nota").eq("orden_id", id))) || [];
       decl.forEach((d) => { const s = ops.find((x) => x.id === d.id); if (s) Object.assign(s, d); }); } catch (_) { /* sin columnas (base anterior): sin avisos del colaborador */ }
     const c = o.comprador || {};
@@ -759,11 +759,11 @@
 
   // Una operación (colaborador) del pedido: estado, importes, aporte, liquidación, reembolsos y sus acciones.
   function declaracionesColab(s) {
-    const d = [s.colab_pago_declarado_at && `Pago informado el ${fmtDate(s.colab_pago_declarado_at)}${s.colab_pago_referencia ? ` (ref. ${s.colab_pago_referencia})` : ""}`,
-      s.colab_entrega_declarada_at && `Entrega informada el ${fmtDate(s.colab_entrega_declarada_at)}`, s.colab_cancelacion_solicitada_at && `Cancelación solicitada el ${fmtDate(s.colab_cancelacion_solicitada_at)}`,
+    const d = [s.colab_pago_declarado_at && s.estado_pago === "pendiente" && `Pago informado el ${fmtDate(s.colab_pago_declarado_at)}${s.colab_pago_referencia ? ` (ref. ${s.colab_pago_referencia})` : ""}`,
+      s.colab_entrega_declarada_at && s.estado !== "entregada" && `Entrega informada el ${fmtDate(s.colab_entrega_declarada_at)}`, s.colab_cancelacion_solicitada_at && s.estado !== "cancelada" && `Cancelación solicitada el ${fmtDate(s.colab_cancelacion_solicitada_at)}`,
       s.colab_reembolso_solicitado_at && `Reembolso solicitado el ${fmtDate(s.colab_reembolso_solicitado_at)}`].filter(Boolean);
     if (!d.length) return null;
-    return el("div", { class: "ta-note mt-decl" }, [el("strong", { text: "Informado por el colaborador (pendiente de confirmación oficial)" }), el("ul", {}, d.map((t) => el("li", { text: t }))), s.colab_nota ? el("p", { text: `Nota: ${s.colab_nota}` }) : null]);
+    return el("div", { class: "ta-note mt-decl" }, [el("strong", { text: "Informado por el colaborador (aún sin aplicar)" }), el("ul", {}, d.map((t) => el("li", { text: t }))), s.colab_nota ? el("p", { text: `Nota: ${s.colab_nota}` }) : null]);
   }
   function opCard(o, s, lineas, justs, { button, call, lineTable }) {
     const acts = el("div", { class: "ta-dialog-actions", style: "flex-wrap:wrap;justify-content:flex-start" });
@@ -1143,7 +1143,7 @@
     const rows = await must(client().rpc("tienda_reporte", { ...a2, p_para_exportar: false, p_tipo: finState.tipo })) || [];
     const kpi = (l, v) => el("div", { class: "ta-stat" }, [el("span", { text: l }), el("strong", { text: v })]);
     return el("div", {}, [await avisoMonedas(),
-      el("div", { class: "ta-cards" }, [kpi("Ventas pagadas", money(d.ventas_pagadas || 0)), kpi("Pendientes de pago", money(d.ventas_pendientes_pago || 0)), d.reembolsos !== undefined ? kpi("Reembolsos", money(d.reembolsos || 0)) : null,
+      el("div", { class: "ta-cards" }, [kpi("Ventas pagadas", money(d.ventas_pagadas || 0)), kpi("Pagos por recibir", money(d.ventas_pendientes_pago || 0)), d.reembolsos !== undefined ? kpi("Reembolsos", money(d.reembolsos || 0)) : null,
         kpi("Descuentos", money(d.total_descuentos || 0)), kpi("ITBIS", money(d.total_itbis || 0)), kpi("Pedidos", String(d.ordenes.total))]),
       el("div", { class: "ta-bar" }, [UI.campo("Informe", tipoSel), UI.campo("Estado del pedido", sel("estado", [["", "Todos"], ...Object.entries(ESTADO_ORD).map(([k, [t]]) => [k, t])], "Estado del pedido")),
         UI.campo("Pago", sel("pago", [["", "Todos"], ...Object.entries(ESTADO_PAGO).map(([k, [t]]) => [k, t])], "Pago")), UI.campo("Categoría", sel("categoria", [["", "Todas"], ...state.categorias.map((x) => [x.id, x.nombre])], "Categoría")),

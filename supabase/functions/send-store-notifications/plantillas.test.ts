@@ -35,7 +35,7 @@ Deno.test("comprador: agrupado por colaborador, con importe e instrucciones; sin
   assertStringIncludes(html, "Taller B");
   assertStringIncludes(html, "Transferencia cuenta B");
   assertStringIncludes(html, "2 colaboradores");
-  assertStringIncludes(html, "RD$ 1,850.00");
+  assertStringIncludes(html, "RD$&nbsp;1,850.00");
   assert(!/aporte/i.test(html), "el comprador no debe ver el aporte");
   assert(!html.includes("555.00") && !html.includes("615.00"), "ningún importe de aporte");
   assert(!html.includes("<script>"), "el nombre del artículo se escapa");
@@ -45,8 +45,8 @@ Deno.test("comprador: agrupado por colaborador, con importe e instrucciones; sin
 Deno.test("administración: aporte estimado por operación y total", () => {
   const { html } = adminEmail(orden(true), SITE);
   assertStringIncludes(html, "Aporte estimado (se exige al entregar)");
-  assertStringIncludes(html, "RD$ 555.00");
-  assertStringIncludes(html, "RD$ 360.00");
+  assertStringIncludes(html, "RD$&nbsp;555.00");
+  assertStringIncludes(html, "RD$&nbsp;360.00");
   assertStringIncludes(html, "2 colaboradores");
 });
 
@@ -78,4 +78,16 @@ Deno.test("comprador: «Recibimos tu pago» sin aporte, con colaborador, teléfo
   assertStringIncludes(html, "Taller &lt;A&gt;");
   assert(!/aporte/i.test(html), "el comprador no debe ver el aporte");
   assert(!html.includes("token"), "sin enlaces con token");
+});
+
+Deno.test("formato: los importes de resúmenes y tablas nunca se parten en el móvil", () => {
+  const { html } = vendorEmail({ evento: "pedido_nuevo", moneda: "DOP", pedido: "MCP-2026-000123", operacion: "MCP-2026-000123-V0001", estado: "recibida", estado_pago: "pendiente",
+    lineas: [{ articulo: "Tasas Prueba", sku: "T", talla: "", color: "Amarillo", cantidad: 1, precio_unitario: 450, descuento: 0, itbis: 81, subtotal: 450, total: 531, aporte: 67.5 }],
+    subtotal: 900, descuento: 0, itbis: 162, total: 1062, aporte: 135 });
+  // Cada importe: espacio no separable dentro de un span nowrap (Gmail en iPhone partía «RD$ 1,062.00» letra a letra).
+  for (const v of ["531.00", "900.00", "162.00", "1,062.00", "135.00"]) {
+    assertStringIncludes(html, `<span style="white-space:nowrap;">RD$&nbsp;${v}</span>`);
+  }
+  assertStringIncludes(html, "Recibida · pago por recibir");
+  assert(!/word-break:break-word;">\s*<span style="white-space:nowrap;">RD/.test(html), "el resumen ya no usa la celda que parte palabras");
 });

@@ -36,7 +36,7 @@
   const ESTADO_ART = { borrador: ["Borrador", "warn"], pendiente: ["Pendiente de aprobación", "info"], rechazado: ["Rechazado", "bad"], publicado: ["Publicado", "ok"],
     publicado_cambios: ["Publicado · cambios en revisión", "info"], retirado: ["Retirado temporalmente", ""], agotado: ["Agotado", "bad"], desactivado: ["Desactivado por MCP930", ""] };
   const ESTADO_OP = { recibida: ["Recibido", "info"], en_proceso: ["En proceso", "warn"], completada: ["Completado", "ok"], entregada: ["Entregado", "ok"], cancelada: ["Cancelado", "bad"], expirada: ["Reserva vencida", "bad"] };
-  const ESTADO_PAGO = { pendiente: ["Pago pendiente", "warn"], parcial: ["Pago parcial", "warn"], pagado: ["Pagado", "ok"], reembolsado_parcial: ["Reembolso parcial", "warn"], reembolsado: ["Reembolsado", "bad"] };
+  const ESTADO_PAGO = { pendiente: ["Pago por recibir", "warn"], parcial: ["Pago parcial", "warn"], pagado: ["Pagado", "ok"], reembolsado_parcial: ["Reembolso parcial", "warn"], reembolsado: ["Reembolsado", "bad"] };
   const ESTADO_LIQ = { preparada: ["En preparación", "warn"], devuelta: ["En corrección", "warn"], validada: ["Validada · pendiente de pago", "info"],
     conciliada_parcial: ["Pago parcial recibido", "warn"], confirmada: ["Liquidada", "ok"] };
   const ESTADO_DECL = { presentado: ["Informado · en revisión", "info"], procesado: ["Registrado por MCP930", "ok"], rechazado: ["No aceptado", "bad"] };
@@ -161,7 +161,7 @@
       el("div", { class: "ta-cards" }, [kpi("Ventas registradas", money(r.ventas_registradas), "Pedidos no cancelados"), kpi("Ventas pagadas", money(r.ventas_pagadas), "Pago confirmado por MCP930"),
         kpi("Ventas completadas", money(r.ventas_completadas), "Pagadas y entregadas", "accent")]),
       el("h3", { class: "ta-h3", text: "Pedidos" }),
-      el("div", { class: "ta-cards" }, [kpi("Pedidos recibidos", String(r.pedidos_recibidos)), kpi("Pendientes de pago", String(r.pendientes_pago)), kpi("Pendientes de entrega", String(r.pendientes_entrega)),
+      el("div", { class: "ta-cards" }, [kpi("Pedidos recibidos", String(r.pedidos_recibidos)), kpi("Pagos por recibir", String(r.pendientes_pago)), kpi("Pendientes de entrega", String(r.pendientes_entrega)),
         kpi("Completados", String(r.completados)), kpi("Artículos activos", String(r.articulos_activos), "Publicados o agotados")]),
       el("h3", { class: "ta-h3", text: "Aporte solidario" }),
       el("div", { class: "ta-cards" }, [kpi("Aporte generado", money(r.aporte_generado), "De ventas pagadas"), kpi("Aporte exigible", money(r.aporte_exigible), "De ventas pagadas y entregadas"),
@@ -323,13 +323,15 @@
   // ====================================================================================
   // PEDIDOS Y VENTAS (solo su parte; avisos operativos sin efecto financiero)
   // ====================================================================================
-  const FILTRO_OP = [["", "Todos"], ["pago", "Pendientes de pago"], ["entrega", "Pendientes de entrega"], ["completados", "Completados"], ["cancelados", "Cancelados"]];
+  const FILTRO_OP = [["", "Todos"], ["pago", "Pagos por recibir"], ["entrega", "Pendientes de entrega"], ["completados", "Completados"], ["cancelados", "Cancelados"]];
   const enFiltro = (o, f) => !f || (f === "pago" && o.estado_pago === "pendiente" && !["cancelada", "expirada"].includes(o.estado))
     || (f === "entrega" && o.estado_pago !== "pendiente" && !["entregada", "cancelada", "expirada"].includes(o.estado)) || (f === "completados" && o.estado === "entregada")
     || (f === "cancelados" && ["cancelada", "expirada"].includes(o.estado));
   function declaraciones(o) {
-    return [o.colab_pago_declarado_at && el("span", { class: "ta-tag", text: `Pago informado ${fmtDia(o.colab_pago_declarado_at)}` }), o.colab_entrega_declarada_at && el("span", { class: "ta-tag", text: `Entrega informada ${fmtDia(o.colab_entrega_declarada_at)}` }),
-      o.colab_cancelacion_solicitada_at && el("span", { class: "ta-tag", text: "Cancelación solicitada" }), o.colab_reembolso_solicitado_at && el("span", { class: "ta-tag", text: "Reembolso solicitado" })].filter(Boolean);
+    // Solo avisos antiguos que aún no se reflejan en el estado (desde 2026-12-13 el colaborador confirma directamente).
+    return [o.colab_pago_declarado_at && o.estado_pago === "pendiente" && el("span", { class: "ta-tag", text: `Pago informado ${fmtDia(o.colab_pago_declarado_at)}` }),
+      o.colab_entrega_declarada_at && o.estado !== "entregada" && el("span", { class: "ta-tag", text: `Entrega informada ${fmtDia(o.colab_entrega_declarada_at)}` }),
+      o.colab_cancelacion_solicitada_at && o.estado !== "cancelada" && el("span", { class: "ta-tag", text: "Cancelación solicitada" }), o.colab_reembolso_solicitado_at && el("span", { class: "ta-tag", text: "Reembolso solicitado" })].filter(Boolean);
   }
   async function renderPedidos() {
     const turno = ++state.turno;
@@ -349,7 +351,7 @@
     const load = async () => { ops = (await rpc("tienda_portal_pedidos", { p_desde: desde.value || null, p_hasta: hasta.value || null })) || []; draw(); };
     [desde, hasta].forEach((n) => n.addEventListener("change", () => run(load))); filtro.addEventListener("change", draw);
     await load();
-    pintar(turno, head("Pedidos y ventas", "Solo tu parte de cada pedido. MCP930 confirma pagos, entregas y cancelaciones; los reembolsos los haces tú y los registras aquí."),
+    pintar(turno, head("Pedidos y ventas", "Solo tu parte de cada pedido. Tú coordinas con el comprador el pago, la entrega y los reembolsos, y los confirmas aquí; MCP930 recibe un aviso de cada paso."),
       el("div", { class: "ta-bar" }, [UI.campo("Situación", filtro), UI.campo("Desde", desde), UI.campo("Hasta", hasta)]), list);
   }
   /** Recibo de SU parte del pedido para compartir con el comprador (igual que la app: sin aporte solidario). */
@@ -363,16 +365,20 @@
   function detallePedido(o, recargar) {
     const c = o.comprador || {};
     const wa = T.whatsappUrl(c.nombre, o.pedido, c.telefono);
-    const declarar = (tipo, titulo, fields, texto) => run(async () => {
-      const r = await ask({ title: titulo, text: texto, confirmLabel: "Enviar a MCP930", fields }); if (!r) return;
+    // El comprador paga al colaborador: el colaborador confirma el pago, la entrega y la cancelación (efecto inmediato).
+    const declarar = (tipo, titulo, fields, texto, confirmLabel, hecho, danger = false) => run(async () => {
+      const r = await ask({ title: titulo, text: texto, confirmLabel, fields, danger }); if (!r) return;
       await rpc("tienda_portal_operacion_declarar", { p_operacion: o.id, p_tipo: tipo, p_texto: r.t || null }); await procesarAvisos();
-      dlg.close(); toast("Informado a MCP930"); await recargar();
+      dlg.close(); toast(hecho); await recargar();
     });
     const activa = !["cancelada", "expirada"].includes(o.estado);
     const acciones = el("div", { class: "ta-dialog-actions mt-acciones" }, [
-      activa && o.estado_pago === "pendiente" && !o.colab_pago_declarado_at ? el("button", { class: "ta-btn small", type: "button", text: "Informar pago recibido", onclick: () => declarar("pago", "Informar pago recibido", [{ key: "t", label: "Referencia del pago (opcional)", max: 200 }], "MCP930 lo verificará y confirmará el pago oficialmente.") }) : null,
-      activa && o.estado !== "entregada" && !o.colab_entrega_declarada_at ? el("button", { class: "ta-btn small soft", type: "button", text: "Informar entrega", onclick: () => declarar("entrega", "Informar entrega", [], "MCP930 confirmará la entrega oficialmente.") }) : null,
-      activa && o.estado_pago === "pendiente" && !o.colab_cancelacion_solicitada_at ? el("button", { class: "ta-btn small ghost", type: "button", text: "Solicitar cancelación", onclick: () => declarar("cancelacion", "Solicitar cancelación", [{ key: "t", type: "textarea", label: "Motivo", required: true, max: 500 }], "MCP930 decide y gestiona la cancelación.") }) : null,
+      activa && o.estado_pago === "pendiente" ? el("button", { class: "ta-btn small", type: "button", text: "Confirmar pago recibido", onclick: () => declarar("pago", "Confirmar pago recibido", [{ key: "t", label: "Referencia del pago (opcional)", max: 200 }],
+        `Confirmas que ${c.nombre || "el comprador"} te pagó ${money(o.total)}. Las existencias reservadas se descuentan y el comprador recibe la confirmación por correo.`, "Confirmar pago", "Pago confirmado") }) : null,
+      activa && ["pagado", "reembolsado_parcial"].includes(o.estado_pago) && o.estado !== "entregada" ? el("button", { class: "ta-btn small", type: "button", text: "Marcar entregado", onclick: () => declarar("entrega", "Marcar entregado", [],
+        "Confirmas que entregaste los artículos al comprador. Desde ese momento el aporte solidario de este pedido entra en tu próxima liquidación.", "Marcar entregado", "Entrega confirmada") }) : null,
+      activa && o.estado_pago === "pendiente" ? el("button", { class: "ta-btn small ghost", type: "button", text: "Cancelar pedido", onclick: () => declarar("cancelacion", "Cancelar tu parte del pedido", [{ key: "t", type: "textarea", label: "Motivo", required: true, max: 500 }],
+        "Se cancela tu parte del pedido y las existencias reservadas vuelven a estar disponibles. No se puede deshacer.", "Cancelar pedido", "Pedido cancelado", true) }) : null,
       ["pagado", "reembolsado_parcial"].includes(o.estado_pago) && pendientesReembolso(o).length ? el("button", { class: "ta-btn small ghost", type: "button", text: "Registrar reembolso", onclick: () => run(() => registrarReembolso(o, dlg, recargar)) }) : null]);
     const dlg = openModal(o.referencia, el("div", {}, [
       el("div", { class: "meta", style: "margin-bottom:12px" }, [badge(ESTADO_OP, o.estado), badge(ESTADO_PAGO, o.estado_pago), ...declaraciones(o)]),

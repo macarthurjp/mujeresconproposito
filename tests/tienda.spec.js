@@ -52,7 +52,7 @@ async function setup(page, opts = {}) {
     const json = (body, status = 200) => route.fulfill({ status, headers: cors, contentType: "application/json", body: JSON.stringify(body) });
     const body = route.request().postData() ? JSON.parse(route.request().postData()) : {};
     if (url.endsWith("/rpc/tienda_publica_config")) return json({ ...CONFIG, activa: opts.activa !== false });
-    if (url.endsWith("/rpc/tienda_catalogo")) return json(CATALOG);
+    if (url.endsWith("/rpc/tienda_catalogo")) return json(opts.catalog || CATALOG);
     if (url.endsWith("/rpc/tienda_orden_publica")) { calls.rpc.push(body); return json(body.p_token === TOKEN && body.p_numero === ORDER.numero ? ORDER : body.p_token === TOKEN_MULTI && body.p_numero === ORDER_MULTI.numero ? ORDER_MULTI : null); }
     if (url.endsWith("/functions/v1/submit-store-order")) {
       calls.orders.push(body);
@@ -96,6 +96,18 @@ test("catálogo: búsqueda, categorías, descuento y artículo agotado", async (
   await expect(page.locator("#productGrid .t-card")).toHaveCount(2);
   await page.getByRole("button", { name: /^Bolsa/ }).click();
   await expect(page.getByRole("button", { name: "Agotado", exact: true })).toBeDisabled();
+});
+
+test("agotado: publicado pero sin existencias en ningún color se muestra «Agotado» en la tarjeta y el detalle", async ({ page }) => {
+  const sinStock = { ...CATALOG[0], id: "a4", nombre: "Tasas Prueba", agotado: false, descuento_pct: 0,
+    variantes: [{ id: V.m, talla: "", color: "Amarillo", disponible: 0 }, { id: V.l, talla: "", color: "Beige", disponible: 0 }] };
+  await setup(page, { catalog: [sinStock, CATALOG[1]] });
+  await page.goto("/tienda.html");
+  await expect(page.getByRole("button", { name: /^Tasas Prueba, agotado/ })).toContainText("Agotado");
+  await expect(page.getByRole("button", { name: /^Taza solidaria/ })).not.toContainText("Agotado");
+  await page.getByRole("button", { name: /^Tasas Prueba/ }).click();
+  await expect(page.getByRole("button", { name: "Agotado", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Agregar al carrito" })).toHaveCount(0);
 });
 
 test("detalle: pide talla y color, y suma la cantidad al carrito con totales correctos", async ({ page }) => {

@@ -59,6 +59,36 @@ export function infoTable(rows: { label: string; value: string; html?: boolean; 
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:separate;border:1px solid ${C.line};border-radius:14px;background:${C.card};margin:0 0 20px;">${body}</table>`;
 }
 
+/** Importe en una sola línea: espacios no separables y nowrap (Gmail en iPhone parte «RD$ 531.00» si no). Escapa. */
+export function amountText(value: string) {
+  return `<span style="white-space:nowrap;">${esc(value).replace(/ /g, "&nbsp;")}</span>`;
+}
+
+/** Resumen de importes: concepto a la izquierda (puede ocupar varias líneas) e importe a la derecha, sin partirse nunca.
+ *  { text: true } para una fila de texto libre (frase): se muestra completa debajo del concepto. */
+export function amountTable(rows: { label: string; value: string; accent?: boolean; strong?: boolean; text?: boolean }[]) {
+  const body = rows
+    .filter((r) => String(r.value ?? "").trim() !== "")
+    .map((r, i) => {
+      const line = i ? `border-top:1px solid ${C.line};` : "";
+      const color = r.accent ? C.wine : C.ink;
+      const weight = r.accent ? 700 : r.strong ? 600 : 400;
+      if (r.text) {
+        return `
+      <tr><td colspan="2" style="padding:12px 16px;${line}font-family:${SANS};">
+        <div style="font-size:13px;font-weight:600;color:${C.muted};">${esc(r.label)}</div>
+        <div style="font-size:15px;line-height:1.5;color:${color};font-weight:${weight};margin-top:4px;">${esc(r.value)}</div>
+      </td></tr>`;
+      }
+      return `
+      <tr>
+        <td style="padding:12px 8px 12px 16px;${line}font-family:${SANS};font-size:13px;font-weight:600;line-height:1.4;color:${C.muted};vertical-align:top;">${esc(r.label)}</td>
+        <td width="1%" align="right" style="padding:12px 16px 12px 8px;${line}font-family:${SANS};font-size:${r.accent ? 16 : 15}px;color:${color};font-weight:${weight};text-align:right;vertical-align:top;white-space:nowrap;">${amountText(r.value)}</td>
+      </tr>`;
+    }).join("");
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:separate;border:1px solid ${C.line};border-radius:14px;background:${C.card};margin:0 0 20px;">${body}</table>`;
+}
+
 /** Highlighted free text (messages, comments). */
 export function messageBlock(label: string, text: string) {
   const safe = esc(text).replace(/\n/g, "<br>");

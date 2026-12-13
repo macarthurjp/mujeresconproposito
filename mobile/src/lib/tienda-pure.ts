@@ -58,6 +58,8 @@ export function errorFechasDescuento(desde?: string | null, hasta?: string | nul
 }
 
 /** Precio unitario con descuento (sin ITBIS), solo para mostrar. */
+/** Agotado también cuando ninguna variante tiene existencias, aunque el artículo siga «Publicado» (el servidor solo marca el estado manual). */
+export const conAgotado = <A extends Pick<TiendaArticulo, 'agotado' | 'variantes'>>(a: A): A => ({ ...a, agotado: !!a.agotado || ((a.variantes ?? []).length > 0 && a.variantes.every((v) => !(Number(v.disponible) > 0))) });
 export const precioConDescuento = (a: Pick<TiendaArticulo, 'precio' | 'descuento_pct'>) => Math.round(cents(a.precio) * (1 - Number(a.descuento_pct) / 100)) / 100;
 
 // ---------- Varios colaboradores (RC6, DR-47): un carrito, una operación por colaborador ----------

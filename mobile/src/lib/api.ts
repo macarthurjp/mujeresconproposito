@@ -1,4 +1,5 @@
 import { esCompilacionPruebas, resolverBackend } from './entorno';
+import { conAgotado } from './tienda-pure';
 
 // Development: only the isolated local stack. TestFlight test build: only the HTTPS demo backend (never production).
 // App Store build: explicit configuration or the hosted project. See src/lib/entorno.ts.
@@ -191,7 +192,10 @@ export const api = {
     return rows[0] ?? null;
   },
   tiendaConfig: () => rpcJson<TiendaConfigPublica | null>('tienda_publica_config', {}),
-  tiendaCatalogo: (busqueda: string | null = null, categoria: string | null = null) => rpcJson<TiendaArticulo[]>('tienda_catalogo', { p_busqueda: busqueda, p_categoria: categoria }),
+  tiendaCatalogo: async (busqueda: string | null = null, categoria: string | null = null) => {
+    const rows = await rpcJson<TiendaArticulo[]>('tienda_catalogo', { p_busqueda: busqueda, p_categoria: categoria });
+    return rows ? rows.map(conAgotado) : rows;
+  },
   tiendaOrden: (numero: string, token: string) => rpcJson<TiendaOrdenPublica | null>('tienda_orden_publica', { p_numero: numero, p_token: token }),
   submitStoreOrder,
   cuentasAporte: () => rest<CuentaAporte[]>('cuentas_aporte?select=id,metodo,titular,detalle,nota,link,qr_url&order=orden.asc'),

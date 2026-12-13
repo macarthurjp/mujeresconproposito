@@ -44,9 +44,10 @@ test('Mi Tienda: filtros de pedidos y avisos operativos permitidos', () => {
   assert.ok(enFiltro(OP({ estado_pago: 'pagado', estado: 'entregada' }), 'completados'));
   assert.ok(enFiltro(OP({ estado: 'expirada' }), 'cancelados'));
   assert.ok(!enFiltro(OP({ estado: 'cancelada' }), 'pago'));
-  assert.deepEqual(declaracionesPosibles(OP({})), ['pago', 'entrega', 'cancelacion']);
-  assert.deepEqual(declaracionesPosibles(OP({ estado_pago: 'pagado' })), ['entrega']);   // el reembolso se registra, no se solicita
-  assert.deepEqual(declaracionesPosibles(OP({ colab_pago_declarado_at: 'x' })), ['entrega', 'cancelacion']);   // no se repite
+  assert.deepEqual(declaracionesPosibles(OP({})), ['pago', 'cancelacion']);                     // la entrega, después del pago
+  assert.deepEqual(declaracionesPosibles(OP({ estado_pago: 'pagado' })), ['entrega']);          // el reembolso se registra, no se solicita
+  assert.deepEqual(declaracionesPosibles(OP({ estado_pago: 'pagado', estado: 'entregada' })), []);
+  assert.deepEqual(declaracionesPosibles(OP({ colab_pago_declarado_at: 'x' })), ['pago', 'cancelacion']);   // aviso antiguo: aún puede confirmarlo
   assert.deepEqual(declaracionesPosibles(OP({ estado: 'cancelada' })), []);
 });
 
