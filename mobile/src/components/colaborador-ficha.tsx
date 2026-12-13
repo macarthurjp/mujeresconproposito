@@ -17,6 +17,7 @@ type Colab = {
   contacto_nombre: string | null; contacto_email: string | null; contacto_telefono: string | null; telefono_publico: string | null;
   redes?: Record<string, string> | null; instrucciones_pago: string | null; logo_url?: string | null; moneda: string; frecuencia_liquidacion: string;
   aporte_modo?: string; aporte_pct?: number | null; acceso_estado?: string; activo: boolean; codigo: string;
+  identificacion_fiscal?: string | null; acuerdo_referencia?: string | null; acuerdo_fecha?: string | null; acuerdo_notas?: string | null; condiciones_liquidacion?: string | null;
 };
 type Detalle = Record<string, any> | null;
 type Evento = Record<string, any>;
@@ -81,17 +82,24 @@ function cambiosDe(detalle: any): Cambio[] {
 /** Iniciales para el avatar cuando el colaborador no tiene logotipo. */
 export const iniciales = (nombre: string) => nombre.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]).join('').toUpperCase();
 
-export function Fila({ icon, label, valor, last, nota }: { icon: keyof typeof Ionicons.glyphMap; label: string; valor?: string | null; last?: boolean; nota?: string | null }) {
-  return (
-    <View style={[f.fila, !last && f.filaLinea]}>
-      <Ionicons name={icon} size={17} color={T.terracotta} style={{ marginTop: 1 }} />
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <Text style={f.label}>{label}</Text>
-        <Text style={[f.valor, !valor && f.vacio]} selectable>{valor || 'Sin registrar'}</Text>
-        {nota ? <Text style={f.notaFila}>{nota}</Text> : null}
-      </View>
+export function Fila({ icon, label, valor, last, nota, onPress, accion }: { icon: keyof typeof Ionicons.glyphMap; label: string; valor?: string | null; last?: boolean; nota?: string | null;
+  /** Fila pulsable (abre una acción): muestra un chevron y, si se da, el texto de la acción en lugar del valor vacío. */
+  onPress?: () => void; accion?: string }) {
+  const cuerpo = <>
+    <Ionicons name={icon} size={17} color={T.terracotta} style={{ marginTop: 1 }} />
+    <View style={{ flex: 1, minWidth: 0 }}>
+      <Text style={f.label}>{label}</Text>
+      {onPress && accion ? <Text style={[f.valor, { color: T.terracotta, fontWeight: '600' }]}>{accion}</Text>
+        : <Text style={[f.valor, !valor && f.vacio]} selectable={!onPress}>{valor || 'Sin registrar'}</Text>}
+      {nota ? <Text style={f.notaFila}>{nota}</Text> : null}
     </View>
+  </>;
+  if (onPress) return (
+    <Pressable accessibilityRole="button" accessibilityLabel={accion ?? `${label}: ${valor || 'sin registrar'}. Cambiar`} onPress={onPress} style={({ pressed }) => [f.fila, !last && f.filaLinea, { alignItems: 'center' }, pressed && { backgroundColor: 'rgba(41,37,36,0.04)' }]}>
+      {cuerpo}<Ionicons name="chevron-forward" size={16} color={T.muted} />
+    </Pressable>
   );
+  return <View style={[f.fila, !last && f.filaLinea]}>{cuerpo}</View>;
 }
 export function Grupo({ titulo, children }: { titulo: string; children: React.ReactNode }) {
   return <View style={{ gap: 6 }}><Text style={f.cap}>{titulo}</Text><View style={f.card}>{children}</View></View>;
@@ -131,6 +139,7 @@ export function FichaColaborador({ v, detalle, historial, frecuencia, bloqueAcce
         </View>
         <Grupo titulo="Empresa">
           <Fila icon="business-outline" label="Nombre legal" valor={v.nombre_legal} />
+          <Fila icon="id-card-outline" label="Identificación fiscal" valor={v.identificacion_fiscal} />
           <Fila icon="document-text-outline" label="Descripción" valor={v.descripcion_comercial} />
           <Fila icon="flag-outline" label="País" valor={pais(v.pais)?.name} />
           <Fila icon="location-outline" label="Dirección" valor={v.direccion} last />
@@ -156,7 +165,13 @@ export function FichaColaborador({ v, detalle, historial, frecuencia, bloqueAcce
         </View>
         <Grupo titulo="Liquidación">
           <Fila icon="repeat-outline" label="Frecuencia de liquidación" valor={frecuencia} />
-          <Fila icon="cash-outline" label="Moneda operativa" valor={v.moneda} last />
+          <Fila icon="cash-outline" label="Moneda operativa" valor={v.moneda} />
+          <Fila icon="reader-outline" label="Condiciones de liquidación" valor={v.condiciones_liquidacion} last />
+        </Grupo>
+        <Grupo titulo="Documento del acuerdo">
+          <Fila icon="pricetag-outline" label="Referencia del acuerdo" valor={v.acuerdo_referencia} />
+          <Fila icon="calendar-outline" label="Fecha del acuerdo" valor={v.acuerdo_fecha ? new Date(`${v.acuerdo_fecha}T12:00:00`).toLocaleDateString('es-DO', { day: 'numeric', month: 'long', year: 'numeric' }) : null} />
+          <Fila icon="document-text-outline" label="Notas del acuerdo" valor={v.acuerdo_notas} last />
         </Grupo>
       </> : null}
 

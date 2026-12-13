@@ -194,7 +194,7 @@ export function accionesOrden(o: OrdenAcc, can: (accion: string) => boolean, aho
     completar: can('status') && ['recibida', 'en_proceso'].includes(o.estado) && o.estado_pago === 'pagado',
     entregar: can('deliver') && o.estado_pago === 'pagado' && ['recibida', 'en_proceso', 'completada'].includes(o.estado),
     cancelar: can('cancel') && abierta && o.estado_pago === 'pendiente',
-    // Reembolsos (parciales, con permiso financiero explícito), liquidaciones y conciliaciones: solo desde la web (RC6, §27).
+    // Reembolsos (con permiso financiero explícito), liquidaciones y conciliaciones: pantallas de gestión propias (RC6, §27).
     prorrogar: can('status') && viva && !!o.reserva_vence_at && new Date(o.reserva_vence_at).getTime() > ahora,
   };
 }

@@ -183,3 +183,18 @@ export function validarPromocion(f: { categoria_id: string | null; pct: string; 
   if (usados.includes(f.categoria_id)) e.alcance = f.categoria_id ? 'Ya tienes una promoción en esa categoría: cámbiala en lugar de crear otra.' : 'Ya tienes una promoción para todos tus artículos: cámbiala en lugar de crear otra.';
   return e;
 }
+
+/** Contraseña nueva de la cuenta de acceso: mismas reglas que Mi Tienda web (8–72 caracteres, repetida igual). */
+export function errorClaveNueva(a: string, b: string) {
+  if (a.length < 8) return 'Usa al menos 8 caracteres.';
+  if (a.length > 72) return 'Usa como máximo 72 caracteres.';
+  if (a !== b) return 'Las contraseñas no coinciden.';
+  return '';
+}
+/** Correo de acceso nuevo: válido y distinto del actual (comparado sin mayúsculas ni espacios). */
+export function errorCorreoNuevo(nuevo: string, actual: string | null | undefined, errorEmail: (v: string, required?: boolean) => string) {
+  const e = errorEmail(nuevo, true);
+  if (e) return e;
+  if (nuevo.replace(/\s+/g, '').toLowerCase() === String(actual ?? '').trim().toLowerCase()) return 'Ese ya es tu correo de acceso.';
+  return '';
+}

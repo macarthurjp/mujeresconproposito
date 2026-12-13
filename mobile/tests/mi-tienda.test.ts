@@ -160,3 +160,16 @@ test('promociones del colaborador: alcance, títulos y validación', () => {
   assert.ok(validarPromocion({ categoria_id: 'h', pct: '10', desde: '2026-12-20', hasta: '2026-12-10' }, []).hasta);
   assert.ok(validarPromocion({ categoria_id: 'h', pct: '10', desde: '', hasta: '' }, ['h']).alcance);
 });
+
+test('Mi Tienda: validación de contraseña y correo de acceso como en la web', async () => {
+  const { errorClaveNueva, errorCorreoNuevo } = await import('../src/lib/mi-tienda.ts');
+  const { errorEmail } = await import('../src/lib/tienda-form.ts');
+  assert.equal(errorClaveNueva('corta', 'corta'), 'Usa al menos 8 caracteres.');
+  assert.equal(errorClaveNueva('x'.repeat(73), 'x'.repeat(73)), 'Usa como máximo 72 caracteres.');
+  assert.equal(errorClaveNueva('segura123', 'segura124'), 'Las contraseñas no coinciden.');
+  assert.equal(errorClaveNueva('segura123', 'segura123'), '');
+  assert.equal(errorCorreoNuevo('', 'a@b.com', errorEmail), 'Este campo es obligatorio.');
+  assert.equal(errorCorreoNuevo('no-es-correo', 'a@b.com', errorEmail), 'Introduce una dirección de correo electrónico válida.');
+  assert.equal(errorCorreoNuevo(' A@B.com ', 'a@b.com', errorEmail), 'Ese ya es tu correo de acceso.');
+  assert.equal(errorCorreoNuevo('nuevo@b.com', 'a@b.com', errorEmail), '');
+});

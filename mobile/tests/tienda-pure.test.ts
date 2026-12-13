@@ -73,7 +73,7 @@ test('acciones de orden: prórroga solo con permiso, reserva viva y futura; expi
   assert.deepEqual(Object.values(exp).filter(Boolean), []);
   const pagada = acc({ estado: 'recibida', estado_pago: 'pagado' }, all, ahora);
   assert.equal(pagada.confirmarPago, false); assert.equal(pagada.cancelar, false); assert.equal(pagada.entregar, true);
-  assert.equal('reembolsar' in pagada, false);   // RC6: los reembolsos solo se registran desde la web
+  assert.equal('reembolsar' in pagada, false);   // RC6: el reembolso no es una acción de estado; tiene su propia hoja (ReembolsoAdmin)
   const soloLeer = acc(viva, () => false, ahora);
   assert.deepEqual(Object.values(soloLeer).filter(Boolean), []);
 });
