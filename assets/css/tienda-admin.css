@@ -467,3 +467,5 @@ h3.ta-h3 { font-size:17px; font-weight:700; margin:28px 0 10px; }
 }
 /* Mi Tienda sin perfil de colaborador: acciones para salir (administración / volver a la tienda). */
 .mitienda .mt-denied-actions { display:flex; flex-direction:column; gap:10px; max-width:360px; margin:22px auto 0; }
+.mitienda .mt-forgot { justify-self:center; margin-top:-4px; padding:4px 0; }
+.mitienda .mt-login-ok { margin:4px 0 0; padding:10px 12px; border-radius:12px; background:#eef6f0; color:#2f6a43; font:500 13px/1.45 var(--sans, system-ui); }

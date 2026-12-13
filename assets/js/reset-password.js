@@ -47,7 +47,7 @@ function showResetSuccess(colaborador = false) {
     <div class="reset-check" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
     <span class="private-access-eyebrow">Listo</span>
     <h3>Contraseña creada</h3>
-    <p role="status">Ya puedes iniciar sesión con tu nueva contraseña. Te llevamos ${colaborador ? "a Mi Tienda Solidaria" : "a la página principal"} en <strong id="resetCountdown">${REDIRECT_SECONDS}</strong> s.</p>
+    <p role="status">${colaborador ? "Tu cuenta está lista. Te llevamos a Mi Tienda Solidaria" : "Ya puedes iniciar sesión con tu nueva contraseña. Te llevamos a la página principal"} en <strong id="resetCountdown">${REDIRECT_SECONDS}</strong> s.</p>
     ${colaborador
       ? `<a class="btn reset-home-btn" href="mi-tienda.html">Entrar en Mi Tienda</a>`
       : `<a class="btn reset-home-btn" href="${HOME_URL}">Ir a la página principal</a>
@@ -126,7 +126,9 @@ savePasswordBtn?.addEventListener("click", async function () {
         colaborador = !p.error && Boolean(p.data);
       }
     } catch (_) { colaborador = false; }
-    await resetClient.auth.signOut({ scope: "local" }).catch(() => {});
+    // 2026-12-13: el colaborador CONSERVA la sesión recién creada y entra directo en Mi Tienda (misma sesión del navegador):
+    // solo tiene que pulsar «Aceptar y entrar», sin volver a escribir correo y contraseña. El resto cierra sesión como antes.
+    if (!colaborador) await resetClient.auth.signOut({ scope: "local" }).catch(() => {});
     showResetSuccess(colaborador);
     return;
   } catch (error) {

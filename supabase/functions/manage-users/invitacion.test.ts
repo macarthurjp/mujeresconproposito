@@ -16,3 +16,10 @@ Deno.test("invitación cuenta existente: entra al portal, sin enlace de contrase
   assertStringIncludes(html, "https://mcp930.org/mi-tienda.html");
   assert(!html.includes("Crear mi contraseña"));
 });
+
+Deno.test("invitación cuenta nueva: explica qué hacer si el enlace caducó y que entra directo a aceptar", () => {
+  const { html } = invitacionColaboradorEmail({ tienda: "Taller Ana", enlace: "https://x.supabase.co/auth/v1/verify?token=abc&type=invite", site: "https://mcp930.org" });
+  assertStringIncludes(html, "¿Olvidaste tu contraseña o caducó el enlace?");
+  assertStringIncludes(html, "mcp930.org/mi-tienda.html");
+  assertStringIncludes(html, "Aceptar y entrar");
+});

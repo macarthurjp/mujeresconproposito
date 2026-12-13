@@ -686,6 +686,19 @@
       if (error) { $("loginError").textContent = "Correo o contraseña incorrectos."; $("loginError").hidden = false; return; }
       $("loginPass").value = ""; await enter();
     }); });
+    // Recuperación (2026-12-13): si el enlace de la invitación caducó o olvidó la contraseña, pide uno nuevo con su correo.
+    $("forgotLoginPassword").addEventListener("click", async () => {
+      const email = $("loginEmail").value.trim().toLowerCase(); const boton = $("forgotLoginPassword");
+      $("loginError").hidden = true; $("loginOk").hidden = true;
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { $("loginError").textContent = "Escribe arriba el correo con el que te invitaron y vuelve a pulsar aquí."; $("loginError").hidden = false; $("loginEmail").focus(); return; }
+      boton.disabled = true;
+      try {
+        const { error } = await client().auth.resetPasswordForEmail(email, { redirectTo: new URL("reset-password.html", location.href).href });
+        if (error) throw error;
+        $("loginOk").textContent = `Si ${email} tiene una cuenta, te llegará un correo con un enlace para crear tu contraseña. Revisa también el correo no deseado.`; $("loginOk").hidden = false;
+      } catch (_) { $("loginError").textContent = "No se pudo enviar el enlace. Inténtalo de nuevo en unos minutos."; $("loginError").hidden = false; }
+      finally { boton.disabled = false; }
+    });
     $("signOut").addEventListener("click", () => run(async () => { await client().auth.signOut(); state.perfil = null; state.tab = "resumen"; show("login"); }));
     await run(enter);
   }

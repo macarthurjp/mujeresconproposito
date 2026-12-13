@@ -29,10 +29,10 @@ export function invitacionColaboradorEmail(d: DatosInvitacion) {
       ])
       + sectionTitle("Cómo empezar")
       + lista(nueva
-        ? [`Pulsa ${B("Crear mi contraseña")}.`, "Elige tu contraseña.", `Entra en ${B("Mi Tienda Solidaria")}: ${B(portal.replace(/^https?:\/\//, ""))}`]
+        ? [`Pulsa ${B("Crear mi contraseña")}.`, `Elige tu contraseña: entrarás directamente en ${B("Mi Tienda Solidaria")}.`, `Pulsa ${B("Aceptar y entrar")} para empezar como ${B(d.tienda)}.`]
         : [`Pulsa ${B("Entrar en Mi Tienda")} e inicia sesión con tu cuenta de siempre.`, `Acepta la invitación de ${B(d.tienda)}.`], true)
       + noticeBand(nueva
-        ? "<b>Este enlace es personal</b> y caduca pasado un tiempo. Si no funciona, pide a Mujeres con Propósito que te reenvíen la invitación."
+        ? `<b>Este enlace es personal y caduca en unas horas.</b> Si ya no funciona, entra en ${B(portal.replace(/^https?:\/\//, ""))}, escribe este correo y pulsa ${B("¿Olvidaste tu contraseña o caducó el enlace?")}: te llegará uno nuevo. También puedes pedir que te reenvíen la invitación.`
         : "<b>Usa tu cuenta actual:</b> no necesitas crear otra contraseña.")
       + paragraph("¡Gracias por sumarte! Tu trabajo, unido al de la comunidad, hace posible cada aporte."),
     actions: [{ label: nueva ? "Crear mi contraseña" : "Entrar en Mi Tienda", url: nueva ? d.enlace! : portal }],

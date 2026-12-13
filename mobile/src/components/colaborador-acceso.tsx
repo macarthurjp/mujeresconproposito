@@ -56,10 +56,7 @@ export function AccesoColaborador({ v, puedeGestionar, onCambio }: { v: Colab; p
   const conCuenta = puedeGestionar && !!acc?.cuenta && ['activo', 'suspendido'].includes(acc?.acceso_estado || '');
   const activo = acc?.acceso_estado === 'activo';
 
-  const enviar = () => correr(async () => {
-    const email = normalizarEmail(form?.email || '').toLowerCase();
-    const e = errorEmail(email, true);
-    if (e) { setForm((p) => (p ? { ...p, error: e } : p)); return; }
+  const mandar = async (email: string) => {
     let r = await invitar({ vendedorId: v.id, email, nombre: v.contacto_nombre || v.nombre_comercial });
     if (r.needsConfirmation) {
       const ok = await confirmar('Ese correo ya tiene cuenta', `${r.error ?? ''}\n\nCuenta: ${r.cuenta?.nombre || r.cuenta?.email || email}`, 'Invitar esa cuenta');
@@ -69,6 +66,17 @@ export function AccesoColaborador({ v, puedeGestionar, onCambio }: { v: Colab; p
     if (!r.ok) throw new Error(r.error || 'No se pudo crear la invitación.');
     setForm(null); await tras();
     Alert.alert('Invitación enviada', r.message || `Le llegará un correo a ${email} para crear su contraseña y entrar en Mi Tienda Solidaria.`);
+  };
+  const enviar = () => correr(async () => {
+    const email = normalizarEmail(form?.email || '').toLowerCase();
+    const e = errorEmail(email, true);
+    if (e) { setForm((p) => (p ? { ...p, error: e } : p)); return; }
+    await mandar(email);
+  });
+  // Reenvío: una invitación nueva sustituye a la pendiente (la base la revoca) y llega un correo con un enlace nuevo.
+  const reenviar = (i: Invitacion) => correr(async () => {
+    if (!(await confirmar('Reenviar invitación', `Se enviará un correo nuevo a ${i.email} con un enlace nuevo. El enlace anterior dejará de funcionar.`, 'Reenviar'))) return;
+    await mandar(i.email);
   });
 
   const revocar = (i: Invitacion) => correr(async () => {
@@ -102,14 +110,16 @@ export function AccesoColaborador({ v, puedeGestionar, onCambio }: { v: Colab; p
                 <Text style={a.sub}>{[`Enviada el ${fecha(i.created_at)}`, i.estado === 'pendiente' ? `caduca el ${fecha(i.expira_at)}` : null, i.motivo].filter(Boolean).join(' · ')}</Text>
                 <Text style={[a.estado, { color: e[1] }]}>{e[0]}</Text>
               </View>
-              {puedeGestionar && i.estado === 'pendiente' ? <Pressable accessibilityRole="button" accessibilityLabel={`Revocar la invitación de ${i.email}`} disabled={busy} onPress={() => void revocar(i)} hitSlop={8}>
-                <Text style={a.link}>Revocar</Text></Pressable> : null}
+              {puedeGestionar && i.estado === 'pendiente' ? <View style={{ alignItems: 'flex-end', gap: 10 }}>
+                <Pressable accessibilityRole="button" accessibilityLabel={`Reenviar la invitación a ${i.email}`} disabled={busy} onPress={() => void reenviar(i)} hitSlop={8}><Text style={a.link}>Reenviar</Text></Pressable>
+                <Pressable accessibilityRole="button" accessibilityLabel={`Revocar la invitación de ${i.email}`} disabled={busy} onPress={() => void revocar(i)} hitSlop={8}><Text style={[a.link, { color: T.muted }]}>Revocar</Text></Pressable>
+              </View> : null}
             </View>); })}
         </View>
       </View> : null}
 
       {puedeInvitar && !form ? (fichaLista
-        ? <Button label="Invitar a Mi Tienda Solidaria" icon="paper-plane-outline" onPress={() => setForm({ email: v.contacto_email || '', error: '' })} />
+        ? <Button label={invs.length ? 'Enviar una invitación nueva' : 'Invitar a Mi Tienda Solidaria'} icon="paper-plane-outline" onPress={() => setForm({ email: v.contacto_email || '', error: '' })} />
         : <Text style={a.nota}>Para invitar, completa en la ficha (Editar) un correo de contacto válido y un teléfono de contacto con prefijo internacional.</Text>) : null}
 
       {form ? <View style={[a.card, { padding: 14, gap: 10 }]}>

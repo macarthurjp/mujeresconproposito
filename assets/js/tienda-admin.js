@@ -403,6 +403,13 @@
       ["Permisos efectivos", linked?.permisos?.length ? linked.permisos.join(" · ") : "Sin permisos adicionales"], ["Portal", `${location.origin}${location.pathname.replace(/[^/]*$/, "")}mi-tienda.html`]]);
     if (linked && state.superAdmin) secAcc.appendChild(el("p", { class:"ta-context-links" }, [el("a", { href:"admin.html#roles", text:"Abrir en Usuarios y roles de MCP930" }), el("a", { href:"admin.html#permisos", text:"Ver Roles y permisos centrales" })]));
     if (invs.length) secAcc.appendChild(el("ul", { class: "mt-invs" }, invs.slice(0, 5).map((i) => el("li", {}, [badge(ESTADO_INV, i.estado), ` ${i.email} · ${fmtDate(i.created_at)}`, i.estado === "pendiente" ? ` · caduca ${fmtDate(i.expira_at)}` : "", i.motivo ? ` · ${i.motivo}` : "",
+      manage && i.estado === "pendiente" ? el("button", { class: "ta-btn small", type: "button", text: "Reenviar", onclick: () => run(async () => {
+        // Una invitación nueva sustituye a la pendiente; si la cuenta aún no creó su contraseña, recibe un enlace nuevo.
+        const ok = await ask({ title: "Reenviar invitación", text: `Se enviará un correo nuevo a ${i.email} con un enlace nuevo. El enlace anterior dejará de funcionar.`, confirmLabel: "Reenviar" }); if (!ok) return;
+        let res = await llamarManageUsers({ action: "invite_collaborator", vendedorId: v.id, email: i.email, nombre: v.contacto_nombre || v.nombre_comercial });
+        if (res.needsConfirmation) { const c = await ask({ title: "Ese correo ya tiene cuenta", text: res.error, confirmLabel: "Invitar esa cuenta" }); if (!c) return; res = await llamarManageUsers({ action: "invite_collaborator", vendedorId: v.id, email: i.email, confirmExisting: true }); }
+        if (!res.ok) throw new Error(res.error || "No se pudo reenviar la invitación.");
+        toast(res.message || "Invitación reenviada"); await recargar(); }) }) : null,
       manage && i.estado === "pendiente" ? el("button", { class: "ta-btn small ghost", type: "button", text: "Revocar", onclick: () => run(async () => { const r = await ask({ title: "Revocar invitación", text: i.email, confirmLabel: "Revocar", danger: true, fields: [{ key: "m", label: "Motivo (opcional)", max: 300 }] }); if (!r) return; await must(client().rpc("tienda_colab_invitacion_revocar", { p_id: i.id, p_motivo: r.m || null })); toast("Invitación revocada"); await recargar(); }) }) : null]))));
     const accs = el("div", { class: "ta-dialog-actions mt-acciones" });
     if (manage && !acc.cuenta && v.activo && !invs.some((i) => i.estado === "pendiente")) accs.appendChild(el("button", { class: "ta-btn small", type: "button", text: "Invitar a Mi Tienda Solidaria", onclick: () => run(() => invitarColaborador(v, recargar)) }));
