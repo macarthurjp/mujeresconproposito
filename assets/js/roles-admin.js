@@ -135,7 +135,7 @@
   async function renderFin() {
     const box = $("rpFinBody"); if (!box) return;
     const [quien, hist, me] = await Promise.all([rpc("admin_permisos_financieros_resumen"),
-      client().from("admin_permisos_historial").select("created_at,evento,resultado,actor,autorizador,afectado,motivo,origen").order("id", { ascending: false }).limit(60),
+      client().from("admin_permisos_historial").select("id,created_at,evento,resultado,actor,autorizador,afectado,rol_id,permisos_antes,permisos_despues,motivo,origen").order("id", { ascending: false }).limit(300),
       client().auth.getUser()]);
     const yo = me?.data?.user?.id;
     const nombre = (id) => { const u = state.users.find((x) => x.userId === id); return u ? (u.nombre || u.email) : (id === yo ? "tú" : (id ? "otra persona" : "sistema")); };
@@ -146,8 +146,114 @@
         : '<div class="admin-empty">Nadie tiene permisos financieros.</div>'}
       <p class="rp-hint">Se asignan con un rol o una excepción individual, como cualquier permiso. Para separar funciones, quien prepara liquidaciones y quien las valida deben ser personas distintas (el sistema impide validar lo propio).</p>
       ${superadminsFinHtml(quien || [], yo)}
-      <p class="rp-mini" style="margin-top:14px">Historial reciente de permisos</p>
-      <div class="rp-hist">${(hist.data || []).map((h) => `<div class="rp-hint">${esc(new Date(h.created_at).toLocaleString("es-DO"))} · ${esc(EVENTO_HIST[h.evento] || h.evento)}${h.resultado === "rechazado" ? " (rechazado)" : ""} · afecta a ${esc(nombre(h.afectado))} · por ${esc(nombre(h.actor))}${h.motivo ? ` · «${esc(h.motivo)}»` : ""} · ${esc(h.origen)}</div>`).join("") || '<div class="admin-empty">Sin movimientos.</div>'}</div>`;
+      <div class="rp-log-head"><p class="rp-mini">Historial de cambios en roles y permisos</p><span>Lo más reciente primero</span></div>
+      <div class="rp-log" id="rpLog">${historialHtml(hist.data || [], yo)}</div>`;
+    const log = $("rpLog");
+    log?.addEventListener("click", (e) => {
+      if (!e.target.closest("[data-rp-log-more]")) return;
+      log.querySelectorAll(".rp-log-day[hidden], .rp-log-item[hidden]").forEach((el, i) => { if (i < 40) el.hidden = false; });
+      if (!log.querySelector(".rp-log-item[hidden]")) e.target.closest("[data-rp-log-more]").remove();
+    });
+  }
+
+  // ---------- Historial legible: agrupa los cambios hechos a la vez y los cuenta en frases ----------
+  const PERM_LABEL = (k) => { const c = CATALOG.find((x) => x.key === k); const m = MODULES.find((x) => x.key === c?.module); return c ? `${m?.label || ""} · ${c.label}` : k; };
+  const listaPermisos = (x) => Array.isArray(x) ? x : (x && Array.isArray(x.permisos) ? x.permisos : []);
+  const ORIGEN = (o) => {
+    if (!o || o === "sistema" || o === "service_role" || o === "api_directa") return "";
+    if (o.startsWith("migracion:")) return "Actualización del sistema";
+    if (o.startsWith("demo:")) return "Ajuste de datos Demo";
+    if (o === "rpc:admin_duplicar_rol") return "Duplicar rol";
+    if (o.startsWith("rpc:") || o.startsWith("web") || o.startsWith("app")) return "";
+    return "";
+  };
+  function historialHtml(rows, yo) {
+    if (!rows.length) return '<div class="admin-empty">Todavía no hay cambios registrados.</div>';
+    const persona = (id) => { if (!id) return null; if (id === yo) return "ti"; const u = state.users.find((x) => x.userId === id) || state.superadmins.find((x) => x.userId === id); return u ? (u.nombre || u.email) : "una persona"; };
+    const quien = (id) => { if (!id) return "Sistema"; if (id === yo) return "Tú"; const u = state.users.find((x) => x.userId === id) || state.superadmins.find((x) => x.userId === id); return u ? (u.nombre || u.email) : "Otra persona"; };
+    const rolNombre = (h) => h.permisos_despues?.name || h.permisos_antes?.name || state.roles.find((r) => r.id === h.rol_id)?.name || "un rol ya eliminado";
+    const rolDe = (id) => state.roles.find((r) => r.id === id)?.name || "un rol ya eliminado";
+    // 1) Agrupar: mismo segundo + misma persona + mismo origen/motivo = una sola acción.
+    const grupos = [];
+    for (const h of rows) {
+      const k = `${h.created_at.slice(0, 19)}|${h.actor || ""}|${h.origen || ""}|${h.motivo || ""}`;
+      const g = grupos[grupos.length - 1];
+      if (g && g.k === k) g.rows.push(h); else grupos.push({ k, rows: [h], at: new Date(h.created_at), actor: h.actor, origen: h.origen, motivo: h.motivo });
+    }
+    // 2) Cada grupo: una frase por rol / persona afectada, con el detalle de permisos.
+    const frases = (g) => {
+      const out = [];
+      const porRol = new Map(); const sueltos = [];
+      g.rows.forEach((h) => { if (/^(rol|plantilla)\.(creado|modificado|eliminado|permiso_anadido|permiso_retirado)$/.test(h.evento) && h.rol_id) { if (!porRol.has(h.rol_id)) porRol.set(h.rol_id, []); porRol.get(h.rol_id).push(h); } else sueltos.push(h); });
+      for (const hs of porRol.values()) {
+        const ev = (e) => hs.find((h) => h.evento.endsWith(e));
+        const nombreRol = rolNombre(ev(".creado") || ev(".modificado") || ev(".eliminado") || hs[0]);
+        const tipo = hs[0].evento.startsWith("plantilla.") ? "la plantilla" : "el rol";
+        const mas = hs.filter((h) => h.evento.endsWith("permiso_anadido")).flatMap((h) => listaPermisos(h.permisos_despues));
+        const menos = hs.filter((h) => h.evento.endsWith("permiso_retirado")).flatMap((h) => listaPermisos(h.permisos_antes));
+        let t;
+        if (ev(".creado")) t = `Creó ${tipo} «${nombreRol}»${mas.length ? ` con ${plural(mas.length, "permiso", "permisos")}` : ""}`;
+        else if (ev(".eliminado")) t = `Eliminó ${tipo} «${nombreRol}»`;
+        else if (ev(".modificado")) {
+          const a = ev(".modificado").permisos_antes || {}; const d = ev(".modificado").permisos_despues || {}; const partes = [];
+          if (a.name !== d.name) partes.push(`renombró «${a.name}» a «${d.name}»`);
+          if ((a.description || "") !== (d.description || "")) partes.push(partes.length ? "cambió su descripción" : `cambió la descripción de «${d.name}»`);
+          if (Boolean(a.view_only) !== Boolean(d.view_only)) partes.push(partes.length ? (d.view_only ? "lo marcó como solo lectura" : "le quitó solo lectura") : (d.view_only ? `marcó «${d.name}» como solo lectura` : `quitó solo lectura a «${d.name}»`));
+          t = partes.length ? partes.join(partes.length > 2 ? ", " : " y ").replace(/, ([^,]*)$/, " y $1") : `Actualizó ${tipo} «${d.name || nombreRol}»`;
+          t = t.charAt(0).toUpperCase() + t.slice(1);
+          if (mas.length || menos.length) t += `; ajustó sus permisos`;
+        } else t = `Cambió los permisos de «${nombreRol}»`;
+        out.push({ t, mas: ev(".eliminado") ? [] : mas, menos: ev(".eliminado") || ev(".creado") ? [] : menos });
+      }
+      sueltos.forEach((h) => {
+        const p = persona(h.afectado) || "alguien"; const perms = listaPermisos(h.permisos_despues).length ? listaPermisos(h.permisos_despues) : listaPermisos(h.permisos_antes);
+        const permTxt = perms.length ? `: ${perms.map(PERM_LABEL).join(", ")}` : "";
+        let t;
+        switch (h.evento) {
+          case "rol.asignado": t = `Asignó el rol «${rolDe(h.permisos_despues?.rol || h.rol_id)}» a ${p}`; break;
+          case "rol.cambiado": t = `Cambió el rol de ${p}: de «${rolDe(h.permisos_antes?.rol)}» a «${rolDe(h.permisos_despues?.rol)}»`; break;
+          case "rol.quitado": t = `Quitó el rol «${rolDe(h.permisos_antes?.rol || h.rol_id)}» a ${p}`; break;
+          case "excepcion.insert": case "excepcion.update": {
+            const [k, v] = Object.entries(h.permisos_despues || {})[0] || []; t = `Excepción para ${p}: ${v ? "permitir" : "denegar"} «${PERM_LABEL(k)}»`; break; }
+          case "excepcion.delete": { const [k] = Object.keys(h.permisos_antes || {}); t = `Quitó la excepción de ${p} sobre «${PERM_LABEL(k)}»`; break; }
+          case "usuario.alta": t = `Dio de alta a ${p} en el panel`; break;
+          case "usuario.baja": t = `Dio de baja a ${p} del panel`; break;
+          case "financiero.solicitado": t = `Solicitud de permiso financiero para ${p}${permTxt}`; break;
+          case "financiero.aprobado": t = `Aprobó el permiso financiero de ${p}${permTxt}`; break;
+          case "financiero.rechazado": t = `Rechazó el permiso financiero de ${p}${permTxt}`; break;
+          case "financiero.cancelado": t = `Canceló la solicitud financiera de ${p}${permTxt}`; break;
+          case "financiero.concedido": t = `Concedió a ${p} el permiso financiero${permTxt}`; break;
+          case "financiero.revocado": t = `Retiró a ${p} el permiso financiero${permTxt}`; break;
+          default: t = `${EVENTO_HIST[h.evento] || "Cambio de permisos"}${h.afectado ? ` · ${p}` : ""}`;
+        }
+        out.push({ t, mas: [], menos: [], rechazado: h.resultado === "rechazado" });
+      });
+      return out;
+    };
+    const dia = (d) => { const hoy = new Date(); const ay = new Date(); ay.setDate(hoy.getDate() - 1);
+      const mismo = (a, b) => a.toDateString() === b.toDateString();
+      return mismo(d, hoy) ? "Hoy" : mismo(d, ay) ? "Ayer" : d.toLocaleDateString("es-DO", { weekday: "long", day: "numeric", month: "long", year: "numeric" }); };
+    const hora = (d) => d.toLocaleTimeString("es-DO", { hour: "numeric", minute: "2-digit" });
+    const VISIBLES = 12; let n = 0; let ultimoDia = ""; let html = "";
+    for (const g of grupos) {
+      const fs = frases(g); if (!fs.length) continue;
+      const oculto = n >= VISIBLES ? " hidden" : ""; const d = dia(g.at);
+      if (d !== ultimoDia) { html += `<p class="rp-log-day"${oculto}>${esc(d.charAt(0).toUpperCase() + d.slice(1))}</p>`; ultimoDia = d; }
+      const visibles = fs.slice(0, 4); const resto = fs.length - visibles.length;
+      const orden = (a, b) => PERM_LABEL(a).localeCompare(PERM_LABEL(b), "es"); const mas = fs.flatMap((f) => f.mas).sort(orden); const menos = fs.flatMap((f) => f.menos).sort(orden);
+      const origen = ORIGEN(g.origen); const motivo = g.motivo && !/^Asignación de rol desde/.test(g.motivo) ? g.motivo : "";
+      html += `<div class="rp-log-item"${oculto}>
+        <span class="rp-log-dot${fs.some((f) => f.rechazado) ? " is-rejected" : ""}"></span>
+        <div class="rp-log-body">
+          ${visibles.map((f) => `<p class="rp-log-title">${esc(f.t)}${f.rechazado ? ' <span class="rp-log-badge">Rechazado</span>' : ""}</p>`).join("")}${resto > 0 ? `<p class="rp-log-title is-more">y ${plural(resto, "cambio más", "cambios más")}</p>` : ""}
+          <p class="rp-log-meta">${esc(quien(g.actor))} · ${esc(hora(g.at))}${origen ? ` · ${esc(origen)}` : ""}${motivo ? ` · «${esc(motivo)}»` : ""}</p>
+          ${mas.length || menos.length ? `<details class="rp-log-perms"><summary>${[mas.length ? `+${mas.length} añadido${mas.length === 1 ? "" : "s"}` : "", menos.length ? `−${menos.length} retirado${menos.length === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ")}</summary>
+            <ul>${mas.map((k) => `<li class="is-add">${esc(PERM_LABEL(k))}</li>`).join("")}${menos.map((k) => `<li class="is-del">${esc(PERM_LABEL(k))}</li>`).join("")}</ul></details>` : ""}
+        </div></div>`;
+      n += 1;
+    }
+    if (n > VISIBLES) html += '<button type="button" class="rp-log-more" data-rp-log-more>Ver cambios anteriores</button>';
+    return html;
   }
 
   // RC8.1: permisos financieros explícitos de OTRAS superadministradoras (nunca de una misma). Ser Super Admin no concede ninguno.
@@ -248,7 +354,7 @@
       const exceptions = assigned.reduce((sum, assignment) => sum + (state.overrideCounts[assignment.user_id] || 0), 0);
       return `<button type="button" class="rp-role-row" data-rp-role="${esc(r.id)}">
         <span class="rp-role-icon"><i class="fa-solid ${r.view_only ? "fa-eye" : "fa-shield-halved"}"></i></span>
-        <span class="rp-person-text"><strong>${esc(r.name)}</strong><span>${plural(n, "persona", "personas")} · ${p ? plural(p, "permiso", "permisos") : "sin configurar"}${r.view_only ? " · solo lectura" : ""}</span></span>
+        <span class="rp-person-text"><strong>${esc(r.name)}</strong>${r.description ? `<span class="rp-role-desc">${esc(r.description)}</span>` : ""}<span>${plural(n, "persona", "personas")} · ${p ? plural(p, "permiso", "permisos") : "sin configurar"}${r.view_only ? " · solo lectura" : ""}</span></span>
         ${exceptions ? `<span class="rp-exception-badge">Excepciones (${exceptions})</span>` : ""}
         <i class="fa-solid fa-chevron-right rp-chev"></i></button>`;
     }).join("");
@@ -308,7 +414,7 @@
       $("rpSheetBody").innerHTML = `<p class="rp-mini">Para</p><div class="rp-chips">${people.map((u) => `<span class="rp-chip is-static">${esc(u.nombre || u.email)}</span>`).join("")}</div>
         <p class="rp-mini" style="margin-top:16px">Elige un rol</p>
         <div class="rp-card">${state.roles.filter((r) => r.id !== COLAB_ROLE).map((r) => `<label class="rp-radio"><input type="radio" name="rpRole" value="${esc(r.id)}" ${role?.id === r.id ? "checked" : ""}>
-          <span class="rp-person-text"><strong>${esc(r.name)}</strong><span>${(state.perms[r.id] || []).length ? plural((state.perms[r.id] || []).length, "permiso", "permisos") : "Sin configurar"}${r.view_only ? " · solo lectura" : ""}</span></span></label>`).join("")}</div>
+          <span class="rp-person-text"><strong>${esc(r.name)}</strong>${r.description ? `<span class="rp-role-desc">${esc(r.description)}</span>` : ""}<span>${(state.perms[r.id] || []).length ? plural((state.perms[r.id] || []).length, "permiso", "permisos") : "Sin permisos: configúralo antes de asignarlo"}${r.view_only ? " · solo lectura" : ""}</span></span></label>`).join("")}</div>
         ${role ? `<p class="rp-mini" style="margin-top:16px">Permisos de ${esc(role.name)}</p><p class="rp-hint">Los cambios se aplican a todas las personas con el rol ${esc(role.name)}.</p><div id="rpEditor">${editorHtml(Boolean(role.view_only), value)}</div>` : '<p class="rp-hint">Elige un rol para ver y ajustar sus permisos.</p>'}`;
     };
     openSheet("", async () => {
@@ -339,7 +445,7 @@
 
     const initial = JSON.stringify({ name: role?.name || "", description: role?.description || "", permissions: [...(role ? state.perms[role.id] || [] : [])].sort() });
     openSheet(`<p class="rp-mini">Nombre</p><input class="rp-input" id="rpRoleName" maxlength="80" value="${esc(role?.name || "")}" placeholder="Ej. Coordinadora Europa">
-      <p class="rp-mini" style="margin-top:12px">Descripción</p><textarea class="rp-input" id="rpRoleDesc" maxlength="300" rows="3" placeholder="Para qué sirve este rol">${esc(role?.description || "")}</textarea>${role && role.id !== COLAB_ROLE ? `<button type="button" class="rp-duplicate" data-rp-duplicate="${esc(role.id)}"><i class="fa-regular fa-copy"></i> Duplicar rol</button>
+      <p class="rp-mini" style="margin-top:12px">Descripción</p><textarea class="rp-input" id="rpRoleDesc" maxlength="300" rows="3" placeholder="Qué hace quien tenga este rol (se muestra al asignarlo)">${esc(role?.description || "")}</textarea>${role && role.id !== COLAB_ROLE ? `<button type="button" class="rp-duplicate" data-rp-duplicate="${esc(role.id)}"><i class="fa-regular fa-copy"></i> Duplicar rol</button>
       <p class="rp-hint" style="text-align:center">Crea un rol nuevo con estos permisos, sin personas, para ajustarlo sin tocar este.</p>` : ""}
       <div id="rpDiff"></div><p class="rp-mini" style="margin-top:16px">Permisos</p><div id="rpEditor">${editorHtml(Boolean(role?.view_only), role ? state.perms[role.id] || [] : [])}</div>`, async () => {
       const name = $("rpRoleName").value.trim();

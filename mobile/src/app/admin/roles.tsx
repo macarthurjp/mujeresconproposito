@@ -367,6 +367,7 @@ export default function AdminRoles() {
                 <View style={s.roleIcon}><Ionicons name={r.view_only ? 'eye' : 'shield'} size={16} color={C.wine} /></View>
                 <View style={s.personText}>
                   <Text style={s.personName}>{r.name}</Text>
+                  {r.description ? <Text style={s.roleDesc}>{r.description}</Text> : null}
                   <Text style={s.personEmail}>{countLabel(n, 'persona', 'personas')} · {p ? countLabel(p, 'permiso', 'permisos') : 'sin configurar'}{r.view_only ? ' · solo lectura' : ''}</Text>
                 </View>
                 <Ionicons name="chevron-forward" size={18} color="#c4b3b0" />
@@ -394,7 +395,8 @@ export default function AdminRoles() {
                   <Ionicons name={on ? 'radio-button-on' : 'radio-button-off'} size={22} color={on ? C.wine : '#c9b9b6'} />
                   <View style={s.personText}>
                     <Text style={s.personName}>{r.name}</Text>
-                    <Text style={s.personEmail}>{p ? countLabel(p, 'permiso', 'permisos') : 'Sin configurar'}{r.view_only ? ' · solo lectura' : ''}</Text>
+                    {r.description ? <Text style={s.roleDesc}>{r.description}</Text> : null}
+                    <Text style={s.personEmail}>{p ? countLabel(p, 'permiso', 'permisos') : 'Sin permisos: configúralo antes de asignarlo'}{r.view_only ? ' · solo lectura' : ''}</Text>
                   </View>
                 </Pressable>
               );
@@ -417,7 +419,7 @@ export default function AdminRoles() {
           <Text style={s.miniLabel}>Nombre</Text>
           <TextInput value={roleName} onChangeText={setRoleName} placeholder="Ej. Coordinadora Europa" placeholderTextColor="#a58e88" maxLength={80} style={s.input} />
           <Text style={[s.miniLabel, { marginTop: 14 }]}>Descripción</Text>
-          <TextInput value={roleDescription} onChangeText={setRoleDescription} placeholder="Para qué sirve este rol" placeholderTextColor="#a58e88" maxLength={300} multiline style={[s.input, { minHeight: 80 }]} textAlignVertical="top" />
+          <TextInput value={roleDescription} onChangeText={setRoleDescription} placeholder="Qué hace quien tenga este rol (se muestra al asignarlo)" placeholderTextColor="#a58e88" maxLength={300} multiline style={[s.input, { minHeight: 80 }]} textAlignVertical="top" />
           {roleSheet?.role && roleSheet.role.id !== COLAB_ROLE ? <>
             <Pressable accessibilityRole="button" accessibilityLabel={`Duplicar el rol ${roleSheet.role.name}`} disabled={busy} onPress={() => roleSheet.role && duplicateRole(roleSheet.role)} style={({ pressed }) => [s.secondaryBtn, pressed && { opacity: 0.7 }]}>
               <Ionicons name="copy-outline" size={17} color={C.wine} /><Text style={s.secondaryBtnText}>Duplicar rol</Text>
@@ -473,6 +475,7 @@ const s = StyleSheet.create({
   personText: { flex: 1, minWidth: 0 },
   personName: { fontFamily: sans, fontSize: 15, fontWeight: '600', color: C.ink },
   personEmail: { fontFamily: sans, fontSize: 13, lineHeight: 17, color: C.muted, marginTop: 1 },
+  roleDesc: { fontFamily: sans, fontSize: 13, lineHeight: 18, color: C.ink, opacity: 0.8, marginTop: 2, marginBottom: 2 },
   personRole: { fontFamily: sans, fontSize: 12, color: C.wine, marginTop: 2 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 12, paddingTop: 4 },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: C.fill },

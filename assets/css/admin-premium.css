@@ -1029,6 +1029,7 @@ body.perm-no-gallery-edit #adminGaleriaList .admin-item-body {
 .rp-person-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .rp-person-text strong { font-size: 15px; }
 .rp-person-text span { font-size: 13px; color: var(--a-muted); overflow-wrap: anywhere; }
+.rp-person-text .rp-role-desc { color: var(--a-ink, #2b1d1b); opacity: .8; line-height: 1.4; margin: 2px 0; }
 .rp-person-text em { font-style: normal; font-size: 12px; color: var(--a-wine); margin-top: 2px; }
 .rp-check { font-size: 22px; color: #c9b9b6; }
 .rp-person.is-on .rp-check { color: var(--a-wine); }
@@ -1044,6 +1045,9 @@ body.perm-no-gallery-edit #adminGaleriaList .admin-item-body {
 .rp-assigned .rp-role-badges { grid-column: 2; justify-content: flex-start; }
 .rp-assigned.is-colab { padding: 10px 4px 10px 12px; }
 .rp-colabs-title { margin-top: 22px; }
+/* Contadores del título (· 5, tiendas): misma tipografía que el título, no la serif de la marca */
+body.mcp-brand #admin-permisos h3 :is(span, small) { font-family: inherit !important; letter-spacing: inherit !important; }
+body.mcp-brand #admin-permisos h3 > span { font-weight: inherit !important; }
 .rp-colabs-title small { font-size: 14px; font-weight: 600; color: var(--a-muted); }
 .rp-store { border: 1px solid var(--a-line); border-radius: 14px; padding: 10px 12px; margin-top: 10px; background: #fff; }
 .rp-store-head { display: flex; align-items: center; gap: 12px; padding-bottom: 6px; }
@@ -1443,3 +1447,30 @@ body.mcp-brand .admin-main .ci-email-toggle small { color: var(--a-muted, #7a605
 .poster-guide.is-ok { color: #2f6b46; background: #edf7f0; }
 .poster-guide.is-warn { color: #8a5a12; background: #fdf4e3; }
 .poster-guide[hidden] { display: none !important; }
+
+/* Historial de roles y permisos (legible, agrupado por acción y por día) */
+#admin-permisos .rp-log-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: 22px; }
+#admin-permisos .rp-log-head span { font-size: 12px; color: var(--a-muted); }
+#admin-permisos .rp-log { display: flex; flex-direction: column; }
+#admin-permisos :is(.rp-log, .rp-log *, .rp-log-head, .rp-log-head *) { text-align: left !important; }
+#admin-permisos .rp-log-day { margin: 14px 0 4px; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--a-muted); }
+#admin-permisos .rp-log-item { display: flex; gap: 12px; padding: 10px 2px; border-top: 1px solid rgba(63, 38, 35, .08); }
+#admin-permisos .rp-log-day + .rp-log-item { border-top: 0; }
+#admin-permisos .rp-log-dot { flex: none; width: 8px; height: 8px; margin-top: 7px; border-radius: 50%; background: var(--a-wine, #a64b43); }
+#admin-permisos .rp-log-dot.is-rejected { background: #c0392b; box-shadow: 0 0 0 3px rgba(192, 57, 43, .15); }
+#admin-permisos .rp-log-body { flex: 1; min-width: 0; }
+#admin-permisos .rp-log-title { margin: 0; font-size: 14px; line-height: 1.4; font-weight: 600; color: var(--a-ink) !important; overflow-wrap: anywhere; }
+#admin-permisos .rp-log-title + .rp-log-title { margin-top: 2px; }
+#admin-permisos .rp-log-title.is-more { font-weight: 500; color: var(--a-muted); }
+#admin-permisos .rp-log-meta { margin: 3px 0 0; font-size: 12.5px; color: var(--a-muted); overflow-wrap: anywhere; }
+#admin-permisos .rp-log-badge { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; color: #c0392b; background: rgba(192, 57, 43, .1); }
+#admin-permisos .rp-log-perms { margin-top: 6px; font-size: 13px; }
+#admin-permisos .rp-log-perms summary { cursor: pointer; color: var(--a-wine, #a64b43); font-weight: 600; }
+#admin-permisos .rp-log-perms ul { margin: 6px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 3px; }
+#admin-permisos .rp-log-perms li { padding-left: 18px; position: relative; color: var(--a-ink); }
+#admin-permisos .rp-log-perms li::before { position: absolute; left: 2px; font-weight: 700; }
+#admin-permisos .rp-log-perms li.is-add::before { content: "+"; color: #2e7d4f; }
+#admin-permisos .rp-log-perms li.is-del::before { content: "−"; color: #c0392b; }
+#admin-permisos .rp-log-more { align-self: flex-start; margin-top: 12px; padding: 8px 14px; border: 1px solid rgba(166, 75, 67, .25); border-radius: 999px; background: #fff; color: var(--a-wine, #a64b43); font-weight: 600; cursor: pointer; }
+#admin-permisos .rp-log-more:hover { background: rgba(166, 75, 67, .06); }
+#admin-permisos .rp-log [hidden] { display: none !important; }
