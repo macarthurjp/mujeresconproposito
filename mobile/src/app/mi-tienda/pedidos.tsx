@@ -96,8 +96,8 @@ function Detalle({ o, onClose, onDone }: { o: OperacionPortal; onClose: () => vo
     const d = r.data as { efecto_aporte?: string; aporte?: number } | null;
     void procesarAvisos();
     Alert.alert('Reembolso registrado', d?.efecto_aporte === 'credito_proxima_liquidacion'
-      ? `MCP930 ya está informado. ${money(Number(d.aporte ?? 0))} de aporte que ya pagaste se descontará de tu próxima liquidación.`
-      : 'MCP930 ya está informado. El aporte solidario de lo reembolsado ya no se cobra.');
+      ? `Listo, no tienes que hacer nada más. Los ${money(Number(d.aporte ?? 0))} de aporte de lo reembolsado se descontarán de tu próxima liquidación.`
+      : 'Listo, no tienes que hacer nada más. El aporte solidario de lo reembolsado ya no se cobra; si estaba en una liquidación pendiente, su importe se actualizó solo.');
     onDone();
   };
   // Recibo de SU parte del pedido (versión para el comprador: sin aporte solidario), compartible por WhatsApp, correo, etc.

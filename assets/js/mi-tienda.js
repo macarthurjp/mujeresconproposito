@@ -409,7 +409,7 @@
     const p_lineas = lineas.map((l) => ({ linea_id: l.id, cantidad: Number(r[`l_${l.id}`] || 0), tratamiento: r.reponer ? "devolucion_reponer" : "sin_devolucion" })).filter((x) => x.cantidad > 0);
     const res = await rpc("tienda_portal_reembolsar", { p_operacion: o.id, p_lineas, p_motivo: r.motivo, p_referencia: r.ref, p_fecha: r.fecha });
     await procesarAvisos(); dlg.close();
-    toast(res && res.efecto_aporte === "credito_proxima_liquidacion" ? `Reembolso registrado. ${money(res.aporte)} de aporte se descontará de tu próxima liquidación.` : "Reembolso registrado e informado a MCP930");
+    toast(res && res.efecto_aporte === "credito_proxima_liquidacion" ? `Reembolso registrado. ${money(res.aporte)} de aporte se descontará de tu próxima liquidación.` : "Reembolso registrado. No tienes que hacer nada más.");
     await recargar();
   }
 
