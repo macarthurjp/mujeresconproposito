@@ -19,6 +19,8 @@
   const excArg = () => null;
   // DEC-2: quien preparó (o reenvió) una liquidación no puede validarla ni cerrarla; quien registra o propone no valida.
   const soyOtraPersona = (...ids) => !!state.uid && ids.every((x) => !x || x !== state.uid);
+  // Doble validación: la cuenta superadministradora con excepción (decisión de la propietaria) puede hacer todos los pasos; el servidor lo audita.
+  const puedeValidar = (...ids) => !!state.fin.excepcion || soyOtraPersona(...ids);
   const money = (n) => T.money(n, state.config || {});
   const fmtDate = (iso) => (iso ? new Date(iso).toLocaleString("es-DO", { dateStyle: "medium", timeStyle: "short" }) : "—");
 
@@ -55,7 +57,7 @@
     // También para el superadministrador: el servidor devuelve las claves financieras solo si tiene autorización vigente.
     (await must(client().rpc("admin_current_module_permissions"))).filter((r) => r.allowed).forEach((r) => state.perms.add(r.permission_key));
     state.fin = { superadministrador: state.superAdmin, explicitos: [] };
-    try { const f = await must(client().rpc("tienda_mis_permisos_financieros")); if (f) state.fin = { superadministrador: !!f.superadministrador, explicitos: f.explicitos || [] }; }
+    try { const f = await must(client().rpc("tienda_mis_permisos_financieros")); if (f) state.fin = { superadministrador: !!f.superadministrador, explicitos: f.explicitos || [], excepcion: !!f.excepcion_superadministrador }; }
     catch (_) { /* sin la función (base anterior a RC6): ninguna acción financiera nueva */ }
     return true;
   }
@@ -1057,7 +1059,7 @@
       const items = todas.filter((l) => !estSel.value || (estSel.value === "abiertas" ? !["confirmada", "descartada"].includes(l.estado) : l.estado === estSel.value));
       box.replaceChildren(items.length ? tabla([["Liquidación"], ["Colaborador"], ["Preparada"], ["Esperado", 1], ["Recibido", 1], ["Pendiente", 1], ["Estado"], [""]],
         items.map((l) => { const s = l.saldo || {}; const abierta = ["validada", "conciliada_parcial"].includes(l.estado);
-          const tarea = l.estado === "preparada" ? (soyOtraPersona(l.preparada_por, l.reenviada_por) && finCan("settle") ? "Puedes validarla" : "Espera validación") : (l.cobros || []).some((c) => c.estado === "registrada") ? "Cobro por validar" : abierta && s.elegible_cierre ? "Lista para cerrar" : "";
+          const tarea = l.estado === "preparada" ? (puedeValidar(l.preparada_por, l.reenviada_por) && finCan("settle") ? "Puedes validarla" : "Espera validación") : (l.cobros || []).some((c) => c.estado === "registrada") ? "Cobro por validar" : abierta && s.elegible_cierre ? "Lista para cerrar" : "";
           return el("tr", { class: "clickable", tabindex: "0", onclick: () => run(() => openLiquidacion(l)), onkeydown: (e) => { if (e.key === "Enter") run(() => openLiquidacion(l)); } }, [
             el("td", {}, [el("strong", { text: l.numero }), tarea ? el("span", { class: "sub", text: tarea }) : null]), el("td", { text: l.vendedor || "—" }), el("td", { text: fmtDate(l.preparada_at) }),
             numTd(money(l.aporte_neto)), numTd(["validada", "conciliada_parcial", "confirmada"].includes(l.estado) ? money(s.recibido != null ? s.recibido : s.validado) : "—"),
@@ -1253,7 +1255,7 @@
     const btn = (box, label, fn, cls) => box.appendChild(el("button", { class: `ta-btn small ${cls || "soft"}`, type: "button", text: label, onclick: () => run(fn) }));
     const reload = async (msg) => { if (cerrar) cerrar(); await renderFinanzas(); toast(msg); procesarAvisos(); };
     const viva = ["validada", "conciliada_parcial"].includes(l.estado);
-    const otra = soyOtraPersona(l.preparada_por, l.reenviada_por);
+    const otra = puedeValidar(l.preparada_por, l.reenviada_por);
     const rpc = (fn, args) => must(client().rpc(fn, args));
     if (l.estado === "preparada" && finCan("settle") && otra) {
       btn(acts, "Validar", async () => {
@@ -1304,7 +1306,7 @@
         (c.justificantes || []).length ? "" : (c.estado === "registrada" ? " · sin justificante" : ""), ...verJ(c.justificantes || [])]);
       if (c.estado === "registrada" && viva && (finCan("prepare") || finCan("settle"))) btn(li, "Adjuntar justificante", async () => { if (await subirJustificante("conciliacion", c.id, "settle")) await reload("Justificante adjuntado"); });
       // Sin justificante no se ofrece validar (el servidor lo rechazaría): mismas reglas que la app.
-      if (c.estado === "registrada" && viva && finCan("settle") && soyOtraPersona(c.created_by)) {
+      if (c.estado === "registrada" && viva && finCan("settle") && puedeValidar(c.created_by)) {
         if ((c.justificantes || []).length) btn(li, "Validar cobro", async () => {
           // Paso con dinero: se confirma como el resto (igual que en la app).
           const ok = await ask({ title: "Validar cobro", text: `Confirmas que ${Number(c.importe_bruto).toLocaleString("es-DO", { minimumFractionDigits: 2 })} ${c.moneda} llegó a la cuenta de MCP930 y coincide con el justificante.`, confirmLabel: "Validar cobro" });
@@ -1324,7 +1326,7 @@
       const li = el("li", {}, [`${TIPO_REG[g.tipo] || g.tipo} · ${money(g.importe)} · ${g.motivo} `, badge(ESTADO_REG, g.estado), ` · propuso ${g.propuesta_por_nombre || "—"}${g.resuelta_por_nombre ? ` · resolvió ${g.resuelta_por_nombre}` : ""}`,
         (g.justificantes || []).length ? "" : (g.estado === "propuesta" ? " · sin evidencia" : ""), ...verJ(g.justificantes || [])]);
       if (g.estado === "propuesta" && viva && (finCan("prepare") || finCan("settle"))) btn(li, "Adjuntar evidencia", async () => { if (await subirJustificante("regularizacion", g.id, "settle")) await reload("Evidencia adjuntada"); });
-      if (g.estado === "propuesta" && viva && finCan("settle") && soyOtraPersona(g.propuesta_por)) {
+      if (g.estado === "propuesta" && viva && finCan("settle") && puedeValidar(g.propuesta_por)) {
         if (g.tipo === "credito_aplicado" || (g.justificantes || []).length) btn(li, "Aprobar", async () => { await rpc("tienda_regularizacion_resolver", { p_regularizacion: g.id, p_aprobar: true, p_motivo: null }); await reload("Regularización aprobada"); }, "");
         btn(li, "Rechazar", async () => {
           const r = await ask({ title: "Rechazar regularización", text: "", confirmLabel: "Rechazar", danger: true, fields: [{ key: "motivo", label: "Motivo (mínimo 10 caracteres)", type: "textarea", required: true }] });

@@ -149,7 +149,7 @@ export default function MiTienda() {
           <View style={{ flex: 1 }}><Text style={type.footnote}>Generado</Text><Text style={d.apVal}>{money(r.aporte_generado ?? 0)}</Text></View>
           <View style={{ flex: 1 }}><Text style={type.footnote}>Recibido por MCP930</Text><Text style={[d.apVal, { color: T.ok }]}>{money(r.aporte_recibido ?? 0)}</Text></View>
         </View>
-        <View style={[d.apPend, { flexDirection: 'column', justifyContent: 'center' }]}><Text style={[type.callout, { textAlign: 'center' }]}>Pendiente (todas las fechas)</Text><Text style={[d.apVal, { fontSize: 20, textAlign: 'center' }]}>{money(r.aporte_pendiente ?? 0)}</Text></View>
+        <View style={d.apPendCentro} accessible accessibilityLabel={`Aporte pendiente, todas las fechas: ${money(r.aporte_pendiente ?? 0)}`}><Text style={[type.callout, { textAlign: 'center' }]}>Pendiente (todas las fechas)</Text><Text style={[d.apVal, { fontSize: 20, textAlign: 'center' }]}>{money(r.aporte_pendiente ?? 0)}</Text></View>
         <Text style={type.footnote}>{ac?.modo === 'general' ? `Tu acuerdo: aporte solidario general del ${pct(ac.pct ?? 0)} sobre la venta neta (sin ITBIS) de todos tus artículos.` : 'Tu acuerdo: aporte solidario definido por MCP930 en cada artículo.'} Los cambios se notifican y solo afectan a pedidos nuevos.</Text>
       </Surface>
 
@@ -193,7 +193,8 @@ const d = StyleSheet.create({
   todoNum: { fontSize: 22, fontWeight: '700', color: T.charcoal, fontVariant: ['tabular-nums'] },
   apRow: { flexDirection: 'row', gap: 12 },
   apVal: { fontSize: 17, fontWeight: '700', color: T.charcoal, fontVariant: ['tabular-nums'], marginTop: 2 },
-  apPend: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 12, rowGap: 2, justifyContent: 'space-between', alignItems: 'center', backgroundColor: T.ivory, borderRadius: R.sm, padding: 12 },
+  // Pendiente del aporte: etiqueta e importe centrados uno sobre otro (con flexWrap en columna se desplazaban a la izquierda).
+  apPendCentro: { alignItems: 'center', justifyContent: 'center', gap: 2, backgroundColor: T.ivory, borderRadius: R.sm, paddingVertical: 14, paddingHorizontal: 12 },
   aviso: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingHorizontal: 16, paddingVertical: 14 },
   avisoIcon: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center', marginTop: 1 },
   unread: { position: 'absolute', top: -3, right: -3, width: 11, height: 11, borderRadius: 6, backgroundColor: T.terracotta, borderWidth: 2, borderColor: T.white },

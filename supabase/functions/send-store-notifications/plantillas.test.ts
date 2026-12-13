@@ -91,3 +91,16 @@ Deno.test("formato: los importes de resúmenes y tablas nunca se parten en el m�
   assertStringIncludes(html, "Recibida · pago por recibir");
   assert(!/word-break:break-word;">\s*<span style="white-space:nowrap;">RD/.test(html), "el resumen ya no usa la celda que parte palabras");
 });
+
+Deno.test("aviso genérico: referencia aparte (sin partirse) e importes «RD$ 135.00» en lugar de «135.00 DOP»", async () => {
+  const { genericEmail, separarReferencia, importesLegibles } = await import("./plantillas.ts");
+  assertEquals(separarReferencia("Aporte exigible · MCP-2026-000001-V0001"), { titulo: "Aporte exigible", referencia: "MCP-2026-000001-V0001" });
+  assertEquals(separarReferencia("Artículo aprobado · Tasas Prueba"), { titulo: "Artículo aprobado · Tasas Prueba", referencia: null });
+  assertEquals(importesLegibles("aporte solidario 135.00 DOP pendiente · total 1,062.00 DOP"), "aporte solidario RD$ 135.00 pendiente · total RD$ 1,062.00");
+  const { html, subject } = genericEmail({ titulo: "Aporte exigible · MCP-2026-000001-V0001", cuerpo: "MatMax Consulting SARL-S · aporte solidario 135.00 DOP pendiente de liquidar." });
+  assertStringIncludes(subject, "Aporte exigible · MCP-2026-000001-V0001");
+  assertStringIncludes(html, ">Aporte exigible</h1>");
+  assertStringIncludes(html, "white-space:nowrap;\">MCP-2026-000001-V0001</span>");
+  assertStringIncludes(html, '<b style="white-space:nowrap;">RD$&nbsp;135.00</b>');
+  assert(!html.includes("135.00 DOP"));
+});

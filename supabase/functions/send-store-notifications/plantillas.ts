@@ -168,11 +168,27 @@ function tablaVendedor(lineas: LineaVendedor[], moneda: string) {
 }
 
 /** Avisos genéricos (Mi Tienda Solidaria y avisos internos por evento): título y texto redactados en la base (renderEmail escapa). */
+/** «Aporte exigible · MCP-2026-000001-V0001» → título «Aporte exigible» y referencia aparte (sin partirse por los guiones). */
+export function separarReferencia(titulo: string): { titulo: string; referencia: string | null } {
+  const m = titulo.match(/^(.*\S)\s+·\s+((?:MCP|LIQ)-[A-Z0-9-]+)$/);
+  return m ? { titulo: m[1], referencia: m[2] } : { titulo, referencia: null };
+}
+/** Importes antiguos «1062.00 DOP» / «1,062.00 EUR» → «RD$ 1,062.00» / «€ 1,062.00» (los avisos nuevos ya llegan así). */
+export function importesLegibles(texto: string) {
+  return texto.replace(/(\d[\d,]*(?:\.\d{1,2})?) (DOP|EUR)\b/g, (_m, n: string, mon: string) => {
+    const v = Number(n.replace(/,/g, ""));
+    return Number.isFinite(v) ? money(v, mon) : _m;
+  });
+}
 export function genericEmail(d: { titulo?: string; cuerpo?: string }) {
-  const titulo = d.titulo || "Aviso de la Tienda Solidaria";
-  const html = renderEmail({ preheader: titulo, eyebrow: "Tienda Solidaria · Mujeres con Propósito", title: titulo, intro: d.cuerpo || "", body: "", actions: [],
-    footnote: "Aviso informativo de la Tienda Solidaria. No es una factura ni un comprobante fiscal." });
-  return { subject: `${titulo} · Tienda Solidaria`, html };
+  const original = d.titulo || "Aviso de la Tienda Solidaria";
+  const { titulo, referencia } = separarReferencia(original);
+  const cuerpo = importesLegibles(d.cuerpo || "");
+  const html = renderEmail({ preheader: original, eyebrow: "Tienda Solidaria · Mujeres con Propósito", title: titulo,
+    introHtml: (referencia ? `<span style="display:inline-block;margin:0 0 10px;padding:4px 10px;border-radius:999px;background:#f6ece9;color:#7a2e28;font-weight:700;font-size:14px;white-space:nowrap;">${esc(referencia)}</span><br>` : "")
+      + esc(cuerpo).replace(/(RD\$|€) ([\d,.]+)/g, '<b style="white-space:nowrap;">$1&nbsp;$2</b>'),
+    body: "", actions: [], footnote: "Aviso informativo de la Tienda Solidaria. No es una factura ni un comprobante fiscal." });
+  return { subject: `${original} · Tienda Solidaria`, html };
 }
 
 const AVISO_PRIVADO = noticeBand("<b>Aviso solo para ti, colaborador.</b> Incluye tu aporte a MCP930: no lo reenvíes a la persona compradora.");
