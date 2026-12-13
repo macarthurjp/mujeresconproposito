@@ -12,7 +12,7 @@ import { StoreButton, T } from '@/components/tienda-ds';
 import { WheelPicker } from '@/components/wheel-picker';
 import { Button } from '@/components/ui';
 import { C } from '@/constants/theme';
-import { declaracionesPosibles, enFiltro, lineasReembolsables, operacionDeAviso, prepararReembolso, ordenPdfDeOperacion, ESTADO_LIQ, ESTADO_OP, ESTADO_PAGO, type FiltroPedido, type OperacionPortal } from '@/lib/mi-tienda';
+import { declaracionesPosibles, enFiltro, lineasReembolsables, operacionDeAviso, prepararReembolso, type ModoReembolso, ordenPdfDeOperacion, ESTADO_LIQ, ESTADO_OP, ESTADO_PAGO, type FiltroPedido, type OperacionPortal } from '@/lib/mi-tienda';
 import { supabase } from '@/lib/supabase';
 import { formatoTelefono, pct } from '@/lib/tienda-form';
 import { money, whatsappUrl } from '@/lib/tienda-pure';
@@ -83,12 +83,14 @@ function Detalle({ o, onClose, onDone }: { o: OperacionPortal; onClose: () => vo
   const [texto, setTexto] = useState('');
   const [busy, setBusy] = useState(false);
   const [pdf, setPdf] = useState(false);
-  const [reemb, setReemb] = useState<{ unidades: Record<string, string>; reponer: boolean; motivo: string; ref: string } | null>(null);
+  const [reemb, setReemb] = useState<{ modo: ModoReembolso; unidades: Record<string, string>; importes: Record<string, string>; reponer: boolean; motivo: string; ref: string } | null>(null);
   const reembolsables = lineasReembolsables(o);
   // Regla 2026-12-06: la colaboradora devuelve el dinero al comprador y lo registra; MCP930 recibe el aviso.
   const registrarReembolso = async () => {
     if (!reemb || busy) return;
-    const p = prepararReembolso(o, reemb.unidades, reemb.reponer, reemb.motivo, reemb.ref);
+    const p = reemb.modo === 'importe'
+      ? prepararReembolso(o, reemb.importes, false, reemb.motivo, reemb.ref, 'importe')
+      : prepararReembolso(o, reemb.unidades, reemb.reponer, reemb.motivo, reemb.ref);
     if ('error' in p) return Alert.alert('Revisa el reembolso', p.error);
     setBusy(true);
     const r = await supabase.rpc('tienda_portal_reembolsar', { p_operacion: o.id, p_lineas: p.lineas, p_motivo: reemb.motivo.trim(), p_referencia: reemb.ref.trim(), p_fecha: null });
@@ -192,11 +194,19 @@ function Detalle({ o, onClose, onDone }: { o: OperacionPortal; onClose: () => vo
           {reembolsables.length ? <View style={m.card}>
             <Text style={x.seccion}>Reembolso al comprador</Text>
             <Text style={m.muted}>Si devolviste dinero al comprador, regístralo aquí: MCP930 recibe el aviso. El aporte solidario que ya pagaste por lo reembolsado no se te devuelve: se descuenta de tu próxima liquidación.</Text>
-            {!reemb ? <Mini label="Registrar reembolso" onPress={() => setReemb({ unidades: reembolsables.length === 1 && reembolsables[0].disponibles === 1 ? { [reembolsables[0].id]: '1' } : {}, reponer: false, motivo: '', ref: '' })} /> : <View style={{ gap: 10 }}>
+            {!reemb ? <Mini label="Registrar reembolso" onPress={() => setReemb({ modo: 'unidades', unidades: reembolsables.length === 1 && reembolsables[0].disponibles === 1 ? { [reembolsables[0].id]: '1' } : {}, importes: {}, reponer: false, motivo: '', ref: '' })} /> : <View style={{ gap: 10 }}>
+              <Campo label="¿Qué devolviste?"><Segmentado opciones={[['unidades', 'Artículos completos'], ['importe', 'Parte del precio']]} value={reemb.modo} onChange={(v) => setReemb({ ...reemb, modo: v as ModoReembolso })} /></Campo>
+              {reemb.modo === 'unidades' ? <>
               {reembolsables.map((l) => <Campo key={l.id} label={`Unidades reembolsadas · ${l.nombre}`} hint={`Máximo ${l.disponibles}`}>
                 <Entrada value={reemb.unidades[l.id] ?? ''} placeholder="0" keyboardType="number-pad" maxLength={4} onChangeText={(v) => setReemb({ ...reemb, unidades: { ...reemb.unidades, [l.id]: v.replace(/[^0-9]/g, '') } })} accessibilityLabel={`Unidades reembolsadas de ${l.nombre}`} />
               </Campo>)}
               <Campo label="¿El comprador devolvió los artículos?"><Segmentado opciones={[['no', 'No'], ['si', 'Sí, a mis existencias']]} value={reemb.reponer ? 'si' : 'no'} onChange={(v) => setReemb({ ...reemb, reponer: v === 'si' })} /></Campo>
+              </> : <>
+              <Text style={m.muted}>Por ejemplo, un descuento por un defecto o un retraso. El artículo sigue vendido y tus existencias no cambian; el ITBIS y el aporte se ajustan en proporción.</Text>
+              {reembolsables.filter((l) => l.pendiente > 0).map((l) => <Campo key={l.id} label={`Importe devuelto · ${l.nombre}`} hint={`Máximo ${money(l.pendiente)}`}>
+                <Entrada value={reemb.importes[l.id] ?? ''} placeholder="0,00" keyboardType="decimal-pad" maxLength={10} onChangeText={(v) => setReemb({ ...reemb, importes: { ...reemb.importes, [l.id]: v.replace(/[^0-9.,]/g, '') } })} accessibilityLabel={`Importe devuelto de ${l.nombre}`} />
+              </Campo>)}
+              </>}
               <Campo label="Motivo" required><Entrada value={reemb.motivo} onChangeText={(v) => setReemb({ ...reemb, motivo: v })} multiline maxLength={500} accessibilityLabel="Motivo del reembolso" /></Campo>
               <Campo label="Cómo devolviste el dinero" required hint="Por ejemplo: transferencia BHD 12345 o efectivo en mano"><Entrada value={reemb.ref} onChangeText={(v) => setReemb({ ...reemb, ref: v })} maxLength={200} accessibilityLabel="Cómo devolviste el dinero" /></Campo>
               <Button label={busy ? 'Registrando…' : 'Registrar reembolso'} icon="return-down-back-outline" onPress={() => void registrarReembolso()} />

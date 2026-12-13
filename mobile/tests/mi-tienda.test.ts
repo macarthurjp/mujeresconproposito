@@ -65,6 +65,17 @@ test('Mi Tienda: reembolso registrado por la colaboradora (regla 2026-12-06)', (
   assert.match((prepararReembolso(o, { c: '1' }, false, 'Motivo suficiente', ' ') as { error: string }).error, /devolviste/);
 });
 
+test('Mi Tienda: reembolso de una parte del precio (pruebas build 9)', () => {
+  const L = (id: string, total: number, reemb_total = 0) => ({ id, cantidad: 1, cantidad_reembolsada: 0, reemb_total, nombre: `Art ${id}`, sku: '', talla: '', color: '', total, aporte_pct: 20, aporte: 20 });
+  const o = OP({ estado_pago: 'pagado', lineas: [L('a', 100, 30), L('b', 50)] });
+  assert.deepEqual(lineasReembolsables(o).map((l) => [l.id, l.pendiente]), [['a', 70], ['b', 50]]);
+  const ok = prepararReembolso(o, { a: '20,50', b: '' }, true, 'Descuento por un defecto', 'Transferencia 1', 'importe');
+  assert.deepEqual(ok, { lineas: [{ linea_id: 'a', importe: 20.5, tratamiento: 'sin_devolucion' }] });   // nunca repone existencias
+  assert.match((prepararReembolso(o, { a: '70.01' }, false, 'Descuento por un defecto', 'Efectivo', 'importe') as { error: string }).error, /como máximo/);
+  assert.match((prepararReembolso(o, { a: '1.234' }, false, 'Descuento por un defecto', 'Efectivo', 'importe') as { error: string }).error, /2 decimales/);
+  assert.match((prepararReembolso(o, { a: '0' }, false, 'Descuento por un defecto', 'Efectivo', 'importe') as { error: string }).error, /al menos un artículo/);
+});
+
 test('Mi Tienda: validación del artículo y datos sin ITBIS ni aporte', () => {
   const f = { nombre: 'Taza', descripcion: 'Cerámica', categoria_id: 'c1', precio: '500,5', descuento_pct: '' };
   assert.deepEqual(validarArticuloPortal(f, [{ talla: '', color: '', cantidad: '3', reservada: 0 }], false), {});
