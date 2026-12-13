@@ -69,3 +69,16 @@ test('sin correo o teléfono válidos explica qué completar; sin permiso no mue
   await pintar({ puedeGestionar: false });
   expect(screen.queryByText('Invitar a Mi Tienda Solidaria')).toBeNull();
 });
+
+test('reenviar una invitación pendiente manda otra al mismo correo; si caducó ofrece una nueva', async () => {
+  mockInvoke.mockResolvedValue({ data: { ok: true, reenvio: true, message: 'Invitación reenviada.' }, error: null });
+  mockAcceso = { acceso_estado: 'invitado', cuenta: null, invitaciones: [{ id: 'inv1', email: 'ana@ejemplo.com', estado: 'pendiente', created_at: '2026-12-13T10:00:00Z', expira_at: '2026-12-20T10:00:00Z' }] };
+  await pintar();
+  await act(async () => { fireEvent.press(screen.getByText('Reenviar')); });
+  expect(mockInvoke).toHaveBeenCalledWith('manage-users', { body: { action: 'invite_collaborator', vendedorId: V.id, email: 'ana@ejemplo.com', nombre: 'Ana' } });
+  screen.unmount();
+  mockAcceso = { acceso_estado: 'sin_acceso', cuenta: null, invitaciones: [{ id: 'inv1', email: 'ana@ejemplo.com', estado: 'expirada', created_at: '2026-12-01T10:00:00Z', expira_at: '2026-12-08T10:00:00Z' }] };
+  await pintar();
+  expect(screen.getByText('Caducada')).toBeTruthy();
+  expect(screen.getByText('Enviar una invitación nueva')).toBeTruthy();
+});

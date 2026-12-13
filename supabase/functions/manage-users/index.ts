@@ -153,15 +153,25 @@ Deno.serve(async (req) => {
       const { data: existente } = await admin.from("user_roles").select("user_id,nombre,email").ilike("email", email).maybeSingle();
       let userId: string;
       let cuentaExistente = false;
+      // 2026-12-13: cuenta que todavía no ha creado su contraseña (nunca inició sesión). Al invitarla de nuevo recibe otra vez
+      // el enlace «Crear mi contraseña»; si la creó una invitación anterior de ESTE colaborador es un reenvío (sin confirmar).
+      let sinActivar = false;
+      let reenvio = false;
+      const siteUrl = (Deno.env.get("SITE_URL") || "https://mcp930.org").replace(/\/$/, "");
       if (existente?.user_id) {
-        if (body.confirmExisting !== true) {
+        const { data: cuentaAuth } = await admin.auth.admin.getUserById(existente.user_id);
+        sinActivar = Boolean(cuentaAuth?.user) && !cuentaAuth?.user?.last_sign_in_at;
+        if (sinActivar) {
+          const { data: previas } = await admin.from("tienda_colab_invitaciones").select("id").eq("vendedor_id", vendedorId).eq("user_id", existente.user_id).limit(1);
+          reenvio = (previas?.length ?? 0) > 0;
+        }
+        if (!reenvio && body.confirmExisting !== true) {
           return jsonResponse({ ok: false, needsConfirmation: true, cuenta: { nombre: existente.nombre, email: existente.email },
             error: "Ese correo ya tiene una cuenta de MCP930. Confirma que quieres invitar a esa misma cuenta: deberá aceptarlo al iniciar sesión." }, 409);
         }
         userId = existente.user_id;
-        cuentaExistente = true;
+        cuentaExistente = !reenvio;
       } else {
-        const siteUrl = (Deno.env.get("SITE_URL") || "https://mcp930.org").replace(/\/$/, "");
         // 2026-12-13: correo PROPIO de la tienda (Brevo) con el enlace seguro de invitación. Si el correo propio fallara, se
         // elimina la cuenta recién creada y se recurre a la invitación estándar de Supabase: la invitación nunca se pierde.
         const { data: link, error: linkError } = await admin.auth.admin.generateLink({ type: "invite", email, options: { redirectTo: `${siteUrl}/reset-password.html` } });
@@ -188,15 +198,28 @@ Deno.serve(async (req) => {
       const { data: invitacion, error: invError } = await admin.rpc("tienda_colab_invitacion_crear", {
         p_vendedor: vendedorId, p_user: userId, p_email: email, p_por: requester.id, p_cuenta_existente: cuentaExistente });
       if (invError) return jsonResponse({ ok: false, error: invError.message }, 400);
-      if (cuentaExistente) {
+      if (sinActivar) {
+        // Sin contraseña todavía: enlace nuevo para crearla (invitación si la cuenta no está confirmada; si no, recuperación).
+        let enlace: string | undefined;
+        for (const type of ["invite", "recovery"] as const) {
+          const { data: link, error: linkError } = await admin.auth.admin.generateLink({ type, email, options: { redirectTo: `${siteUrl}/reset-password.html` } });
+          if (!linkError && link.properties?.action_link) { enlace = link.properties.action_link; break; }
+        }
+        if (!enlace) return jsonResponse({ ok: false, error: "La invitación quedó registrada, pero no se pudo generar el enlace del correo. Inténtalo de nuevo." }, 502);
+        const correo = invitacionColaboradorEmail({ nombre: existente?.nombre || nombre || null, tienda: vend.nombre_comercial, enlace, site: siteUrl });
+        const r = await sendEmail({ to: email, subject: correo.subject, html: correo.html });
+        if ((r as { skipped?: boolean })?.skipped) return jsonResponse({ ok: false, error: "No enviado: destinatario fuera de EMAIL_ALLOWLIST." }, 400);
+      } else if (cuentaExistente) {
         // Aviso propio a la cuenta existente (no bloquea: la invitación ya está creada y se ve al iniciar sesión).
         try {
-          const correo = invitacionColaboradorEmail({ nombre: existente?.nombre || null, tienda: vend.nombre_comercial, site: (Deno.env.get("SITE_URL") || "https://mcp930.org") });
+          const correo = invitacionColaboradorEmail({ nombre: existente?.nombre || null, tienda: vend.nombre_comercial, site: siteUrl });
           await sendEmail({ to: email, subject: correo.subject, html: correo.html });
         } catch (e) { console.error("Aviso de invitación a cuenta existente no enviado", e instanceof Error ? e.message : e); }
       }
-      return jsonResponse({ ok: true, invitacion, cuentaExistente,
-        message: cuentaExistente ? "Invitación creada: la persona la verá al iniciar sesión en Mi Tienda Solidaria." : "Invitación enviada por correo." });
+      return jsonResponse({ ok: true, invitacion, cuentaExistente, reenvio,
+        message: reenvio ? "Invitación reenviada: le llegará un correo nuevo para crear su contraseña."
+          : cuentaExistente ? (sinActivar ? "Invitación enviada: la cuenta recibirá un enlace para crear su contraseña." : "Invitación creada: la persona la verá al iniciar sesión en Mi Tienda Solidaria.")
+          : "Invitación enviada por correo." });
     }
 
     if (action === "change_my_email") {
