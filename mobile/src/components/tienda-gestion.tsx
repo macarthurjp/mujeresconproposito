@@ -1,10 +1,12 @@
 // RC8-03 · Administración móvil completa de la Tienda Solidaria: finanzas autorizadas (liquidaciones, cobros, ajustes, cierre),
 // informes de consulta, colaboradores, categorías y avisos. Las reglas las aplica la base de datos; la app solo presenta (mismas
 // reglas que la web). Exclusivo de la web: administración de permisos y exportaciones (Excel/PDF).
+import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 
+import { DescuentoFechas } from '@/components/descuento-fechas';
 import { FichaColaborador } from '@/components/colaborador-ficha';
 import { SheetHeader } from '@/components/sheet-header';
 import { SheetModal } from '@/components/sheet-modal';
@@ -12,7 +14,7 @@ import { Campo, Entrada, EntradaConUnidad, EntradaCorreo, opcionesMoneda, opcion
 import { Button } from '@/components/ui';
 import { C, sans } from '@/constants/theme';
 import { supabase } from '@/lib/supabase';
-import { money, textoBusqueda } from '@/lib/tienda';
+import { errorFechasDescuento, estadoDescuento, money, textoBusqueda, textoVigencia } from '@/lib/tienda';
 import { analizarTelefono, errorEmail, errorPorcentaje, formatoTelefono, normalizarEmail, pais, pct, telefonoParaEditar } from '@/lib/tienda-form';
 import { accionesAjuste, accionesCobro, accionesLiquidacion, ESTADO_AJUSTE, ESTADO_AVISO, ESTADO_COBRO, etiquetaLiquidacion, importeValido, TIPO_AJUSTE, type Fin, type Liquidacion } from '@/lib/tienda-gestion';
 import type { TiendaConfigPublica } from '@/lib/api';
@@ -225,6 +227,11 @@ const g = StyleSheet.create({
   lista: { backgroundColor: '#fff', borderRadius: 14, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(41,37,36,0.10)' },
   catRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 10, minHeight: 60 },
   catSep: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.separator },
+  promoLine: { fontFamily: sans, fontSize: 12.5, fontWeight: '600', marginTop: 2 },
+  promoBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, height: 30, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(122,46,40,0.25)', backgroundColor: '#fff' },
+  promoBtnOn: { backgroundColor: C.wine, borderColor: C.wine },
+  promoBtnText: { fontFamily: sans, fontSize: 13, fontWeight: '700', color: C.wine },
+  promoAviso: { flexDirection: 'row', gap: 8, alignItems: 'flex-start', paddingHorizontal: 4 },
   subTitle: { fontFamily: sans, fontSize: 15, fontWeight: '600', color: C.ink },
 });
 
@@ -383,14 +390,20 @@ export function Vendedores({ cfg, can, ask, guard, must, s }: GestionCtx) {
 
 // ---------------- Categorías ----------------
 export function Categorias({ ask, guard, must, s }: GestionCtx) {
-  type Cat = { id: string; nombre: string; activa: boolean };
   const [rows, setRows] = useState<Cat[] | null>(null);
   const [usos, setUsos] = useState<Record<string, number>>({});
+  const [colabs, setColabs] = useState<Record<string, number>>({});
+  const [promo, setPromo] = useState<Cat | null>(null);
   const [q, setQ] = useState('');
   const [estado, setEstado] = useState('activas');
   const load = useCallback(async () => {
-    setRows(await must(supabase.from('tienda_categorias').select('id,nombre,activa').order('orden').order('nombre')) as Cat[]);
-    try { const a = await must(supabase.from('tienda_articulos').select('categoria_id').neq('estado', 'desactivado')) as { categoria_id: string }[]; const m: Record<string, number> = {}; a.forEach((x) => { m[x.categoria_id] = (m[x.categoria_id] ?? 0) + 1; }); setUsos(m); } catch { setUsos({}); }
+    setRows(await must(supabase.from('tienda_categorias').select('id,nombre,activa,descuento_pct,descuento_desde,descuento_hasta').order('orden').order('nombre')) as Cat[]);
+    try {
+      const a = await must(supabase.from('tienda_articulos').select('categoria_id,vendedor_id').neq('estado', 'desactivado')) as { categoria_id: string; vendedor_id: string | null }[];
+      const m: Record<string, number> = {}; const v: Record<string, Set<string>> = {};
+      a.forEach((x) => { m[x.categoria_id] = (m[x.categoria_id] ?? 0) + 1; if (x.vendedor_id) (v[x.categoria_id] ??= new Set()).add(x.vendedor_id); });
+      setUsos(m); setColabs(Object.fromEntries(Object.entries(v).map(([k, set]) => [k, set.size])));
+    } catch { setUsos({}); setColabs({}); }
   }, [must]);
   useEffect(() => { const t0 = setTimeout(() => { void guard(load); }, 0); return () => clearTimeout(t0); }, [load, guard]);
   const nombre = (actual?: Cat) => guard(async () => {
@@ -415,14 +428,70 @@ export function Categorias({ ask, guard, must, s }: GestionCtx) {
             <Pressable accessibilityRole="button" accessibilityLabel={`Renombrar ${c.nombre}`} accessibilityHint="Abre el cambio de nombre" style={{ flex: 1 }} onPress={() => void nombre(c)}>
               <Text style={g.title}>{c.nombre}</Text>
               <Text style={g.code}>{usos[c.id] ?? 0} {(usos[c.id] ?? 0) === 1 ? 'artículo' : 'artículos'} · {c.activa ? 'visible en la tienda' : 'oculta en la tienda'}</Text>
+              {Number(c.descuento_pct) > 0 ? <Text style={[g.promoLine, { color: TONO_PROMO[estadoDescuento(c.descuento_pct, c.descuento_desde, c.descuento_hasta)] }]}>{textoPromo(c)}</Text> : null}
+            </Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel={Number(c.descuento_pct) > 0 ? `Promoción de ${c.nombre}: ${textoPromo(c)}. Cambiar` : `Crear una promoción para ${c.nombre}`} hitSlop={6}
+              onPress={() => setPromo(c)} style={({ pressed }) => [g.promoBtn, Number(c.descuento_pct) > 0 && g.promoBtnOn, pressed && { opacity: 0.7 }]}>
+              <Ionicons name="pricetag-outline" size={14} color={Number(c.descuento_pct) > 0 ? '#fff' : C.wine} />
+              <Text style={[g.promoBtnText, Number(c.descuento_pct) > 0 && { color: '#fff' }]}>{Number(c.descuento_pct) > 0 ? `−${Number(c.descuento_pct)} %` : 'Promoción'}</Text>
             </Pressable>
             <Switch value={c.activa} accessibilityLabel={`${c.nombre}: ${c.activa ? 'activa' : 'inactiva'}`} trackColor={{ true: '#34a853', false: '#e3dedc' }} thumbColor="#fff" ios_backgroundColor="#e3dedc"
               onValueChange={(v) => void guard(async () => { await must(supabase.from('tienda_categorias').update({ activa: v }).eq('id', c.id)); await load(); })} />
           </View>))
           : <Text style={[s.muted, { padding: 16, textAlign: 'center' }]}>{t ? 'Ninguna categoría coincide con la búsqueda.' : estado === 'inactivas' ? 'No hay categorías inactivas.' : 'No hay categorías activas.'}</Text>}
       </View> : null}
-      <Text style={s.muted}>Toca una categoría para cambiarle el nombre.</Text>
+      <Text style={s.muted}>Toca una categoría para cambiarle el nombre, o «Promoción» para aplicar un descuento a todos sus artículos.</Text>
+      <PromoCategoria cat={promo} colaboradores={promo ? colabs[promo.id] ?? 0 : 0} onClose={() => setPromo(null)} onSaved={() => { setPromo(null); void guard(load); }} guard={guard} must={must} />
     </View>
+  );
+}
+
+type Cat = { id: string; nombre: string; activa: boolean; descuento_pct: number; descuento_desde: string | null; descuento_hasta: string | null };
+const TONO_PROMO: Record<string, string> = { vigente: '#1f7a4a', programado: '#8a5a00', vencido: '#b3261e', sin: C.muted };
+function textoPromo(c: Cat) {
+  const e = estadoDescuento(c.descuento_pct, c.descuento_desde, c.descuento_hasta); const v = textoVigencia(c.descuento_desde, c.descuento_hasta).toLowerCase();
+  return `Promoción −${Number(c.descuento_pct)} % · ${e === 'programado' ? `programada, ${v}` : e === 'vencido' ? 'terminada' : v || 'sin fecha de fin'}`;
+}
+const confirmar = (titulo: string, texto: string, accion: string) => new Promise<boolean>((ok) => Alert.alert(titulo, texto, [
+  { text: 'Cancelar', style: 'cancel', onPress: () => ok(false) }, { text: accion, onPress: () => ok(true) }], { cancelable: true, onDismiss: () => ok(false) }));
+
+/** Descuento de una categoría: porcentaje y fechas opcionales. Se aplica a todos sus artículos (el mayor con el propio). */
+function PromoCategoria({ cat, colaboradores, onClose, onSaved, guard, must }: { cat: Cat | null; colaboradores: number; onClose: () => void; onSaved: () => void } & Pick<GestionCtx, 'guard' | 'must'>) {
+  const [pct, setPct] = useState(''); const [desde, setDesde] = useState(''); const [hasta, setHasta] = useState(''); const [busy, setBusy] = useState(false);
+  useEffect(() => { if (!cat) return; const t0 = setTimeout(() => { setPct(Number(cat.descuento_pct) > 0 ? String(Number(cat.descuento_pct)) : ''); setDesde(cat.descuento_desde ?? ''); setHasta(cat.descuento_hasta ?? ''); }, 0); return () => clearTimeout(t0); }, [cat]);
+  if (!cat) return null;
+  const tenia = Number(cat.descuento_pct) > 0;
+  const aviso = colaboradores ? `Se avisará a ${colaboradores === 1 ? 'el colaborador' : `los ${colaboradores} colaboradores`} con artículos en «${cat.nombre}», en la app y por correo.` : '';
+  const guardar = (quitar: boolean) => void guard(async () => {
+    const p = quitar ? 0 : Number(pct.replace(',', '.'));
+    if (!quitar && !(p > 0 && p <= 100)) return Alert.alert('Descuento no válido', 'Escribe un descuento mayor que 0 % y hasta 100 %. Para quitar la promoción usa «Quitar promoción».');
+    const err = quitar ? null : errorFechasDescuento(desde, hasta); if (err) return Alert.alert('Fechas no válidas', err);
+    const ok = await confirmar(quitar ? `Quitar la promoción de «${cat.nombre}»` : `Promoción en «${cat.nombre}»: −${p} %`,
+      [quitar ? 'Sus artículos vuelven a su precio, con su propio descuento si lo tienen.' : `${textoVigencia(desde, hasta) || 'Sin fecha de fin'}. Si un artículo tiene un descuento propio mayor, se mantiene el mayor.`, aviso].filter(Boolean).join('\n\n'),
+      quitar ? 'Quitar' : 'Aplicar');
+    if (!ok) return;
+    setBusy(true);
+    try { await must(supabase.from('tienda_categorias').update({ descuento_pct: p, descuento_desde: p > 0 ? desde || null : null, descuento_hasta: p > 0 ? hasta || null : null }).eq('id', cat.id)); onSaved(); }
+    finally { setBusy(false); }
+  });
+  return (
+    <SheetModal visible onRequestClose={onClose}>
+      <View style={{ flex: 1, backgroundColor: C.bg }}>
+        <SheetHeader eyebrow="Promoción de categoría" title={cat.nombre} left={{ label: 'Cancelar', onPress: onClose }} right={{ label: busy ? '…' : 'Guardar', strong: true, disabled: busy, onPress: () => guardar(false) }} />
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
+            <View style={t.section}>
+              <Campo label="Descuento" required hint="Para todos los artículos de la categoría, también los de colaboradores. Si un artículo tiene un descuento propio mayor, se mantiene el mayor; nunca se suman.">
+                <EntradaConUnidad unidad="%" value={pct} onChangeText={setPct} keyboardType="decimal-pad" placeholder="Ej. 20" accessibilityLabel="Descuento de la categoría en porcentaje" />
+              </Campo>
+              <DescuentoFechas pct={Number(pct.replace(',', '.')) || 0} desde={desde} hasta={hasta} onChange={(k, v) => (k === 'descuento_desde' ? setDesde(v) : setHasta(v))} />
+            </View>
+            {aviso ? <View style={g.promoAviso}><Ionicons name="notifications-outline" size={16} color={C.muted} /><Text style={[t.hint, { flex: 1 }]}>{aviso}</Text></View> : null}
+            {tenia ? <Button label="Quitar promoción" variant="ghost" onPress={() => guardar(true)} /> : null}
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </View>
+    </SheetModal>
   );
 }
 

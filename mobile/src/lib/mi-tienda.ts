@@ -5,7 +5,8 @@ import type { OrdenPdf } from './tienda-pure.ts';
 
 export type EstadoArticulo = 'borrador' | 'pendiente' | 'rechazado' | 'publicado' | 'publicado_cambios' | 'retirado' | 'agotado' | 'desactivado';
 export type ArticuloPortal = {
-  id: string; sku: string; nombre: string; descripcion: string; categoria_id: string; precio: number; descuento_pct: number; descuento_desde?: string | null; descuento_hasta?: string | null; descuento_vigente?: number; itbis_pct: number; aporte_pct: number | null;
+  id: string; sku: string; nombre: string; descripcion: string; categoria_id: string; precio: number; descuento_pct: number; descuento_desde?: string | null; descuento_hasta?: string | null; descuento_vigente?: number; descuento_origen?: 'articulo' | 'categoria' | null;
+  categoria_descuento?: { nombre: string; pct: number; desde: string | null; hasta: string | null; vigente: number } | null; itbis_pct: number; aporte_pct: number | null;
   usa_variantes: boolean; estado: string; estado_visible: EstadoArticulo; revision_estado: string; revision_motivo: string | null; contenido_pendiente: Record<string, unknown> | null;
   aprobado_at: string | null; variantes: { id: string; talla: string; color: string; cantidad: number; reservada: number }[]; imagenes: { id: string; url: string; orden: number; principal: boolean }[];
 };

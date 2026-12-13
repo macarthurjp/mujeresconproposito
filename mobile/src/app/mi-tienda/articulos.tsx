@@ -19,10 +19,10 @@ import { accionesArticulo, datosArticulo, ESTADO_ARTICULO, validarArticuloPortal
 import { supabase } from '@/lib/supabase';
 import { COLORES, colorHex, combinar, ordenarTallas, pct, SISTEMAS_TALLA, sistemaDe } from '@/lib/tienda-form';
 import { validarImagen } from '@/lib/tienda-articulos';
-import { calcLine, estadoDescuento, money, precioConDescuento, textoVigencia } from '@/lib/tienda-pure';
+import { calcLine, estadoDescuento, fechaDescuento, money, precioConDescuento, textoVigencia } from '@/lib/tienda-pure';
 import { sinCortes } from '@/lib/avisos-tienda';
 
-type Cat = { id: string; nombre: string; activa: boolean };
+type Cat = { id: string; nombre: string; activa: boolean; descuento_pct?: number; descuento_desde?: string | null; descuento_hasta?: string | null };
 type Var = { key: string; id: string | null; talla: string; color: string; cantidad: string; reservada: number };
 type Img = { key: string; url: string | null; localUri: string | null; width: number; height: number };
 const k = () => Math.random().toString(36).slice(2);
@@ -35,7 +35,7 @@ export default function MisArticulos() {
   const [itbis, setItbis] = useState(18);
   const [edit, setEdit] = useState<{ a: ArticuloPortal | null } | null>(null);
   const cargar = useCallback(async () => {
-    const [a, c, p, cfg] = await Promise.all([supabase.rpc('tienda_portal_articulos'), supabase.from('tienda_categorias').select('id,nombre,activa').order('orden').order('nombre'),
+    const [a, c, p, cfg] = await Promise.all([supabase.rpc('tienda_portal_articulos'), supabase.from('tienda_categorias').select('id,nombre,activa,descuento_pct,descuento_desde,descuento_hasta').order('orden').order('nombre'),
       supabase.rpc('tienda_portal_perfil'), supabase.rpc('tienda_portal_config')]);
     setArts((a.data as ArticuloPortal[]) ?? []); setCats((c.data as Cat[]) ?? []); setPerfil(p.data as typeof perfil); setItbis(Number((cfg.data as { itbis_pct_default?: number } | null)?.itbis_pct_default ?? 18));
   }, []);
@@ -68,7 +68,9 @@ export default function MisArticulos() {
                 <Text style={l.name}>{a.nombre}</Text>
                 {a.sku ? <Text style={l.sku} selectable>Código {sinCortes(a.sku)}</Text> : null}
                 <Text style={l.price}>{money(precioConDescuento({ precio: a.precio, descuento_pct: a.descuento_vigente ?? a.descuento_pct }))} <Text style={l.priceNote}>sin ITBIS</Text></Text>
-                {(() => { const ed = estadoDescuento(a.descuento_pct, a.descuento_desde, a.descuento_hasta); const v = textoVigencia(a.descuento_desde, a.descuento_hasta);
+                {(() => { const cd = a.categoria_descuento;
+                  if (a.descuento_origen === 'categoria' && cd) return <Text style={[l.priceNote, { color: '#1f7a4a' }]}>−{Number(cd.pct)} % · promoción de «{cd.nombre}»{cd.hasta ? `, hasta el ${fechaDescuento(cd.hasta)}` : ''}</Text>;
+                  const ed = estadoDescuento(a.descuento_pct, a.descuento_desde, a.descuento_hasta); const v = textoVigencia(a.descuento_desde, a.descuento_hasta);
                   return ed === 'sin' ? null : <Text style={[l.priceNote, ed === 'vencido' && { color: '#b3261e' }, ed === 'programado' && { color: '#8a5a00' }]}>−{Number(a.descuento_pct)} % · {ed === 'programado' ? `programado, ${v.toLowerCase()}` : ed === 'vencido' ? 'terminado' : v ? v.toLowerCase() : 'sin fecha de fin'}</Text>; })()}
                 <View style={l.metaRow}><Pill label={e.label} tono={e.tono} /><Text style={l.stock}>{stock} disponibles</Text></View>
               </View>
@@ -163,7 +165,7 @@ function Editor({ a, cats, perfil, itbis, onClose, onSaved }: { a: ArticuloPorta
                 <View style={{ flex: 3 }}><Campo label="Precio sin ITBIS" required error={err.precio}><EntradaConUnidad prefijo="RD$" editable={!bloqueado} value={f.precio} error={err.precio} onChangeText={(x) => set('precio', x)} accessibilityLabel="Precio unitario sin ITBIS" /></Campo></View>
                 <View style={{ flex: 2 }}><Campo label="Descuento" error={err.descuento_pct}><EntradaConUnidad unidad="%" editable={!bloqueado} value={f.descuento_pct} error={err.descuento_pct} onChangeText={(x) => set('descuento_pct', x)} accessibilityLabel="Descuento en porcentaje" /></Campo></View>
               </View>
-              <DescuentoFechas pct={Number(String(f.descuento_pct).replace(',', '.')) || 0} desde={f.descuento_desde ?? ''} hasta={f.descuento_hasta ?? ''} readOnly={bloqueado} onChange={(k, v) => set(k, v)} />
+              <DescuentoFechas pct={Number(String(f.descuento_pct).replace(',', '.')) || 0} desde={f.descuento_desde ?? ''} hasta={f.descuento_hasta ?? ''} readOnly={bloqueado} categoria={(() => { const c = cats.find((x) => x.id === f.categoria_id); return c ? { nombre: c.nombre, descuento_pct: Number(c.descuento_pct ?? 0), descuento_desde: c.descuento_desde ?? null, descuento_hasta: c.descuento_hasta ?? null } : null; })()} onChange={(k, v) => set(k, v)} />
               {calc ? <View style={l.breakdown} accessible accessibilityLabel={`Precio al comprador ${money(calc.total)}`}>
                 {calc.descuento > 0 ? <View style={l.bRow}><Text style={l.bLabel}>Precio con descuento</Text><Text style={l.bVal}>{money(calc.neta)}</Text></View> : null}
                 <View style={l.bRow}><Text style={l.bLabel}>ITBIS {pct(a?.itbis_pct ?? itbis)} <Text style={l.bNote}>· lo fija MCP930</Text></Text><Text style={l.bVal}>{money(calc.itbis)}</Text></View>

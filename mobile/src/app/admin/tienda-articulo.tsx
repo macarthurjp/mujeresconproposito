@@ -21,7 +21,7 @@ import { useAdmin } from '@/lib/use-admin';
 import { calcLine, money } from '@/lib/tienda-pure';
 import { COLORES, colorHex, combinar, ordenarTallas, pct, SISTEMAS_TALLA, sistemaDe } from '@/lib/tienda-form';
 
-type Cat = { id: string; nombre: string; activa: boolean };
+type Cat = { id: string; nombre: string; activa: boolean; descuento_pct?: number; descuento_desde?: string | null; descuento_hasta?: string | null };
 type Vend = { id: string; codigo: string; nombre: string; activo: boolean; aporte_modo?: string; aporte_pct?: number | null };
 type ArticuloDB = Omit<ArticuloForm, 'vendedor_id'> & { vendedor_id: string | null; id: string; estado: string; precio: number; descuento_pct: number; itbis_pct: number; aporte_pct: number | null; tienda_variantes: { id: string; talla: string; color: string; cantidad: number; reservada: number }[]; tienda_imagenes: { id: string; url: string; orden: number; principal: boolean }[] };
 
@@ -69,7 +69,7 @@ export default function TiendaArticulo() {
   // Carga de categorías y, si se edita, del artículo.
   useEffect(() => {
     const t = setTimeout(() => { void (async () => {
-      const c = await supabase.from('tienda_categorias').select('id,nombre,activa').order('orden').order('nombre');
+      const c = await supabase.from('tienda_categorias').select('id,nombre,activa,descuento_pct,descuento_desde,descuento_hasta').order('orden').order('nombre');
       setCats((c.data ?? []) as Cat[]);
       const vd = await supabase.rpc('tienda_vendedores_opciones');
       setVends((vd.data ?? []) as Vend[]);
@@ -193,7 +193,7 @@ export default function TiendaArticulo() {
                 <View style={{ flex: 1.3 }}><CampoF label="Precio sin ITBIS" required><EntradaConUnidad prefijo="RD$" value={f.precio} onChangeText={(v) => set('precio', v)} editable={!ro} accessibilityLabel="Precio unitario sin ITBIS" /></CampoF></View>
                 <View style={{ flex: 1 }}><CampoF label="Descuento"><EntradaConUnidad unidad="%" value={f.descuento_pct} onChangeText={(v) => set('descuento_pct', v)} editable={!ro} accessibilityLabel="Descuento en porcentaje" /></CampoF></View>
               </View>
-              <DescuentoFechas pct={Number(String(f.descuento_pct).replace(',', '.')) || 0} desde={f.descuento_desde ?? ''} hasta={f.descuento_hasta ?? ''} readOnly={ro} onChange={(k, v) => set(k, v)} />
+              <DescuentoFechas pct={Number(String(f.descuento_pct).replace(',', '.')) || 0} desde={f.descuento_desde ?? ''} hasta={f.descuento_hasta ?? ''} readOnly={ro} categoria={(() => { const c = cats.find((x) => x.id === f.categoria_id); return c ? { nombre: c.nombre, descuento_pct: Number(c.descuento_pct ?? 0), descuento_desde: c.descuento_desde ?? null, descuento_hasta: c.descuento_hasta ?? null } : null; })()} onChange={(k, v) => set(k, v)} />
               <View style={s.row2}>
                 <View style={{ flex: 1 }}><CampoF label="ITBIS"><EntradaConUnidad unidad="%" value={f.itbis_pct} onChangeText={(v) => set('itbis_pct', v)} editable={!ro} accessibilityLabel="ITBIS en porcentaje" /></CampoF></View>
                 <View style={{ flex: 1 }}><CampoF label="Aporte solidario" required={puedeAcuerdo}>

@@ -7,15 +7,17 @@ import { Alert } from 'react-native';
 const mockRpc: { fn: string; args: unknown }[] = [];
 let mockLiqs: unknown[] = [];
 let mockYo = 'u-yo';
+const mockUpdates: { t: string; payload: unknown }[] = [];
 
 jest.mock('expo-image-picker', () => ({ requestMediaLibraryPermissionsAsync: jest.fn(async () => ({ granted: true })), launchImageLibraryAsync: jest.fn(async () => ({ canceled: true, assets: [] })) }));
-jest.mock('@/lib/tienda', () => ({ money: (n: number, c: { simbolo?: string } | null) => `${c?.simbolo ?? ''}${Number(n).toFixed(2)}` }));
+jest.mock('react-native-safe-area-context', () => jest.requireActual('react-native-safe-area-context/jest/mock').default);
+jest.mock('@/lib/tienda', () => ({ ...jest.requireActual('../src/lib/tienda-pure'), money: (n: number, c: { simbolo?: string } | null) => `${c?.simbolo ?? ''}${Number(n).toFixed(2)}` }));
 jest.mock('@/components/ui', () => {
   const { Pressable, Text } = require('react-native');
   return { Button: ({ label, onPress }: { label: string; onPress: () => void }) => <Pressable accessibilityRole="button" onPress={onPress}><Text>{label}</Text></Pressable> };
 });
 jest.mock('@/lib/supabase', () => {
-  const tabla = (rows: unknown[]) => { const c: Record<string, unknown> = {}; for (const k of ['select', 'order', 'eq', 'limit']) c[k] = () => c; c.then = (ok: (v: unknown) => unknown) => Promise.resolve({ data: rows, error: null }).then(ok); return c; };
+  const tabla = (rows: unknown[], t = '') => { const c: Record<string, unknown> = {}; for (const k of ['select', 'order', 'eq', 'limit', 'neq']) c[k] = () => c; c.update = (payload: unknown) => { mockUpdates.push({ t, payload }); return c; }; c.then = (ok: (v: unknown) => unknown) => Promise.resolve({ data: rows, error: null }).then(ok); return c; };
   return {
     supabase: {
       auth: { getUser: async () => ({ data: { user: { id: mockYo } } }) },
@@ -27,12 +29,14 @@ jest.mock('@/lib/supabase', () => {
         if (fn === 'tienda_reporte') return { data: [], error: null };
         return { data: null, error: null };
       },
-      from: (t: string) => tabla(t === 'tienda_vendedores' ? [{ id: 'vd1', codigo: 'V0001', nombre_comercial: 'Taller Ana', telefono_publico: null, instrucciones_pago: null, contacto_email: null, contacto_telefono: null, activo: true }] : []),
+      from: (t: string) => tabla(t === 'tienda_vendedores' ? [{ id: 'vd1', codigo: 'V0001', nombre_comercial: 'Taller Ana', telefono_publico: null, instrucciones_pago: null, contacto_email: null, contacto_telefono: null, activo: true }]
+        : t === 'tienda_categorias' ? [{ id: 'c1', nombre: 'Libros', activa: true, descuento_pct: 0, descuento_desde: null, descuento_hasta: null }]
+        : t === 'tienda_articulos' ? [{ categoria_id: 'c1', vendedor_id: 'vd1' }, { categoria_id: 'c1', vendedor_id: 'vd2' }, { categoria_id: 'c1', vendedor_id: null }] : [], t),
     },
   };
 });
 
-import { Finanzas, Vendedores } from '../src/components/tienda-gestion';
+import { Categorias, Finanzas, Vendedores } from '../src/components/tienda-gestion';
 
 const s = new Proxy({}, { get: () => ({}) }) as Record<string, object>;
 const cfg = { moneda: 'DOP', simbolo: 'RD$' } as never;
@@ -105,4 +109,17 @@ test('colaboradores: sin store_vendors.manage no se crea ni edita', async () => 
   unmount();
   render(<Vendedores cfg={cfg} can={permisos('store_vendors.view', 'store_vendors.manage')} ask={ask} guard={guard} must={must} s={s} />);
   expect(await screen.findByText('Nuevo colaborador')).toBeTruthy();
+});
+
+test('promoción de categoría: pide confirmación avisando a los colaboradores y guarda % y fechas', async () => {
+  mockUpdates.length = 0;
+  let textoConfirmacion = '';
+  (Alert.alert as jest.Mock).mockImplementation((_t: string, texto?: string, botones?: { text: string; onPress?: () => void }[]) => { textoConfirmacion = texto ?? ''; botones?.find((b) => b.text === 'Aplicar')?.onPress?.(); });
+  render(<Categorias cfg={cfg} can={permisos('store_settings.params')} ask={ask} guard={guard} must={must} s={s} />);
+  fireEvent.press(await screen.findByLabelText('Crear una promoción para Libros'));
+  fireEvent.changeText(await screen.findByLabelText('Descuento de la categoría en porcentaje'), '20');
+  expect(screen.getByText('Se avisará a los 2 colaboradores con artículos en «Libros», en la app y por correo.')).toBeTruthy();
+  await act(async () => { fireEvent.press(screen.getByText('Guardar')); });
+  expect(textoConfirmacion).toContain('Se avisará a los 2 colaboradores');
+  expect(mockUpdates).toEqual([{ t: 'tienda_categorias', payload: { descuento_pct: 20, descuento_desde: null, descuento_hasta: null } }]);
 });

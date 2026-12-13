@@ -13,11 +13,16 @@ const aFecha = (v: string) => { const [y, m, d] = v.split('-').map(Number); retu
  * Fechas opcionales del descuento (inicio y fin, días completos en hora de RD) con el estado resultante.
  * Solo se muestra si hay descuento. Vacío = sin límite. El servidor aplica el mismo criterio al crear cada pedido.
  */
-export function DescuentoFechas({ pct, desde, hasta, onChange, readOnly }: {
+export type PromoCategoria = { nombre: string; descuento_pct: number; descuento_desde: string | null; descuento_hasta: string | null };
+
+export function DescuentoFechas({ pct, desde, hasta, onChange, readOnly, categoria }: {
   pct: number; desde: string; hasta: string; onChange: (campo: 'descuento_desde' | 'descuento_hasta', valor: string) => void; readOnly?: boolean;
+  /** Promoción de la categoría del artículo (si tiene): se informa y se aplica el mayor de los dos. */
+  categoria?: PromoCategoria | null;
 }) {
-  if (!(pct > 0)) return null;
   const hoy = hoyTienda();
+  const notaCat = <NotaCategoria categoria={categoria} pct={pct} hoy={hoy} />;
+  if (!(pct > 0)) return notaCat;
   const estado = estadoDescuento(pct, desde, hasta, hoy);
   const error = errorFechasDescuento(desde, hasta);
   const nota = error ? null
@@ -37,9 +42,21 @@ export function DescuentoFechas({ pct, desde, hasta, onChange, readOnly }: {
               minimumDate={desde ? aFecha(desde) : new Date(2024, 0, 1)} maximumDate={new Date(2035, 11, 31)} defaultDate={desde && aFecha(desde) > new Date() ? aFecha(desde) : new Date()} />
           </Campo></View>
         </View>)}
+      {notaCat}
       {nota ? <View style={[s.nota, { backgroundColor: nota.tono.bg }]} accessibilityLiveRegion="polite"><Ionicons name={nota.icon} size={16} color={nota.tono.fg} /><Text style={[s.notaText, { color: nota.tono.fg }]}>{nota.texto}</Text></View> : null}
     </View>
   );
+}
+
+function NotaCategoria({ categoria, pct, hoy }: { categoria?: PromoCategoria | null; pct: number; hoy: string }) {
+  if (!categoria || !(Number(categoria.descuento_pct) > 0)) return null;
+  const c = categoria; const cp = Number(c.descuento_pct);
+  const e = estadoDescuento(cp, c.descuento_desde, c.descuento_hasta, hoy);
+  if (e === 'vencido') return null;
+  const v = textoVigencia(c.descuento_desde, c.descuento_hasta, hoy).toLowerCase();
+  const cuando = e === 'programado' ? `programada, ${v}` : v || 'sin fecha de fin';
+  const efecto = !(pct > 0) ? 'Este artículo la recibe.' : cp > pct ? `Es mayor que la del artículo: se aplica el ${cp} % de la categoría.` : `Se mantiene el ${pct} % del artículo (el mayor); nunca se suman.`;
+  return <View style={[s.nota, { backgroundColor: '#f3f7fd' }]}><Ionicons name="pricetag-outline" size={16} color="#2b5fab" /><Text style={[s.notaText, { color: '#2b5fab' }]}>{`La categoría «${c.nombre}» tiene una promoción de −${cp} % (${cuando}). ${efecto}`}</Text></View>;
 }
 
 const s = StyleSheet.create({
