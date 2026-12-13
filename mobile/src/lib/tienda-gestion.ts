@@ -22,8 +22,9 @@ export const ESTADO_AVISO: Record<string, string> = { pendiente: 'Pendiente', en
 const viva = (l: Liquidacion) => l.estado === 'validada' || l.estado === 'conciliada_parcial';
 const otra = (yo: string | null, ...ids: (string | null | undefined)[]) => !!yo && ids.every((x) => !x || x !== yo);
 
-export function accionesLiquidacion(l: Liquidacion, yo: string | null, fin: Fin) {
-  const otraPersona = otra(yo, l.preparada_por, l.reenviada_por);
+// excepcion: la cuenta superadministradora autorizada por la propietaria puede hacer todos los pasos (el servidor lo audita).
+export function accionesLiquidacion(l: Liquidacion, yo: string | null, fin: Fin, excepcion = false) {
+  const otraPersona = excepcion || otra(yo, l.preparada_por, l.reenviada_por);
   const sinMovimientos = !(l.cobros ?? []).some((c) => c.estado === 'registrada' || c.estado === 'validada');
   return {
     validar: l.estado === 'preparada' && fin('settle') && otraPersona,
@@ -38,23 +39,25 @@ export function accionesLiquidacion(l: Liquidacion, yo: string | null, fin: Fin)
   };
 }
 
-export function accionesCobro(l: Liquidacion, c: Cobro, yo: string | null, fin: Fin) {
+export function accionesCobro(l: Liquidacion, c: Cobro, yo: string | null, fin: Fin, excepcion = false) {
   const v = viva(l) && c.estado === 'registrada';
+  const otraPersona = excepcion || otra(yo, c.created_by);
   return {
     adjuntar: v && (fin('prepare') || fin('settle')),
-    validar: v && fin('settle') && otra(yo, c.created_by) && (c.justificantes ?? []).length > 0,
+    validar: v && fin('settle') && otraPersona && (c.justificantes ?? []).length > 0,
     // Rechazar no exige justificante (precisamente puede faltar): mismas reglas que la web y el servidor.
-    rechazar: v && fin('settle') && otra(yo, c.created_by),
+    rechazar: v && fin('settle') && otraPersona,
     faltaJustificante: v && (c.justificantes ?? []).length === 0,
   };
 }
 
-export function accionesAjuste(l: Liquidacion, a: Ajuste, yo: string | null, fin: Fin) {
+export function accionesAjuste(l: Liquidacion, a: Ajuste, yo: string | null, fin: Fin, excepcion = false) {
   const v = viva(l) && a.estado === 'propuesta';
+  const otraPersona = excepcion || otra(yo, a.propuesta_por);
   return {
     adjuntar: v && a.tipo !== 'credito_aplicado' && (fin('prepare') || fin('settle')),
-    aprobar: v && fin('settle') && otra(yo, a.propuesta_por) && (a.tipo === 'credito_aplicado' || (a.justificantes ?? []).length > 0),
-    rechazar: v && fin('settle') && otra(yo, a.propuesta_por),
+    aprobar: v && fin('settle') && otraPersona && (a.tipo === 'credito_aplicado' || (a.justificantes ?? []).length > 0),
+    rechazar: v && fin('settle') && otraPersona,
     retirar: v && !otra(yo, a.propuesta_por),
   };
 }

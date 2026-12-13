@@ -62,11 +62,13 @@ export function Finanzas({ cfg, can, ask, guard, must, s, vista = 'liquidaciones
   const [vendRep, setVendRep] = useState<Record<string, unknown>[] | null>(null);
   const [vendedores, setVendedores] = useState<{ id: string; nombre: string; codigo: string }[]>([]);
   const [yo, setYo] = useState<string | null>(null);
+  const [excepcion, setExcepcion] = useState(false);   // cuenta superadministradora con excepción financiera
   const [fail, setFail] = useState('');
   const fin: Fin = (a) => can('store_finance', a);
   const load = useCallback(async () => {
     try {
       const { data } = await supabase.auth.getUser(); setYo(data.user?.id ?? null);
+      try { const f = await must(supabase.rpc('tienda_mis_permisos_financieros')) as { excepcion_superadministrador?: boolean } | null; setExcepcion(!!f?.excepcion_superadministrador); } catch { setExcepcion(false); }
       setLiqs(((await must(supabase.rpc('tienda_liquidaciones_admin', { p_vendedor: null, p_incluir_cerradas: true }))) as Liquidacion[]).slice(0, 30));
       if (can('store_finance', 'view')) setVendRep(await must(supabase.rpc('tienda_reporte', { p_desde: null, p_hasta: null, p_estado: null, p_pago: null, p_articulo: null, p_categoria: null, p_para_exportar: false, p_vendedor: null, p_tipo: 'vendedores' })) as Record<string, unknown>[]);
       try { setVendedores(await must(supabase.rpc('tienda_vendedores_opciones')) as { id: string; nombre: string; codigo: string }[]); } catch { setVendedores([]); }
@@ -131,7 +133,7 @@ export function Finanzas({ cfg, can, ask, guard, must, s, vista = 'liquidaciones
       {!liqs && !fail ? <ActivityIndicator color={C.wine} /> : null}
       {liqs?.length === 0 ? <Text style={s.muted}>No hay liquidaciones.</Text> : null}
       {liqs?.map((l) => {
-        const a = accionesLiquidacion(l, yo, fin); const sd = l.saldo; const abiertaEsta = abierta === l.id;
+        const a = accionesLiquidacion(l, yo, fin, excepcion); const sd = l.saldo; const abiertaEsta = abierta === l.id;
         const tono = l.estado === 'conciliada_parcial' && l.saldo?.elegible_cierre ? 'info' : ESTADO_TONO[l.estado];
         return (
           <View key={l.id} style={g.card} accessibilityLabel={`Liquidación ${sinCortes(l.numero)}`}>
@@ -150,7 +152,7 @@ export function Finanzas({ cfg, can, ask, guard, must, s, vista = 'liquidaciones
               <View style={g.figs}>{cifra('Ajustes', sd ? Number(sd.ajustes ?? sd.regularizado ?? 0) : null)}{cifra('En validación', sd ? Number(sd.en_validacion ?? 0) : null)}{cifra('Crédito a favor', Number(sd?.credito_disponible ?? 0))}</View>
               <Text style={g.sec}>Cobros</Text>
               {(l.cobros ?? []).length === 0 ? <Text style={s.muted}>Sin cobros registrados.</Text> : null}
-              {(l.cobros ?? []).map((c) => { const ac = accionesCobro(l, c, yo, fin); return (
+              {(l.cobros ?? []).map((c) => { const ac = accionesCobro(l, c, yo, fin, excepcion); return (
                 <View key={c.id} style={g.sub}>
                   <Text style={g.subTitle}>{money(Number(c.importe_bruto), cfg)} · {c.fecha}</Text>
                   <Text style={s.muted}>{ESTADO_COBRO[c.estado] ?? c.estado}{c.referencia_bancaria ? ` · ${c.referencia_bancaria}` : ''}{Number(c.comision) > 0 ? ` · comisión ${money(Number(c.comision), cfg)}` : ''}{ac.faltaJustificante ? ' · sin justificante' : ''}</Text>
@@ -168,7 +170,7 @@ export function Finanzas({ cfg, can, ask, guard, must, s, vista = 'liquidaciones
                   </View>
                 </View>); })}
               {(l.regularizaciones ?? []).length ? <Text style={g.sec}>Ajustes y créditos</Text> : null}
-              {(l.regularizaciones ?? []).map((gg) => { const ag = accionesAjuste(l, gg, yo, fin); return (
+              {(l.regularizaciones ?? []).map((gg) => { const ag = accionesAjuste(l, gg, yo, fin, excepcion); return (
                 <View key={gg.id} style={g.sub}>
                   <Text style={g.subTitle}>{TIPO_AJUSTE[gg.tipo] ?? gg.tipo} · {money(Number(gg.importe), cfg)}</Text>
                   <Text style={s.muted}>{gg.motivo} · {ESTADO_AJUSTE[gg.estado] ?? gg.estado}</Text>

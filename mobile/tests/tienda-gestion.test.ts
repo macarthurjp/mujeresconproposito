@@ -67,3 +67,20 @@ test('liquidación cobrada por completo pero sin cerrar: «Cobrada · lista para
   assert.equal(etiquetaLiquidacion({ estado: 'conciliada_parcial', saldo: saldo(91, false) }), 'Parcialmente conciliada');
   assert.equal(etiquetaLiquidacion({ estado: 'confirmada', saldo: saldo(0, true) }), 'Cerrada');
 });
+
+test('excepción superadministradora: quien preparó puede validar, cerrar, validar su cobro y aprobar su ajuste', async () => {
+  const { accionesLiquidacion, accionesCobro, accionesAjuste } = await import('../src/lib/tienda-gestion.ts');
+  const fin = () => true;
+  const l = { id: 'l', numero: 'LIQ-1', estado: 'preparada', preparada_por: 'yo', reenviada_por: null, cobros: [], regularizaciones: [], saldo: { elegible_cierre: false } } as never;
+  assert.equal(accionesLiquidacion(l, 'yo', fin).validar, false);
+  assert.equal(accionesLiquidacion(l, 'yo', fin, true).validar, true);
+  assert.equal(accionesLiquidacion(l, 'yo', fin, true).esMia, false);
+  const viva = { ...(l as object), estado: 'validada', saldo: { elegible_cierre: true } } as never;
+  assert.equal(accionesLiquidacion(viva, 'yo', fin, true).cerrar, true);
+  const c = { id: 'c', estado: 'registrada', created_by: 'yo', justificantes: [{ id: 'j' }] } as never;
+  assert.equal(accionesCobro(viva, c, 'yo', fin).validar, false);
+  assert.equal(accionesCobro(viva, c, 'yo', fin, true).validar, true);
+  const a = { id: 'a', estado: 'propuesta', tipo: 'credito_aplicado', propuesta_por: 'yo', justificantes: [] } as never;
+  assert.equal(accionesAjuste(viva, a, 'yo', fin).aprobar, false);
+  assert.equal(accionesAjuste(viva, a, 'yo', fin, true).aprobar, true);
+});
