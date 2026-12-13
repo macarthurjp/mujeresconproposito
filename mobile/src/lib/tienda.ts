@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { File, Paths } from 'expo-file-system';
+import { Directory, File, Paths } from 'expo-file-system';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { useSyncExternalStore } from 'react';
@@ -61,17 +61,32 @@ export async function readLastOrder(): Promise<{ numero: string; token: string }
   try { const raw = await AsyncStorage.getItem(LAST_KEY); const v = raw ? JSON.parse(raw) : null; return v?.numero && v?.token ? v : null; } catch { return null; }
 }
 
-/** Genera el PDF en el teléfono y abre la hoja de compartir/guardar. */
+let compartiendoPdf = false;
+/**
+ * Genera el PDF en el teléfono y abre la hoja de compartir/guardar.
+ * Cada llamada usa su propia carpeta: antes, un segundo toque borraba el archivo que la primera iba a compartir
+ * («You don't have access to the provided file»). Mientras una está en curso, los toques repetidos se ignoran.
+ */
 export async function shareOrderPdf(o: OrdenPdf, config: TiendaConfigPublica | null, interno = false) {
-  const { uri: temporal } = await Print.printToFileAsync({ html: orderHtml(o, config, interno), width: 612, height: 792 });
-  if (!(await Sharing.isAvailableAsync())) throw new Error('Este dispositivo no permite compartir archivos.');
-  // Nombre legible para quien lo recibe («Pedido-MCP-2026-000021.pdf»); si no se puede renombrar, se comparte el temporal.
-  let uri = temporal;
+  if (compartiendoPdf) return;
+  compartiendoPdf = true;
   try {
-    const destino = new File(Paths.cache, `Pedido-${o.numero.replace(/[^\w.-]+/g, '-')}.pdf`);
-    if (destino.exists) destino.delete();
-    new File(temporal).copy(destino);
-    uri = destino.uri;
-  } catch { /* se comparte el archivo temporal */ }
-  await Sharing.shareAsync(uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: `Orden ${o.numero}` });
+    const { uri: temporal } = await Print.printToFileAsync({ html: orderHtml(o, config, interno), width: 612, height: 792 });
+    if (!temporal || !new File(temporal).exists) throw new Error('No se pudo generar el PDF. Inténtalo de nuevo.');
+    if (!(await Sharing.isAvailableAsync())) throw new Error('Este dispositivo no permite compartir archivos.');
+    // Nombre legible para quien lo recibe («Pedido-MCP-2026-000021.pdf»); si no se puede renombrar, se comparte el temporal.
+    let uri = temporal;
+    try {
+      const raiz = new Directory(Paths.cache, 'pedidos-pdf');
+      if (raiz.exists) raiz.delete();   // PDF de veces anteriores (la hoja de compartir ya se cerró: la llamada anterior terminó)
+      const carpeta = new Directory(raiz, String(Date.now()));
+      carpeta.create({ intermediates: true, idempotent: true });
+      const destino = new File(carpeta, `Pedido-${o.numero.replace(/[^\w.-]+/g, '-')}.pdf`);
+      new File(temporal).copy(destino);
+      if (destino.exists) uri = destino.uri;
+    } catch { /* se comparte el archivo temporal */ }
+    await Sharing.shareAsync(uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: `Orden ${o.numero}` });
+  } finally {
+    compartiendoPdf = false;
+  }
 }
