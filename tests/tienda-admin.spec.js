@@ -45,6 +45,7 @@ async function setup(page, opts = {}) {
     if (path === "/auth/v1/token") return json({ access_token: "tok", refresh_token: "r", token_type: "bearer", expires_in: 3600, user: { id: UID, email: "admin@x.org" } });
     if (path === "/rest/v1/user_roles") return json({ is_super_admin: superAdmin, is_revoked: revoked });
     if (path === "/rest/v1/rpc/admin_current_module_permissions") return json(perms.map((p) => ({ permission_key: p, allowed: true })));
+    if (path === "/rest/v1/rpc/tienda_colab_mi_invitacion") return json(opts.invitacion || null);
     if (path === "/rest/v1/tienda_config" && req.method() === "GET") return json(single ? CONFIG : [CONFIG]);
     if (path === "/rest/v1/tienda_categorias") return json(CATS);
     if (path === "/rest/v1/tienda_articulos" && req.method() === "GET") return json(opts.articulos || [ART]);
@@ -103,6 +104,12 @@ test("un rol sin permisos de tienda ve el aviso de acceso denegado", async ({ pa
   await page.goto("/tienda-admin.html");
   await expect(page.locator("#denied")).toBeVisible();
   await expect(page.locator("#tabs .ta-tab")).toHaveCount(0);
+});
+
+test("una cuenta con invitación de colaborador pendiente (sin rol) va a Mi Tienda para aceptarla", async ({ page }) => {
+  await setup(page, { perms: [], invitacion: { id: "inv1", colaborador: "Taller Ana", codigo: "V0001", vigente: true } });
+  await page.goto("/tienda-admin.html");
+  await expect(page).toHaveURL(/mi-tienda\.html/);
 });
 
 // Rediseño UX (2026-12): selectores con búsqueda (combobox), aportes en vistas y liquidaciones con detalle por secciones.

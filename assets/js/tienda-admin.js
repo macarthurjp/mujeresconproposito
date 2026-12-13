@@ -1730,7 +1730,10 @@
     // administrativo. Si llega aquí desde un enlace antiguo o una URL guardada,
     // llévala a su espacio autorizado en vez de mostrarle una denegación confusa.
     if (!tabs.length) {
-      if (can("store_portal", "access")) {
+      // 2026-12-13: también quien tiene una invitación de colaborador pendiente (aún sin rol): se acepta en Mi Tienda.
+      let invitado = false;
+      if (!can("store_portal", "access")) { try { invitado = Boolean(await must(client().rpc("tienda_colab_mi_invitacion"))); } catch (_) { invitado = false; } }
+      if (can("store_portal", "access") || invitado) {
         location.replace(new URL("mi-tienda.html", location.href).href);
         return true;
       }
