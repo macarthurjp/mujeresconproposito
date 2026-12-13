@@ -5,6 +5,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { DescuentoFechas } from '@/components/descuento-fechas';
 import { m, Mini, Nota, Pill } from '@/components/mi-tienda-ui';
 import { SheetHeader } from '@/components/sheet-header';
 import { SheetModal } from '@/components/sheet-modal';
@@ -18,7 +19,7 @@ import { accionesArticulo, datosArticulo, ESTADO_ARTICULO, validarArticuloPortal
 import { supabase } from '@/lib/supabase';
 import { COLORES, colorHex, combinar, ordenarTallas, pct, SISTEMAS_TALLA, sistemaDe } from '@/lib/tienda-form';
 import { validarImagen } from '@/lib/tienda-articulos';
-import { calcLine, money, precioConDescuento } from '@/lib/tienda-pure';
+import { calcLine, estadoDescuento, money, precioConDescuento, textoVigencia } from '@/lib/tienda-pure';
 import { sinCortes } from '@/lib/avisos-tienda';
 
 type Cat = { id: string; nombre: string; activa: boolean };
@@ -61,12 +62,14 @@ export default function MisArticulos() {
           const acciones = accionesArticulo(a);
           return <View key={a.id} style={l.card}>
             {/* Toda la tarjeta abre el artículo; la acción de publicación, si aplica, va en su propia fila. */}
-            <PressScale scale={0.99} accessibilityLabel={`${a.nombre}. ${money(precioConDescuento(a))} sin ITBIS, ${stock} disponibles, ${e.label}. Ver y editar`} onPress={() => setEdit({ a })} style={l.main}>
+            <PressScale scale={0.99} accessibilityLabel={`${a.nombre}. ${money(precioConDescuento({ precio: a.precio, descuento_pct: a.descuento_vigente ?? a.descuento_pct }))} sin ITBIS, ${stock} disponibles, ${e.label}. Ver y editar`} onPress={() => setEdit({ a })} style={l.main}>
               {img ? <Image source={{ uri: img.url }} style={l.thumb} contentFit="cover" accessibilityIgnoresInvertColors /> : <View style={[l.thumb, { backgroundColor: C.sand }]} />}
               <View style={{ flex: 1, gap: 4, minWidth: 0 }}>
                 <Text style={l.name}>{a.nombre}</Text>
                 {a.sku ? <Text style={l.sku} selectable>Código {sinCortes(a.sku)}</Text> : null}
-                <Text style={l.price}>{money(precioConDescuento(a))} <Text style={l.priceNote}>sin ITBIS</Text></Text>
+                <Text style={l.price}>{money(precioConDescuento({ precio: a.precio, descuento_pct: a.descuento_vigente ?? a.descuento_pct }))} <Text style={l.priceNote}>sin ITBIS</Text></Text>
+                {(() => { const ed = estadoDescuento(a.descuento_pct, a.descuento_desde, a.descuento_hasta); const v = textoVigencia(a.descuento_desde, a.descuento_hasta);
+                  return ed === 'sin' ? null : <Text style={[l.priceNote, ed === 'vencido' && { color: '#b3261e' }, ed === 'programado' && { color: '#8a5a00' }]}>−{Number(a.descuento_pct)} % · {ed === 'programado' ? `programado, ${v.toLowerCase()}` : ed === 'vencido' ? 'terminado' : v ? v.toLowerCase() : 'sin fecha de fin'}</Text>; })()}
                 <View style={l.metaRow}><Pill label={e.label} tono={e.tono} /><Text style={l.stock}>{stock} disponibles</Text></View>
               </View>
               <Ionicons name="chevron-forward" size={18} color={T.muted} />
@@ -88,7 +91,7 @@ export default function MisArticulos() {
 function Editor({ a, cats, perfil, itbis, onClose, onSaved }: { a: ArticuloPortal | null; cats: Cat[]; perfil: { id: string; aporte_modo: string; aporte_pct: number | null }; itbis: number; onClose: () => void; onSaved: () => void }) {
   const p = (a?.contenido_pendiente ?? {}) as Partial<Record<'nombre' | 'descripcion' | 'categoria_id', string>> & { imagenes?: { url: string; principal: boolean }[] };
   const [f, setF] = useState<FormArticuloPortal>({ nombre: p.nombre ?? a?.nombre ?? '', descripcion: p.descripcion ?? a?.descripcion ?? '', categoria_id: p.categoria_id ?? a?.categoria_id ?? '',
-    precio: a ? String(a.precio) : '', descuento_pct: a ? String(Number(a.descuento_pct)) : '0' });
+    precio: a ? String(a.precio) : '', descuento_pct: a ? String(Number(a.descuento_pct)) : '0', descuento_desde: a?.descuento_desde ?? '', descuento_hasta: a?.descuento_hasta ?? '' });
   const [usa, setUsa] = useState(!!a?.usa_variantes);
   const [vars, setVars] = useState<Var[]>(() => (a?.variantes.length ? a.variantes.map((v) => ({ key: k(), id: v.id, talla: v.talla, color: v.color, cantidad: String(v.cantidad), reservada: v.reservada })) : [{ key: k(), id: null, talla: '', color: '', cantidad: '0', reservada: 0 }]));
   const [imgs, setImgs] = useState<Img[]>(() => (p.imagenes ?? a?.imagenes ?? []).map((i) => ({ key: k(), url: i.url, localUri: null, width: 0, height: 0 })));
@@ -160,13 +163,14 @@ function Editor({ a, cats, perfil, itbis, onClose, onSaved }: { a: ArticuloPorta
                 <View style={{ flex: 3 }}><Campo label="Precio sin ITBIS" required error={err.precio}><EntradaConUnidad prefijo="RD$" editable={!bloqueado} value={f.precio} error={err.precio} onChangeText={(x) => set('precio', x)} accessibilityLabel="Precio unitario sin ITBIS" /></Campo></View>
                 <View style={{ flex: 2 }}><Campo label="Descuento" error={err.descuento_pct}><EntradaConUnidad unidad="%" editable={!bloqueado} value={f.descuento_pct} error={err.descuento_pct} onChangeText={(x) => set('descuento_pct', x)} accessibilityLabel="Descuento en porcentaje" /></Campo></View>
               </View>
+              <DescuentoFechas pct={Number(String(f.descuento_pct).replace(',', '.')) || 0} desde={f.descuento_desde ?? ''} hasta={f.descuento_hasta ?? ''} readOnly={bloqueado} onChange={(k, v) => set(k, v)} />
               {calc ? <View style={l.breakdown} accessible accessibilityLabel={`Precio al comprador ${money(calc.total)}`}>
                 {calc.descuento > 0 ? <View style={l.bRow}><Text style={l.bLabel}>Precio con descuento</Text><Text style={l.bVal}>{money(calc.neta)}</Text></View> : null}
                 <View style={l.bRow}><Text style={l.bLabel}>ITBIS {pct(a?.itbis_pct ?? itbis)} <Text style={l.bNote}>· lo fija MCP930</Text></Text><Text style={l.bVal}>{money(calc.itbis)}</Text></View>
                 <View style={[l.bRow, l.bTotalRow]}><Text style={l.bTotalLabel}>Precio al comprador</Text><Text style={l.bTotal}>{money(calc.total)}</Text></View>
                 <View style={l.bRow}><Text style={l.bLabel}>Aporte solidario{aporte != null ? ` ${pct(aporte)}` : ''}</Text><Text style={l.bVal}>{aporte != null ? money(Math.round(Math.round(calc.neta * 100) * Number(aporte) / 100) / 100) : 'lo fija MCP930'}</Text></View>
               </View> : <Text style={m.muted}>Introduce el precio para ver el desglose.</Text>}
-              <Text style={l.hint}>El precio y el descuento se aplican al momento.</Text>
+              <Text style={l.hint}>El precio y el descuento se aplican al momento. Sin fechas, el descuento dura hasta que lo quites.</Text>
             </View>
             <View style={m.card}>
               <Text style={m.h3}>Imágenes ({imgs.length}/10)</Text>

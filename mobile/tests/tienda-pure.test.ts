@@ -151,3 +151,22 @@ test('DEF-02: el buscador de artículos encuentra un SKU copiado con guiones Uni
   const r = filtrarArticulos(filas as any, { texto: 'tz‑001‑az' });
   assert.deepEqual(r.map((a) => a.sku), ['TZ-001-AZ']);
 });
+
+import { errorFechasDescuento, estadoDescuento, hoyTienda, textoVigencia } from '../src/lib/tienda-pure.ts';
+test('descuento con fechas: estado, texto y «hoy» en hora de RD', () => {
+  const hoy = '2026-12-13';
+  assert.equal(estadoDescuento(0, null, null, hoy), 'sin');
+  assert.equal(estadoDescuento(10, null, null, hoy), 'vigente');
+  assert.equal(estadoDescuento(10, '2026-12-14', null, hoy), 'programado');
+  assert.equal(estadoDescuento(10, '2026-12-01', '2026-12-12', hoy), 'vencido');
+  assert.equal(estadoDescuento(10, '2026-12-13', '2026-12-13', hoy), 'vigente');   // días completos, ambos incluidos
+  assert.equal(textoVigencia('2026-12-15', '2026-12-31', hoy), 'Del 15 dic al 31 dic');
+  assert.equal(textoVigencia(null, '2027-01-06', hoy), 'Hasta el 6 ene 2027');
+  assert.equal(textoVigencia('2026-12-15', null, hoy), 'Desde el 15 dic');
+  assert.equal(textoVigencia(null, null, hoy), '');
+  assert.ok(errorFechasDescuento('2026-12-20', '2026-12-10'));
+  assert.equal(errorFechasDescuento('2026-12-10', null), null);
+  // 02:00 UTC del 14 = 22:00 del 13 en Santo Domingo (UTC−4).
+  assert.equal(hoyTienda(new Date('2026-12-14T02:00:00Z')), '2026-12-13');
+  assert.equal(hoyTienda(new Date('2026-12-14T05:00:00Z')), '2026-12-14');
+});

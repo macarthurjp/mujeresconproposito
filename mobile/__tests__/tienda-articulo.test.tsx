@@ -16,6 +16,7 @@ jest.mock('expo-router', () => ({
 }));
 jest.mock('expo-image', () => ({ Image: 'Image' }));
 jest.mock('@/components/sheet-modal', () => ({ SheetModal: ({ children, visible }: { children: React.ReactNode; visible: boolean }) => (visible ? children : null) }));
+jest.mock('react-native-safe-area-context', () => jest.requireActual('react-native-safe-area-context/jest/mock').default);
 jest.mock('@/components/ui', () => {
   const { Pressable, Text } = require('react-native');
   return { tapFeedback: () => {}, Button: ({ label, onPress }: { label: string; onPress: () => void }) => <Pressable accessibilityRole="button" onPress={onPress}><Text>{label}</Text></Pressable> };
@@ -183,4 +184,15 @@ test('acuerdo general: al elegir un colaborador con aporte fijo, el porcentaje a
   expect(campo.props.editable).toBe(false);
   expect(campo.props.value).toBe('12.5');
   expect(screen.getByText(/Fijado por el acuerdo general con Cerámica Luz/)).toBeTruthy();
+});
+
+test('descuento: muestra las fechas opcionales y el estado; sin descuento no aparecen', async () => {
+  mockAccess = FULL; mockParams.id = 'a1';
+  render(<TiendaArticulo />);
+  expect(await screen.findByText('Descuento sin fechas')).toBeTruthy();   // modo consulta
+  fireEvent.press(screen.getByLabelText('Editar artículo'));
+  expect(await screen.findByText(/Descuento desde/)).toBeTruthy();
+  expect(screen.getByText('Se aplica ahora y sin fecha de fin, hasta que lo quites.')).toBeTruthy();
+  await fill('Descuento en porcentaje', '0');
+  expect(screen.queryByText(/Descuento desde/)).toBeNull();
 });

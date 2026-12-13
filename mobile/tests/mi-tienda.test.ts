@@ -68,7 +68,7 @@ test('Mi Tienda: validación del artículo y datos sin ITBIS ni aporte', () => {
   const f = { nombre: 'Taza', descripcion: 'Cerámica', categoria_id: 'c1', precio: '500,5', descuento_pct: '' };
   assert.deepEqual(validarArticuloPortal(f, [{ talla: '', color: '', cantidad: '3', reservada: 0 }], false), {});
   const d = datosArticulo(f);
-  assert.deepEqual(d, { nombre: 'Taza', descripcion: 'Cerámica', categoria_id: 'c1', precio: 500.5, descuento_pct: 0 });
+  assert.deepEqual(d, { nombre: 'Taza', descripcion: 'Cerámica', categoria_id: 'c1', precio: 500.5, descuento_pct: 0, descuento_desde: null, descuento_hasta: null });
   assert.ok(!('itbis_pct' in d) && !('aporte_pct' in d));
   const e = validarArticuloPortal({ ...f, nombre: ' ', precio: '-1', descuento_pct: '120' }, [{ talla: 'M', color: '', cantidad: '1', reservada: 2 }], true);
   assert.ok(e.nombre && e.precio && e.descuento_pct && /reservado/.test(e.otros ?? ''));
@@ -131,4 +131,16 @@ test('Mi Tienda: un aviso abre su operación con la referencia o el número de p
   assert.equal(operacionDeAviso(ops, 'MCP-2026-000024', null)?.referencia, 'MCP-2026-000024-V0001');
   assert.equal(operacionDeAviso(ops, null, 'MCP‑2026‑000021')?.referencia, 'MCP-2026-000021-V0001');   // guiones no separables del aviso
   assert.equal(operacionDeAviso(ops, 'MCP-2026-999999', ''), null);
+});
+
+test('Mi Tienda: fechas del descuento (validación y datos)', () => {
+  const base = { nombre: 'Taza', descripcion: 'Cerámica', categoria_id: 'c1', precio: '500', descuento_pct: '10' };
+  const inv = [{ talla: '', color: '', cantidad: '3', reservada: 0 }];
+  assert.ok(validarArticuloPortal({ ...base, descuento_desde: '2026-12-20', descuento_hasta: '2026-12-10' }, inv, false).descuento_hasta);
+  assert.equal(validarArticuloPortal({ ...base, descuento_desde: '2026-12-10', descuento_hasta: '2026-12-10' }, inv, false).descuento_hasta, undefined);
+  const d = datosArticulo({ ...base, descuento_desde: '2026-12-10', descuento_hasta: '' });
+  assert.equal(d.descuento_desde, '2026-12-10'); assert.equal(d.descuento_hasta, null);
+  // Sin descuento no se guardan fechas.
+  const z = datosArticulo({ ...base, descuento_pct: '0', descuento_desde: '2026-12-10', descuento_hasta: '2026-12-31' });
+  assert.equal(z.descuento_desde, null); assert.equal(z.descuento_hasta, null);
 });

@@ -5,6 +5,7 @@ import { useLocalSearchParams, usePreventRemove, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { DescuentoFechas } from '@/components/descuento-fechas';
 import { Campo as CampoF, EntradaConUnidad, Fichas, Segmentado, Selector } from '@/components/tienda-form';
 import { Button } from '@/components/ui';
 import { C, sans } from '@/constants/theme';
@@ -24,7 +25,7 @@ type Cat = { id: string; nombre: string; activa: boolean };
 type Vend = { id: string; codigo: string; nombre: string; activo: boolean; aporte_modo?: string; aporte_pct?: number | null };
 type ArticuloDB = Omit<ArticuloForm, 'vendedor_id'> & { vendedor_id: string | null; id: string; estado: string; precio: number; descuento_pct: number; itbis_pct: number; aporte_pct: number | null; tienda_variantes: { id: string; talla: string; color: string; cantidad: number; reservada: number }[]; tienda_imagenes: { id: string; url: string; orden: number; principal: boolean }[] };
 
-const VACIO: ArticuloForm = { nombre: '', sku: '', descripcion: '', categoria_id: '', precio: '', descuento_pct: '0', itbis_pct: '18', aporte_pct: '', usa_variantes: false, vendedor_id: '' };
+const VACIO: ArticuloForm = { nombre: '', sku: '', descripcion: '', categoria_id: '', precio: '', descuento_pct: '0', descuento_desde: '', descuento_hasta: '', itbis_pct: '18', aporte_pct: '', usa_variantes: false, vendedor_id: '' };
 let seq = 0;
 const key = () => `k${Date.now().toString(36)}${(seq += 1)}`;
 const uuid = () => globalThis.crypto?.randomUUID?.() ?? 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => { const r = (Math.random() * 16) | 0; return (c === 'x' ? r : (r & 3) | 8).toString(16); });
@@ -76,7 +77,7 @@ export default function TiendaArticulo() {
       const { data, error } = await supabase.from('tienda_articulos').select('*,tienda_variantes(id,talla,color,cantidad,reservada),tienda_imagenes(id,url,orden,principal)').eq('id', id).single();
       if (error || !data) { setFallo(error ? mensajeError(error) : 'No se encontró el artículo.'); return; }
       const a = data as unknown as ArticuloDB;
-      const form: ArticuloForm = { nombre: a.nombre, sku: a.sku, descripcion: a.descripcion, categoria_id: a.categoria_id, precio: String(a.precio), descuento_pct: String(a.descuento_pct), itbis_pct: String(a.itbis_pct), aporte_pct: a.aporte_pct != null ? String(Number(a.aporte_pct)) : '', usa_variantes: a.usa_variantes, vendedor_id: a.vendedor_id ?? '' };
+      const form: ArticuloForm = { nombre: a.nombre, sku: a.sku, descripcion: a.descripcion, categoria_id: a.categoria_id, precio: String(a.precio), descuento_pct: String(a.descuento_pct), descuento_desde: (a as { descuento_desde?: string | null }).descuento_desde ?? '', descuento_hasta: (a as { descuento_hasta?: string | null }).descuento_hasta ?? '', itbis_pct: String(a.itbis_pct), aporte_pct: a.aporte_pct != null ? String(Number(a.aporte_pct)) : '', usa_variantes: a.usa_variantes, vendedor_id: a.vendedor_id ?? '' };
       const v = a.tienda_variantes.map((x): VarianteForm => ({ key: key(), id: x.id, talla: x.talla, color: x.color, cantidad: String(x.cantidad), reservada: x.reservada }));
       const im = asegurarPrincipal(a.tienda_imagenes.slice().sort((p, q) => p.orden - q.orden).map((x): ImagenForm => ({ key: key(), id: x.id, url: x.url, localUri: null, width: 0, height: 0, principal: x.principal })));
       setF(form); setVars(v.length ? v : [{ key: key(), id: null, talla: '', color: '', cantidad: '0', reservada: 0 }]); setImgs(im); setEstado(a.estado);
@@ -192,6 +193,7 @@ export default function TiendaArticulo() {
                 <View style={{ flex: 1.3 }}><CampoF label="Precio sin ITBIS" required><EntradaConUnidad prefijo="RD$" value={f.precio} onChangeText={(v) => set('precio', v)} editable={!ro} accessibilityLabel="Precio unitario sin ITBIS" /></CampoF></View>
                 <View style={{ flex: 1 }}><CampoF label="Descuento"><EntradaConUnidad unidad="%" value={f.descuento_pct} onChangeText={(v) => set('descuento_pct', v)} editable={!ro} accessibilityLabel="Descuento en porcentaje" /></CampoF></View>
               </View>
+              <DescuentoFechas pct={Number(String(f.descuento_pct).replace(',', '.')) || 0} desde={f.descuento_desde ?? ''} hasta={f.descuento_hasta ?? ''} readOnly={ro} onChange={(k, v) => set(k, v)} />
               <View style={s.row2}>
                 <View style={{ flex: 1 }}><CampoF label="ITBIS"><EntradaConUnidad unidad="%" value={f.itbis_pct} onChangeText={(v) => set('itbis_pct', v)} editable={!ro} accessibilityLabel="ITBIS en porcentaje" /></CampoF></View>
                 <View style={{ flex: 1 }}><CampoF label="Aporte solidario" required={puedeAcuerdo}>

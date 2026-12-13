@@ -5,7 +5,7 @@ import type { OrdenPdf } from './tienda-pure.ts';
 
 export type EstadoArticulo = 'borrador' | 'pendiente' | 'rechazado' | 'publicado' | 'publicado_cambios' | 'retirado' | 'agotado' | 'desactivado';
 export type ArticuloPortal = {
-  id: string; sku: string; nombre: string; descripcion: string; categoria_id: string; precio: number; descuento_pct: number; itbis_pct: number; aporte_pct: number | null;
+  id: string; sku: string; nombre: string; descripcion: string; categoria_id: string; precio: number; descuento_pct: number; descuento_desde?: string | null; descuento_hasta?: string | null; descuento_vigente?: number; itbis_pct: number; aporte_pct: number | null;
   usa_variantes: boolean; estado: string; estado_visible: EstadoArticulo; revision_estado: string; revision_motivo: string | null; contenido_pendiente: Record<string, unknown> | null;
   aprobado_at: string | null; variantes: { id: string; talla: string; color: string; cantidad: number; reservada: number }[]; imagenes: { id: string; url: string; orden: number; principal: boolean }[];
 };
@@ -105,7 +105,7 @@ export function prepararReembolso(o: OperacionPortal, unidades: Record<string, s
   return { lineas: sel.filter(({ n }) => n > 0).map(({ l, n }) => ({ linea_id: l.id, cantidad: n, tratamiento: reponer ? 'devolucion_reponer' : 'sin_devolucion' })) };
 }
 
-export type FormArticuloPortal = { nombre: string; descripcion: string; categoria_id: string; precio: string; descuento_pct: string };
+export type FormArticuloPortal = { nombre: string; descripcion: string; categoria_id: string; precio: string; descuento_pct: string; descuento_desde?: string; descuento_hasta?: string };
 const num = (v: string) => (String(v).trim() === '' ? NaN : Number(String(v).replace(',', '.')));
 export function validarArticuloPortal(f: FormArticuloPortal, variantes: { talla: string; color: string; cantidad: string; reservada: number }[], usa: boolean): Record<string, string> & { otros?: string } {
   const e: Record<string, string> = {};
@@ -114,6 +114,7 @@ export function validarArticuloPortal(f: FormArticuloPortal, variantes: { talla:
   if (!f.categoria_id) e.categoria_id = 'Elige una categoría.';
   const p = num(f.precio); if (!(p >= 0) || Math.round(p * 100) !== Math.round(p * 100 * 1e6) / 1e6) e.precio = 'Indica un precio de 0 o más, con hasta 2 decimales.';
   const d = num(f.descuento_pct || '0'); if (!(d >= 0 && d <= 100)) e.descuento_pct = 'El descuento debe estar entre 0 % y 100 %.';
+  if (d > 0 && f.descuento_hasta && f.descuento_desde && f.descuento_hasta < f.descuento_desde) e.descuento_hasta = 'La fecha de fin no puede ser anterior a la de inicio.';
   const otros: string[] = [];
   if (usa && !variantes.some((v) => v.talla || v.color)) otros.push('Elige al menos una talla o un color.');
   for (const v of variantes) { const q = Number(v.cantidad); if (!Number.isInteger(q) || q < 0) otros.push('Las existencias deben ser números enteros de 0 o más.'); else if (q < v.reservada) otros.push('Las existencias no pueden ser menores que lo reservado.'); }
@@ -121,7 +122,10 @@ export function validarArticuloPortal(f: FormArticuloPortal, variantes: { talla:
 }
 /** Datos que acepta el servidor: nunca ITBIS ni aporte (los fija MCP930). */
 export function datosArticulo(f: FormArticuloPortal) {
-  return { nombre: f.nombre.trim(), descripcion: f.descripcion.trim(), categoria_id: f.categoria_id, precio: num(f.precio), descuento_pct: num(f.descuento_pct || '0') || 0 };
+  return { nombre: f.nombre.trim(), descripcion: f.descripcion.trim(), categoria_id: f.categoria_id, precio: num(f.precio), descuento_pct: num(f.descuento_pct || '0') || 0,
+    // Sin descuento no se guardan fechas; con descuento, vacío = sin límite.
+    descuento_desde: (num(f.descuento_pct || '0') || 0) > 0 ? f.descuento_desde || null : null,
+    descuento_hasta: (num(f.descuento_pct || '0') || 0) > 0 ? f.descuento_hasta || null : null };
 }
 
 export const CAMPOS_DIRECTOS = ['logo_url', 'nombre_comercial', 'descripcion_comercial', 'direccion', 'telefono_publico', 'contacto_telefono', 'contacto_email', 'contacto_nombre', 'redes'] as const;

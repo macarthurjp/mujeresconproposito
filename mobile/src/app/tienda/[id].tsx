@@ -11,7 +11,7 @@ import { BackButton, CartButton, ESCALA, ShareButton, StoreImage, EmptyState, R,
 import { Muestra } from '@/components/tienda-form';
 import { ErrorNote, Loading, tapFeedback, useAsync } from '@/components/ui';
 import { api } from '@/lib/api';
-import { cartStore, loadCart, money, precioConDescuento, useCart } from '@/lib/tienda';
+import { cartStore, fechaDescuento, loadCart, money, precioConDescuento, useCart } from '@/lib/tienda';
 import { ordenarTallas } from '@/lib/tienda-form';
 import { useA11yPrefs } from '@/lib/a11y-prefs';
 import { sinViuda } from '@/lib/texto';
@@ -115,7 +115,7 @@ export default function Articulo() {
             <Text style={[s.price, desc && { color: T.terracotta }]}>{money(final, cfg)}</Text>
             {desc ? <Text style={s.old}>{money(a.precio, cfg)}</Text> : null}
           </View>
-          <Text style={type.footnote}>{itbis > 0 ? `Precio sin ITBIS · se añade ITBIS ${itbis} % en el carrito` : 'Exento de ITBIS'}{desc ? ` · ${Number(a.descuento_pct)} % de descuento aplicado` : ''}</Text>
+          <Text style={type.footnote}>{itbis > 0 ? `Precio sin ITBIS · se añade ITBIS ${itbis} % en el carrito` : 'Exento de ITBIS'}{desc ? ` · ${Number(a.descuento_pct)} % de descuento aplicado${a.descuento_hasta ? ` (oferta hasta el ${fechaDescuento(a.descuento_hasta)})` : ''}` : ''}</Text>
 
           {a.descripcion ? (corta(a.descripcion)
             // Descripción breve: en una sola línea, reduciendo un poco la letra si hace falta (máx. 20 %, para que quepa también en el iPhone SE).

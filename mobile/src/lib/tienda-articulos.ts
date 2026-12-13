@@ -11,7 +11,7 @@ export const FORMATOS_IMAGEN = ['image/jpeg', 'image/png', 'image/webp', 'image/
 
 export type VarianteForm = { key: string; id: string | null; talla: string; color: string; cantidad: string; reservada: number };
 export type ImagenForm = { key: string; id: string | null; url: string | null; localUri: string | null; width: number; height: number; principal: boolean };
-export type ArticuloForm = { nombre: string; sku: string; descripcion: string; categoria_id: string; precio: string; descuento_pct: string; itbis_pct: string; aporte_pct: string; usa_variantes: boolean; vendedor_id: string };
+export type ArticuloForm = { nombre: string; sku: string; descripcion: string; categoria_id: string; precio: string; descuento_pct: string; descuento_desde?: string; descuento_hasta?: string; itbis_pct: string; aporte_pct: string; usa_variantes: boolean; vendedor_id: string };
 
 /** Acepta coma o punto decimal. Devuelve NaN si no es un número. */
 export function num(value: string): number {
@@ -30,6 +30,7 @@ export function validarArticulo(f: ArticuloForm, variantes: VarianteForm[], imag
   if (!(num(f.precio) >= 0)) p.push('El precio debe ser un número igual o mayor que 0.');
   const d = num(f.descuento_pct), i = num(f.itbis_pct), a = num(f.aporte_pct);
   if (!(d >= 0 && d <= 100)) p.push('El descuento debe estar entre 0 % y 100 %.');
+  if (d > 0 && f.descuento_desde && f.descuento_hasta && f.descuento_hasta < f.descuento_desde) p.push('La fecha de fin del descuento no puede ser anterior a la de inicio.');
   if (!(i >= 0 && i <= 100)) p.push('El ITBIS debe estar entre 0 % y 100 %.');
   if (!(o.aporteOpcional && !String(f.aporte_pct).trim()) && !(a > 0 && a <= 100)) p.push('El aporte solidario debe ser mayor que 0 % y no superar el 100 %.');
   const vistos = new Set<string>();
@@ -92,7 +93,7 @@ export const snapshot = (f: ArticuloForm, v: VarianteForm[], i: ImagenForm[]) =>
 // DR-UX04: el aporte NO viaja en la fila salvo que lo imponga el acuerdo general del colaborador (`conAporte`);
 // en los demás casos lo fija la función protegida tienda_articulo_aporte_fijar (permiso de acuerdos + justificación).
 export function filaArticulo(f: ArticuloForm, o: { conAporte?: boolean } = {}) {
-  const fila: Record<string, unknown> = { sku: f.sku.trim(), nombre: f.nombre.trim(), descripcion: f.descripcion.trim(), categoria_id: f.categoria_id, precio: num(f.precio), descuento_pct: num(f.descuento_pct), itbis_pct: num(f.itbis_pct), usa_variantes: f.usa_variantes, vendedor_id: f.vendedor_id || null };
+  const fila: Record<string, unknown> = { sku: f.sku.trim(), nombre: f.nombre.trim(), descripcion: f.descripcion.trim(), categoria_id: f.categoria_id, precio: num(f.precio), descuento_pct: num(f.descuento_pct), descuento_desde: num(f.descuento_pct) > 0 ? f.descuento_desde || null : null, descuento_hasta: num(f.descuento_pct) > 0 ? f.descuento_hasta || null : null, itbis_pct: num(f.itbis_pct), usa_variantes: f.usa_variantes, vendedor_id: f.vendedor_id || null };
   if (o.conAporte) fila.aporte_pct = num(f.aporte_pct);
   return fila;
 }

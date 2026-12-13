@@ -25,6 +25,37 @@ export function calcLine(a: Pick<TiendaArticulo, 'precio' | 'descuento_pct' | 'i
   return { subtotal: sub / 100, descuento: des / 100, neta: net / 100, itbis: itb / 100, total: (net + itb) / 100 };
 }
 
+// ---------- Vigencia del descuento (fechas opcionales; mismo criterio que public.tienda_descuento_vigente) ----------
+/** «Hoy» de la tienda (República Dominicana) como AAAA-MM-DD. */
+export function hoyTienda(ahora: Date = new Date()) {
+  try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santo_Domingo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(ahora); }
+  catch { const d = new Date(ahora.getTime() - 4 * 3600_000); return d.toISOString().slice(0, 10); }   // RD = UTC−4, sin horario de verano
+}
+export type EstadoDescuento = 'sin' | 'vigente' | 'programado' | 'vencido';
+export function estadoDescuento(pct: number | string | null | undefined, desde?: string | null, hasta?: string | null, hoy: string = hoyTienda()): EstadoDescuento {
+  if (!(Number(pct) > 0)) return 'sin';
+  if (desde && desde > hoy) return 'programado';
+  if (hasta && hasta < hoy) return 'vencido';
+  return 'vigente';
+}
+const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sept', 'oct', 'nov', 'dic'];
+/** "2026-12-20" → "20 dic" (o "20 dic 2027" si no es del año de `hoy`). */
+export function fechaDescuento(iso: string, hoy: string = hoyTienda()) {
+  const [y, m, d] = iso.split('-').map(Number);
+  return `${d} ${MESES[m - 1]}${String(y) !== hoy.slice(0, 4) ? ` ${y}` : ''}`;
+}
+/** Texto de vigencia: "Del 15 dic al 31 dic", "Desde el 15 dic", "Hasta el 31 dic" o "" (sin fechas). */
+export function textoVigencia(desde?: string | null, hasta?: string | null, hoy: string = hoyTienda()) {
+  if (desde && hasta) return `Del ${fechaDescuento(desde, hoy)} al ${fechaDescuento(hasta, hoy)}`;
+  if (desde) return `Desde el ${fechaDescuento(desde, hoy)}`;
+  if (hasta) return `Hasta el ${fechaDescuento(hasta, hoy)}`;
+  return '';
+}
+/** Error de fechas del descuento, o null si son válidas. */
+export function errorFechasDescuento(desde?: string | null, hasta?: string | null) {
+  return desde && hasta && hasta < desde ? 'La fecha de fin del descuento no puede ser anterior a la de inicio.' : null;
+}
+
 /** Precio unitario con descuento (sin ITBIS), solo para mostrar. */
 export const precioConDescuento = (a: Pick<TiendaArticulo, 'precio' | 'descuento_pct'>) => Math.round(cents(a.precio) * (1 - Number(a.descuento_pct) / 100)) / 100;
 

@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AccountButton, BrandTitle, ESCALA, ShareButton, CartButton, HomeButton, StoreImage, EmptyState, PickerSheet, R, S, SearchField, SegmentRail, StoreButton, T, type, type Seg } from '@/components/tienda-ds';
 import { ErrorNote, Loading, tapFeedback, useAsync } from '@/components/ui';
 import { api, type TiendaArticulo, type TiendaConfigPublica } from '@/lib/api';
-import { loadCart, money, precioConDescuento, textoBusqueda, useCart } from '@/lib/tienda';
+import { fechaDescuento, loadCart, money, precioConDescuento, textoBusqueda, useCart } from '@/lib/tienda';
 import { useAdmin } from '@/lib/use-admin';
 import { compartirTienda } from '@/lib/compartir-tienda';
 
@@ -22,7 +22,7 @@ function ProductCard({ a, config, width }: { a: TiendaArticulo; config: TiendaCo
   const final = precioConDescuento(a);
   const desc = Number(a.descuento_pct) > 0;
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${a.nombre}${a.vendedor?.nombre ? `, de ${a.vendedor.nombre}` : ''}, ${money(final, config)}${desc ? `, antes ${money(a.precio, config)}` : ''}${a.agotado ? ', agotado' : ''}`}
+    <Pressable accessibilityRole="button" accessibilityLabel={`${a.nombre}${a.vendedor?.nombre ? `, de ${a.vendedor.nombre}` : ''}, ${money(final, config)}${desc ? `, antes ${money(a.precio, config)}${a.descuento_hasta ? `, oferta hasta el ${fechaDescuento(a.descuento_hasta)}` : ''}` : ''}${a.agotado ? ', agotado' : ''}`}
       onPress={() => { tapFeedback(); router.push({ pathname: '/tienda/[id]', params: { id: a.id } }); }} style={({ pressed }) => [{ width }, pressed && { opacity: 0.86 }]}>
       <View style={s.imgBox}>
         <StoreImage uri={img?.url} style={StyleSheet.absoluteFill} />
@@ -36,6 +36,7 @@ function ProductCard({ a, config, width }: { a: TiendaArticulo; config: TiendaCo
           <Text style={[s.price, desc && { color: T.terracotta }]}>{money(final, config)}</Text>
           {desc ? <Text style={s.old}>{money(a.precio, config)}</Text> : null}
         </View>
+        {desc && a.descuento_hasta && !a.agotado ? <Text style={s.until}>Oferta hasta el {fechaDescuento(a.descuento_hasta)}</Text> : null}
       </View>
     </Pressable>
   );
@@ -140,4 +141,5 @@ const s = StyleSheet.create({
   priceRow: { flexDirection: 'row', alignItems: 'baseline', gap: 6, flexWrap: 'wrap', marginTop: 2 },
   price: { ...type.money, fontSize: 15 },
   old: { fontSize: 12.5, color: T.muted, textDecorationLine: 'line-through', fontVariant: ['tabular-nums'] },
+  until: { fontSize: 12, fontWeight: '600', color: T.terracotta, marginTop: 1 },
 });
