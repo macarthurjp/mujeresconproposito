@@ -21,4 +21,6 @@ jobs:
 
       - run: npm ci
       - run: npx playwright install --with-deps chromium
+      # Librerías que las pruebas de la Tienda Solidaria sirven en lugar de los CDN (jspdf, jspdf-autotable, supabase-js).
+      - run: bash tests/preparar-deps-web.sh
       - run: npm test
