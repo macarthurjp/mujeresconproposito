@@ -145,14 +145,14 @@ export function Finanzas({ cfg, can, ask, guard, must, s, vista = 'liquidaciones
                 <View key={c.id} style={g.sub}>
                   <Text style={g.subTitle}>{money(Number(c.importe_bruto), cfg)} · {c.fecha}</Text>
                   <Text style={s.muted}>{ESTADO_COBRO[c.estado] ?? c.estado}{c.referencia_bancaria ? ` · ${c.referencia_bancaria}` : ''}{Number(c.comision) > 0 ? ` · comisión ${money(Number(c.comision), cfg)}` : ''}{ac.faltaJustificante ? ' · sin justificante' : ''}</Text>
-                  <View style={s.rowEnd}>
-                    {ac.adjuntar ? <Button label="Adjuntar justificante" variant="ghost" onPress={() => void guard(async () => { if (await adjuntarImagen('conciliacion', c.id)) await hecho('Justificante adjuntado'); })} /> : null}
-                    {ac.validar ? <Button label="Validar cobro" onPress={() => void guard(async () => {
+                  <View style={g.acciones}>
+                    {ac.adjuntar ? <Button style={g.accion} label="Adjuntar justificante" variant="ghost" onPress={() => void guard(async () => { if (await adjuntarImagen('conciliacion', c.id)) await hecho('Justificante adjuntado'); })} /> : null}
+                    {ac.validar ? <Button style={g.accion} label="Validar cobro" onPress={() => void guard(async () => {
                       // Paso con dinero: se confirma como el resto de acciones financieras (antes se validaba con un solo toque).
                       const r = await ask({ title: 'Validar cobro', text: `Confirmas que ${money(Number(c.importe_bruto ?? 0), cfg)} llegó a la cuenta de MCP930 y coincide con el justificante.`, confirm: 'Validar cobro' });
                       if (!r) return;
                       await rpc('tienda_cobro_validar', { p_cobro: c.id, p_aprobar: true, p_motivo: null }); await hecho('Cobro validado'); })} /> : null}
-                    {ac.rechazar ? <Button label="Rechazar" variant="ghost" onPress={() => void guard(async () => {
+                    {ac.rechazar ? <Button style={g.accion} label="Rechazar" variant="ghost" onPress={() => void guard(async () => {
                       const r = await ask({ title: 'Rechazar cobro', confirm: 'Rechazar', danger: true, fields: [{ key: 'm', label: 'Motivo (mínimo 10 caracteres)', required: true, multiline: true }] });
                       if (r) { await rpc('tienda_cobro_validar', { p_cobro: c.id, p_aprobar: false, p_motivo: r.m }); await hecho('Cobro rechazado'); }
                     })} /> : null}
@@ -163,37 +163,37 @@ export function Finanzas({ cfg, can, ask, guard, must, s, vista = 'liquidaciones
                 <View key={gg.id} style={g.sub}>
                   <Text style={g.subTitle}>{TIPO_AJUSTE[gg.tipo] ?? gg.tipo} · {money(Number(gg.importe), cfg)}</Text>
                   <Text style={s.muted}>{gg.motivo} · {ESTADO_AJUSTE[gg.estado] ?? gg.estado}</Text>
-                  <View style={s.rowEnd}>
-                    {ag.adjuntar ? <Button label="Adjuntar evidencia" variant="ghost" onPress={() => void guard(async () => { if (await adjuntarImagen('regularizacion', gg.id)) await hecho('Evidencia adjuntada'); })} /> : null}
-                    {ag.aprobar ? <Button label="Aprobar ajuste" onPress={() => void guard(async () => { await rpc('tienda_regularizacion_resolver', { p_regularizacion: gg.id, p_aprobar: true, p_motivo: null }); await hecho('Ajuste aprobado'); })} /> : null}
-                    {ag.rechazar ? <Button label="Rechazar" variant="ghost" onPress={() => void guard(async () => {
+                  <View style={g.acciones}>
+                    {ag.adjuntar ? <Button style={g.accion} label="Adjuntar evidencia" variant="ghost" onPress={() => void guard(async () => { if (await adjuntarImagen('regularizacion', gg.id)) await hecho('Evidencia adjuntada'); })} /> : null}
+                    {ag.aprobar ? <Button style={g.accion} label="Aprobar ajuste" onPress={() => void guard(async () => { await rpc('tienda_regularizacion_resolver', { p_regularizacion: gg.id, p_aprobar: true, p_motivo: null }); await hecho('Ajuste aprobado'); })} /> : null}
+                    {ag.rechazar ? <Button style={g.accion} label="Rechazar" variant="ghost" onPress={() => void guard(async () => {
                       const r = await ask({ title: 'Rechazar ajuste', confirm: 'Rechazar', danger: true, fields: [{ key: 'm', label: 'Motivo (mínimo 10 caracteres)', required: true, multiline: true }] });
                       if (r) { await rpc('tienda_regularizacion_resolver', { p_regularizacion: gg.id, p_aprobar: false, p_motivo: r.m }); await hecho('Ajuste rechazado'); }
                     })} /> : null}
-                    {ag.retirar ? <Button label="Retirar" variant="ghost" onPress={() => void guard(async () => { await rpc('tienda_regularizacion_resolver', { p_regularizacion: gg.id, p_aprobar: false, p_motivo: 'Retirada por quien la propuso' }); await hecho('Ajuste retirado'); })} /> : null}
+                    {ag.retirar ? <Button style={g.accion} label="Retirar" variant="ghost" onPress={() => void guard(async () => { await rpc('tienda_regularizacion_resolver', { p_regularizacion: gg.id, p_aprobar: false, p_motivo: 'Retirada por quien la propuso' }); await hecho('Ajuste retirado'); })} /> : null}
                   </View>
                 </View>); })}
               <Text style={g.sec}>Historial</Text>
               <Text style={s.muted}>Preparó {l.preparada_por_nombre || '—'}{l.validada_por_nombre ? ` · validó ${l.validada_por_nombre}` : ''}{l.confirmada_por_nombre ? ` · cerró ${l.confirmada_por_nombre}` : ''}</Text>
             </View> : null}
-            <View style={s.rowEnd}>
-              {a.validar ? <Button label="Validar" onPress={() => void guard(async () => { const r = await ask({ title: `Validar ${sinCortes(l.numero)}`, text: `Compruebas operaciones e importe esperado ${money(l.aporte_neto, cfg)}.`, confirm: 'Validar' }); if (r) { await rpc('tienda_liquidacion_validar', { p_liquidacion: l.id, p_aprobar: true, p_motivo: null }); await hecho('Liquidación validada'); } })} /> : null}
-              {a.devolver ? <Button label="Devolver" variant="ghost" onPress={() => void guard(async () => {
+            <View style={g.acciones}>
+              {a.validar ? <Button style={g.accion} label="Validar" onPress={() => void guard(async () => { const r = await ask({ title: `Validar ${sinCortes(l.numero)}`, text: `Compruebas operaciones e importe esperado ${money(l.aporte_neto, cfg)}.`, confirm: 'Validar' }); if (r) { await rpc('tienda_liquidacion_validar', { p_liquidacion: l.id, p_aprobar: true, p_motivo: null }); await hecho('Liquidación validada'); } })} /> : null}
+              {a.devolver ? <Button style={g.accion} label="Devolver" variant="ghost" onPress={() => void guard(async () => {
                 const r = await ask({ title: `Devolver ${sinCortes(l.numero)}`, confirm: 'Devolver', danger: true, fields: [{ key: 'm', label: 'Qué hay que corregir (mínimo 10 caracteres)', required: true, multiline: true }] });
                 if (!r) return; if (l.estado === 'preparada') await rpc('tienda_liquidacion_validar', { p_liquidacion: l.id, p_aprobar: false, p_motivo: r.m }); else await rpc('tienda_liquidacion_devolver', { p_liquidacion: l.id, p_motivo: r.m });
                 await hecho('Liquidación devuelta');
               })} /> : null}
-              {a.reenviar ? <Button label="Reenviar a validación" variant="ghost" onPress={() => void guard(async () => { await rpc('tienda_liquidacion_reenviar', { p_liquidacion: l.id, p_notas: null }); await hecho('Liquidación reenviada'); })} /> : null}
-              {a.registrarCobro ? <Button label="Registrar cobro" onPress={() => void guard(async () => {
+              {a.reenviar ? <Button style={g.accion} label="Reenviar a validación" variant="ghost" onPress={() => void guard(async () => { await rpc('tienda_liquidacion_reenviar', { p_liquidacion: l.id, p_notas: null }); await hecho('Liquidación reenviada'); })} /> : null}
+              {a.registrarCobro ? <Button style={g.accion} label="Registrar cobro" onPress={() => void guard(async () => {
                 const r = await ask({ title: `Registrar cobro · ${sinCortes(l.numero)}`, text: `Pendiente ${money(sd?.pendiente ?? l.aporte_neto, cfg)} (${l.moneda ?? cfg?.moneda ?? ''}). Fecha de recepción: hoy (para otra fecha, usa la web). Sin tipos de cambio; la comisión va aparte. Después adjunta el justificante.`, confirm: 'Registrar',
                   fields: [{ key: 'importe', label: 'Importe recibido', required: true }, { key: 'comision', label: 'Comisión bancaria (opcional)' }, { key: 'ref', label: 'Referencia bancaria (opcional)' }] });
                 if (!r) return; const imp = importeValido(String(r.importe)); if (!imp) return Alert.alert('Importe no válido', 'Escribe un importe positivo con hasta dos decimales.');
                 const datos: Record<string, unknown> = { fecha: hoy(), importe_bruto: imp }; if (r.comision) datos.comision = importeValido(String(r.comision)) ?? r.comision; if (r.ref) datos.referencia_bancaria = r.ref;
                 await rpc('tienda_conciliacion_registrar', { p_liquidacion: l.id, p_datos: datos, p_excepcion: null }); await hecho('Cobro registrado: adjunta su justificante');
               })} /> : null}
-              {a.proponerAjuste ? <Button label="Proponer ajuste" variant="ghost" onPress={() => void proponerAjuste(l)} /> : null}
-              {a.cerrar ? <Button label="Cerrar liquidación" onPress={() => void guard(async () => { const r = await ask({ title: `Cerrar ${sinCortes(l.numero)}`, text: 'Cubierta: sin pendiente ni exceso sin tratar. Una vez cerrada no se modifica.', confirm: 'Cerrar' }); if (r) { await rpc('tienda_liquidacion_confirmar', { p_liquidacion: l.id, p_fecha: hoy(), p_excepcion: null }); await hecho('Liquidación cerrada'); } })} /> : null}
-              {a.descartar ? <Button label="Descartar" variant="ghost" onPress={() => void guard(async () => {
+              {a.proponerAjuste ? <Button style={g.accion} label="Proponer ajuste" variant="ghost" onPress={() => void proponerAjuste(l)} /> : null}
+              {a.cerrar ? <Button style={g.accion} label="Cerrar liquidación" onPress={() => void guard(async () => { const r = await ask({ title: `Cerrar ${sinCortes(l.numero)}`, text: 'Cubierta: sin pendiente ni exceso sin tratar. Una vez cerrada no se modifica.', confirm: 'Cerrar' }); if (r) { await rpc('tienda_liquidacion_confirmar', { p_liquidacion: l.id, p_fecha: hoy(), p_excepcion: null }); await hecho('Liquidación cerrada'); } })} /> : null}
+              {a.descartar ? <Button style={g.accion} label="Descartar" variant="ghost" onPress={() => void guard(async () => {
                 const r = await ask({ title: `Descartar ${sinCortes(l.numero)}`, confirm: 'Descartar', danger: true, fields: [{ key: 'm', label: 'Motivo', required: true, multiline: true }] });
                 if (r) { await rpc('tienda_liquidacion_descartar', { p_liquidacion: l.id, p_motivo: r.m, p_excepcion: null }); await hecho('Liquidación descartada'); }
               })} /> : null}
@@ -212,6 +212,9 @@ const g = StyleSheet.create({
   pill: { fontFamily: sans, fontSize: 12.5, fontWeight: '600', paddingHorizontal: 11, paddingVertical: 4, borderRadius: 999, overflow: 'hidden', backgroundColor: '#faf9f9', color: C.muted, borderWidth: 1, borderColor: 'rgba(42,29,27,0.14)' },
   ok: { backgroundColor: '#f2faf5', color: '#1f7a4a', borderColor: 'rgba(31,122,74,0.25)' }, bad: { backgroundColor: '#fdf3f2', color: '#b3261e', borderColor: 'rgba(179,38,30,0.25)' }, warn: { backgroundColor: '#fefaf0', color: '#8a5a00', borderColor: 'rgba(138,90,0,0.25)' }, info: { backgroundColor: '#f3f7fd', color: '#2b5fab', borderColor: 'rgba(43,95,171,0.25)' },
   figs: { flexDirection: 'row', gap: 8 },
+  // Acciones en cuadrícula de dos columnas iguales (mismo espaciado que las cifras); la última, si queda sola, ocupa el ancho completo.
+  acciones: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
+  accion: { flexGrow: 1, flexBasis: '45%' },
   fig: { flex: 1, alignItems: 'center', backgroundColor: '#f8f5f2', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8, gap: 2 },
   figLabel: { fontFamily: sans, fontSize: 11, fontWeight: '600', color: C.muted },
   figValue: { fontFamily: sans, fontSize: 14, fontWeight: '700', color: C.ink, fontVariant: ['tabular-nums'] },

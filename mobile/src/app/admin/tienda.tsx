@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
 import { Button } from '@/components/ui';
+import { DateField } from '@/components/date-field';
 import { SheetHeader } from '@/components/sheet-header';
 import { SheetModal } from '@/components/sheet-modal';
 import { C, SITE_URL, sans } from '@/constants/theme';
@@ -37,6 +38,8 @@ const ESTADO: Record<string, string> = { recibida: 'Recibida', en_proceso: 'En p
 const PAGO: Record<string, string> = { pendiente: 'Pago pendiente', parcial: 'Pago parcial', pagado: 'Pagado', reembolsado_parcial: 'Reembolso parcial', reembolsado: 'Reembolsado' };
 const ART: Record<string, string> = { borrador: 'Borrador', publicado: 'Publicado', agotado: 'Agotado', desactivado: 'Desactivado' };
 const msg = (e: unknown) => (e instanceof Error ? e.message : (e as { message?: string })?.message) || 'No se pudo completar la acción.';
+/** "AAAA-MM-DD" → fecha local (sin desfase de zona horaria). */
+const fechaLocal = (v: string) => { const [y, m, d] = v.split('-').map(Number); return new Date(y, m - 1, d); };
 
 /** Diálogo con campos (Alert.prompt solo existe en iOS). Devuelve null si se cancela. */
 function useAsk() {
@@ -141,7 +144,6 @@ const o = StyleSheet.create({
   resLabel: { fontFamily: sans, fontSize: 12, color: '#57534e', textAlign: 'center' },
   fechas: { flexDirection: 'row', gap: 10 },
   fLabel: { fontFamily: sans, fontSize: 12, fontWeight: '600', color: '#57534e', marginLeft: 4 },
-  fInput: { height: 44, borderRadius: 12, backgroundColor: '#fff', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(41,37,36,0.14)', paddingHorizontal: 12, fontFamily: sans, fontSize: 16, color: '#292524' },
   card: { backgroundColor: '#fff', borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(41,37,36,0.08)', padding: 16, gap: 8, boxShadow: '0 1px 2px rgba(41,37,36,0.04), 0 6px 18px rgba(41,37,36,0.05)' },
   cab: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   avatar: { width: 42, height: 42, borderRadius: 21, backgroundColor: 'rgba(164,72,64,0.10)', alignItems: 'center', justifyContent: 'center' },
@@ -223,8 +225,8 @@ function Ordenes({ cfg, can, guard, must }: Ctx & { cfg: Cfg | null }) {
       </View> : null}
       <SearchField value={text} onChangeText={setText} placeholder="Número, nombre o teléfono" onFilters={() => setFechas((v) => !v)} filtersActive={fechas || !!desde || !!hasta} />
       {fechas || desde || hasta ? <View style={o.fechas}>
-        <View style={{ flex: 1, gap: 4 }}><Text style={o.fLabel}>Desde</Text><TextInput style={o.fInput} value={desde} onChangeText={setDesde} placeholder="AAAA-MM-DD" placeholderTextColor={T.muted} accessibilityLabel="Fecha desde, formato año-mes-día" maxLength={10} keyboardType="numbers-and-punctuation" /></View>
-        <View style={{ flex: 1, gap: 4 }}><Text style={o.fLabel}>Hasta</Text><TextInput style={o.fInput} value={hasta} onChangeText={setHasta} placeholder="AAAA-MM-DD" placeholderTextColor={T.muted} accessibilityLabel="Fecha hasta, formato año-mes-día" maxLength={10} keyboardType="numbers-and-punctuation" /></View>
+        <View style={{ flex: 1, gap: 4 }}><Text style={o.fLabel}>Desde</Text><DateField calendar compact title="Desde" placeholder="Elegir" value={desde} onChange={setDesde} onClear={() => setDesde('')} minimumDate={new Date(2024, 0, 1)} maximumDate={hasta ? fechaLocal(hasta) : new Date()} defaultDate={hasta ? fechaLocal(hasta) : new Date()} /></View>
+        <View style={{ flex: 1, gap: 4 }}><Text style={o.fLabel}>Hasta</Text><DateField calendar compact title="Hasta" placeholder="Elegir" value={hasta} onChange={setHasta} onClear={() => setHasta('')} minimumDate={desde ? fechaLocal(desde) : new Date(2024, 0, 1)} maximumDate={new Date()} defaultDate={new Date()} /></View>
       </View> : null}
       <SegmentRail style={{ marginHorizontal: -16 }} value={estado || null} onChange={(k) => setEstado(k ?? '')} items={[{ id: null, label: 'Todas' }, ...Object.entries(ESTADO).map(([k, l]) => ({ id: k, label: l }))]} max={8} />
       {fail ? <Text style={s.err}>{fail}</Text> : null}

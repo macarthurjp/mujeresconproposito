@@ -5,6 +5,7 @@ import * as Sharing from 'expo-sharing';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Alert, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { DateField } from '@/components/date-field';
 import { Kpi, m, Mini, Nota, Pill } from '@/components/mi-tienda-ui';
 import { Campo, Entrada, EntradaConUnidad } from '@/components/tienda-form';
 import { T } from '@/components/tienda-ds';
@@ -61,7 +62,7 @@ export default function Aportes() {
     if (!pago || busy) return;
     const importe = Number(pago.importe.replace(',', '.'));
     if (!(importe > 0)) return Alert.alert('Falta el importe', 'Indica el importe pagado.');
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(pago.fecha)) return Alert.alert('Fecha no válida', 'Usa el formato AAAA-MM-DD.');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(pago.fecha)) return Alert.alert('Falta la fecha', 'Elige en el calendario la fecha del pago.');
     if (!pago.img) return Alert.alert('Falta el justificante', 'Adjunta una foto del justificante (los PDF se envían desde la web).');
     setBusy(true);
     try {
@@ -107,7 +108,7 @@ export default function Aportes() {
         {['validada', 'conciliada_parcial'].includes(l.estado) && pago?.l.id !== l.id ? <Mini label="Informar pago del aporte" onPress={() => setPago({ l, importe: l.saldo?.pendiente ? String(l.saldo.pendiente) : '', fecha: hoy(), ref: '', img: null })} /> : null}
         {pago?.l.id === l.id ? <View style={{ gap: 10 }}>
           <Campo label="Importe pagado" required><EntradaConUnidad prefijo="RD$" value={pago.importe} onChangeText={(x) => setPago({ ...pago, importe: x })} accessibilityLabel="Importe pagado" /></Campo>
-          <Campo label="Fecha del pago" required hint="AAAA-MM-DD"><Entrada value={pago.fecha} onChangeText={(x) => setPago({ ...pago, fecha: x })} maxLength={10} accessibilityLabel="Fecha del pago" /></Campo>
+          <Campo label="Fecha del pago" required><DateField calendar title="Fecha del pago" value={pago.fecha} onChange={(x) => setPago({ ...pago, fecha: x })} minimumDate={new Date(2024, 0, 1)} maximumDate={new Date()} defaultDate={new Date()} /></Campo>
           <Campo label="Referencia" optional><Entrada value={pago.ref} onChangeText={(x) => setPago({ ...pago, ref: x })} maxLength={200} accessibilityLabel="Referencia" /></Campo>
           <Mini label={pago.img ? 'Cambiar foto del justificante' : 'Adjuntar foto del justificante'} onPress={() => void elegir()} />
           {pago.img ? <Text style={m.muted}>Justificante listo: {pago.img.fileName ?? 'foto'}</Text> : null}
