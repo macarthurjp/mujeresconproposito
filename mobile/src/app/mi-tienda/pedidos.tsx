@@ -18,7 +18,7 @@ import { formatoTelefono, pct } from '@/lib/tienda-form';
 import { money, whatsappUrl } from '@/lib/tienda-pure';
 import { shareOrderPdf } from '@/lib/tienda';
 import { api } from '@/lib/api';
-import { procesarAvisos } from '@/components/tienda-gestion';
+import { procesarAvisos } from '@/lib/avisos-cola';
 import { sinCortes } from '@/lib/avisos-tienda';
 
 const FILTROS: { value: FiltroPedido; label: string }[] = [{ value: '', label: 'Todos' }, { value: 'pago', label: 'Pagos por recibir' }, { value: 'entrega', label: 'Pendientes de entrega' }, { value: 'completados', label: 'Completados' }, { value: 'cancelados', label: 'Cancelados' }];

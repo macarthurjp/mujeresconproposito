@@ -787,7 +787,7 @@
       const r = await ask({ title: "Cancelar operación", cancelLabel: "Volver", text: `Se liberan las existencias reservadas de ${nombre}. Las demás operaciones del pedido no cambian. No se puede deshacer.`, confirmLabel: "Cancelar operación", danger: true, fields: [{ key: "motivo", label: "Motivo", type: "textarea", required: true }] });
       if (!r) return false; await call("tienda_op_cancelar", { p_operacion: s.id, p_motivo: r.motivo });
     }, "danger");
-    if (finCan("refund") && pagada) btn("Reembolsar", () => openRefund(s, lineas), "danger");
+    // Regla de la propietaria (2026-12-13): el reembolso de una operación lo hace solo el colaborador, desde Mi Tienda.
     if (can("store_vendors", "manage") && s.legado && !s.vendedor_id && state.vendedores.length) btn("Asignar colaborador", async () => {
       const r = await ask({ title: `Asignar colaborador · ${s.referencia}`, text: "Pedido anterior a RC6: la clasificación es manual, queda auditada y no cambia importes.", confirmLabel: "Asignar",
         fields: [{ key: "v", label: "Colaborador", type: "select", options: state.vendedores.map((v) => [v.id, `${v.nombre} (${v.codigo})`]) }, { key: "motivo", label: "Motivo (mínimo 10 caracteres)", type: "textarea", required: true }] });
@@ -823,66 +823,6 @@
   }
 
   // Reembolso de una operación: total o por líneas (unidades o importe), con tratamiento de inventario (DR-46).
-  function openRefund(s, lineas) {
-    return new Promise((resolve) => {
-      const TRAT = [["sin_devolucion", "Sin devolución de artículos"], ["devolucion_reponer", "Devuelto: reponer al inventario"], ["defectuoso", "Devuelto defectuoso (no se repone)"],
-        ...(s.estado === "entregada" ? [] : [["cancelacion_previa", "Cancelación antes de la entrega (se repone)"]])];
-      const opts = (list) => list.map(([v, t]) => el("option", { value: v, text: t }));
-      const modo = el("select", { "aria-label": "Tipo de reembolso" }, opts([["lineas", "Por líneas (unidades o importe)"], ["total", "Total de lo pendiente de la operación"]]));
-      const tratTotal = el("select", { "aria-label": "Inventario" }, opts(TRAT));
-      const filas = lineas.map((l) => {
-        const libres = l.cantidad - (l.cantidad_reembolsada || 0); const pendiente = Number(l.total) - Number(l.reemb_total || 0);
-        const tipo = el("select", { "aria-label": `Reembolso de ${l.nombre}` }, opts([["", "No reembolsar"], ...(libres > 0 ? [["unidades", "Unidades"]] : []), ...(pendiente > 0 ? [["importe", "Importe"]] : [])]));
-        const valor = el("input", { type: "number", min: "0", step: "1", "aria-label": `Cantidad o importe de ${l.nombre}`, disabled: true });
-        const trat = el("select", { "aria-label": `Inventario de ${l.nombre}` }, opts(TRAT));
-        tipo.addEventListener("change", () => { valor.disabled = !tipo.value; valor.step = tipo.value === "importe" ? "0.01" : "1"; valor.value = ""; });
-        return { l, tipo, valor, trat, node: el("tr", {}, [el("td", { text: `${l.nombre}${l.talla ? ` · ${l.talla}` : ""}${l.color ? ` · ${l.color}` : ""}` }),
-          el("td", { text: `${libres} de ${l.cantidad} u. · ${money(pendiente)} pendiente` }), el("td", {}, [tipo]), el("td", {}, [valor]), el("td", {}, [trat])]) };
-      });
-      const tabla = el("div", { style: "overflow-x:auto" }, [el("table", { class: "ta-table" }, [el("thead", {}, [el("tr", {}, ["Línea", "Disponible", "Reembolso", "Cantidad / importe", "Inventario"].map((h) => el("th", { text: h })))]), el("tbody", {}, filas.map((f) => f.node))])]);
-      const totalBox = el("div", { hidden: true }, [field("Inventario", tratTotal)]);
-      modo.addEventListener("change", () => { tabla.hidden = modo.value !== "lineas"; totalBox.hidden = modo.value !== "total"; });
-      const motivo = el("textarea", { rows: "2", maxlength: "500" }); const ref = el("input", { type: "text", maxlength: "300" });
-      const fecha = el("input", { type: "date", value: new Date().toISOString().slice(0, 10) });
-      const exc = excFields("refund").length ? el("textarea", { rows: "2", maxlength: "500" }) : null;
-      const err = el("p", { class: "t-error", role: "alert", hidden: true });
-      const ok = el("button", { class: "ta-btn danger", type: "button", text: "Registrar reembolso" });
-      const cancel = el("button", { class: "ta-btn ghost", type: "button", text: "Cancelar" });
-      const m = openModal(`Reembolso · ${s.referencia}`, el("div", { class: "t-form" }, [
-        el("p", { class: "muted", text: "El importe se calcula en el servidor (fracción acumulada, 2 decimales). Si el aporte de la operación ya se liquidó, el ajuste queda como crédito a favor del colaborador y se compensa en sus próximas liquidaciones." }),
-        field("Tipo", modo), tabla, totalBox, field("Motivo (mínimo 5 caracteres)", motivo), el("div", { class: "ta-grid2" }, [field("Referencia (opcional)", ref), field("Fecha del reembolso", fecha)]),
-        exc ? field("Motivo de la intervención excepcional (superadministrador, mínimo 15 caracteres; queda auditado)", exc) : null,
-        err, el("div", { class: "ta-dialog-actions" }, [cancel, ok])]), { wide: true, onClose: () => resolve(hecho) });
-      let hecho = false;
-      cancel.addEventListener("click", () => m.close());
-      // Guardia propia: el diálogo se abre dentro de run() (ocupado mientras espera), así que aquí no puede usarse run().
-      let enviando = false;
-      ok.addEventListener("click", async () => {
-        if (enviando) return; enviando = true; ok.disabled = true;
-        try { await enviar(); } finally { enviando = false; ok.disabled = false; }
-      });
-      const enviar = async () => {
-        err.hidden = true;
-        const base = { p_operacion: s.id, p_motivo: motivo.value.trim(), p_referencia: ref.value.trim() || null, p_fecha: fecha.value || null, p_excepcion: exc ? exc.value.trim() : null };
-        const problema = (t) => { err.textContent = t; err.hidden = false; };
-        if (base.p_motivo.length < 5) return problema("Indica el motivo del reembolso (mínimo 5 caracteres).");
-        try {
-          if (modo.value === "total") await must(client().rpc("tienda_reembolsar_total", { ...base, p_tratamiento: tratTotal.value }));
-          else {
-            const p_lineas = filas.filter((f) => f.tipo.value).map((f) => {
-              const v = Number(f.valor.value);
-              return f.tipo.value === "unidades" ? { linea_id: f.l.id, cantidad: v, tratamiento: f.trat.value } : { linea_id: f.l.id, importe: v, tratamiento: f.trat.value };
-            });
-            if (!p_lineas.length) return problema("Elige al menos una línea a reembolsar.");
-            if (p_lineas.some((x) => !((x.cantidad ?? x.importe) > 0))) return problema("Indica una cantidad o un importe mayor que 0 en cada línea elegida.");
-            await must(client().rpc("tienda_reembolsar", { ...base, p_lineas }));
-          }
-        } catch (e) { return problema(e.message); }
-        hecho = true; m.close();
-      };
-    });
-  }
-
   // ---------- justificantes privados (DR-48): bucket privado, URL firmada de corta duración, todo auditado ----------
   async function justificantesDe(columna, ids) {
     if (!ids.length || !(can("store_finance", "receipts") || can("store_finance", "settle") || can("store_finance", "refund"))) return [];

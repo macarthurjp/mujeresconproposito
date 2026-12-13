@@ -11,7 +11,7 @@ import { BackButton, CartButton, ESCALA, ShareButton, StoreImage, EmptyState, R,
 import { Muestra } from '@/components/tienda-form';
 import { ErrorNote, Loading, tapFeedback, useAsync } from '@/components/ui';
 import { api } from '@/lib/api';
-import { cartStore, fechaDescuento, loadCart, money, precioConDescuento, useCart } from '@/lib/tienda';
+import { avisoExistencias, cartStore, fechaDescuento, loadCart, money, pistaExistencias, precioConDescuento, useCart } from '@/lib/tienda';
 import { ordenarTallas } from '@/lib/tienda-form';
 import { useA11yPrefs } from '@/lib/a11y-prefs';
 import { sinViuda } from '@/lib/texto';
@@ -79,7 +79,10 @@ export default function Articulo() {
   const imgs = a.imagenes.length ? a.imagenes : [{ url: '', principal: true }];
   const add = () => {
     if (!variante || missing) return Alert.alert('Elige una opción', sizes.length && !talla ? 'Selecciona una talla.' : 'Selecciona un color.');
-    if (left < qty) return Alert.alert('Sin existencias suficientes', left ? `Solo quedan ${left} disponibles.` : 'Ya tienes todas las unidades disponibles en tu carrito.');
+    const aviso = avisoExistencias(variante.disponible, inCart, qty);
+    if (aviso) return Alert.alert(aviso.titulo, aviso.texto, aviso.enCarrito
+      ? [{ text: 'Seguir mirando', style: 'cancel' }, { text: 'Ver carrito', onPress: () => router.push('/tienda/carrito') }]
+      : [{ text: 'Entendido' }]);
     cartStore.add({ variante_id: variante.id, articulo_id: a.id, cantidad: qty }, variante.disponible);
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     Alert.alert('Añadido al carrito', `${a.nombre}${variante.talla || variante.color ? ` · ${[variante.talla, variante.color].filter(Boolean).join(' · ')}` : ''}`,
@@ -160,7 +163,7 @@ export default function Articulo() {
                     <Text style={s.qtyNum} accessibilityLiveRegion="polite" accessibilityLabel={`Cantidad ${qty}`}>{qty}</Text>
                     <PressScale accessibilityLabel="Añadir una unidad" disabled={!variante || qty >= left} onPress={() => { tapFeedback(); setQty(qty + 1); }} style={s.stepBtn}><Ionicons name="add" size={18} color={T.charcoal} /></PressScale>
                   </View>
-                  {variante && !missing ? <Text style={[type.footnote, left <= 3 && left > 0 && { color: T.warn, fontWeight: '600' }]}>{left > 0 ? (left <= 3 ? `¡Solo quedan ${left}!` : `${left} disponibles`) : 'Sin más existencias'}</Text> : null}
+                  {variante && !missing ? <Text style={[type.footnote, left <= 3 && left > 0 && { color: T.warn, fontWeight: '600' }]}>{pistaExistencias(variante.disponible, inCart)}</Text> : null}
                 </View>
               </View>
             </>)}
@@ -174,7 +177,9 @@ export default function Articulo() {
             <Text style={type.footnote} numberOfLines={1} maxFontSizeMultiplier={ESCALA.compacto}>{choose ?? (qty > 1 ? `${qty} × ${money(final, cfg)}` : 'Total sin ITBIS')}</Text>
             <Text style={s.barPrice} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={ESCALA.compacto}>{money(final * qty, cfg)}</Text>
           </View>
-          <StoreButton label={choose ? 'Elegir' : 'Añadir al carrito'} icon="bag-add-outline" onPress={add} style={{ minHeight: 48, borderRadius: 18 }} />
+          {!choose && variante && left === 0 && inCart > 0
+            ? <StoreButton label="Ver carrito" icon="bag-check-outline" onPress={() => router.push('/tienda/carrito')} style={{ minHeight: 48, borderRadius: 18 }} />
+            : <StoreButton label={choose ? 'Elegir' : 'Añadir al carrito'} icon="bag-add-outline" onPress={add} style={{ minHeight: 48, borderRadius: 18 }} />}
         </Material>) : null}
     </View>
   );

@@ -15,6 +15,7 @@ import { Button } from '@/components/ui';
 import { C } from '@/constants/theme';
 import { cambiosPerfil, ETIQUETA_REVISION } from '@/lib/mi-tienda';
 import { uploadImage } from '@/lib/admin';
+import { procesarAvisos } from '@/lib/avisos-cola';
 import { supabase } from '@/lib/supabase';
 import { whatsappNumber } from '@/lib/tienda-pure';
 import { analizarTelefono, errorEmail, formatoTelefono, normalizarEmail, paisTexto, pct, telefonoParaEditar } from '@/lib/tienda-form';
@@ -61,6 +62,7 @@ export default function PerfilColaborador() {
     const r = await supabase.rpc('tienda_portal_perfil_guardar', { p_datos: datos });
     setBusy(false);
     if (r.error) return Alert.alert('No se pudo guardar', r.error.message);
+    void procesarAvisos();
     const enRev = ((r.data as { en_revision?: string[] } | null)?.en_revision ?? []).length;
     Alert.alert(enRev ? 'Guardado' : 'Perfil actualizado', enRev ? 'Los datos legales y de pago quedan en revisión de MCP930.' : undefined);
     setEditando(false); void cargar();

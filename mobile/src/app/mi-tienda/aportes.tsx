@@ -12,6 +12,7 @@ import { Button } from '@/components/ui';
 import { C } from '@/constants/theme';
 import { ESTADO_DECL, ESTADO_LIQ, informePortalCsv, type LiquidacionPortal, type OperacionPortal } from '@/lib/mi-tienda';
 import { bytesJustificante, elegirJustificante, pdfDisponible, type Justificante } from '@/lib/justificante';
+import { procesarAvisos } from '@/lib/avisos-cola';
 import { supabase } from '@/lib/supabase';
 import { money } from '@/lib/tienda-pure';
 import { compartirPdf } from '@/lib/tienda';
@@ -83,6 +84,7 @@ export default function Aportes() {
       if (up.error) throw new Error(up.error.message);
       const r = await supabase.rpc('tienda_portal_aporte_declarar', { p_liquidacion: pago.l.id, p_importe: importe, p_fecha: pago.fecha, p_referencia: pago.ref.trim() || null, p_ruta: ruta, p_nombre: pago.img.nombre });
       if (r.error) throw new Error(r.error.message);
+      void procesarAvisos();
       setPago(null); Alert.alert('Justificante enviado', 'MCP930 lo registrará como cobro con su doble validación.'); void cargar();
     } catch (e) { Alert.alert('No se pudo enviar', (e as Error).message); }
     finally { setBusy(false); }
