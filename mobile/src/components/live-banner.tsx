@@ -82,7 +82,7 @@ export function LiveBanner({ onVisibleChange }: { onVisibleChange?: (visible: bo
         </View>
         <View style={{ flex: 1 }}>
           <Text style={b.kicker}>En vivo ahora</Text>
-          <Text style={b.title} numberOfLines={1}>{live.evento.titulo.trim()}</Text>
+          <Text style={b.title}>{live.evento.titulo.trim()}</Text>
         </View>
         <Pressable
           accessibilityRole="button"

@@ -15,7 +15,7 @@ const C = {
   gold: "#c9a46b",
 };
 const SERIF = "Georgia, 'Times New Roman', serif";
-const SANS = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
+export const SANS = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
 const SITE = "https://mcp930.org";
 const LOGO = `${SITE}/assets/images/email-logo.png`;
 
@@ -48,13 +48,13 @@ export function paragraph(html: string) {
 }
 
 /** Label / value rows. Values are escaped; pass { html: true } to inject markup. */
-export function infoTable(rows: { label: string; value: string; html?: boolean; accent?: boolean }[]) {
+export function infoTable(rows: { label: string; value: string; html?: boolean; accent?: boolean; strong?: boolean }[]) {
   const body = rows
     .filter((r) => String(r.value ?? "").trim() !== "")
     .map((r, i) => `
       <tr>
         <td style="padding:12px 16px;${i ? `border-top:1px solid ${C.line};` : ""}font-family:${SANS};font-size:13px;font-weight:600;color:${C.muted};width:38%;vertical-align:top;">${esc(r.label)}</td>
-        <td style="padding:12px 16px;${i ? `border-top:1px solid ${C.line};` : ""}font-family:${SANS};font-size:15px;color:${r.accent ? C.wine : C.ink};font-weight:${r.accent ? 700 : 400};vertical-align:top;word-break:break-word;">${r.html ? r.value : esc(r.value)}</td>
+        <td style="padding:12px 16px;${i ? `border-top:1px solid ${C.line};` : ""}font-family:${SANS};font-size:15px;color:${r.accent ? C.wine : C.ink};font-weight:${r.accent ? 700 : r.strong ? 600 : 400};vertical-align:top;word-break:break-word;">${r.html ? r.value : esc(r.value)}</td>
       </tr>`).join("");
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:separate;border:1px solid ${C.line};border-radius:14px;background:${C.card};margin:0 0 20px;">${body}</table>`;
 }
@@ -76,6 +76,34 @@ export function quoteBlock(text: string, reference: string) {
   </td></tr></table>`;
 }
 
+/** Importe destacado (tarjeta suave con cifra grande). label/value/note se escapan; note admite **negrita** con noteHtml. */
+export function amountHero(label: string, value: string, note = "", noteHtml = false) {
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 22px;"><tr><td align="center" style="background:${C.blush};border-radius:18px;padding:22px 18px;">
+    <div style="font-family:${SANS};font-size:12px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;color:${C.wineDark};">${esc(label)}</div>
+    <div style="font-family:${SANS};font-size:32px;line-height:1.2;font-weight:700;color:${C.wine};margin-top:6px;white-space:nowrap;">${esc(value)}</div>
+    ${note ? `<div style="font-family:${SANS};font-size:14px;line-height:1.5;color:${C.text};margin-top:8px;">${noteHtml ? note : esc(note)}</div>` : ""}
+  </td></tr></table>`;
+}
+
+/** Título de sección: texto principal en negrita y un detalle opcional (p. ej. una referencia). */
+export function sectionTitle(text: string, detail = "") {
+  return `<div style="margin:6px 0 10px;font-family:${SANS};"><span style="font-size:16px;font-weight:700;color:${C.ink};">${esc(text)}</span>${detail ? `<br><span style="font-size:13px;color:${C.muted};">${esc(detail)}</span>` : ""}</div>`;
+}
+
+/** Tabla sencilla con cabecera y fila de total opcional. Las celdas son HTML (escápalas antes). */
+export function dataTable(head: { label: string; align?: "left" | "center" | "right" }[], rows: string[][], total?: string[]) {
+  const al = (i: number) => head[i]?.align ?? "left";
+  const th = head.map((h, i) => `<td style="padding:10px 14px;background:${C.sand};font-family:${SANS};font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:${C.muted};text-align:${al(i)};">${esc(h.label)}</td>`).join("");
+  const tr = rows.map((r) => `<tr>${r.map((c, i) => `<td style="padding:12px 14px;border-top:1px solid ${C.line};font-family:${SANS};font-size:14px;line-height:1.4;color:${C.ink};text-align:${al(i)};vertical-align:top;${al(i) === "right" ? "white-space:nowrap;" : ""}">${c}</td>`).join("")}</tr>`).join("");
+  const tt = total ? `<tr>${total.map((c, i) => `<td style="padding:12px 14px;border-top:1px solid ${C.line};background:${C.sand};font-family:${SANS};font-size:14px;font-weight:700;color:${C.ink};text-align:${al(i)};white-space:nowrap;">${c}</td>`).join("")}</tr>` : "";
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:separate;border:1px solid ${C.line};border-radius:14px;overflow:hidden;margin:0 0 20px;"><tr>${th}</tr>${tr}${tt}</table>`;
+}
+
+/** Aviso destacado (banda fina sobre el contenido). html ya escapado. */
+export function noticeBand(html: string) {
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 20px;"><tr><td style="background:${C.sand};border:1px solid ${C.line};border-radius:12px;padding:10px 14px;font-family:${SANS};font-size:13px;line-height:1.5;color:${C.text};">${html}</td></tr></table>`;
+}
+
 export function button(label: string, url: string, variant: "primary" | "secondary" = "primary") {
   const primary = variant === "primary";
   return `<a href="${esc(url)}" style="display:inline-block;padding:14px 28px;border-radius:999px;white-space:nowrap;font-family:${SANS};font-size:15px;font-weight:700;text-decoration:none;${primary ? `background:${C.wine};color:#ffffff;` : `background:${C.blush};color:${C.wineDark};`}">${esc(label)}</a>`;
@@ -86,6 +114,7 @@ export type EmailOptions = {
   eyebrow?: string;
   title: string;
   intro?: string; // plain text under the title
+  introHtml?: string; // alternative to intro: already-escaped HTML (allows <b>)
   body: string; // HTML built with the helpers above
   actions?: { label: string; url: string; variant?: "primary" | "secondary" }[];
   footnote?: string; // small grey text under the buttons
@@ -119,8 +148,8 @@ export function renderEmail(o: EmailOptions) {
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
           <tr><td style="padding:32px 32px 8px;">
             ${o.eyebrow ? `<div style="font-family:${SANS};font-size:12px;font-weight:700;letter-spacing:1.6px;text-transform:uppercase;color:${C.wine};margin-bottom:10px;">${esc(o.eyebrow)}</div>` : ""}
-            <h1 style="margin:0 0 ${o.intro ? "10px" : "22px"};font-family:${SERIF};font-weight:400;font-size:30px;line-height:1.2;color:${C.ink};">${esc(o.title)}</h1>
-            ${o.intro ? `<p style="margin:0 0 24px;font-family:${SANS};font-size:16px;line-height:1.55;color:${C.muted};">${esc(o.intro)}</p>` : ""}
+            <h1 style="margin:0 0 ${o.intro || o.introHtml ? "10px" : "22px"};font-family:${SERIF};font-weight:400;font-size:30px;line-height:1.2;color:${C.ink};">${esc(o.title)}</h1>
+            ${o.intro || o.introHtml ? `<p style="margin:0 0 24px;font-family:${SANS};font-size:16px;line-height:1.55;color:${C.muted};">${o.introHtml ?? esc(o.intro)}</p>` : ""}
             ${o.body}
           </td></tr>
           ${actions ? `<tr><td align="center" style="padding:6px 27px 18px;"><table role="presentation" cellpadding="0" cellspacing="0">${actions}</table></td></tr>` : ""}

@@ -15,6 +15,7 @@
     eventos: { maxWidth: 512, maxHeight: 512, quality: 0.82 },
     destacadas: { maxWidth: 1200, maxHeight: 1600, quality: 0.82 },
     galeria: { maxWidth: 1600, maxHeight: 1600, quality: 0.8 },
+    tienda: { maxWidth: 1200, maxHeight: 1200, quality: 0.82 },
     uploads: { maxWidth: 1600, maxHeight: 1600, quality: 0.8 }
   };
 

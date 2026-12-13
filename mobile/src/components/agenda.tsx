@@ -31,7 +31,8 @@ function dayLabel(date: Date, now: Date) {
 }
 
 function timeLabel(date: Date) {
-  return new Intl.DateTimeFormat('es', { hour: '2-digit', minute: '2-digit', hour12: false }).format(date);
+  // Siempre «HH:MM» en 24 h (Intl con 'es' devuelve «0:30» en Hermes/iOS para la medianoche).
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
 }
 
 /** Recurrence without the hour (the hour shown is already in local time). */
@@ -86,8 +87,8 @@ export function Agenda({ eventos, limit = 5 }: { eventos: Evento[]; limit?: numb
             </View>
             <View style={[s.accent, live && { backgroundColor: C.live }]} />
             <View style={{ flex: 1 }}>
-              <Text style={s.title} numberOfLines={1}>{evento.titulo.trim()}</Text>
-              <Text style={s.meta} numberOfLines={1}>{recurrence(evento.horario)}</Text>
+              <Text style={s.title}>{evento.titulo.trim()}</Text>
+              <Text style={s.meta}>{recurrence(evento.horario)}</Text>
             </View>
             {live && link ? (
               <View style={s.livePill}>

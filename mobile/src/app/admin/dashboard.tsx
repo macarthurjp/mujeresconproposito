@@ -1,3 +1,4 @@
+import { pieLogoHtml } from '@/lib/logo-pdf';
 import { Ionicons } from '@expo/vector-icons';
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { File, Paths } from 'expo-file-system';
@@ -15,6 +16,7 @@ import { canAdmin } from '@/lib/admin';
 import { supabase } from '@/lib/supabase';
 import { useAdmin } from '@/lib/use-admin';
 import { WheelPicker, type WheelOption } from '@/components/wheel-picker';
+import { SheetHeader } from '@/components/sheet-header';
 import { SheetModal } from '@/components/sheet-modal';
 
 type Member = {
@@ -367,6 +369,7 @@ export default function AdminDashboard() {
           <thead><tr><th>#</th><th>Nombre</th><th>Contacto</th><th>País</th><th>Comunidad</th><th>Cristiana</th><th>Nacimiento</th><th>Familia</th><th>Registro</th></tr></thead>
           <tbody>${rows}</tbody></table>` : '<div class="empty">No hay registros que coincidan con los filtros seleccionados.</div>'}
         <footer><span>Documento confidencial · Uso interno de Mujeres con Propósito 930 a.s.b.l.</span><span>mcp930.org</span></footer>
+        ${pieLogoHtml(36)}
       </body></html>`;
       // iOS ignores CSS @page margins; pass them explicitly (points). A4 landscape = 842 × 595 pt.
       const { uri } = await Print.printToFileAsync({ html, width: 842, height: 595, margins: { top: 40, right: 34, bottom: 40, left: 34 } });
@@ -454,11 +457,7 @@ export default function AdminDashboard() {
       </ScrollView>
       <SheetModal visible={!!viewingMember} onRequestClose={() => setViewingMember(null)}>
         <View style={{ flex: 1, backgroundColor: C.bg }}>
-          <View style={s.modalBar}>
-            <View style={{ width: 70 }} />
-            <Text style={s.modalTitle}>Registro</Text>
-            <Pressable hitSlop={10} onPress={() => setViewingMember(null)} style={{ width: 70, alignItems: 'flex-end' }}><Text style={[s.modalAction, s.modalActionStrong]}>Cerrar</Text></Pressable>
-          </View>
+          <SheetHeader eyebrow="Miembros" title="Registro" onClose={() => setViewingMember(null)} />
           {viewingMember ? (
             <ScrollView contentContainerStyle={s.formPage}>
               <View style={s.memberHero}>
@@ -492,11 +491,7 @@ export default function AdminDashboard() {
       </SheetModal>
       <SheetModal visible={!!editingMember} onRequestClose={closeMemberEditor}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: C.bg }}>
-          <View style={s.modalBar}>
-            <Pressable disabled={savingMember} onPress={closeMemberEditor}><Text style={s.modalAction}>Cancelar</Text></Pressable>
-            <Text style={s.modalTitle}>Editar registro</Text>
-            <Pressable disabled={savingMember} onPress={() => void saveMember()}><Text style={[s.modalAction, s.modalActionStrong]}>{savingMember ? 'Guardando…' : 'Guardar'}</Text></Pressable>
-          </View>
+          <SheetHeader eyebrow="Miembros" title="Editar registro" left={{ label: 'Cancelar', disabled: savingMember, onPress: closeMemberEditor }} right={{ label: savingMember ? 'Guardando…' : 'Guardar', strong: true, disabled: savingMember, onPress: () => void saveMember() }} />
           <ScrollView contentContainerStyle={s.formPage} keyboardShouldPersistTaps="handled">
             {editingMember ? <Text style={s.formLead}>Actualiza los datos de {editingMember.nombre} {editingMember.apellido}.</Text> : null}
             <Group header="Datos personales">

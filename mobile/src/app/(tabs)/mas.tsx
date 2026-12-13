@@ -13,6 +13,7 @@ import { canAdmin } from '@/lib/admin';
 import { versionLabel } from '@/lib/app-updates';
 import { useAdmin } from '@/lib/use-admin';
 import { usePullToRefresh } from '@/components/pull-refresh';
+import { esCompilacionPruebas } from '@/lib/entorno';
 
 type Item = { icon: keyof typeof Ionicons.glyphMap; label: string; hint?: string; onPress: () => void };
 
@@ -55,7 +56,7 @@ function SwitchRow({ icon, label, hint, value, disabled, onValueChange }: {
         <Text style={s.label}>{label}</Text>
         <Text style={s.hint}>{hint}</Text>
       </View>
-      <Switch value={value} disabled={disabled} onValueChange={onValueChange} trackColor={{ false: '#ded4d2', true: C.wine }} thumbColor="#fff" accessibilityLabel={label} />
+      <Switch value={value} disabled={disabled} onValueChange={onValueChange} trackColor={{ false: '#e7e5e4', true: C.wine }} thumbColor="#fff" accessibilityLabel={label} />
     </View>
   );
 }
@@ -227,7 +228,7 @@ export default function Mas() {
         </View>
 
         <Group title="Participa" items={[
-          { icon: 'heart-outline', label: 'Donar', hint: 'PayPal, código QR o transferencia', onPress: go('/aportar') },
+          { icon: 'heart-outline', label: 'Apóyanos', hint: esCompilacionPruebas ? 'Donaciones y Tienda Solidaria' : 'Donaciones', onPress: go('/aportar') },
           { icon: 'mail-outline', label: 'Contacto', hint: 'Formulario dentro de la app', onPress: go('/contacto') },
           { icon: 'shield-checkmark-outline', label: 'Política de privacidad', hint: 'Cómo cuidamos tus datos', onPress: open(`${SITE_URL}/privacidad.html`) },
         ]} />
@@ -254,17 +255,17 @@ export default function Mas() {
 
 const s = StyleSheet.create({
   communityRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, padding: 14 },
-  communityIcon: { width: 36, height: 36, borderRadius: 11, backgroundColor: C.blush, alignItems: 'center', justifyContent: 'center' },
+  communityIcon: { width: 32, height: 32, borderRadius: 9, backgroundColor: C.blush, alignItems: 'center', justifyContent: 'center' },
   communityLabel: { color: C.ink, fontSize: 15, fontWeight: '600' },
   communityHint: { color: C.muted, fontSize: 12, marginTop: 2 },
   container: { paddingHorizontal: 20 },
   intro: { fontFamily: sans, color: C.muted, fontSize: 14, lineHeight: 20, marginTop: 7 },
   section: { marginTop: 26 },
-  group: { marginTop: 8, backgroundColor: C.card, borderRadius: 20, overflow: 'hidden', boxShadow: '0 1px 2px rgba(63,38,35,0.04), 0 8px 24px rgba(63,38,35,0.06)' },
+  group: { marginTop: 8, backgroundColor: C.card, borderRadius: 16, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(41,37,36,0.08)' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16, paddingVertical: 14 },
   switchRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 14 },
   switchCopy: { flex: 1, gap: 3 },
-  icon: { width: 38, height: 38, borderRadius: 12, backgroundColor: C.blush, alignItems: 'center', justifyContent: 'center' },
+  icon: { width: 32, height: 32, borderRadius: 9, backgroundColor: C.blush, alignItems: 'center', justifyContent: 'center' },
   label: { color: C.ink, fontSize: 15, fontWeight: '600' },
   hint: { color: C.muted, fontSize: 12, lineHeight: 17, marginTop: 2, flexShrink: 1 },
   sep: { height: StyleSheet.hairlineWidth, backgroundColor: 'rgba(28,17,23,0.12)', marginLeft: 66 },

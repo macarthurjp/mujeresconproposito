@@ -1,0 +1,60 @@
+# Compra nativa de punta a punta contra Staging Docker (solo local). Ver docs/TIENDA-VALIDACION-IOS.md.
+appId: org.mcp930.app
+---
+- launchApp:
+    stopApp: true
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible: "Bienvenida.*"
+    timeout: 90000
+- tapOn: "Más, tab.*"
+- scrollUntilVisible:
+    element: ".*Donar.*"
+- tapOn: ".*Donar.*"
+- scrollUntilVisible:
+    element: ".*Tienda Solidaria.*"
+- tapOn: ".*Tienda Solidaria.*"
+# El catálogo de Staging acumula artículos sintéticos de otras pruebas: se busca la Taza como lo haría una persona.
+- extendedWaitUntil:
+    visible: ".*Buscar artículos.*"
+    timeout: 20000
+- tapOn: ".*Buscar artículos.*"
+- inputText: "Taza"
+- hideKeyboard
+- extendedWaitUntil:
+    visible: "Taza.*"
+    timeout: 20000
+- takeScreenshot: ios-10-catalogo
+- tapOn: "Taza.*"
+- extendedWaitUntil:
+    visible: ".*Agregar al carrito"
+    timeout: 15000
+- takeScreenshot: ios-11-articulo
+- tapOn: ".*Agregar al carrito"
+- tapOn: "Ver carrito"
+- extendedWaitUntil:
+    visible: ".*Continuar con mis datos"
+    timeout: 15000
+- takeScreenshot: ios-12-carrito
+- tapOn: ".*Continuar con mis datos"
+- tapOn: "Nombre"
+- inputText: "Prueba"
+- tapOn: "Apellido"
+- inputText: "iOS"
+- tapOn: "Teléfono"
+- inputText: "+18095559001"
+- tapOn: "Correo electrónico, opcional"
+- inputText: "comprador-ios@example.org"
+- scrollUntilVisible:
+    element: "Acepto el tratamiento de mis datos"
+- tapOn: "Acepto el tratamiento de mis datos"
+- scrollUntilVisible:
+    element: ".*Enviar mi orden"
+- takeScreenshot: ios-13-formulario
+- tapOn: ".*Enviar mi orden"
+- extendedWaitUntil:
+    visible: "¡Orden recibida!"
+    timeout: 60000
+- takeScreenshot: ios-14-orden-recibida

@@ -58,7 +58,7 @@ export default function Contacto() {
   }
 
   return (
-    <Screen>
+    <Screen topInset={false}>
         <View style={s.container}>
           <Eyebrow>{prayer ? 'Oramos contigo' : 'Escríbenos'}</Eyebrow>
           <Title>{prayer ? '¿Necesitas oración?' : 'Contacto'}</Title>

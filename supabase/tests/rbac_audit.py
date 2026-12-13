@@ -58,9 +58,22 @@ def sa(sql):
 
 def setup():
     users = ",".join(f"('{v}','{k.lower()}@test.local')" for k, v in U.items() if k not in ("NOAUTH",))
+    ids = ",".join(f"'{v}'" for v in U.values())  # ids fijos de la prueba (para re-ejecutar sobre Supabase real)
     seed = subprocess.run(PSQL + ["-q", "-v", "ON_ERROR_STOP=1"], input=f"""
       set session_replication_role = replica;  -- seed only: skip triggers
       create table if not exists public.push_tokens (token text primary key, activo boolean not null default true, comunidad text);  -- not in the mirror
+      -- Re-ejecutable (Supabase local real): borra SOLO sus propios datos de prueba (ids fijos y dominio @test.local).
+      delete from public.inscripciones where email like '%@test.local';
+      delete from public.eventos where id = 1;
+      delete from public.galeria where foto_url like 'https://x/%';
+      delete from public.destacadas where id = '11111111-1111-1111-1111-111111111111';
+      delete from public.unirse where email like '%@test.local';
+      delete from public.admin_role_assignments where user_id in ({ids});
+      delete from public.admin_role_permissions where role_id in (select id from public.admin_roles where name = 'Editor de eventos');
+      delete from public.admin_roles where name = 'Editor de eventos';  -- rol que crea la propia prueba
+      delete from public.admin_user_permission_overrides where user_id in ({ids});
+      delete from public.user_roles where user_id in ({ids});
+      delete from auth.users where id in ({ids});
       insert into auth.users(id,email) values {users};
       insert into public.user_roles(user_id,email,nombre,is_super_admin,permissions,is_revoked) values
         ('{U['SA']}','sa@test.local','SA',true,'{{read_only}}',false),
@@ -73,7 +86,13 @@ def setup():
         ('{U['REV']}','rev@test.local','R',false,'{{read_only}}',false),
         ('{U['EDT_EVENTS']}','edt_events@test.local','EE',false,'{{read_only}}',false),
         ('{U['APPREV']}','appreview@matmaxconsulting.com','AR',false,'{{read_only}}',false);
-      insert into public.eventos(id,titulo,horario,icono,link,activa,orden) values (1,'Oración','Martes 20:00','🙏','https://meet.google.com/x',true,1);
+      -- La migración 20261116140000 asigna el rol 'Revisión App Store' a la cuenta existente EN EL MOMENTO de migrar.
+      -- Aquí la cuenta se siembra después, así que se reproduce el mismo paso de datos (estado equivalente al de producción).
+      insert into public.admin_role_assignments (user_id, role_id)
+      select u.user_id, r.id from public.user_roles u, public.admin_roles r
+      where lower(u.email)='appreview@matmaxconsulting.com' and not u.is_revoked and lower(r.name)=lower('Revisión App Store')
+      on conflict (user_id) do nothing;
+      insert into public.eventos(id,titulo,horario,icono,link,activa,orden) overriding system value values (1,'Oración','Martes 20:00','🙏','https://meet.google.com/x',true,1);
       insert into public.galeria(foto_url,categoria,texto,activa,orden) values ('https://x/1.webp','Europa','Picnic',true,1);
       insert into public.destacadas(id,nombre,foto_url,activa,orden) values ('11111111-1111-1111-1111-111111111111','Retiro','https://x/d.webp',true,1);
       insert into auth.users(id,email) values ('{U['NOAUTH']}','noauth@test.local') on conflict do nothing;
@@ -167,13 +186,13 @@ def main():
     check("overrides", "anon no puede consultar permisos", False, eff.format(m="events", a="view"), None, "anon")
 
     # --- Eventos ------------------------------------------------------------------
-    check("eventos", "Viewer no crea", False, "insert into public.eventos(id,titulo,horario,icono,link,activa,orden) values (9,'x','Lunes 10:00','x','https://x',true,9);", "VWR")
+    check("eventos", "Viewer no crea", False, "insert into public.eventos(id,titulo,horario,icono,link,activa,orden) overriding system value values (9,'x','Lunes 10:00','x','https://x',true,9);", "VWR")
     check("eventos", "Viewer no edita (0 filas)", True, "with u as (update public.eventos set titulo='hack' where id=1 returning 1) select count(*) from u;", "VWR", must_contain="0")
     check("eventos", "Viewer no elimina (0 filas)", True, "with d as (delete from public.eventos where id=1 returning 1) select count(*) from d;", "VWR", must_contain="0")
-    check("eventos", "Manager crea", True, "insert into public.eventos(id,titulo,horario,icono,link,activa,orden) values (9,'x','Lunes 10:00','x','https://x',true,9);", "MGR_A")
+    check("eventos", "Manager crea", True, "insert into public.eventos(id,titulo,horario,icono,link,activa,orden) overriding system value values (9,'x','Lunes 10:00','x','https://x',true,9);", "MGR_A")
     check("eventos", "Manager elimina", True, "with d as (delete from public.eventos where id=1 returning 1) select count(*) from d;", "MGR_A", must_contain="1")
-    check("eventos", "Revocado no crea", False, "insert into public.eventos(id,titulo,horario,icono,link,activa,orden) values (9,'x','Lunes 10:00','x','https://x',true,9);", "REV")
-    check("eventos", "anon no crea", False, "insert into public.eventos(id,titulo,horario,icono,link,activa,orden) values (9,'x','Lunes 10:00','x','https://x',true,9);", None, "anon")
+    check("eventos", "Revocado no crea", False, "insert into public.eventos(id,titulo,horario,icono,link,activa,orden) overriding system value values (9,'x','Lunes 10:00','x','https://x',true,9);", "REV")
+    check("eventos", "anon no crea", False, "insert into public.eventos(id,titulo,horario,icono,link,activa,orden) overriding system value values (9,'x','Lunes 10:00','x','https://x',true,9);", None, "anon")
 
     # --- Galería --------------------------------------------------------------------
     gins = "insert into public.galeria(foto_url,categoria,texto,activa,orden) values ('https://x/2.webp','Europa','t',true,2);"
@@ -257,7 +276,9 @@ def main():
       select set_config('request.jwt.claims', '{sa_claims}', true);
       select public.admin_save_user_overrides('{U['MGR_A']}', '{{"dashboard.contacts":true}}'::jsonb);
       select set_config('request.jwt.claims', '{mgr_claims}', true);
-      select 'correos=' || count(email) from public.admin_dashboard_members();""", "MGR_A", must_contain="correos=1")
+      -- Ve TODOS los correos (no un número fijo: en una base con datos previos, p. ej. tras una actualización, hay más miembros).
+      select 'correos=' || case when count(email) = (select count(*) from public.unirse) and count(email) > 0 then 'todos' else count(email)::text end
+        from public.admin_dashboard_members();""", "MGR_A", must_contain="correos=todos")
     check("unificado", "Sin 'Seguimiento' no actualiza el seguimiento", False,
           "select public.set_member_followup('22222222-2222-2222-2222-222222222222','contactada','x','');", "MGR_A")
     check("unificado", "Con 'Seguimiento y estadísticas' sí actualiza y ve estadísticas", True, f"""
@@ -265,7 +286,7 @@ def main():
       select public.admin_save_user_overrides('{U['MGR_A']}', '{{"dashboard.followup":true}}'::jsonb);
       select set_config('request.jwt.claims', '{mgr_claims}', true);
       select public.set_member_followup('22222222-2222-2222-2222-222222222222','contactada','x','');
-      select 'stats=' || (public.estadisticas_panel()->>'miembros_total');""", "MGR_A", must_contain="stats=1")
+      select 'stats=' || case when (public.estadisticas_panel()->>'miembros_total')::int = (select count(*) from public.unirse) then 'cuadra' else 'no cuadra' end;""", "MGR_A", must_contain="stats=cuadra")
     check("unificado", "El Viewer no puede tener 'Ver contactos'", False,
           f"select public.admin_save_role_permissions('{R['Viewer']}', array['dashboard.view','dashboard.contacts']::text[]);", "SA")
     check("unificado", "Interruptor antiguo 'editor' sin rol ya no da acceso", True,
@@ -274,8 +295,13 @@ def main():
       select set_config('request.jwt.claims', '{sa_claims}', true);
       select public.admin_save_user_overrides('{U['EDT']}', '{{"devotionals.publish":true}}'::jsonb);
       select set_config('request.jwt.claims', '{{"role":"service_role"}}', true);
-      select string_agg(email, ',' order by email) from public.admin_users_with_permission('devotionals','publish');""",
-          None, "service_role", must_contain="edt@test.local,sa@test.local")
+      select string_agg(f.email, ',' order by f.email) filter (where f.email like '%@test.local' and not (coalesce(ur.is_super_admin, false) and f.email <> 'sa@test.local')) || '|' ||
+             coalesce(bool_and(coalesce(ur.is_super_admin, false)) filter (where f.email not like '%@test.local' or (coalesce(ur.is_super_admin, false) and f.email <> 'sa@test.local')), true)
+        from public.admin_users_with_permission('devotionals','publish') f left join public.user_roles ur on ur.email = f.email;""",
+          # RC7: también las superadministradoras sintéticas de otras suites en @test.local (sa2, sa3 de store_audit_rc7).
+          # Usuarios ajenos a la prueba (p. ej. superadministradores sintéticos de un E2E previo en la misma instancia) son
+          # destinatarios legítimos si son Super Admin: se exige exactamente edt+sa entre los de la prueba y Super Admin en el resto.
+          None, "service_role", must_contain="edt@test.local,sa@test.local|t")
 
     # --- Hardening ------------------------------------------------------------------------
     check("hardening", "No se asigna rol a cuenta no autorizada (sin invitación)", False,
@@ -289,7 +315,7 @@ def main():
       select set_config('request.jwt.claims', '{{"sub":"{U['SA']}","role":"authenticated"}}', true);
       select public.admin_save_user_overrides('{U['MGR_A']}', '{{"events.create":false}}'::jsonb);
       select set_config('request.jwt.claims', '{{"sub":"{U['MGR_A']}","role":"authenticated"}}', true);
-      insert into public.eventos(id,titulo,horario,icono,link,activa,orden) values (19,'x','Lunes 10:00','x','https://x',true,9);""", "MGR_A")
+      insert into public.eventos(id,titulo,horario,icono,link,activa,orden) overriding system value values (19,'x','Lunes 10:00','x','https://x',true,9);""", "MGR_A")
 
     # --- Funcional: reemplazar imagen con permiso de editar -------------------------------
     check("funcional", "Editor de eventos (sin crear) puede subir icono nuevo al editar", True,

@@ -8,9 +8,10 @@
   <link rel="icon" type="image/png" sizes="16x16" href="assets/images/favicon-16.png?v=3" />
   <link rel="apple-touch-icon" sizes="180x180" href="assets/images/apple-touch-icon.png?v=3" />
   <link rel="manifest" href="site.webmanifest?v=3" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="robots" content="noindex" />
   <title>Verificación · Mujeres con Propósito</title>
+  <meta name="description" content="Verificación segura necesaria para completar formularios de MCP930." />
   <!--
     Used only by the mobile app: it opens this page in a WebView so Cloudflare
     Turnstile runs on mcp930.org (the hostname submit-join accepts) and posts
@@ -32,7 +33,8 @@
     var FALLBACK_URL = "https://jkunywiyiyidhyodsbfh.supabase.co/functions/v1/form-fallback-token";
     var ANON_KEY = "sb_publishable_To7eDo0ZnOqm9AjlkJ7u6A_pNMFvRjX";
     var isLocalHost = ["localhost", "127.0.0.1", "::1"].includes(location.hostname);
-    var action = new URLSearchParams(location.search).get("action") === "contact" ? "contact" : "join";
+    var requested = new URLSearchParams(location.search).get("action");
+    var action = requested === "contact" ? "contact" : requested === "store-order" ? "store-order" : "join";
     var widgetId = null, failures = 0, done = false, watchdog = null;
 
     function send(message) {
@@ -67,7 +69,12 @@
 
     function mcpReady() {
       widgetId = window.turnstile.render("#widget", {
-        sitekey: "0x4AAAAAAEh_oJLzQvnRIJsH",
+        // Solo en origen local (Staging Docker), nunca el respaldo de producción:
+        //  - localhost: widget real «MCP930 Staging» (prueba HUMANA; servidor con la clave secreta real de Staging).
+        //  - 127.0.0.1 / ::1: clave OFICIAL de prueba de Cloudflare (pruebas automáticas, Maestro).
+        // En mcp930.org se usa siempre la clave de producción.
+        sitekey: !isLocalHost ? "0x4AAAAAAEh_oJLzQvnRIJsH"
+          : location.hostname === "localhost" ? "0x4AAAAAAGds1Wwbw9-jhIXH" : "1x00000000000000000000AA",
         action: action,
         retry: "auto",
         "refresh-expired": "auto",

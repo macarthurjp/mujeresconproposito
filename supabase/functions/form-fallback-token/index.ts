@@ -14,7 +14,7 @@ Deno.serve(async (req) => {
   try {
     if (!ALLOWED_ORIGINS.has(req.headers.get("origin") || "")) return jsonResponse({ ok: false, error: "Origen no permitido." }, 403);
     const body = await req.json().catch(() => ({}));
-    const action = body.action === "contact" ? "contact" : body.action === "join" ? "join" : null;
+    const action = body.action === "contact" ? "contact" : body.action === "join" ? "join" : body.action === "store-order" ? "store-order" : null;
     if (!action) return jsonResponse({ ok: false, error: "Acción inválida." }, 400);
     const code = String(body.code ?? "").slice(0, 40) || null;
     const ipHash = await hashIp(getClientIp(req));

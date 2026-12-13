@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="referrer" content="no-referrer" />
+  <title>Tu orden — Mujeres con Propósito</title>
+  <meta name="description" content="Consulta de forma segura el estado y los detalles de tu orden de la Tienda Solidaria." />
+  <link rel="icon" href="assets/images/favicon.ico?v=3" sizes="48x48" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Manrope:wght@400;500;600;700&display=swap" />
+  <link rel="stylesheet" href="assets/css/tienda.css?v=20261211-a11y-1" />
+</head>
+<body class="tienda">
+  <header class="t-header">
+    <a class="t-back" href="tienda.html"><img src="assets/images/logo.png" alt="" width="40" height="40" />
+      <span class="t-brand"><strong>Tienda Solidaria</strong><small>Mujeres con Propósito</small></span></a>
+  </header>
+  <main class="t-main" style="max-width:640px">
+    <div id="orderBox" class="t-done" aria-live="polite"><p>Cargando tu orden…</p></div>
+  </main>
+  <script src="assets/js/script-loader.js"></script>
+  <script src="assets/js/supabase.js"></script>
+  <script src="assets/js/tienda-core.js?v=20261211-busqueda-1"></script>
+  <script>
+    (function () {
+      const T = window.McpTienda, el = T.el, box = document.getElementById("orderBox");
+      const params = new URLSearchParams(location.search);
+      const numero = params.get("n") || "", token = params.get("t") || "";
+      // El token viaja solo en el enlace; se quita de la barra de direcciones para no dejarlo en el historial compartido.
+      try { history.replaceState(null, "", location.pathname); } catch (_) {}
+      const fail = (m) => box.replaceChildren(el("h3", { text: "No encontramos tu orden" }), el("p", { text: m }), el("a", { class: "t-btn secondary", href: "tienda.html", text: "Ir a la tienda" }));
+      (async function () {
+        if (!/^MCP-\d{4}-\d{6}$/.test(numero) || !/^[0-9a-f]{64}$/.test(token)) return fail("El enlace no es válido. Usa el enlace que recibiste por correo.");
+        try {
+          const [orden, config] = await Promise.all([T.rpc("tienda_orden_publica", { p_numero: numero, p_token: token }), T.rpc("tienda_publica_config", {})]);
+          if (!orden) return fail("El enlace no es válido o la orden no existe.");
+          const btn = el("button", { class: "t-btn", type: "button", text: "Descargar mi orden (PDF)" });
+          const err = el("p", { class: "t-error", hidden: true });
+          btn.addEventListener("click", async () => { btn.disabled = true; err.hidden = true; try { await T.downloadOrderPdf(orden, config); } catch (e) { err.textContent = e.message; err.hidden = false; } finally { btn.disabled = false; } });
+          box.replaceChildren(el("h3", { text: `Orden ${orden.numero}` }),
+            el("p", { text: `${T.formatDate(orden.fecha)} · Total ${T.money(orden.total, config)}` }),
+            orden.estado === "expirada"
+              ? el("p", { class: "t-error", role: "status", text: "La reserva de esta orden venció y los artículos fueron liberados. Si aún los quieres, haz una nueva orden en la tienda." })
+              : el("p", { text: "Nuestro equipo se pondrá en contacto contigo para coordinar el pago y la entrega." }),
+            (orden.operaciones || []).length > 1 ? el("div", { class: "t-ops", id: "operacionesOrden" }, [el("p", { class: "t-hint", text: `Tu orden incluye ${orden.operaciones.length} colaboradores. Cada uno coordina contigo su pago y su entrega:` }),
+              el("ul", {}, orden.operaciones.map((o) => el("li", {}, [el("strong", { text: o.vendedor || "Tienda Solidaria" }), ` · ${o.referencia} · ${T.money(o.total, config)}`,
+                o.instrucciones_pago ? el("br") : null, o.instrucciones_pago ? el("small", { text: `Cómo pagar: ${o.instrucciones_pago}` }) : null,
+                o.telefono ? el("br") : null, o.telefono ? el("small", { text: `Contacto: ${o.telefono}` }) : null])))]) : null,
+            orden.reserva_vence_at ? el("p", { class: "t-hint", id: "reservaVence", text: `Tus artículos están reservados hasta el ${T.formatDate(orden.reserva_vence_at)}.` }) : null, btn, err,
+            el("p", { class: "t-hint", text: "Este documento no es una factura fiscal ni un comprobante de pago." }));
+        } catch (e) { fail("No pudimos cargar tu orden. Inténtalo de nuevo en unos minutos."); }
+      })();
+    })();
+  </script>
+</body>
+</html>

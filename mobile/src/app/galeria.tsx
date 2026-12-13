@@ -1,16 +1,20 @@
 import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { AlbumCard } from '@/components/media';
 import { PhotoViewer } from '@/components/photo-viewer';
-import { ErrorNote, Eyebrow, Loading, Reveal, Screen, tapFeedback, Title, useAsync } from '@/components/ui';
+import { SegmentRail } from '@/components/tienda-ds';
+import { ErrorNote, Eyebrow, Loading, Reveal, Screen, Title, useAsync } from '@/components/ui';
 import { C, sans } from '@/constants/theme';
 import { api, type Foto } from '@/lib/api';
 import { albumsFor, GALLERY_REGIONS as REGIONS, type Album, type RegionKey } from '@/lib/gallery';
 
 export default function Galeria() {
   const { data, error, loading, reload } = useAsync(api.galeria);
-  const [region, setRegion] = useState<RegionKey>('usa');
+  // Sin elección explícita se abre la primera región que tiene galerías (nunca una pantalla vacía por defecto).
+  const [chosen, setChosen] = useState<RegionKey | null>(null);
+  const counts = useMemo(() => Object.fromEntries(REGIONS.map((r) => [r.key, albumsFor(data ?? [], r.key).reduce((n, a) => n + a.photos.length, 0)])) as Record<RegionKey, number>, [data]);
+  const region: RegionKey = chosen ?? REGIONS.find((r) => counts[r.key] > 0)?.key ?? REGIONS[0].key;
   const [open, setOpen] = useState<Album<Foto> | null>(null);
   const { width } = useWindowDimensions();
   const cardWidth = (width - 40 - 14) / 2;
@@ -20,24 +24,14 @@ export default function Galeria() {
 
   return (
     <>
-      <Screen onRefresh={reload} refreshing={loading && !!data}>
+      <Screen topInset={false} onRefresh={reload} refreshing={loading && !!data}>
         <View style={{ paddingHorizontal: 20 }}>
           <Eyebrow>Momentos de comunidad</Eyebrow>
           <Title>Galería</Title>
           <Text style={s.intro}>Elige un país y abre una galería para ver sus fotos.</Text>
 
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.tabs} style={{ marginHorizontal: -20 }}>
-            {REGIONS.map((r) => (
-              <Pressable
-                key={r.key}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: region === r.key }}
-                onPress={() => { tapFeedback(); setRegion(r.key); }}
-                style={[s.tab, region === r.key && s.tabActive]}>
-                <Text style={[s.tabText, region === r.key && { color: '#fff' }]}>{r.short}</Text>
-              </Pressable>
-            ))}
-          </ScrollView>
+          <SegmentRail style={{ marginHorizontal: -20, marginBottom: 14 }} value={region} onChange={(k) => k && setChosen(k as RegionKey)}
+            items={REGIONS.map((r) => ({ id: r.key, label: r.short, count: data ? counts[r.key] : undefined }))} />
 
           {!loading && !error ? (
             <Text style={s.summary}>
@@ -58,7 +52,7 @@ export default function Galeria() {
               /></Reveal>
             ))}
           </View>
-          {!loading && !albums.length && !error ? <Text style={s.empty}>Aún no hay galerías en esta región.</Text> : null}
+          {!loading && !albums.length && !error ? <Text style={s.empty}>Aún no hay fotos publicadas en esta región.</Text> : null}
         </View>
       </Screen>
 
@@ -69,10 +63,6 @@ export default function Galeria() {
 
 const s = StyleSheet.create({
   intro: { fontFamily: sans, color: C.muted, fontSize: 15, lineHeight: 21, marginTop: 8, marginBottom: 18 },
-  tabs: { flexDirection: 'row', gap: 8, paddingHorizontal: 20, paddingBottom: 14 },
-  tab: { minHeight: 34, paddingHorizontal: 14, borderRadius: 999, backgroundColor: C.fill, justifyContent: 'center' },
-  tabActive: { backgroundColor: C.wine },
-  tabText: { fontFamily: sans, color: C.wine, fontWeight: '600', fontSize: 13 },
   summary: { fontFamily: sans, color: C.muted, fontSize: 13, fontWeight: '600', marginBottom: 14 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, rowGap: 22 },
   empty: { fontFamily: sans, color: C.muted, marginTop: 20 },

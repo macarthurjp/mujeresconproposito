@@ -2,12 +2,13 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import * as Notifications from 'expo-notifications';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { C, sans } from '@/constants/theme';
 import { api, type Destacada } from '@/lib/api';
 import { isOnlinePlace, openInMaps } from '@/lib/places';
 
+import { SheetHeader } from '@/components/sheet-header';
 import { SheetModal } from './sheet-modal';
 import { tapFeedback } from './ui';
 
@@ -156,13 +157,7 @@ export function EventSignup({ destacada }: { destacada: Destacada }) {
       </View>
       <SheetModal visible={open} onRequestClose={() => setOpen(false)}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: C.bg }}>
-          <View style={s.bar}>
-            <Pressable hitSlop={10} onPress={() => setOpen(false)} style={{ width: 80 }}><Text style={s.cancel}>Cancelar</Text></Pressable>
-            <Text style={s.barTitle}>Inscripción</Text>
-            <Pressable hitSlop={10} disabled={signup.busy} onPress={() => void signup.submit().then((ok) => { if (ok) setOpen(false); })} style={{ width: 80, alignItems: 'flex-end' }}>
-              {signup.busy ? <ActivityIndicator color={C.wine} /> : <Text style={s.done}>Enviar</Text>}
-            </Pressable>
-          </View>
+          <SheetHeader eyebrow="Destacada" title="Inscripción" left={{ label: 'Cancelar', onPress: () => setOpen(false) }} right={{ label: signup.busy ? 'Enviando…' : 'Enviar', strong: true, disabled: signup.busy, onPress: () => void signup.submit().then((ok) => { if (ok) setOpen(false); }) }} />
           <ScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">
             <SignupFields destacada={destacada} form={signup.form} />
           </ScrollView>
@@ -193,15 +188,8 @@ function EventDetailsSheetInner({ destacada, onClose, onViewPoster }: { destacad
   return (
     <SheetModal visible onRequestClose={onClose}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: C.bg }}>
-        <View style={s.bar}>
-          <Pressable hitSlop={10} onPress={() => step === 'form' ? setStep('details') : onClose()} style={{ width: 80 }}><Text style={s.cancel}>{step === 'form' ? 'Atrás' : 'Cerrar'}</Text></Pressable>
-          <Text style={s.barTitle}>{step === 'form' ? 'Inscripción' : 'Detalles'}</Text>
-          {step === 'form' ? (
-            <Pressable hitSlop={10} disabled={signup.busy} onPress={() => void signup.submit().then((ok) => { if (ok) setStep('details'); })} style={{ width: 80, alignItems: 'flex-end' }}>
-              {signup.busy ? <ActivityIndicator color={C.wine} /> : <Text style={s.done}>Enviar</Text>}
-            </Pressable>
-          ) : <View style={{ width: 80 }} />}
-        </View>
+        <SheetHeader eyebrow="Destacada" title={step === 'form' ? 'Inscripción' : 'Detalles'} left={{ label: step === 'form' ? 'Atrás' : 'Cerrar', onPress: () => step === 'form' ? setStep('details') : onClose() }}
+          right={step === 'form' ? { label: signup.busy ? 'Enviando…' : 'Enviar', strong: true, disabled: signup.busy, onPress: () => void signup.submit().then((ok) => { if (ok) setStep('details'); }) } : null} />
         <ScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">
           {step === 'form' ? <SignupFields destacada={destacada} form={signup.form} /> : (
             <>

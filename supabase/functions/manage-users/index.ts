@@ -1,5 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 import { corsHeaders, jsonResponse, requiredEnv } from "../_shared/http.ts";
+import { sendEmail } from "../_shared/email.ts";
+import { invitacionColaboradorEmail } from "./invitacion.ts";
 
 // Module access now comes from roles (Roles y permisos). Only personal preferences remain here.
 const ASSIGNABLE_PERMISSIONS = new Set(["birthday_calendar"]);
@@ -39,17 +41,33 @@ Deno.serve(async (req) => {
     const requester = userData?.user;
     if (userError || !requester) return jsonResponse({ ok: false, error: "Sesión inválida." }, 401);
 
-    const { data: requesterRole } = await admin
-      .from("user_roles")
-      .select("is_super_admin,is_revoked")
-      .eq("user_id", requester.id)
-      .maybeSingle();
-    if (requesterRole?.is_super_admin !== true || requesterRole.is_revoked === true) {
-      return jsonResponse({ ok: false, error: "Solo el Super Admin puede gestionar usuarios." }, 403);
-    }
-
     const body = await req.json();
     const action = String(body.action || "list");
+
+    if (action === "invite_collaborator") {
+      // La invitación pertenece a la ficha de colaborador: respeta el permiso granular central
+      // store_vendors.manage. El resto de acciones de gestión de usuarios sigue siendo Super Admin.
+      const caller = createClient(supabaseUrl, requiredEnv("SUPABASE_ANON_KEY"), {
+        auth: { autoRefreshToken: false, persistSession: false },
+        global: { headers: { Authorization: `Bearer ${token}` } },
+      });
+      const { data: canManageVendors, error: permissionError } = await caller.rpc("has_admin_module_permission", {
+        p_module: "store_vendors",
+        p_action: "manage",
+      });
+      if (permissionError || canManageVendors !== true) {
+        return jsonResponse({ ok: false, error: "No tienes permiso para invitar colaboradores." }, 403);
+      }
+    } else {
+      const { data: requesterRole } = await admin
+        .from("user_roles")
+        .select("is_super_admin,is_revoked")
+        .eq("user_id", requester.id)
+        .maybeSingle();
+      if (requesterRole?.is_super_admin !== true || requesterRole.is_revoked === true) {
+        return jsonResponse({ ok: false, error: "Solo el Super Admin puede gestionar usuarios." }, 403);
+      }
+    }
 
     if (action === "list") {
       const { data: authData, error: listError } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
@@ -109,6 +127,76 @@ Deno.serve(async (req) => {
       });
       if (roleError) throw roleError;
       return jsonResponse({ ok: true, message: "Invitación enviada." });
+    }
+
+    // Tienda Solidaria (DR-UX08): «Invitar colaborador» desde su ficha. Usa este mismo servicio de invitaciones y cuentas
+    // (sin registro público ni autenticación paralela). La cuenta queda fijada por su identificador al invitar: si el correo
+    // ya tiene una cuenta, la vinculación exige confirmarlo expresamente y que la persona la acepte al iniciar sesión.
+    if (action === "invite_collaborator") {
+      const email = normalizeEmail(body.email);
+      const nombre = normalizeNombre(body.nombre);
+      const vendedorId = String(body.vendedorId || "");
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return jsonResponse({ ok: false, error: "Escribe un correo válido." }, 400);
+      if (!/^[0-9a-f-]{36}$/i.test(vendedorId)) return jsonResponse({ ok: false, error: "Colaborador no válido." }, 400);
+      const { data: vend } = await admin.from("tienda_vendedores").select("id,activo,user_id,nombre_comercial,contacto_email,contacto_telefono").eq("id", vendedorId).maybeSingle();
+      if (!vend) return jsonResponse({ ok: false, error: "El colaborador no existe." }, 404);
+      if (!vend.activo) return jsonResponse({ ok: false, error: "El colaborador está desactivado: actívalo antes de invitarlo." }, 400);
+      if (vend.user_id) return jsonResponse({ ok: false, error: "Este colaborador ya tiene una cuenta vinculada." }, 400);
+      const contactoEmail = normalizeEmail(vend.contacto_email);
+      const contactoTelefono = String(vend.contacto_telefono || "").trim();
+      if (!/^[^\s@"(),:;<>\[\]\\]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*\.[A-Za-z]{2,}$/.test(contactoEmail)) {
+        return jsonResponse({ ok: false, error: "Completa un correo de contacto comercial válido en la ficha antes de invitar." }, 400);
+      }
+      if (!/^\+[1-9][0-9]{7,14}$/.test(contactoTelefono)) {
+        return jsonResponse({ ok: false, error: "Completa un teléfono de contacto válido con prefijo internacional antes de invitar." }, 400);
+      }
+      const { data: existente } = await admin.from("user_roles").select("user_id,nombre,email").ilike("email", email).maybeSingle();
+      let userId: string;
+      let cuentaExistente = false;
+      if (existente?.user_id) {
+        if (body.confirmExisting !== true) {
+          return jsonResponse({ ok: false, needsConfirmation: true, cuenta: { nombre: existente.nombre, email: existente.email },
+            error: "Ese correo ya tiene una cuenta de MCP930. Confirma que quieres invitar a esa misma cuenta: deberá aceptarlo al iniciar sesión." }, 409);
+        }
+        userId = existente.user_id;
+        cuentaExistente = true;
+      } else {
+        const siteUrl = (Deno.env.get("SITE_URL") || "https://mcp930.org").replace(/\/$/, "");
+        // 2026-12-13: correo PROPIO de la tienda (Brevo) con el enlace seguro de invitación. Si el correo propio fallara, se
+        // elimina la cuenta recién creada y se recurre a la invitación estándar de Supabase: la invitación nunca se pierde.
+        const { data: link, error: linkError } = await admin.auth.admin.generateLink({ type: "invite", email, options: { redirectTo: `${siteUrl}/reset-password.html` } });
+        if (linkError) return jsonResponse({ ok: false, error: linkError.message }, 400);
+        userId = link.user?.id || "";
+        if (!userId) throw new Error("Supabase no devolvió el usuario invitado.");
+        try {
+          const correo = invitacionColaboradorEmail({ nombre: nombre || null, tienda: vend.nombre_comercial, enlace: link.properties?.action_link, site: siteUrl });
+          if (!link.properties?.action_link) throw new Error("Supabase no devolvió el enlace de invitación.");
+          const r = await sendEmail({ to: email, subject: correo.subject, html: correo.html });
+          if ((r as { skipped?: boolean })?.skipped) throw new Error("Destinatario fuera de EMAIL_ALLOWLIST");
+        } catch (e) {
+          console.error("Invitación propia no enviada; se usa la estándar de Supabase", e instanceof Error ? e.message : e);
+          await admin.auth.admin.deleteUser(userId);
+          const { data, error } = await admin.auth.admin.inviteUserByEmail(email, { redirectTo: `${siteUrl}/reset-password.html` });
+          if (error) return jsonResponse({ ok: false, error: error.message }, 400);
+          userId = data.user?.id || "";
+          if (!userId) throw new Error("Supabase no devolvió el usuario invitado.");
+        }
+        const { error: roleError } = await admin.from("user_roles").upsert({ user_id: userId, email, nombre: nombre || vend.nombre_comercial, is_super_admin: false,
+          permissions: ["read_only"], updated_at: new Date().toISOString() });
+        if (roleError) throw roleError;
+      }
+      const { data: invitacion, error: invError } = await admin.rpc("tienda_colab_invitacion_crear", {
+        p_vendedor: vendedorId, p_user: userId, p_email: email, p_por: requester.id, p_cuenta_existente: cuentaExistente });
+      if (invError) return jsonResponse({ ok: false, error: invError.message }, 400);
+      if (cuentaExistente) {
+        // Aviso propio a la cuenta existente (no bloquea: la invitación ya está creada y se ve al iniciar sesión).
+        try {
+          const correo = invitacionColaboradorEmail({ nombre: existente?.nombre || null, tienda: vend.nombre_comercial, site: (Deno.env.get("SITE_URL") || "https://mcp930.org") });
+          await sendEmail({ to: email, subject: correo.subject, html: correo.html });
+        } catch (e) { console.error("Aviso de invitación a cuenta existente no enviado", e instanceof Error ? e.message : e); }
+      }
+      return jsonResponse({ ok: true, invitacion, cuentaExistente,
+        message: cuentaExistente ? "Invitación creada: la persona la verá al iniciar sesión en Mi Tienda Solidaria." : "Invitación enviada por correo." });
     }
 
     if (action === "change_my_email") {

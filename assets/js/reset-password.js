@@ -36,26 +36,29 @@ function getLinkErrorDescription() {
 const HOME_URL = "index.html";
 const REDIRECT_SECONDS = 4;
 
-/** Replaces the form with a success state and takes the user to the home page. */
-function showResetSuccess() {
+/** Replaces the form with a success state and takes the user to the home page (or to Mi Tienda Solidaria for collaborators). */
+function showResetSuccess(colaborador = false) {
+  const destino = colaborador ? "mi-tienda.html" : HOME_URL;
   const card = document.querySelector(".private-access-card");
-  if (!card) { window.location.replace(HOME_URL); return; }
+  if (!card) { window.location.replace(destino); return; }
   card.classList.add("reset-done");
   card.innerHTML = `
     <img class="private-access-brand" src="assets/images/logo.webp?v=2" alt="Mujeres con Propósito" />
     <div class="reset-check" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
     <span class="private-access-eyebrow">Listo</span>
     <h3>Contraseña creada</h3>
-    <p role="status">Ya puedes iniciar sesión con tu nueva contraseña. Te llevamos a la página principal en <strong id="resetCountdown">${REDIRECT_SECONDS}</strong> s.</p>
-    <a class="btn reset-home-btn" href="${HOME_URL}">Ir a la página principal</a>
-    <a class="reset-panel-link" href="admin.html">Entrar al panel</a>
+    <p role="status">Ya puedes iniciar sesión con tu nueva contraseña. Te llevamos ${colaborador ? "a Mi Tienda Solidaria" : "a la página principal"} en <strong id="resetCountdown">${REDIRECT_SECONDS}</strong> s.</p>
+    ${colaborador
+      ? `<a class="btn reset-home-btn" href="mi-tienda.html">Entrar en Mi Tienda</a>`
+      : `<a class="btn reset-home-btn" href="${HOME_URL}">Ir a la página principal</a>
+    <a class="reset-panel-link" href="admin.html">Entrar al panel</a>`}
     <div class="reset-bar"><span></span></div>`;
   let left = REDIRECT_SECONDS;
   const counter = document.getElementById("resetCountdown");
   const tick = setInterval(() => {
     left -= 1;
     if (counter) counter.textContent = String(Math.max(left, 0));
-    if (left <= 0) { clearInterval(tick); window.location.replace(HOME_URL); }
+    if (left <= 0) { clearInterval(tick); window.location.replace(destino); }
   }, 1000);
 }
 
@@ -111,8 +114,18 @@ savePasswordBtn?.addEventListener("click", async function () {
 
     newPasswordInput.value = "";
     confirmPasswordInput.value = "";
+    // Tienda Solidaria: si la cuenta tiene una invitación de colaborador pendiente (o ya es colaborador), va a Mi Tienda.
+    let colaborador = false;
+    try {
+      const inv = await resetClient.rpc("tienda_colab_mi_invitacion");
+      colaborador = Boolean(!inv.error && inv.data);
+      if (!colaborador) {
+        const p = await resetClient.rpc("has_admin_module_permission", { p_module: "store_portal", p_action: "access" });
+        colaborador = !p.error && p.data === true;
+      }
+    } catch (_) { colaborador = false; }
     await resetClient.auth.signOut({ scope: "local" }).catch(() => {});
-    showResetSuccess();
+    showResetSuccess(colaborador);
     return;
   } catch (error) {
     console.error(error);

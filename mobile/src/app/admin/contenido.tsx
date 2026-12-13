@@ -14,6 +14,7 @@ import { AdminGestureRow } from '@/components/admin-gesture-row';
 import { canAdmin, uploadImage } from '@/lib/admin';
 import { supabase } from '@/lib/supabase';
 import { useAdmin } from '@/lib/use-admin';
+import { SheetHeader } from '@/components/sheet-header';
 import { SheetModal } from '@/components/sheet-modal';
 import { usePullToRefresh } from '@/components/pull-refresh';
 
@@ -290,7 +291,7 @@ export default function AdminContenido() {
                       <Ionicons name={item.activa ? 'eye' : 'eye-off'} size={13} color={item.activa ? C.wine : '#fff'} />
                     </Pressable>
                   </View>
-                  <View style={{ flex: 1 }}><Text numberOfLines={2} style={s.itemTitle}>{item.titulo || item.nombre}</Text><Text numberOfLines={1} style={s.itemMeta}>{item.activa ? 'Visible' : 'Oculto'}{item.inscripcion_abierta ? ' · Inscripciones abiertas' : ''}</Text>{item.modificado_at || item.creado_at ? <Text numberOfLines={1} style={s.itemAudit}>{item.modificado_at ? 'Modificado' : 'Agregado'} {fmtDateTime(item.modificado_at || item.creado_at)}{(item.modificado_por_nombre || item.creado_por_nombre) ? ` · ${item.modificado_por_nombre || item.creado_por_nombre}` : ''}</Text> : null}</View>
+                  <View style={{ flex: 1 }}><Text style={s.itemTitle}>{item.titulo || item.nombre}</Text><Text numberOfLines={1} style={s.itemMeta}>{item.activa ? 'Visible' : 'Oculto'}{item.inscripcion_abierta ? ' · Inscripciones abiertas' : ''}</Text>{item.modificado_at || item.creado_at ? <Text numberOfLines={1} style={s.itemAudit}>{item.modificado_at ? 'Modificado' : 'Agregado'} {fmtDateTime(item.modificado_at || item.creado_at)}{(item.modificado_por_nombre || item.creado_por_nombre) ? ` · ${item.modificado_por_nombre || item.creado_por_nombre}` : ''}</Text> : null}</View>
                   <Ionicons name="chevron-forward" size={18} color="#ab9693" />
                 </Pressable>
               </View>
@@ -302,7 +303,7 @@ export default function AdminContenido() {
       </ScrollView>
       <SheetModal visible={modalVisible} onRequestClose={() => { setEditing(null); setModalVisible(false); }}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: C.bg }}>
-          <View style={s.modalBar}><Pressable onPress={() => { setEditing(null); setModalVisible(false); }}><Text style={s.modalAction}>Cancelar</Text></Pressable><Text style={s.modalTitle}>{editing ? 'Editar' : 'Nueva'} {kind === 'destacadas' ? 'destacada' : 'video'}</Text><Pressable disabled={busy} onPress={() => void save()}><Text style={[s.modalAction, { fontWeight: '700' }]}>{busy ? '…' : 'Guardar'}</Text></Pressable></View>
+          <SheetHeader eyebrow={kind === 'destacadas' ? 'Destacadas' : 'Videos'} title={`${editing ? 'Editar' : 'Nueva'} ${kind === 'destacadas' ? 'destacada' : 'video'}`} left={{ label: 'Cancelar', onPress: () => { setEditing(null); setModalVisible(false); } }} right={{ label: busy ? '…' : 'Guardar', strong: true, disabled: busy, onPress: () => void save() }} />
           <ScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">
             {kind === 'destacadas' ? <>
               {picked || imageUrl ? (

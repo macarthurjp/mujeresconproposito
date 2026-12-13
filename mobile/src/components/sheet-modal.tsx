@@ -9,12 +9,18 @@ import { C } from '@/constants/theme';
  * and draws the modal edge to edge, so the content is kept clear of the
  * status bar and the gesture bar.
  */
-export function SheetModal({ children, ...props }: Omit<ComponentProps<typeof Modal>, 'presentationStyle'>) {
+export function SheetModal({ children, topColor, ...props }: Omit<ComponentProps<typeof Modal>, 'presentationStyle'> & {
+  /** Android: color of the strip behind the status bar, to continue a colored header (default: brand red, continuing SheetHeader). */
+  topColor?: string;
+}) {
   const insets = useSafeAreaInsets();
   return (
     <Modal animationType="slide" {...props} presentationStyle="pageSheet">
       {Platform.OS === 'android'
-        ? <View style={{ flex: 1, backgroundColor: C.bg, paddingTop: insets.top, paddingBottom: insets.bottom }}>{children}</View>
+        ? <View style={{ flex: 1, backgroundColor: C.bg, paddingBottom: insets.bottom }}>
+            <View style={{ height: insets.top, backgroundColor: topColor ?? C.wine }} />
+            {children}
+          </View>
         : children}
     </Modal>
   );

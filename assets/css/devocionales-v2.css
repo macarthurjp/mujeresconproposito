@@ -248,4 +248,4 @@ body.dv {
   .dv-closing-prayer-text, .dv-closing-prayer-text p { font-size: 17px; }
 }
 /* Developer credit, same as the app ("Más" tab) */
-.dv-footer .site-credit { display: block; margin-top: 7px; font-size: 11px; letter-spacing: .03em; opacity: .72; }
+.dv-footer .site-credit { display: block; margin-top: 7px; font-size: 11px; letter-spacing: .03em; opacity: 1; color: #594644; }

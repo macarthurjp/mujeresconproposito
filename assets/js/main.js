@@ -1907,7 +1907,6 @@ function createGalleryBlock(title, items) {
   stack.className = "gallery-stack-card";
   stack.setAttribute("role", "button");
   stack.setAttribute("tabindex", "0");
-  stack.setAttribute("aria-label", `Abrir galería de ${title}`);
 
   const sortedItems = [...items].sort((a, b) => Number(isGalleryPortada(b)) - Number(isGalleryPortada(a)));
   const imageList = sortedItems.map(item => getGalleryPhotoUrl(item)).filter(Boolean);
@@ -1921,7 +1920,7 @@ function createGalleryBlock(title, items) {
   previewImages.forEach((src, index) => {
     const img = document.createElement("img");
     img.src = src;
-    img.alt = title;
+    img.alt = "";
     img.loading = "lazy";
     img.className = `gallery-stack-photo stack-${Math.min(index + 1, 3)}`;
     stack.appendChild(img);
@@ -4680,6 +4679,16 @@ function renderContactCalendar(apiData = {}) {
       document.getElementById(`admin-${target}`)?.classList.add("active");
     });
   });
+
+  // Accesos contextuales desde Mi Tienda Solidaria: los destinos siguen usando
+  // los paneles centrales de usuarios y roles, sin montar una segunda interfaz.
+  const abrirPanelPorHash = () => {
+    const destino = decodeURIComponent((location.hash || "").slice(1));
+    if (!["roles", "permisos"].includes(destino)) return;
+    document.querySelector(`.admin-tab[data-admin-tab="${destino}"]`)?.click();
+  };
+  window.addEventListener("hashchange", abrirPanelPorHash);
+  if (location.hash) setTimeout(abrirPanelPorHash, 0);
 
   document.querySelectorAll(".admin-stat-link").forEach((link) => {
     link.addEventListener("click", () => {

@@ -15,10 +15,11 @@ const PAGE = 8;
 /** Branded cover: the brand flower on blush, shown when there is no photo or it fails to load. */
 function Cover({ uri, style }: { uri?: string | null; style: object }) {
   const [failed, setFailed] = useState(false);
-  const showPhoto = !!uri && /^https:\/\//i.test(uri) && !failed;
+  // https en producción; en desarrollo también el Supabase local (http://127.0.0.1 / localhost).
+  const showPhoto = !!uri && (/^https:\/\//i.test(uri) || (__DEV__ && /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//i.test(uri))) && !failed;
   return (
     <View style={[s.cover, style]}>
-      <LinearGradient colors={['#fffaf8', '#fbe9e4', '#f2d3cb']} start={{ x: 0.2, y: 0 }} end={{ x: 0.8, y: 1 }} style={StyleSheet.absoluteFill} />
+      <LinearGradient colors={['#fbf9f7', '#f3eee9', '#e9e1da']} start={{ x: 0.2, y: 0 }} end={{ x: 0.8, y: 1 }} style={StyleSheet.absoluteFill} />
       <View style={s.coverFallback}>
         <Image source={require('@/assets/images/flower.png')} style={s.coverFlower} contentFit="contain" />
         <Text style={s.coverLabel}>Devocional</Text>
@@ -38,8 +39,11 @@ function Byline({ d }: { d: Devocional }) {
   return (
     <View style={s.byline}>
       <View style={s.avatar}><Text style={s.avatarText}>{initials(author)}</Text></View>
-      <Text style={s.bylineName} numberOfLines={1}>{author}</Text>
-      <Text style={s.bylineMeta}>· {minutes(d)} min</Text>
+      {/* Nombre y tiempo en columna: en pantallas pequeñas el nombre puede ocupar dos líneas sin empujar el tiempo fuera. */}
+      <View style={{ flexShrink: 1 }}>
+        <Text style={s.bylineName}>{author}</Text>
+        <Text style={s.bylineMeta}>{minutes(d)} min de lectura</Text>
+      </View>
     </View>
   );
 }
@@ -112,8 +116,8 @@ export default function Devocionales() {
                   <View style={s.featuredBody}>
                     <View style={s.badge}><Ionicons name="star" size={10} color={C.wine} /><Text style={s.badgeText}>LECTURA DESTACADA</Text></View>
                     <Text style={s.date}>{formatDate(featured.fecha_publicacion)}</Text>
-                    <Text style={s.featuredTitle} numberOfLines={3}>{featured.titulo ?? 'Reflexión para hoy'}</Text>
-                    {featured.resumen ? <Text style={s.featuredSummary} numberOfLines={3}>{featured.resumen}</Text> : null}
+                    <Text style={s.featuredTitle}>{featured.titulo ?? 'Reflexión para hoy'}</Text>
+                    {featured.resumen ? <Text style={s.featuredSummary}>{featured.resumen}</Text> : null}
                     <View style={s.featuredFoot}>
                       <Byline d={featured} />
                       <View style={s.cta}><Text style={s.ctaText}>Leer</Text><Ionicons name="arrow-forward" size={15} color="#fff" /></View>
@@ -139,7 +143,7 @@ export default function Devocionales() {
                         <Cover uri={d.imagen_url} style={s.rowCover} />
                         <View style={s.rowBody}>
                           <Text style={s.date}>{formatDate(d.fecha_publicacion)}</Text>
-                          <Text style={s.rowTitle} numberOfLines={2}>{d.titulo ?? 'Reflexión'}</Text>
+                          <Text style={s.rowTitle}>{d.titulo ?? 'Reflexión'}</Text>
                           <Byline d={d} />
                         </View>
                       </View>
@@ -199,8 +203,8 @@ const s = StyleSheet.create({
   byline: { flexDirection: 'row', alignItems: 'center', gap: 7, flexShrink: 1 },
   avatar: { width: 24, height: 24, borderRadius: 12, backgroundColor: C.wine, alignItems: 'center', justifyContent: 'center' },
   avatarText: { color: '#fff', fontFamily: sans, fontSize: 9, fontWeight: '700' },
-  bylineName: { fontFamily: sans, fontSize: 13, fontWeight: '600', color: C.ink, flexShrink: 1 },
-  bylineMeta: { fontFamily: sans, fontSize: 13, color: C.muted },
+  bylineName: { fontFamily: sans, fontSize: 13, lineHeight: 17, fontWeight: '600', color: C.ink },
+  bylineMeta: { fontFamily: sans, fontSize: 12, color: C.muted, marginTop: 1 },
   archive: { marginTop: 32 },
   archiveHeader: { marginBottom: 12 },
   archiveTitle: { fontFamily: serif, fontSize: 26, lineHeight: 31, color: C.ink, marginTop: 4 },

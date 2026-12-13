@@ -29,6 +29,9 @@ export function DateField({
   minimumDate = new Date(1920, 0, 1),
   maximumDate = new Date(),
   defaultDate = new Date(1985, 0, 1),
+  calendar = false,
+  compact = false,
+  onClear,
 }: {
   value: string;
   onChange: (iso: string) => void;
@@ -37,12 +40,18 @@ export function DateField({
   minimumDate?: Date;
   maximumDate?: Date;
   defaultDate?: Date;
+  /** iOS: month grid instead of wheels (Android/web already show a calendar). */
+  calendar?: boolean;
+  /** Short label ("11 dic 2026") for half-width fields. */
+  compact?: boolean;
+  /** Shows a clear button when there is a value (optional filters). */
+  onClear?: () => void;
 }) {
   const insets = useSafeAreaInsets();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<Date>(value ? fromISO(value) : defaultDate);
   const label = value
-    ? new Intl.DateTimeFormat('es', { day: 'numeric', month: 'long', year: 'numeric' }).format(fromISO(value))
+    ? new Intl.DateTimeFormat('es', { day: 'numeric', month: compact ? 'short' : 'long', year: 'numeric' }).format(fromISO(value)).replace(/\./g, '')
     : '';
 
   if (Platform.OS === 'web') {
@@ -78,8 +87,10 @@ export function DateField({
     <>
       <Pressable accessibilityRole="button" accessibilityLabel={`${title}: ${label || placeholder}`} onPress={openPicker} style={d.field}>
         <Ionicons name="calendar-outline" size={18} color={C.wine} />
-        <Text style={[d.value, !label && { color: '#a58e88' }]}>{label || placeholder}</Text>
-        <Ionicons name="chevron-expand" size={16} color={C.wine} />
+        <Text style={[d.value, !label && { color: '#a58e88' }]} numberOfLines={1}>{label || placeholder}</Text>
+        {onClear && value
+          ? <Pressable accessibilityRole="button" accessibilityLabel={`Borrar ${title.toLowerCase()}`} hitSlop={10} onPress={() => { tapFeedback(); onClear(); }}><Ionicons name="close-circle" size={18} color={C.muted} /></Pressable>
+          : <Ionicons name={calendar ? 'chevron-down' : 'chevron-expand'} size={16} color={C.wine} />}
       </Pressable>
 
       <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
@@ -95,12 +106,13 @@ export function DateField({
             <DateTimePicker
               value={draft}
               mode="date"
-              display="spinner"
+              display={calendar ? 'inline' : 'spinner'}
               locale="es-ES"
               minimumDate={minimumDate}
               maximumDate={maximumDate}
               themeVariant="light"
               textColor={C.ink}
+              accentColor={C.wine}
               onChange={(_, date) => { if (date) setDraft(date); }}
               style={{ alignSelf: 'stretch' }}
             />

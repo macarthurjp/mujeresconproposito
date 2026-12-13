@@ -19,11 +19,24 @@
     "production": {
       "autoIncrement": true,
       "channel": "production"
+    },
+    "testflight": {
+      "distribution": "store",
+      "channel": "testflight",
+      "autoIncrement": true,
+      "env": {
+        "EXPO_PUBLIC_APP_ENV": "testflight"
+      }
     }
   },
   "submit": {
     "production": {
       "ios": {}
+    },
+    "testflight": {
+      "ios": {
+        "ascAppId": "6835226346"
+      }
     }
   }
 }

@@ -1,16 +1,13 @@
-// In development, require the isolated local stack. Production builds may use
-// the hosted project unless explicit Expo public configuration is provided.
-const PRODUCTION_SUPABASE_URL = 'https://jkunywiyiyidhyodsbfh.supabase.co';
-const PRODUCTION_SUPABASE_KEY = 'sb_publishable_To7eDo0ZnOqm9AjlkJ7u6A_pNMFvRjX';
-const configuredUrl = process.env.EXPO_PUBLIC_SUPABASE_URL?.trim();
-const configuredKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY?.trim();
+import { esCompilacionPruebas, resolverBackend } from './entorno';
+
+// Development: only the isolated local stack. TestFlight test build: only the HTTPS demo backend (never production).
+// App Store build: explicit configuration or the hosted project. See src/lib/entorno.ts.
+const { url: SUPABASE_URL, key: SUPABASE_KEY } = resolverBackend();
 const isDevelopment = __DEV__;
-const SUPABASE_URL = isDevelopment ? (configuredUrl || '') : (configuredUrl || PRODUCTION_SUPABASE_URL);
-const SUPABASE_KEY = isDevelopment ? (configuredKey || '') : (configuredKey || PRODUCTION_SUPABASE_KEY);
 if (isDevelopment && SUPABASE_URL && !/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(SUPABASE_URL)) {
   throw new Error('En desarrollo, la app solo puede usar Supabase local (localhost o 127.0.0.1).');
 }
-const localUnconfigured = isDevelopment && (!SUPABASE_URL || !SUPABASE_KEY);
+const localUnconfigured = (isDevelopment || esCompilacionPruebas) && (!SUPABASE_URL || !SUPABASE_KEY);
 
 const headers = {
   apikey: SUPABASE_KEY,
@@ -19,7 +16,7 @@ const headers = {
 };
 
 function assertConfigured() {
-  if (localUnconfigured) throw new Error('Supabase local no está configurado. Define EXPO_PUBLIC_SUPABASE_URL y EXPO_PUBLIC_SUPABASE_ANON_KEY antes de iniciar la app.');
+  if (localUnconfigured) throw new Error(esCompilacionPruebas ? 'Compilación de pruebas sin servidor de demostración: no se puede conectar.' : 'Supabase local no está configurado. Define EXPO_PUBLIC_SUPABASE_URL y EXPO_PUBLIC_SUPABASE_ANON_KEY antes de iniciar la app.');
 }
 
 async function rest<T>(path: string): Promise<T> {
@@ -73,6 +70,33 @@ async function submitContact(payload: { nombre: string; email: string; mensaje: 
   const result = await response.json().catch(() => ({})) as { error?: string; notificationSent?: boolean };
   if (!response.ok) throw new Error(result.error || `Error ${response.status} al enviar el mensaje`);
   return result;
+}
+
+export type TiendaConfigPublica = { activa: boolean; visible?: boolean; moneda: string; simbolo: string; contacto_email?: string | null; contacto_telefono?: string | null; mensaje_confirmacion: string; reserva_horas?: number; categorias: { id: string; nombre: string }[] };
+export type TiendaVariante = { id: string; talla: string; color: string; disponible: number };
+export type TiendaVendedorPublico = { id: string; codigo: string; nombre: string };
+export type TiendaArticulo = { id: string; nombre: string; descripcion: string; categoria_id: string | null; precio: number; descuento_pct: number; descuento_hasta?: string | null; descuento_origen?: 'articulo' | 'categoria' | 'colaborador' | null; itbis_pct: number; agotado: boolean; usa_variantes: boolean; imagenes: { url: string; principal: boolean }[]; variantes: TiendaVariante[]; vendedor?: TiendaVendedorPublico | null };
+/** RC6 (DR-47): una operación por colaborador; lo que ve el comprador (nunca el aporte). */
+export type TiendaOperacionPublica = { referencia: string; vendedor: string | null; telefono?: string | null; instrucciones_pago?: string | null; estado?: string; estado_pago?: string; subtotal?: number; descuento?: number; itbis?: number; total: number };
+export type TiendaOrdenPublica = {
+  numero: string; fecha: string; estado: string; estado_pago: string; moneda: string; reserva_vence_at?: string | null;
+  comprador: { nombre: string; apellido: string; email: string | null; telefono: string; whatsapp: boolean }; observaciones: string | null;
+  subtotal: number; descuento_total: number; itbis_total: number; total: number;
+  lineas: { nombre: string; sku?: string; talla: string; color: string; cantidad: number; precio_unitario: number; descuento: number; itbis: number; total: number; operacion?: string; vendedor?: string | null }[];
+  operaciones?: TiendaOperacionPublica[];
+};
+export type StoreOrderPayload = {
+  turnstileToken: string; idempotencyKey: string;
+  comprador: { nombre: string; apellido: string; email: string; telefono: string; whatsapp: boolean; observaciones: string; privacidad: boolean };
+  items: { variante_id: string; cantidad: number }[];
+};
+
+async function submitStoreOrder(payload: StoreOrderPayload) {
+  assertConfigured();
+  const response = await fetch(`${SUPABASE_URL}/functions/v1/submit-store-order`, { method: 'POST', headers, body: JSON.stringify(payload) });
+  const result = await response.json().catch(() => ({})) as { ok?: boolean; error?: string; orden?: { numero: string; token: string; total: number; moneda: string }; operaciones?: TiendaOperacionPublica[] };
+  if (!response.ok || result.ok === false || !result.orden) throw new Error(result.error || 'No pudimos registrar tu orden. Inténtalo de nuevo.');
+  return { ...result.orden, operaciones: Array.isArray(result.operaciones) ? result.operaciones : [] };
 }
 
 export type Birthday = { nombreCompleto: string; fecha?: string; dias?: number };
@@ -166,6 +190,10 @@ export const api = {
     );
     return rows[0] ?? null;
   },
+  tiendaConfig: () => rpcJson<TiendaConfigPublica | null>('tienda_publica_config', {}),
+  tiendaCatalogo: (busqueda: string | null = null, categoria: string | null = null) => rpcJson<TiendaArticulo[]>('tienda_catalogo', { p_busqueda: busqueda, p_categoria: categoria }),
+  tiendaOrden: (numero: string, token: string) => rpcJson<TiendaOrdenPublica | null>('tienda_orden_publica', { p_numero: numero, p_token: token }),
+  submitStoreOrder,
   cuentasAporte: () => rest<CuentaAporte[]>('cuentas_aporte?select=id,metodo,titular,detalle,nota,link,qr_url&order=orden.asc'),
   registerPushToken: (token: string, plataforma: 'ios' | 'android', zona: string) =>
     rpc('register_push_token', { p_token: token, p_plataforma: plataforma, p_zona_horaria: zona }),

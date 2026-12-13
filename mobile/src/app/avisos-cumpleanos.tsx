@@ -78,7 +78,7 @@ export default function BirthdayReminders() {
   };
 
   return (
-    <Screen>
+    <Screen topInset={false}>
       <Stack.Screen options={{ title: 'Avisos de cumpleaños' }} />
       <View style={s.page}>
         <View style={s.heroIcon}><Ionicons name="gift-outline" size={27} color={C.wine} /></View>

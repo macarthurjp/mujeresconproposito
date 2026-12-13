@@ -35,7 +35,8 @@ export function meetingPlatform(link: string | null): Platform | null {
 }
 
 function time(date: Date) {
-  return new Intl.DateTimeFormat('es', { hour: '2-digit', minute: '2-digit', hour12: false }).format(date);
+  // Siempre «HH:MM» en 24 h (Intl con 'es' devuelve «0:30» en Hermes/iOS para la medianoche).
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
 }
 
 function relative(date: Date, now: Date) {
@@ -72,7 +73,7 @@ export function MeetingCard({ evento, next, live, now }: { evento: Evento; next:
           <EventArtwork icon={evento.icono} size={50} tint={C.wine} emojiSize={32} />
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={m.title} numberOfLines={2}>{evento.titulo.trim()}</Text>
+          <Text style={m.title}>{evento.titulo.trim()}</Text>
           <Text style={m.recurrence}>{recurrence}</Text>
         </View>
         {next ? (
@@ -190,7 +191,7 @@ export function MeetingHero({ evento, next, live, now }: { evento: Evento; next:
           <EventArtwork icon={evento.icono} size={46} tint="#fff" emojiSize={28} />
         </View>
       </View>
-      <Text style={h.title} numberOfLines={2}>{evento.titulo.trim()}</Text>
+      <Text style={h.title}>{evento.titulo.trim()}</Text>
       <View style={h.whenRow}>
         <Text style={h.time}>{time(next)}</Text>
         <View>
@@ -235,8 +236,8 @@ export function AgendaRow({ evento, start, live, now }: { evento: Evento; start:
         <EventArtwork icon={evento.icono} size={38} tint={C.wine} emojiSize={24} />
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Text style={a.title} numberOfLines={2}>{evento.titulo.trim()}</Text>
-        <Text style={a.recurrence} numberOfLines={1}>{recurrence}</Text>
+        <Text style={a.title}>{evento.titulo.trim()}</Text>
+        <Text style={a.recurrence}>{recurrence}</Text>
       </View>
       {link && platform && !past ? (
         <Pressable

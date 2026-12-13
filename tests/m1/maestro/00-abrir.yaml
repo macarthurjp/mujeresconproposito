@@ -1,0 +1,10 @@
+# M1 · Abre el proyecto (Metro local en 127.0.0.1:8081) en Expo Go y espera la pantalla de inicio. Solo simulador local.
+appId: host.exp.Exponent
+---
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible: ".*(Bienvenida|Inicio|Reuniones|Devocional).*"
+    timeout: 120000
+- takeScreenshot: m1-ios-01-inicio

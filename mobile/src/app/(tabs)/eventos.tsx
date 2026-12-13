@@ -126,7 +126,7 @@ export default function Eventos() {
                     <View style={s.bdayTime}><Text style={{ fontSize: 20 }}>🎂</Text><Text style={s.bdaySub} numberOfLines={1}>Todo el día</Text></View>
                     <View style={s.bdayRule} />
                     <View style={{ flex: 1 }}>
-                      <Text style={s.bdayTitle} numberOfLines={1}>Cumpleaños de {p.nombreCompleto}</Text>
+                      <Text style={s.bdayTitle}>Cumpleaños de {p.nombreCompleto}</Text>
                       <Text style={s.bdaySub}>{p.dias === 0 ? '¡Hoy! No olvides felicitarla' : 'No olvides felicitarla'}</Text>
                     </View>
                   </View>

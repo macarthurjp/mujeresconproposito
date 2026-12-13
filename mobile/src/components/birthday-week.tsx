@@ -66,7 +66,7 @@ export function BirthdayWeek({ people }: { people: Birthday[] }) {
             <View key={`${key}-${index}`} style={[s.row, index > 0 && s.divider]}>
               <View style={s.badge}><Text style={s.badgeText}>{md ? dateLabel(md) : 'PRONTO'}</Text></View>
               <View style={{ flex: 1 }}>
-                <Text style={s.name} numberOfLines={1}>{person.nombreCompleto}</Text>
+                <Text style={s.name}>{person.nombreCompleto}</Text>
                 <Text style={s.when}>{person.dias === 1 ? 'Mañana' : `En ${person.dias} días`}</Text>
               </View>
               {remindersSupported && md ? (

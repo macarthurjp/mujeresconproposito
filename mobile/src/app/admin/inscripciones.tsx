@@ -188,7 +188,7 @@ export default function AdminInscripciones() {
               <View style={s.eventCopy}>
                 <View style={[s.status, item.inscripcion_abierta && s.statusOpen]}><View style={[s.statusDot, item.inscripcion_abierta && s.statusDotOpen]} /><Text style={[s.statusText, item.inscripcion_abierta && s.statusTextOpen]}>{item.inscripcion_abierta ? 'Inscripción abierta' : 'Sin inscripción'}</Text></View>
                 <Text style={s.eventTitle}>{item.nombre || item.titulo || 'Evento sin título'}</Text>
-                <Text style={s.eventSubtitle} numberOfLines={2}>{item.titulo || 'Actividad de la comunidad'}</Text>
+                <Text style={s.eventSubtitle}>{item.titulo || 'Actividad de la comunidad'}</Text>
                 <Text style={s.meta}>{dateLabel(item.fecha_evento)}{item.lugar ? ` · ${item.lugar}` : ''}</Text>
                 <Text style={s.meta}>{count === null ? 'Conteo no disponible' : `${count ?? 0} ${(count ?? 0) === 1 ? 'inscripción' : 'inscripciones'}`}{item.cupo ? ` · ${item.cupo} plazas` : ' · Sin límite'}</Text>
               </View>

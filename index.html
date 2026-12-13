@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Mujeres con Propósito</title>
   <script>
     window.mcpTurnstileReady = false;
@@ -621,7 +621,7 @@
       }
     }
   </style>
-  <link rel="stylesheet" href="assets/css/app-parity.css?v=20261120-posters-2" />
+  <link rel="stylesheet" href="assets/css/app-parity.css?v=20261205-a11y-audit-1" />
 </head>
 <body id="top" class="theme-premium">
 
@@ -656,11 +656,12 @@
         <li><a href="#timeline">Historia</a></li>
         <li><a href="#invitees">Destacadas</a></li>
         <li><a href="#" id="openJoinModalMenu">Unirse</a></li>
-        <li><a href="#" id="openDonateFromMenu" class="menu-donate-btn">Donar</a></li>
+        <li><a href="#" id="openDonateFromMenu" class="menu-donate-btn">Apóyanos</a></li>
       </ul>
     </nav>
   </header>
 
+  <main id="main-content">
   <section id="home" class="hero hero-premium">
     <div class="p-hero-grain" aria-hidden="true"></div>
     <div class="hero-premium-content">
@@ -988,7 +989,7 @@
           </div>
           <img class="p-phone-shot" src="assets/images/app-screen.webp?v=2" alt="" loading="lazy" decoding="async" />
           <div class="p-phone-notif">
-            <img class="p-notif-icon" src="assets/images/app-icon.png?v=2" alt="" />
+            <img class="p-notif-icon" src="assets/images/app-icon.png?v=2" alt="" loading="lazy" decoding="async" />
             <div class="p-notif-body">
               <div class="p-notif-top"><span>Mujeres con Propósito</span><span>ahora</span></div>
               <b>La reunión ha comenzado</b>
@@ -1166,9 +1167,9 @@
   <div class="contact-layout">
     <div class="contact-form-card">
       <form id="contactForm">
-        <input type="text" name="nombre" id="cNombre" placeholder="Tu Nombre" required />
-        <input type="email" name="email" id="cEmail" placeholder="Correo Electrónico" required />
-        <textarea name="mensaje" id="cMensaje" placeholder="Tu mensaje" required></textarea>
+        <input type="text" name="nombre" id="cNombre" placeholder="Tu Nombre" autocomplete="name" aria-label="Tu nombre" required />
+        <input type="email" name="email" id="cEmail" placeholder="Correo Electrónico" autocomplete="email" aria-label="Correo electrónico" required />
+        <textarea name="mensaje" id="cMensaje" placeholder="Tu mensaje" aria-label="Tu mensaje" required></textarea>
 
         <div id="contactTurnstile" class="cf-turnstile-wrap"></div>
         <button type="submit" id="cSubmitBtn">Enviar</button>
@@ -1216,6 +1217,8 @@
   </div>
 </section>
 
+  </main>
+
 	  <!-- LIGHTBOX INVITADAS -->
   <div id="invitee-lightbox">
     <div id="invitee-lightbox-content">
@@ -1247,6 +1250,15 @@
         </blockquote>
       </div>
 
+      <div class="donate-store" id="donateStore" hidden role="region" aria-labelledby="donateStoreTitle">
+        <div class="donate-store-top"><span class="donate-store-icon" aria-hidden="true"><i class="fa-solid fa-bag-shopping"></i></span><span class="donate-store-eyebrow">Otra forma de apoyar</span><span class="donate-store-count" id="donateStoreCount" hidden></span></div>
+        <div class="donate-store-title" id="donateStoreTitle" role="heading" aria-level="3">Tienda Solidaria</div>
+        <div class="donate-store-copy">Piezas hechas por colaboradoras de la comunidad. Cada compra impulsa su crecimiento.</div>
+        <div class="donate-store-rail" id="donateStoreRail" role="list" aria-label="Algunas piezas de la tienda"></div>
+        <div class="donate-store-values"><span><i class="fa-solid fa-heart" aria-hidden="true"></i> Aporte solidario en cada compra</span><span><i class="fa-solid fa-people-group" aria-hidden="true"></i> Hecho por la comunidad</span></div>
+        <a class="donate-store-link" href="tienda.html">Visitar la tienda <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+      </div>
+
       <p class="donate-subtitle">Elige un monto para continuar</p>
 
       <div class="donate-amounts">
@@ -1258,7 +1270,7 @@
 
       <div class="donate-custom">
         <label>O escribe tu propio monto:</label>
-        <input type="number" id="customDonateAmount" placeholder="€0.00" min="1" step="0.01" />
+        <input type="number" id="customDonateAmount" placeholder="€0.00" min="1" step="0.01" aria-label="Monto personalizado de donación" />
       </div>
 
       <div class="donate-methods">
@@ -1517,11 +1529,11 @@
   </div>
 
   <div class="social-follow">
-    <a href="https://instagram.com/mujeresconproposito930" target="_blank" rel="noopener noreferrer" class="social-icon instagram">
+    <a href="https://instagram.com/mujeresconproposito930" target="_blank" rel="noopener noreferrer" class="social-icon instagram" aria-label="Instagram de Mujeres con Propósito">
       <i class="fab fa-instagram"></i>
     </a>
 
-    <a href="https://facebook.com/mujeresconproposito930" target="_blank" rel="noopener noreferrer" class="social-icon facebook">
+    <a href="https://facebook.com/mujeresconproposito930" target="_blank" rel="noopener noreferrer" class="social-icon facebook" aria-label="Facebook de Mujeres con Propósito">
       <i class="fab fa-facebook-f"></i>
     </a>
   </div>
@@ -1614,10 +1626,46 @@
   <script src="https://cdn.jsdelivr.net/npm/intl-tel-input@24.8.2/build/js/intlTelInputWithUtils.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="assets/js/supabase.js?v=20261122-sin-lista-1"></script>
+  <script>
+    // Tienda Solidaria: el acceso desde «Apóyanos» solo aparece si la tienda está ACTIVA y VISIBLE en menús (tienda_config.activa
+    // y .visible, ambas false por defecto). Con la tienda oculta (prueba en vivo con enlace directo) o con error, permanece oculto.
+    (function mostrarAccesoTienda() {
+      // Igual que la tarjeta de «Apóyanos» en la app: solo si el backend declara la tienda ACTIVA; con piezas reales del catálogo.
+      var card = document.getElementById("donateStore");
+      var client = window.McpSupabase && window.McpSupabase.getSupabaseBrowserClient();
+      if (!card || !client) return;
+      var dinero = function (n) { return "RD$ " + Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+      client.rpc("tienda_publica_config").then(function (r) {
+        if (!r || r.error || !r.data || r.data.activa !== true || r.data.visible !== true) return;
+        card.hidden = false;
+        return client.rpc("tienda_catalogo", { p_busqueda: null, p_categoria: null }).then(function (c) {
+          var items = (c && !c.error && Array.isArray(c.data)) ? c.data : [];
+          var count = document.getElementById("donateStoreCount");
+          if (items.length) { count.textContent = items.length + " piezas"; count.hidden = false; }
+          var rail = document.getElementById("donateStoreRail");
+          items.filter(function (a) { return !a.agotado && a.imagenes && a.imagenes.length; }).slice(0, 6).forEach(function (a) {
+            var img = (a.imagenes.find(function (i) { return i.principal; }) || a.imagenes[0]).url;
+            var precio = Math.round(Number(a.precio) * (1 - Number(a.descuento_pct || 0) / 100) * 100) / 100;
+            var item = document.createElement("a"); item.className = "donate-store-prod"; item.href = "tienda.html#articulo=" + encodeURIComponent(a.id); item.setAttribute("role", "listitem");
+            var foto = document.createElement("span"); foto.className = "donate-store-photo";
+            var bg = document.createElement("img"); bg.src = img; bg.alt = ""; bg.setAttribute("aria-hidden", "true"); bg.className = "bg"; bg.loading = "lazy";
+            var im = document.createElement("img"); im.src = img; im.alt = ""; im.loading = "lazy";
+            foto.append(bg, im);
+            if (Number(a.descuento_pct) > 0) { var of = document.createElement("span"); of.className = "donate-store-offer"; of.textContent = "Oferta"; foto.append(of); }
+            var nom = document.createElement("span"); nom.className = "donate-store-name"; nom.textContent = a.nombre;
+            var pr = document.createElement("span"); pr.className = "donate-store-price"; pr.textContent = dinero(precio);
+            item.append(foto, nom, pr); rail.append(item);
+          });
+          if (rail.children.length) { var mas = document.createElement("a"); mas.className = "donate-store-more"; mas.href = "tienda.html"; mas.setAttribute("role", "listitem"); mas.innerHTML = '<span aria-hidden="true"><i class="fa-solid fa-arrow-right"></i></span>Ver todo'; rail.append(mas); }
+          else rail.remove();
+        });
+      }, function () {});
+    })();
+  </script>
   <script src="assets/js/schedule.js?v=20261114-1"></script>
-  <script src="assets/js/meetings.js?v=20261116-ci-1"></script>
+  <script src="assets/js/meetings.js?v=20261205-a11y-audit-1"></script>
   <script src="assets/js/event-signup.js?v=20261120-maps-1"></script>
-  <script src="assets/js/main.js?v=20261130-comunidad-1"></script>
+  <script src="assets/js/main.js?v=20261205-a11y-audit-1"></script>
   <script src="assets/js/analytics.js?v=20260830-ga4-1" defer></script>
   <script src="assets/js/promo-banner.js?v=20261117-premium-1" defer></script>
   <script src="assets/js/confetti.js?v=20261119-1" defer></script>

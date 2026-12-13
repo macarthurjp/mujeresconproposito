@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Tienda Solidaria — Mujeres con Propósito</title>
+  <meta name="description" content="Compra con propósito: cada artículo de la Tienda Solidaria destina un aporte a la comunidad Mujeres con Propósito." />
+  <meta name="theme-color" content="#faf5f4" />
+  <!-- Tienda oculta (prueba en vivo, 2026-12-13): fuera de buscadores. Quitar esta línea en el lanzamiento público. -->
+  <meta name="robots" content="noindex, nofollow" />
+  <link rel="icon" href="assets/images/favicon.ico?v=3" sizes="48x48" />
+  <link rel="icon" type="image/svg+xml" href="assets/images/favicon.svg?v=3" />
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/images/apple-touch-icon.png?v=3" />
+  <link rel="manifest" href="site.webmanifest?v=3" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&display=swap" />
+  <link rel="stylesheet" href="assets/css/tienda.css?v=20261211-a11y-1" />
+  <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
+</head>
+<body class="tienda">
+  <header class="t-header">
+    <a class="t-back" href="index.html#donar">
+      <img src="brand/logo/mcp-logo-vino-600.png" alt="Mujeres con Propósito · MCP930" width="56" height="56" />
+      <span class="t-brand"><strong>Tienda Solidaria</strong><small>Mujeres con Propósito · MCP930</small></span>
+    </a>
+    <div class="t-header-actions">
+    <button class="t-icon-btn" id="shareStore" type="button" aria-label="Compartir la tienda" title="Compartir la tienda">
+      <svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 15V3m0 0L8 7m4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>
+    </button>
+    <a class="t-icon-btn t-account-btn" id="accountLink" href="mi-tienda.html" aria-label="Acceso de colaboradoras, iniciar sesión" title="Acceso de colaboradoras">
+      <svg viewBox="0 0 24 24" width="23" height="23" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="12" cy="10" r="3.2" fill="none" stroke="currentColor" stroke-width="1.7"/><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" d="M6.2 18.4c1.3-2.1 3.3-3.2 5.8-3.2s4.5 1.1 5.8 3.2"/></svg>
+    </a>
+    <button class="t-cart-btn" id="openCart" type="button" aria-label="Abrir carrito">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M6 6h15l-1.6 8.2a2 2 0 0 1-2 1.6H8.4a2 2 0 0 1-2-1.5L4 3H2M9 20.5a.5.5 0 1 0 0 .01M18 20.5a.5.5 0 1 0 0 .01"/></svg>
+      <span class="t-cart-count" id="cartCount" hidden>0</span>
+    </button>
+    </div>
+  </header>
+
+  <main class="t-main">
+    <section class="t-hero">
+      <img class="t-hero-logo" src="brand/logo/mcp-logo-vino.svg" alt="Mujeres con Propósito · MCP930" width="168" height="88" />
+      <h1>Una compra que acompaña</h1>
+      <p>Cada compra destina un aporte al crecimiento de nuestra comunidad. Haz tu pedido y nuestro equipo te contactará para coordinar el pago y la entrega.</p>
+    </section>
+
+    <div id="storeClosed" class="t-empty" hidden>
+      <h2>La tienda no está disponible por ahora</h2>
+      <p>Vuelve pronto. Mientras tanto, puedes <a href="index.html#donar">hacer una donación</a>.</p>
+    </div>
+
+    <div id="storeBody" hidden>
+      <div class="t-controls">
+        <label class="t-search"><span class="sr-only">Buscar artículos</span>
+          <input id="searchInput" type="search" placeholder="Buscar por nombre…" autocomplete="off" maxlength="80" />
+        </label>
+        <div class="t-chips" id="categoryChips" role="tablist" aria-label="Categorías"></div>
+      </div>
+      <p class="t-status" id="gridStatus" role="status" aria-live="polite"></p>
+      <div class="t-grid" id="productGrid"></div>
+    </div>
+  </main>
+
+  <footer class="t-footer">
+    <a href="index.html#donar">← Volver a Apóyanos</a> · <a href="privacidad.html">Privacidad</a>
+  </footer>
+
+  <!-- Detalle de artículo -->
+  <div class="t-overlay" id="productOverlay" hidden>
+    <div class="t-sheet" role="dialog" aria-modal="true" aria-labelledby="productTitle">
+      <button class="t-close" id="closeProduct" type="button" aria-label="Cerrar">×</button>
+      <div id="productContent"></div>
+    </div>
+  </div>
+
+  <!-- Carrito y compra -->
+  <div class="t-overlay t-overlay-right" id="cartOverlay" hidden>
+    <aside class="t-drawer" role="dialog" aria-modal="true" aria-labelledby="cartTitle">
+      <div class="t-drawer-head">
+        <h2 id="cartTitle">Tu carrito</h2>
+        <button class="t-close" id="closeCart" type="button" aria-label="Cerrar">×</button>
+      </div>
+      <div class="t-drawer-body" id="cartContent"></div>
+    </aside>
+  </div>
+
+  <div class="t-toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="assets/js/script-loader.js"></script>
+  <script src="assets/js/supabase.js"></script>
+  <script src="assets/vendor/libphonenumber-js-1.13.18.min.js"></script>
+  <script src="assets/js/tienda-core.js?v=20261211-busqueda-1"></script>
+  <script src="assets/js/tienda-ui.js?v=20261206-volver-1"></script>
+  <script src="assets/js/tienda.js?v=20261211-a11y-1"></script>
+</body>
+</html>

@@ -7,6 +7,7 @@ import { Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimens
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Agenda } from '@/components/agenda';
+import { MaterialFill } from '@/components/glass';
 import { BirthdayWeek } from '@/components/birthday-week';
 import { EventDetailsSheet, SignupBadge } from '@/components/event-signup';
 import { PrayerCard } from '@/components/prayer-card';
@@ -18,11 +19,12 @@ import { AlbumCard, PosterCard } from '@/components/media';
 import { PhotoViewer } from '@/components/photo-viewer';
 import { PorcionPlayer } from '@/components/porcion-player';
 import { Button, Card, Eyebrow, tapFeedback, ErrorNote, Reveal, Section, styles as ui, Title, useAsync } from '@/components/ui';
-import { C, TAB_BAR_SPACE, serif, sans } from '@/constants/theme';
+import { C, FAB_SPACE, TAB_BAR_SPACE, serif, sans } from '@/constants/theme';
 import { api, type Foto } from '@/lib/api';
 import { getShowHomeActivities } from '@/lib/app-preferences';
 import { useUnreadCount } from '@/lib/notification-inbox';
 import { albumsFor, GALLERY_REGIONS as galleryRegions, type Album, type RegionKey } from '@/lib/gallery';
+import { SheetHeader } from '@/components/sheet-header';
 import { SheetModal } from '@/components/sheet-modal';
 
 /** Opens Notificaciones; the count matches what this phone received and hasn't seen. */
@@ -34,7 +36,8 @@ function InboxBell() {
       accessibilityLabel={unread ? `Notificaciones, ${unread} sin leer` : 'Notificaciones'}
       hitSlop={6}
       onPress={() => { tapFeedback(); router.push('/notificaciones' as never); }}
-      style={({ pressed }) => [s.bell, pressed && { transform: [{ scale: 0.94 }], backgroundColor: '#fff' }]}>
+      style={({ pressed }) => [s.bell, pressed && { transform: [{ scale: 0.94 }] }]}>
+      <MaterialFill variant="regular" radius={22} interactive />
       <Ionicons name={unread ? 'notifications' : 'notifications-outline'} size={22} color={C.wine} />
       {unread ? <View style={s.bellBadge}><Text style={s.bellBadgeText}>{unread > 9 ? '9+' : unread}</Text></View> : null}
     </Pressable>
@@ -71,12 +74,13 @@ export default function Home() {
     <>
     <ScrollView
       style={{ flex: 1, backgroundColor: C.bg }}
-      contentContainerStyle={{ paddingBottom: insets.bottom + TAB_BAR_SPACE }}
+      contentContainerStyle={{ paddingBottom: insets.bottom + TAB_BAR_SPACE + FAB_SPACE }}
       onScroll={reportScroll}
       scrollEventThrottle={100}
       refreshControl={pull.control}>
       {/* Hero */}
       <View style={[s.hero, { paddingTop: insets.top + 20 }]}>
+        <LinearGradient pointerEvents="none" colors={['rgba(217,149,136,0.14)', 'rgba(217,149,136,0.03)', 'rgba(248,245,242,0)']} locations={[0, 0.55, 1]} start={{ x: 0, y: 0 }} end={{ x: 0.8, y: 1 }} style={[StyleSheet.absoluteFill, { borderBottomLeftRadius: 28, borderBottomRightRadius: 28 }]} />
         <Reveal index={0}><View style={s.brandRow}>
           <View style={s.mark}>
             <LinearGradient colors={['#cb685e', '#a64b43', '#863a36']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
@@ -210,7 +214,7 @@ export default function Home() {
               <Pressable style={[s.video, { width: videoWidth }]} onPress={() => Linking.openURL(`https://www.youtube.com/watch?v=${v.video_id}`)}>
                 <Image source={{ uri: `https://i.ytimg.com/vi/${v.video_id}/hqdefault.jpg` }} style={s.videoImg} contentFit="cover" transition={{ duration: 450, effect: 'cross-dissolve' }} />
                 <View style={s.play}><Ionicons name="play" size={18} color="#fff" /></View>
-                <Text style={s.videoTitle} numberOfLines={2}>{v.titulo}</Text>
+                <Text style={s.videoTitle}>{v.titulo}</Text>
               </Pressable>
             )}
           />
@@ -276,10 +280,7 @@ export default function Home() {
     <PhotoViewer visible={!!openAlbum} title={openAlbum?.title ?? ''} photos={openAlbum?.photos ?? []} onClose={() => setOpenAlbum(null)} />
     <SheetModal visible={aboutVisible} onRequestClose={() => setAboutVisible(false)}>
       <View style={s.aboutModal}>
-        <View style={s.aboutModalHeader}>
-          <View style={{ flex: 1 }}><Text style={s.aboutModalEyebrow}>NOSOTRAS</Text><Text style={s.aboutModalTitle}>Misión, visión y valores</Text></View>
-          <Pressable onPress={() => setAboutVisible(false)} accessibilityRole="button" accessibilityLabel="Cerrar" hitSlop={12} style={s.aboutClose}><Ionicons name="close" size={22} color={C.ink} /></Pressable>
-        </View>
+        <SheetHeader eyebrow="Nosotras" title="Misión, visión y valores" onClose={() => setAboutVisible(false)} />
         <ScrollView contentContainerStyle={s.aboutModalContent} showsVerticalScrollIndicator={false}>
           <View style={s.aboutDetailCard}><Text style={s.aboutDetailTitle}>Misión</Text><Text textBreakStrategy="highQuality" android_hyphenationFrequency="full" style={s.aboutParagraphText}>Inspirar y equipar a mujeres para crecer en la fe, vivir su propósito y transformar sus vidas, familias y comunidades; fomentando sus dones y talentos.</Text></View>
           <View style={s.aboutDetailCard}><Text style={s.aboutDetailTitle}>Visión</Text><Text textBreakStrategy="highQuality" android_hyphenationFrequency="full" style={s.aboutParagraphText}>Ser una comunidad internacional de mujeres transformadas por Dios, que caminan en su propósito, crecen integralmente y generan un impacto social que transforma vidas, familias y comunidades.</Text></View>
@@ -302,14 +303,14 @@ export default function Home() {
 }
 
 const s = StyleSheet.create({
-  hero: { backgroundColor: '#f9e1dc', paddingHorizontal: 22, paddingBottom: 26, borderBottomLeftRadius: 28, borderBottomRightRadius: 28 },
+  hero: { backgroundColor: '#f6f0eb', paddingHorizontal: 22, paddingBottom: 26, borderBottomLeftRadius: 28, borderBottomRightRadius: 28 },
   brandRow: { flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 22 },
   mark: { width: 58, height: 58, borderRadius: 20, overflow: 'hidden', backgroundColor: C.wine, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.58)', boxShadow: '0 9px 18px rgba(105,44,41,0.28), 0 2px 4px rgba(63,38,35,0.15)' },
   markGlow: { position: 'absolute', width: 42, height: 24, borderRadius: 22, top: -11, left: -3, backgroundColor: 'rgba(255,255,255,0.26)', transform: [{ rotate: '-28deg' }] },
   // The PNG includes transparent padding; keep it inside the badge so the full mark shows.
   markImage: { width: 64, height: 64 },
   markRim: { ...StyleSheet.absoluteFill, borderRadius: 19, borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)' },
-  bell: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.72)', borderWidth: 1, borderColor: 'rgba(166,75,67,0.12)', boxShadow: '0 4px 12px rgba(105,44,41,0.1)' },
+  bell: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', boxShadow: '0 4px 12px rgba(105,44,41,0.1)' },
   bellBadge: { position: 'absolute', top: -3, right: -3, minWidth: 20, height: 20, paddingHorizontal: 5, borderRadius: 10, backgroundColor: C.live, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#f9e1dc' },
   bellBadgeText: { color: '#fff', fontFamily: sans, fontSize: 11, fontWeight: '700' },
   brand: { fontFamily: serif, color: C.ink, fontSize: 18 },
@@ -335,7 +336,7 @@ const s = StyleSheet.create({
   ministryText: { color: C.muted, fontSize: 14, lineHeight: 21, marginTop: 5 },
   ministryAction: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 13 },
   ministryActionText: { color: C.wine, fontSize: 13, fontWeight: '700' },
-  joinSection: { marginTop: 36, marginHorizontal: 20, padding: 22, borderRadius: 24, backgroundColor: '#f8e4df' },
+  joinSection: { marginTop: 36, marginHorizontal: 20, padding: 22, borderRadius: 24, backgroundColor: '#f1ece7', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(41,37,36,0.08)' },
   joinHighlight: { marginTop: 16, borderLeftWidth: 2, borderLeftColor: C.wine, paddingLeft: 12 },
   joinHighlightTitle: { color: C.ink, fontSize: 14, fontWeight: '800' },
   joinHighlightText: { color: C.muted, fontSize: 13, marginTop: 3 },
@@ -350,8 +351,8 @@ const s = StyleSheet.create({
   aboutCard: { padding: 18, borderRadius: 20, backgroundColor: C.paper, boxShadow: '0 1px 2px rgba(63,38,35,0.04), 0 8px 24px rgba(63,38,35,0.06)' },
   aboutCardIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: C.blush, alignItems: 'center', justifyContent: 'center', marginBottom: 10 },
   aboutCardTitle: { fontFamily: serif, fontSize: 22, color: C.ink, marginBottom: 6 },
-  aboutCardText: { fontFamily: sans, fontSize: 15, lineHeight: 22, color: C.muted, textAlign: 'justify' },
-  aboutModal: { flex: 1, backgroundColor: C.bg, paddingTop: 12 },
+  aboutCardText: { fontFamily: sans, fontSize: 15, lineHeight: 22, color: C.muted, textAlign: 'left' },
+  aboutModal: { flex: 1, backgroundColor: C.bg },
   aboutModalHeader: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingHorizontal: 22, paddingBottom: 18, borderBottomWidth: 1, borderBottomColor: C.separator },
   aboutModalEyebrow: { color: C.wine, fontSize: 11, fontWeight: '800', letterSpacing: 2 },
   aboutModalTitle: { color: C.ink, fontFamily: serif, fontSize: 22, lineHeight: 28, marginTop: 4, flexShrink: 1 },
@@ -359,7 +360,7 @@ const s = StyleSheet.create({
   aboutModalContent: { padding: 20, paddingBottom: 36, gap: 14 },
   aboutDetailCard: { padding: 18, borderRadius: 20, backgroundColor: C.paper, borderWidth: 1, borderColor: C.line, gap: 8 },
   aboutDetailTitle: { color: C.ink, fontFamily: serif, fontSize: 21 },
-  aboutParagraphText: { color: C.muted, fontSize: 15, lineHeight: 22, flexShrink: 1, textAlign: 'justify' },
+  aboutParagraphText: { color: C.muted, fontSize: 15, lineHeight: 22, flexShrink: 1, textAlign: 'left' },
   // Short list items: justifying a 2-line phrase in a narrow column only stretches the spaces.
   aboutDetailText: { color: C.muted, fontSize: 15, lineHeight: 22, flexShrink: 1, textAlign: 'left' },
   aboutValuesList: { gap: 8 },
