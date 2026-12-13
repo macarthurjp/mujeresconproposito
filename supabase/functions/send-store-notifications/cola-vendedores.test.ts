@@ -30,6 +30,9 @@ function simular(cola: unknown[], brevo: (to: string) => Response) {
     if (url.endsWith("/rpc/tienda_notificaciones_vendedor_por_enviar")) return new Response(JSON.stringify(cola), { status: 200 });
     if (url.endsWith("/rpc/tienda_notificacion_resultado")) return new Response("null", { status: 200 });
     if (url.startsWith("https://api.brevo.com/")) return brevo(String((body.to as { email: string }[])[0].email));
+    if (url.startsWith("http://kong:8000/storage/v1/object/tienda-justificantes/")) {
+      return url.includes("/aportes/") ? new Response(new TextEncoder().encode("%PDF-1.4 justificante"), { status: 200 }) : new Response("no", { status: 404 });
+    }
     throw new Error("Petición no simulada: " + url);
   }) as typeof fetch;
   return { llamadas, restaurar: () => { globalThis.fetch = original; } };
@@ -133,4 +136,22 @@ Deno.test("cola: el correo «Recibimos tu pago» al comprador usa su plantilla (
     assertStringIncludes(String(brevo.subject), "Recibimos tu pago");
     assert(!/aporte/i.test(String(brevo.htmlContent)), "el comprador no debe ver el aporte");
   } finally { s.restaurar(); }
+});
+
+Deno.test("aporte informado: el correo a MCP930 adjunta el justificante subido; una ruta ajena nunca se descarga", async () => {
+  const V = "3680ff87-6092-4cd8-aa5a-ea071e91a636", F = "aead7def-607a-40df-9621-07bb712dad4e";
+  const generico = (ruta: string) => ({ generico: true, titulo: "Aporte informado · LIQ-1", cuerpo: "Taller informa un pago.", adjunto: { ruta, nombre: "Transferencia BHD.pdf" } });
+  const sim = simular([
+    { id: "e1", destinatario: "equipo@example.org", evento: "aporte_pendiente", datos: generico(`aportes/${V}/${F}.pdf`) },
+    { id: "e2", destinatario: "equipo@example.org", evento: "aporte_pendiente", datos: generico(`liquidaciones/${V}/${F}.pdf`) },
+  ], () => new Response(JSON.stringify({ messageId: "m" }), { status: 201 }));
+  try {
+    assertEquals(await enviarAvisosVendedores(), { sent: 2, failed: 0 });   // sin adjunto válido, el aviso sale igual
+    const brevo = sim.llamadas.filter((l) => l.url.startsWith("https://api.brevo.com/"));
+    const adj = brevo[0].body.attachment as { name: string; content: string }[];
+    assertEquals(adj[0].name, "Transferencia BHD.pdf");
+    assertEquals(atob(adj[0].content).slice(0, 5), "%PDF-");
+    assertEquals(brevo[1].body.attachment, undefined);
+    assertEquals(sim.llamadas.filter((l) => l.url.includes("/storage/")).length, 1);
+  } finally { sim.restaurar(); }
 });
