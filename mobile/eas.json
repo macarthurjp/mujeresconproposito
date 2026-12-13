@@ -25,7 +25,8 @@
       "channel": "testflight",
       "autoIncrement": true,
       "env": {
-        "EXPO_PUBLIC_APP_ENV": "testflight"
+        "EXPO_PUBLIC_APP_ENV": "testflight",
+        "EXPO_PUBLIC_TESTFLIGHT_BACKEND": "produccion"
       }
     }
   },
