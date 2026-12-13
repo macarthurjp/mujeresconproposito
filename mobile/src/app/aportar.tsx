@@ -11,6 +11,7 @@ import { StoreImage } from '@/components/tienda-ds';
 import { Screen, tapFeedback, useAsync } from '@/components/ui';
 import { C, sans, serif } from '@/constants/theme';
 import { api, type CuentaAporte } from '@/lib/api';
+import { esCompilacionPruebas } from '@/lib/entorno';
 import { money, precioConDescuento } from '@/lib/tienda';
 import { usePullToRefresh } from '@/components/pull-refresh';
 
@@ -19,12 +20,13 @@ const PAYPAL_DONATE = 'https://www.paypal.com/donate/?hosted_button_id=ZVN8VQZ62
 const PAYPAL_QR = 'https://mcp930.org/assets/images/paypal-qr.png';
 const AMOUNTS = [10, 20, 50, 100];
 
-/** Tienda Solidaria destacada: solo si la tienda está activa; con tres artículos reales del catálogo. */
+/** Tienda Solidaria destacada: solo si la tienda está activa Y visible en menús (tienda_config.visible). Mientras está oculta
+ *  (prueba en vivo con enlace directo, 2026-12-13) solo la ve la compilación de pruebas (TestFlight). */
 const FLOR_BLANCA = require('@/assets/images/flor-blanca.png');
 
 const cargarTienda = async () => {
   const [cfg, items] = await Promise.all([api.tiendaConfig(), api.tiendaCatalogo()]);
-  if (!cfg?.activa) return null;
+  if (!cfg?.activa || !(cfg.visible || esCompilacionPruebas)) return null;
   const lista = items ?? [];
   const destacados = lista.filter((a) => !a.agotado && a.imagenes.length).slice(0, 6).map((a) => ({
     id: a.id, nombre: a.nombre, precio: money(precioConDescuento(a), cfg), oferta: Number(a.descuento_pct) > 0,

@@ -3,6 +3,12 @@
 // demostración HTTPS distinto de producción. Complementa la protección en ejecución de src/lib/entorno.ts.
 const perfil = process.env.EAS_BUILD_PROFILE || '';
 if (perfil !== 'testflight') process.exit(0);
+// 2026-12-13: excepción EXPLÍCITA para la prueba en vivo de la Tienda Solidaria oculta (ver src/lib/entorno.ts).
+if ((process.env.EXPO_PUBLIC_TESTFLIGHT_BACKEND || '').trim() === 'produccion') {
+  if (process.env.EXPO_PUBLIC_APP_ENV !== 'testflight') { console.error('✖ EXPO_PUBLIC_APP_ENV debe ser «testflight»'); process.exit(1); }
+  console.log('⚠ Compilación testflight contra PRODUCCIÓN (EXPO_PUBLIC_TESTFLIGHT_BACKEND=produccion): proyecto alojado y mcp930.org');
+  process.exit(0);
+}
 const url = (process.env.EXPO_PUBLIC_SUPABASE_URL || '').trim().replace(/\/+$/, '');
 const key = (process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || '').trim();
 const fallos = [];

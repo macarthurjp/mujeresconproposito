@@ -1,5 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 import { corsHeaders, jsonResponse, requiredEnv } from "../_shared/http.ts";
+import { sendEmail } from "../_shared/email.ts";
+import { invitacionColaboradorEmail } from "./invitacion.ts";
 
 // Module access now comes from roles (Roles y permisos). Only personal preferences remain here.
 const ASSIGNABLE_PERMISSIONS = new Set(["birthday_calendar"]);
@@ -160,10 +162,25 @@ Deno.serve(async (req) => {
         cuentaExistente = true;
       } else {
         const siteUrl = (Deno.env.get("SITE_URL") || "https://mcp930.org").replace(/\/$/, "");
-        const { data, error } = await admin.auth.admin.inviteUserByEmail(email, { redirectTo: `${siteUrl}/reset-password.html` });
-        if (error) return jsonResponse({ ok: false, error: error.message }, 400);
-        userId = data.user?.id || "";
+        // 2026-12-13: correo PROPIO de la tienda (Brevo) con el enlace seguro de invitación. Si el correo propio fallara, se
+        // elimina la cuenta recién creada y se recurre a la invitación estándar de Supabase: la invitación nunca se pierde.
+        const { data: link, error: linkError } = await admin.auth.admin.generateLink({ type: "invite", email, options: { redirectTo: `${siteUrl}/reset-password.html` } });
+        if (linkError) return jsonResponse({ ok: false, error: linkError.message }, 400);
+        userId = link.user?.id || "";
         if (!userId) throw new Error("Supabase no devolvió el usuario invitado.");
+        try {
+          const correo = invitacionColaboradorEmail({ nombre: nombre || null, tienda: vend.nombre_comercial, enlace: link.properties?.action_link, site: siteUrl });
+          if (!link.properties?.action_link) throw new Error("Supabase no devolvió el enlace de invitación.");
+          const r = await sendEmail({ to: email, subject: correo.subject, html: correo.html });
+          if ((r as { skipped?: boolean })?.skipped) throw new Error("Destinatario fuera de EMAIL_ALLOWLIST");
+        } catch (e) {
+          console.error("Invitación propia no enviada; se usa la estándar de Supabase", e instanceof Error ? e.message : e);
+          await admin.auth.admin.deleteUser(userId);
+          const { data, error } = await admin.auth.admin.inviteUserByEmail(email, { redirectTo: `${siteUrl}/reset-password.html` });
+          if (error) return jsonResponse({ ok: false, error: error.message }, 400);
+          userId = data.user?.id || "";
+          if (!userId) throw new Error("Supabase no devolvió el usuario invitado.");
+        }
         const { error: roleError } = await admin.from("user_roles").upsert({ user_id: userId, email, nombre: nombre || vend.nombre_comercial, is_super_admin: false,
           permissions: ["read_only"], updated_at: new Date().toISOString() });
         if (roleError) throw roleError;
@@ -171,6 +188,13 @@ Deno.serve(async (req) => {
       const { data: invitacion, error: invError } = await admin.rpc("tienda_colab_invitacion_crear", {
         p_vendedor: vendedorId, p_user: userId, p_email: email, p_por: requester.id, p_cuenta_existente: cuentaExistente });
       if (invError) return jsonResponse({ ok: false, error: invError.message }, 400);
+      if (cuentaExistente) {
+        // Aviso propio a la cuenta existente (no bloquea: la invitación ya está creada y se ve al iniciar sesión).
+        try {
+          const correo = invitacionColaboradorEmail({ nombre: existente?.nombre || null, tienda: vend.nombre_comercial, site: (Deno.env.get("SITE_URL") || "https://mcp930.org") });
+          await sendEmail({ to: email, subject: correo.subject, html: correo.html });
+        } catch (e) { console.error("Aviso de invitación a cuenta existente no enviado", e instanceof Error ? e.message : e); }
+      }
       return jsonResponse({ ok: true, invitacion, cuentaExistente,
         message: cuentaExistente ? "Invitación creada: la persona la verá al iniciar sesión en Mi Tienda Solidaria." : "Invitación enviada por correo." });
     }

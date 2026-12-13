@@ -13,6 +13,7 @@ import { canAdmin } from '@/lib/admin';
 import { versionLabel } from '@/lib/app-updates';
 import { useAdmin } from '@/lib/use-admin';
 import { usePullToRefresh } from '@/components/pull-refresh';
+import { esCompilacionPruebas } from '@/lib/entorno';
 
 type Item = { icon: keyof typeof Ionicons.glyphMap; label: string; hint?: string; onPress: () => void };
 
@@ -227,7 +228,7 @@ export default function Mas() {
         </View>
 
         <Group title="Participa" items={[
-          { icon: 'heart-outline', label: 'Apóyanos', hint: 'Donaciones y Tienda Solidaria', onPress: go('/aportar') },
+          { icon: 'heart-outline', label: 'Apóyanos', hint: esCompilacionPruebas ? 'Donaciones y Tienda Solidaria' : 'Donaciones', onPress: go('/aportar') },
           { icon: 'mail-outline', label: 'Contacto', hint: 'Formulario dentro de la app', onPress: go('/contacto') },
           { icon: 'shield-checkmark-outline', label: 'Política de privacidad', hint: 'Cómo cuidamos tus datos', onPress: open(`${SITE_URL}/privacidad.html`) },
         ]} />

@@ -72,7 +72,7 @@ async function submitContact(payload: { nombre: string; email: string; mensaje: 
   return result;
 }
 
-export type TiendaConfigPublica = { activa: boolean; moneda: string; simbolo: string; contacto_email?: string | null; contacto_telefono?: string | null; mensaje_confirmacion: string; reserva_horas?: number; categorias: { id: string; nombre: string }[] };
+export type TiendaConfigPublica = { activa: boolean; visible?: boolean; moneda: string; simbolo: string; contacto_email?: string | null; contacto_telefono?: string | null; mensaje_confirmacion: string; reserva_horas?: number; categorias: { id: string; nombre: string }[] };
 export type TiendaVariante = { id: string; talla: string; color: string; disponible: number };
 export type TiendaVendedorPublico = { id: string; codigo: string; nombre: string };
 export type TiendaArticulo = { id: string; nombre: string; descripcion: string; categoria_id: string | null; precio: number; descuento_pct: number; descuento_hasta?: string | null; descuento_origen?: 'articulo' | 'categoria' | 'colaborador' | null; itbis_pct: number; agotado: boolean; usa_variantes: boolean; imagenes: { url: string; principal: boolean }[]; variantes: TiendaVariante[]; vendedor?: TiendaVendedorPublico | null };

@@ -5,12 +5,12 @@ function cargar(canal: string | null, env: Record<string, string | undefined>, d
   jest.resetModules();
   jest.doMock('expo-updates', () => ({ channel: canal }));
   const prev = { ...process.env };
-  for (const k of ['EXPO_PUBLIC_SUPABASE_URL', 'EXPO_PUBLIC_SUPABASE_ANON_KEY', 'EXPO_PUBLIC_APP_ENV']) delete process.env[k];
+  for (const k of ['EXPO_PUBLIC_SUPABASE_URL', 'EXPO_PUBLIC_SUPABASE_ANON_KEY', 'EXPO_PUBLIC_APP_ENV', 'EXPO_PUBLIC_TESTFLIGHT_BACKEND', 'EXPO_PUBLIC_SITE_URL']) delete process.env[k];
   Object.assign(process.env, env);
   (globalThis as unknown as { __DEV__: boolean }).__DEV__ = dev;
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const m = require('@/lib/entorno') as typeof import('@/lib/entorno');
-  const r = { pruebas: m.esCompilacionPruebas, ...m.resolverBackend(), sitio: m.resolverSitio() };
+  const r = { pruebas: m.esCompilacionPruebas, enProduccion: m.pruebasEnProduccion, ...m.resolverBackend(), sitio: m.resolverSitio() };
   process.env = prev;
   return r;
 }
@@ -47,4 +47,16 @@ test('sitio web: TestFlight solo el sitio privado de demostración; nunca mcp930
   expect(cargar('testflight', { ...DEMO, EXPO_PUBLIC_SITE_URL: 'https://mcp930.org' }).sitio).toBe('');
   expect(cargar('testflight', { ...DEMO, EXPO_PUBLIC_SITE_URL: 'https://mac-demo.tailnet-ejemplo.ts.net:8443' }).sitio).toBe('https://mac-demo.tailnet-ejemplo.ts.net:8443');
   expect(cargar('production', {}).sitio).toBe('https://mcp930.org');
+});
+
+test('TestFlight contra producción SOLO con la marca explícita EXPO_PUBLIC_TESTFLIGHT_BACKEND=produccion', () => {
+  expect(cargar('testflight', { EXPO_PUBLIC_TESTFLIGHT_BACKEND: 'produccion' }))
+    .toMatchObject({ pruebas: true, enProduccion: true, url: PROD, key: 'sb_publishable_To7eDo0ZnOqm9AjlkJ7u6A_pNMFvRjX', sitio: 'https://mcp930.org' });
+  // Ignora cualquier URL de demostración: con la marca siempre es el proyecto alojado.
+  expect(cargar('testflight', { ...DEMO, EXPO_PUBLIC_TESTFLIGHT_BACKEND: 'produccion' }).url).toBe(PROD);
+  // Otros valores o sin marca: aislamiento anterior.
+  expect(cargar('testflight', { EXPO_PUBLIC_TESTFLIGHT_BACKEND: 'si' })).toMatchObject({ enProduccion: false, url: '' });
+  // La marca no afecta a la compilación de producción ni al desarrollo.
+  expect(cargar('production', { EXPO_PUBLIC_TESTFLIGHT_BACKEND: 'produccion' })).toMatchObject({ pruebas: false, enProduccion: false, url: PROD });
+  expect(cargar(null, { EXPO_PUBLIC_TESTFLIGHT_BACKEND: 'produccion' }, true)).toMatchObject({ enProduccion: false, url: '' });
 });

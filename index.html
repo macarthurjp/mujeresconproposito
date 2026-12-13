@@ -1627,8 +1627,8 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="assets/js/supabase.js?v=20261122-sin-lista-1"></script>
   <script>
-    // Tienda Solidaria: el acceso desde «Donar» solo aparece si la tienda está ACTIVA en el backend (tienda_config.activa,
-    // false por defecto). Sin la tienda desplegada o con error, permanece oculto. Los pedidos los rechaza además el servidor.
+    // Tienda Solidaria: el acceso desde «Apóyanos» solo aparece si la tienda está ACTIVA y VISIBLE en menús (tienda_config.activa
+    // y .visible, ambas false por defecto). Con la tienda oculta (prueba en vivo con enlace directo) o con error, permanece oculto.
     (function mostrarAccesoTienda() {
       // Igual que la tarjeta de «Apóyanos» en la app: solo si el backend declara la tienda ACTIVA; con piezas reales del catálogo.
       var card = document.getElementById("donateStore");
@@ -1636,7 +1636,7 @@
       if (!card || !client) return;
       var dinero = function (n) { return "RD$ " + Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
       client.rpc("tienda_publica_config").then(function (r) {
-        if (!r || r.error || !r.data || r.data.activa !== true) return;
+        if (!r || r.error || !r.data || r.data.activa !== true || r.data.visible !== true) return;
         card.hidden = false;
         return client.rpc("tienda_catalogo", { p_busqueda: null, p_categoria: null }).then(function (c) {
           var items = (c && !c.error && Array.isArray(c.data)) ? c.data : [];

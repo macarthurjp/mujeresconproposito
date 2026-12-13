@@ -1,8 +1,8 @@
-// Tienda Solidaria oculta en la web pública: el acceso desde «Donar» solo aparece si el backend la declara ACTIVA
-// (tienda_config.activa, false por defecto). El resto de «Donar» no cambia. Sin red: Supabase y PayPal simulados.
+// Tienda Solidaria oculta en la web pública: el acceso desde «Apóyanos» solo aparece si el backend la declara ACTIVA y VISIBLE
+// (tienda_config.activa y .visible, false por defecto). El resto de «Donar» no cambia. Sin red: Supabase y PayPal simulados.
 const { test, expect } = require("@playwright/test");
 
-async function abrirDonar(page, { activa, error = false, configurado = true }) {
+async function abrirDonar(page, { activa, visible = true, error = false, configurado = true }) {
   if (configurado) {
     await page.addInitScript(() => localStorage.setItem("mcp930.localSupabase", JSON.stringify({ url: "http://127.0.0.1:54321", anonKey: "clave-anonima-de-prueba" })));
   }
@@ -13,7 +13,7 @@ async function abrirDonar(page, { activa, error = false, configurado = true }) {
         maybeSingle() { return Promise.resolve({ data: null, error: null }); } };
       return { from() { return Object.create(q); },
         rpc(name) { window.__rpcs.push(name);
-          if (name === "tienda_publica_config") return Promise.resolve(${error} ? { data: null, error: { message: "función inexistente" } } : { data: { activa: ${activa} }, error: null });
+          if (name === "tienda_publica_config") return Promise.resolve(${error} ? { data: null, error: { message: "función inexistente" } } : { data: { activa: ${activa}, visible: ${visible} }, error: null });
           return Promise.resolve({ data: null, error: null }); },
         functions: { invoke() { return Promise.resolve({ data: { ok: true, cumpleanerasHoy: [] }, error: null }); } },
         auth: { getSession() { return Promise.resolve({ data: { session: null }, error: null }); }, onAuthStateChange() { return { data: { subscription: { unsubscribe() {} } } }; } } };
@@ -44,8 +44,15 @@ test("sin Supabase configurado: el acceso permanece oculto", async ({ page }) =>
   await expect(page.locator(".donate-store-link")).toBeHidden();
 });
 
-test("tienda ACTIVA en el backend (entorno de pruebas): el acceso aparece", async ({ page }) => {
+test("tienda ACTIVA y VISIBLE en el backend: el acceso aparece", async ({ page }) => {
   await abrirDonar(page, { activa: true });
   await expect(page.locator(".donate-store-link")).toBeVisible();
   await expect(page.locator(".donate-store-link")).toHaveAttribute("href", "tienda.html");
+});
+
+test("tienda ACTIVA pero OCULTA (prueba en vivo con enlace directo): el acceso NO aparece", async ({ page }) => {
+  await abrirDonar(page, { activa: true, visible: false });
+  await expect.poll(() => page.evaluate(() => window.__rpcs.includes("tienda_publica_config"))).toBe(true);
+  await expect(page.locator(".donate-store-link")).toBeHidden();
+  await expect(page.locator("#donate-button")).toContainText("PayPal listo");
 });

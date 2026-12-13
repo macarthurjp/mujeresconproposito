@@ -12,6 +12,7 @@
 import { adminEmail, buyerEmail, buyerPaymentEmail, type DatosVendedor, genericEmail, type Orden, vendorEmail } from "./plantillas.ts";
 import { aBase64, type Constancia, constanciaPdf } from "./constancia.ts";
 import { sendEmail } from "../_shared/email.ts";
+import { invitacionColaboradorEmail } from "../manage-users/invitacion.ts";
 
 const SITE = Deno.env.get("SITE_URL") ?? "https://mujeresconproposito.org";
 
@@ -77,6 +78,10 @@ const muestras: Muestra[] = [
     saldo: { esperado: 500, validado: 500, pendiente: 0, exceso: 0, regularizado: 0 }, constancia: CONSTANCIA }) },
   { id: "12-colab-liquidacion-anulada", para: "Colaborador", correo: vendorEmail({ ...LIQUIDACION, evento: "liquidacion_descartada" }) },
   { id: "13-colab-ajuste", para: "Colaborador", correo: vendorEmail({ ...LIQUIDACION, evento: "ajuste", ajuste: { tipo: "credito_vendedor", importe: 100, motivo: "Reembolso" } }) },
+  { id: "15-invitacion-colaborador-nueva", para: "Colaborador invitado (cuenta nueva)", correo: invitacionColaboradorEmail({ nombre: "Ana",
+    tienda: "Costura con Amor", enlace: "https://mcp930.org/reset-password.html#ejemplo-de-enlace-seguro", site: SITE }) },
+  { id: "16-invitacion-colaborador-existente", para: "Colaborador invitado (cuenta existente)", correo: invitacionColaboradorEmail({ nombre: "Ana",
+    tienda: "Costura con Amor", site: SITE }) },
   { id: "14-aviso-generico", para: "Colaborador / equipo", correo: genericEmail({ titulo: "Nueva promoción activa", cuerpo: "Tu promoción «Navidad» ya está visible en la tienda hasta el 31/12/2026." }) },
 ];
 
