@@ -23,7 +23,7 @@ type Evento = Record<string, any>;
 
 const TABS = ['Perfil', 'Acuerdo solidario', 'Acceso y permisos', 'Historial'] as const;
 const ACCESO: Record<string, [string, string]> = {
-  sin_acceso: ['Sin acceso', T.muted], invitado: ['Invitación enviada', '#9a6a00'], activo: ['Acceso activo', '#2f7a4f'], suspendido: ['Acceso suspendido', '#b3261e'],
+  sin_acceso: ['Sin acceso', T.muted], invitado: ['Invitación enviada', '#9a6a00'], activo: ['Acceso activo', '#2f7a4f'], suspendido: ['Acceso suspendido', '#b3261e'], bloqueado: ['Vinculación bloqueada', '#b3261e'],
 };
 const ACCION: Record<string, string> = {
   'vendedor.creado': 'Colaborador creado', 'vendedor.modificado': 'Datos modificados', 'portal.perfil_modificado': 'Cambio propuesto por el colaborador',

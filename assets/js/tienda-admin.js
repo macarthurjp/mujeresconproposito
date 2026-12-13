@@ -355,8 +355,8 @@
     else Object.entries(detalle).forEach(([k, x]) => add(k, null, x));
     return filas;
   }
-  const ACCESO = { sin_acceso: ["Sin acceso", ""], invitado: ["Invitación pendiente", "info"], activo: ["Acceso activo", "ok"], suspendido: ["Acceso suspendido", "bad"] };
-  const ESTADO_INV = { pendiente: ["Pendiente", "info"], usada: ["Aceptada", "ok"], revocada: ["Revocada", ""], expirada: ["Caducada", "warn"], bloqueada: ["Bloqueada · decide el propietario", "bad"] };
+  const ACCESO = { sin_acceso: ["Sin acceso", ""], invitado: ["Invitación pendiente", "info"], activo: ["Acceso activo", "ok"], suspendido: ["Acceso suspendido", "bad"], bloqueado: ["Vinculación bloqueada", "bad"] };
+  const ESTADO_INV = { pendiente: ["Pendiente", "info"], usada: ["Aceptada", "ok"], revocada: ["Revocada", ""], expirada: ["Caducada", "warn"], bloqueada: ["Bloqueada", "bad"] };
   const CAMPO_PERFIL = { nombre_legal: "Nombre legal", pais: "País", instrucciones_pago: "Instrucciones de pago", datos_bancarios: "Datos bancarios" };
   async function llamarManageUsers(body) {
     const { data: sess } = await client().auth.getSession();
@@ -411,8 +411,12 @@
         if (!res.ok) throw new Error(res.error || "No se pudo reenviar la invitación.");
         toast(res.message || "Invitación reenviada"); await recargar(); }) }) : null,
       manage && i.estado === "pendiente" ? el("button", { class: "ta-btn small ghost", type: "button", text: "Revocar", onclick: () => run(async () => { const r = await ask({ title: "Revocar invitación", text: i.email, confirmLabel: "Revocar", danger: true, fields: [{ key: "m", label: "Motivo (opcional)", max: 300 }] }); if (!r) return; await must(client().rpc("tienda_colab_invitacion_revocar", { p_id: i.id, p_motivo: r.m || null })); toast("Invitación revocada"); await recargar(); }) }) : null]))));
+    // 2026-12-13: vinculación bloqueada → motivo y salida clara (nunca «Invitación pendiente»).
+    const bloqueo = acc.acceso_estado === "bloqueado" ? invs.find((i) => i.estado === "bloqueada") : null;
+    if (bloqueo) secAcc.appendChild(el("p", { class: "ta-aviso-bloqueo", role: "note" }, [el("strong", { text: "No se pudo vincular la cuenta. " }),
+      `${bloqueo.email}: ${bloqueo.motivo || "la cuenta no puede ser colaborador"}. Envía una invitación nueva a otro correo, o quita antes a esa cuenta su rol o permisos en Usuarios y roles y vuelve a invitarla.`]));
     const accs = el("div", { class: "ta-dialog-actions mt-acciones" });
-    if (manage && !acc.cuenta && v.activo && !invs.some((i) => i.estado === "pendiente")) accs.appendChild(el("button", { class: "ta-btn small", type: "button", text: "Invitar a Mi Tienda Solidaria", onclick: () => run(() => invitarColaborador(v, recargar)) }));
+    if (manage && !acc.cuenta && v.activo && !invs.some((i) => i.estado === "pendiente")) accs.appendChild(el("button", { class: "ta-btn small", type: "button", text: invs.length ? "Enviar una invitación nueva" : "Invitar a Mi Tienda Solidaria", onclick: () => run(() => invitarColaborador(v, recargar)) }));
     if (manage && acc.cuenta && ["activo", "suspendido"].includes(acc.acceso_estado)) {
       const activo = acc.acceso_estado === "activo";
       accs.appendChild(el("button", { class: `ta-btn small ${activo ? "ghost" : "soft"}`, type: "button", text: activo ? "Suspender acceso" : "Reactivar acceso", onclick: () => run(async () => {

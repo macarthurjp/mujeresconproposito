@@ -469,3 +469,5 @@ h3.ta-h3 { font-size:17px; font-weight:700; margin:28px 0 10px; }
 .mitienda .mt-denied-actions { display:flex; flex-direction:column; gap:10px; max-width:360px; margin:22px auto 0; }
 .mitienda .mt-forgot { justify-self:center; margin-top:-4px; padding:4px 0; }
 .mitienda .mt-login-ok { margin:4px 0 0; padding:10px 12px; border-radius:12px; background:#eef6f0; color:#2f6a43; font:500 13px/1.45 var(--sans, system-ui); }
+/* Ficha del colaborador: vinculación bloqueada (2026-12-13). */
+.ta-aviso-bloqueo { margin:12px 0 0; padding:12px 14px; border-radius:12px; background:#fdf0ee; color:#7a2a22; font:500 13.5px/1.5 var(--sans, system-ui); }
