@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Linking, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
 import { Button } from '@/components/ui';
 import { DateField } from '@/components/date-field';
@@ -11,9 +11,8 @@ import { supabase } from '@/lib/supabase';
 import { accionesOperacion, accionesOrden, money, restante, shareOrderPdf, textoBusqueda, whatsappUrl } from '@/lib/tienda';
 import { disponible, esAgotado, filtrarArticulos } from '@/lib/tienda-articulos';
 import { useAdmin } from '@/lib/use-admin';
-import { abrirWhatsapp, Avisos, Categorias, Finanzas, procesarAvisos, Vendedores, useReembolsoMovil } from '@/components/tienda-gestion';
+import { abrirWhatsapp, Avisos, Categorias, Finanzas, Vendedores, useReembolsoMovil } from '@/components/tienda-gestion';
 import type { AskField } from '@/components/tienda-gestion';
-import { ReembolsoAdmin } from '@/components/reembolso-admin';
 import { hoyTienda } from '@/lib/tienda-pure';
 import { Segmentado } from '@/components/tienda-form';
 import { formatoTelefono, pct } from '@/lib/tienda-form';
@@ -57,7 +56,8 @@ function useAsk() {
   const close = (v: Record<string, string | boolean> | null) => { dlg?.resolve(v); setDlg(null); };
   const node = (
     <Modal visible={!!dlg} transparent animationType="fade" onRequestClose={() => close(null)}>
-      <View style={s.backdrop}><View style={s.sheet}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <View style={s.backdrop}><ScrollView style={s.sheetScroll} contentContainerStyle={s.sheet} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" bounces={false}>
         <Text style={s.h2}>{dlg?.title}</Text>
         {dlg?.text ? <Text style={s.muted}>{dlg.text}</Text> : null}
         {dlg?.fields.map((f) => f.date ? (
@@ -68,7 +68,8 @@ function useAsk() {
         ) : f.toggle ? (
           <View key={f.key} style={s.switchRow}><Text style={[s.muted, { flex: 1 }]}>{f.label}</Text><Switch value={!!vals[f.key]} onValueChange={(v) => setVals((p) => ({ ...p, [f.key]: v }))} trackColor={{ true: C.wine }} /></View>
         ) : (
-          <View key={f.key}><Text style={s.label}>{f.label}</Text><TextInput style={[s.input, f.multiline && { height: 80, textAlignVertical: 'top' }]} multiline={f.multiline} value={String(vals[f.key] ?? '')} onChangeText={(v) => setVals((p) => ({ ...p, [f.key]: v }))} accessibilityLabel={f.label} /></View>))}
+          <View key={f.key}><Text style={s.label}>{f.label}</Text><TextInput style={[s.input, f.multiline && { height: 80, textAlignVertical: 'top' }]} multiline={f.multiline} value={String(vals[f.key] ?? '')} onChangeText={(v) => setVals((p) => ({ ...p, [f.key]: v }))} accessibilityLabel={f.label}
+            keyboardType={f.teclado === 'decimal' ? 'decimal-pad' : f.teclado === 'entero' ? 'number-pad' : 'default'} returnKeyType="done" submitBehavior={f.multiline ? 'blurAndSubmit' : undefined} /></View>))}
         {err ? <Text style={s.err} accessibilityRole="alert">{err}</Text> : null}
         <View style={s.rowEnd}>
           <Pressable accessibilityRole="button" onPress={() => close(null)} style={s.btnGhost}><Text style={s.btnGhostText}>{dlg?.cancel ?? 'Cancelar'}</Text></Pressable>
@@ -78,7 +79,8 @@ function useAsk() {
             close(Object.fromEntries(Object.entries(vals).map(([k, v]) => [k, typeof v === 'string' ? v.trim() : v])));
           }} style={[s.btn, dlg?.danger && { backgroundColor: C.live }]}><Text style={s.btnText}>{dlg?.confirm}</Text></Pressable>
         </View>
-      </View></View>
+      </ScrollView></View>
+      </KeyboardAvoidingView>
     </Modal>);
   return { ask, node };
 }
@@ -223,7 +225,6 @@ function Ordenes({ cfg, can, guard, must }: Ctx & { cfg: Cfg | null }) {
   const cancelarTodo = ops.length > 1 && ops.some((x) => accionesOperacion(x, (y) => can('store_orders', y)).cancelar)
     && !ops.some((x) => !['cancelada', 'expirada'].includes(x.estado) && x.estado_pago !== 'pendiente');
   const call = (fn: string, args: Record<string, unknown>, done = 'Orden actualizada') => guard(async () => { await must(supabase.rpc(fn, args)); setDetail(null); await load(); Alert.alert(done); });
-  const [reemb, setReemb] = useState<Operacion | null>(null);
   const { declarar } = useReembolsoMovil({ ask, guard, must }, async () => { setDetail(null); await load(); });
 
   return (
@@ -340,7 +341,7 @@ function Ordenes({ cfg, can, guard, must }: Ctx & { cfg: Cfg | null }) {
                       {a.completar ? <Button label="Marcar completada" variant="ghost" onPress={() => void call('tienda_op_cambiar_estado', { p_operacion: op.id, p_estado: 'completada' })} /> : null}
                       {a.entregar ? <Button label="Marcar entregada" variant="ghost" onPress={() => void (async () => { const r = await ask({ title: 'Marcar entregada', text: `${op.referencia} (${nombre}) pasará a «Entregada». Desde ese momento su aporte es exigible.`, confirm: 'Entregada' }); if (r) await call('tienda_op_entregar', { p_operacion: op.id }); })()} /> : null}
                       {whatsappVendedor(op.vendedor_contacto?.telefono, op.referencia) ? <Button label="WhatsApp al colaborador" icon="logo-whatsapp" variant="ghost" onPress={() => abrirWhatsapp(whatsappVendedor(op.vendedor_contacto?.telefono, op.referencia))} /> : null}
-                      {can('store_finance', 'refund') && ['pagado', 'reembolsado_parcial'].includes(op.estado_pago) ? <Button label="Reembolsar" variant="ghost" onPress={() => setReemb(op)} /> : null}
+                      
                       {a.cancelar ? <Button label={`Cancelar la parte de ${nombre}`} variant="ghost" onPress={() => void (async () => {
                     const r = await ask({ title: `Cancelar la parte de ${nombre}`, cancel: 'Volver', text: `Se cancelan solo los artículos de ${nombre} (${sinCortes(op.referencia)}) y se liberan sus existencias reservadas. Las demás partes del pedido no cambian. No se puede deshacer.`, confirm: 'Cancelar esta parte', danger: true, fields: [{ key: 'motivo', label: 'Motivo', required: true, multiline: true }] });
                     if (r) await call('tienda_op_cancelar', { p_operacion: op.id, p_motivo: r.motivo });
@@ -365,7 +366,7 @@ function Ordenes({ cfg, can, guard, must }: Ctx & { cfg: Cfg | null }) {
                 {!ops.length && acc?.completar ? <Button label="Marcar completada" variant="ghost" onPress={() => void call('tienda_cambiar_estado', { p_orden: detail.id, p_estado: 'completada' })} /> : null}
                 {!ops.length && acc?.entregar ? <Button label="Marcar entregada" variant="ghost" onPress={() => void (async () => { const r = await ask({ title: 'Marcar entregada', text: `La orden ${detail.numero} pasará a «Entregada».`, confirm: 'Entregada' }); if (r) await call('tienda_entregar_orden', { p_orden: detail.id }); })()} /> : null}
                 {acc?.prorrogar ? <Button label="Prorrogar reserva" variant="ghost" onPress={() => void (async () => {
-                const r = await ask({ title: 'Prorrogar reserva', text: `Orden ${detail.numero} · vence ${new Date(detail.reserva_vence_at as string).toLocaleString('es-DO')} (restan ${restante(detail.reserva_vence_at as string)}). Las horas se suman al vencimiento actual.`, confirm: 'Prorrogar', fields: [{ key: 'horas', label: 'Horas a añadir (1 a 720)', value: '24', required: true }, { key: 'motivo', label: 'Motivo de la prórroga', multiline: true, required: true }] });
+                const r = await ask({ title: 'Prorrogar reserva', text: `Orden ${detail.numero} · vence ${new Date(detail.reserva_vence_at as string).toLocaleString('es-DO')} (restan ${restante(detail.reserva_vence_at as string)}). Las horas se suman al vencimiento actual.`, confirm: 'Prorrogar', fields: [{ key: 'horas', label: 'Horas a añadir (1 a 720)', value: '24', required: true, teclado: 'entero' }, { key: 'motivo', label: 'Motivo de la prórroga', multiline: true, required: true }] });
                 if (!r) return; const h = Number(r.horas);
                 if (!Number.isInteger(h) || h < 1 || h > 720) return Alert.alert('Horas no válidas', 'Escribe un número entero entre 1 y 720.');
                 await call('tienda_prorrogar_reserva', { p_orden: detail.id, p_horas: h, p_motivo: r.motivo as string }, 'Reserva prorrogada');
@@ -381,9 +382,6 @@ function Ordenes({ cfg, can, guard, must }: Ctx & { cfg: Cfg | null }) {
               })()} /> : null}
               </View>
             </ScrollView>
-            {reemb ? <ReembolsoAdmin op={reemb} cfg={cfg} lineas={detail.lineas.filter((l) => l.orden_vendedor_id === reemb.id)}
-              onClose={() => setReemb(null)} onDone={(msg) => { setReemb(null); setDetail(null); void load(); void procesarAvisos(); Alert.alert(msg); }} />
-              : null}
           </View>) : null}
       </SheetModal>
     </View>
@@ -609,7 +607,7 @@ const s = StyleSheet.create({
   pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 }, pill: { fontFamily: sans, fontSize: 12.5, fontWeight: '600', color: C.muted, backgroundColor: '#faf9f9', borderWidth: 1, borderColor: 'rgba(42,29,27,0.14)', paddingHorizontal: 11, paddingVertical: 4, borderRadius: 999, overflow: 'hidden' },
   pillOk: { backgroundColor: '#f2faf5', color: '#1f7a4a', borderColor: 'rgba(31,122,74,0.25)' }, pillBad: { backgroundColor: '#fdf3f2', color: '#b3261e', borderColor: 'rgba(179,38,30,0.25)' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, stat: { width: '48%', flexGrow: 1, backgroundColor: '#fff', borderRadius: 14, padding: 12, gap: 2, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(41,37,36,0.10)' },
-  backdrop: { flex: 1, backgroundColor: 'rgba(28,25,23,0.38)', justifyContent: 'center', padding: 20 }, sheet: { backgroundColor: '#fff', borderRadius: 24, padding: 20, gap: 10, boxShadow: '0 20px 50px rgba(28,25,23,0.25)' },
+  backdrop: { flex: 1, backgroundColor: 'rgba(28,25,23,0.38)', justifyContent: 'center', padding: 20 }, sheetScroll: { flexGrow: 0, maxHeight: '100%', borderRadius: 24, boxShadow: '0 20px 50px rgba(28,25,23,0.25)' }, sheet: { backgroundColor: '#fff', borderRadius: 24, padding: 20, gap: 10 },
   input: { minHeight: 46, borderRadius: 12, backgroundColor: '#fff', paddingHorizontal: 12, fontFamily: sans, fontSize: 16, color: C.ink, borderWidth: StyleSheet.hairlineWidth * 2, borderColor: 'rgba(41,37,36,0.16)' },
   rowEnd2: { flexDirection: 'row', gap: 8 },
   rowEnd: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, marginTop: 8, flexWrap: 'wrap' }, switchRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },

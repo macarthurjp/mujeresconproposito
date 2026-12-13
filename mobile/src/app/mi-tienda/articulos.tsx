@@ -17,6 +17,7 @@ import { Button } from '@/components/ui';
 import { C } from '@/constants/theme';
 import { uploadImage } from '@/lib/admin';
 import { accionesArticulo, datosArticulo, ESTADO_ARTICULO, promosDelArticulo, tituloPromo, validarArticuloPortal, type ArticuloPortal, type FormArticuloPortal, type PromocionPortal } from '@/lib/mi-tienda';
+import { procesarAvisos } from '@/lib/avisos-cola';
 import { supabase } from '@/lib/supabase';
 import { COLORES, colorHex, combinar, ordenarTallas, pct, SISTEMAS_TALLA, sistemaDe } from '@/lib/tienda-form';
 import { validarImagen } from '@/lib/tienda-articulos';
@@ -49,7 +50,7 @@ export default function MisArticulos() {
       publicar: ['Volver a publicar', `«${a.nombre}» vuelve a la tienda con su versión aprobada.`, 'Publicar'] }[tipo];
     Alert.alert(textos[0], textos[1], [{ text: 'Cancelar', style: 'cancel' }, { text: textos[2], onPress: () => { void (async () => {
       const r = tipo === 'enviar' ? await supabase.rpc('tienda_portal_articulo_enviar', { p_id: a.id }) : await supabase.rpc('tienda_portal_articulo_visible', { p_id: a.id, p_visible: tipo === 'publicar' });
-      if (r.error) Alert.alert('No se pudo completar', r.error.message); else void cargar();
+      if (r.error) Alert.alert('No se pudo completar', r.error.message); else { void procesarAvisos(); void cargar(); }
     })(); } }]);
   };
 
@@ -135,6 +136,7 @@ function Editor({ a, cats, promos, perfil, itbis, onClose, onSaved }: { a: Artic
       const imagenes = subidas.map((im, i) => ({ url: im.url, orden: i, principal: i === 0 }));
       const r = await supabase.rpc('tienda_portal_articulo_guardar', { p_id: a?.id ?? null, p_datos: datosArticulo(f), p_variantes: variantes, p_imagenes: imagenes }); fail(r.error);
       if (solicitar) fail((await supabase.rpc('tienda_portal_articulo_enviar', { p_id: r.data as string })).error);
+      void procesarAvisos();
       Alert.alert(solicitar ? 'Enviado a revisión' : aprobado ? 'Guardado' : 'Borrador guardado', aprobado ? 'Precio y existencias ya están aplicados. Los cambios de contenido, si los hay, quedan en revisión.' : undefined);
       onSaved();
     } catch (x) { Alert.alert('No se pudo guardar', (x as Error).message); }

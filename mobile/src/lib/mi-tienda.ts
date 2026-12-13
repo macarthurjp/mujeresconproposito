@@ -1,6 +1,7 @@
 // Mi Tienda Solidaria (portal del colaborador) en la app: lógica pura (probada con node:test) y llamadas a las funciones
 // tienda_portal_* del servidor. El servidor resuelve el colaborador desde la sesión: la app nunca envía «de quién» son los datos.
 
+import { money } from './tienda-pure.ts';
 import type { OrdenPdf } from './tienda-pure.ts';
 
 export type EstadoArticulo = 'borrador' | 'pendiente' | 'rechazado' | 'publicado' | 'publicado_cambios' | 'retirado' | 'agotado' | 'desactivado';
@@ -88,23 +89,46 @@ export function declaracionesPosibles(o: OperacionPortal): ('pago' | 'entrega' |
   return r;   // El reembolso no se «solicita»: la colaboradora lo registra (ver lineasReembolsables).
 }
 
-/** Regla 2026-12-06: la colaboradora devuelve el dinero y registra el reembolso. Líneas con unidades aún sin reembolsar. */
+/** Regla 2026-12-06: la colaboradora devuelve el dinero y registra el reembolso. Líneas con unidades aún sin reembolsar
+ *  (disponibles) y el importe que aún se puede devolver de cada una (pendiente). */
 export function lineasReembolsables(o: OperacionPortal) {
   if (o.estado_pago !== 'pagado' && o.estado_pago !== 'reembolsado_parcial') return [];
   return (o.lineas ?? []).filter((l) => !!l.id && Number(l.cantidad) - Number(l.cantidad_reembolsada ?? 0) > 0)
-    .map((l) => ({ id: l.id as string, nombre: l.nombre, disponibles: Number(l.cantidad) - Number(l.cantidad_reembolsada ?? 0) }));
+    .map((l) => ({ id: l.id as string, nombre: l.nombre, disponibles: Number(l.cantidad) - Number(l.cantidad_reembolsada ?? 0),
+      pendiente: Math.max(0, Math.round((Number(l.total) - Number(l.reemb_total ?? 0)) * 100) / 100) }));
 }
 
-/** Valida el formulario de reembolso y devuelve las líneas para tienda_portal_reembolsar, o un mensaje de error. */
-export function prepararReembolso(o: OperacionPortal, unidades: Record<string, string>, reponer: boolean, motivo: string, referencia: string)
-  : { error: string } | { lineas: { linea_id: string; cantidad: number; tratamiento: 'devolucion_reponer' | 'sin_devolucion' }[] } {
+export type ModoReembolso = 'unidades' | 'importe';
+type LineaReembolso = { linea_id: string; cantidad: number; tratamiento: 'devolucion_reponer' | 'sin_devolucion' } | { linea_id: string; importe: number; tratamiento: 'sin_devolucion' };
+/** Importe escrito por la persona («12,50» o «12.50»); NaN si no es un número con hasta 2 decimales. */
+export function importeEscrito(v: string) {
+  const t = String(v ?? '').trim().replace(',', '.');
+  if (!/^\d+(\.\d{1,2})?$/.test(t)) return t === '' ? 0 : NaN;
+  return Number(t);
+}
+
+/** Valida el formulario de reembolso y devuelve las líneas para tienda_portal_reembolsar, o un mensaje de error.
+ *  2026-12-13: además de unidades completas, el colaborador puede devolver una parte del precio (modo «importe»). */
+export function prepararReembolso(o: OperacionPortal, valores: Record<string, string>, reponer: boolean, motivo: string, referencia: string, modo: ModoReembolso = 'unidades')
+  : { error: string } | { lineas: LineaReembolso[] } {
   const ls = lineasReembolsables(o);
-  const sel = ls.map((l) => ({ l, n: Number((unidades[l.id] ?? '0').trim() || '0') }));
-  if (sel.some(({ l, n }) => !Number.isInteger(n) || n < 0 || n > l.disponibles)) return { error: 'Revisa las unidades: enteros entre 0 y el máximo indicado.' };
-  if (!sel.some(({ n }) => n > 0)) return { error: 'Indica al menos una unidad reembolsada.' };
+  let lineas: LineaReembolso[];
+  if (modo === 'importe') {
+    const sel = ls.map((l) => ({ l, n: importeEscrito(valores[l.id] ?? '') }));
+    if (sel.some(({ n }) => Number.isNaN(n))) return { error: 'Escribe los importes con números y hasta 2 decimales (por ejemplo 250 o 250,50).' };
+    const pasa = sel.find(({ l, n }) => n > l.pendiente);
+    if (pasa) return { error: `«${pasa.l.nombre}»: como máximo puedes devolver ${money(pasa.l.pendiente)}.` };
+    if (!sel.some(({ n }) => n > 0)) return { error: 'Indica el importe que devolviste de al menos un artículo.' };
+    lineas = sel.filter(({ n }) => n > 0).map(({ l, n }) => ({ linea_id: l.id, importe: n, tratamiento: 'sin_devolucion' as const }));
+  } else {
+    const sel = ls.map((l) => ({ l, n: Number((valores[l.id] ?? '0').trim() || '0') }));
+    if (sel.some(({ l, n }) => !Number.isInteger(n) || n < 0 || n > l.disponibles)) return { error: 'Revisa las unidades: enteros entre 0 y el máximo indicado.' };
+    if (!sel.some(({ n }) => n > 0)) return { error: 'Indica al menos una unidad reembolsada.' };
+    lineas = sel.filter(({ n }) => n > 0).map(({ l, n }) => ({ linea_id: l.id, cantidad: n, tratamiento: reponer ? 'devolucion_reponer' as const : 'sin_devolucion' as const }));
+  }
   if (motivo.trim().length < 10) return { error: 'Explica el motivo (mínimo 10 caracteres).' };
   if (referencia.trim().length < 3) return { error: 'Indica cómo devolviste el dinero (transferencia, efectivo, referencia…).' };
-  return { lineas: sel.filter(({ n }) => n > 0).map(({ l, n }) => ({ linea_id: l.id, cantidad: n, tratamiento: reponer ? 'devolucion_reponer' : 'sin_devolucion' })) };
+  return { lineas };
 }
 
 export type FormArticuloPortal = { nombre: string; descripcion: string; categoria_id: string; precio: string; descuento_pct: string; descuento_desde?: string; descuento_hasta?: string };

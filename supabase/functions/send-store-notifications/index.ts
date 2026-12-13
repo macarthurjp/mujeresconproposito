@@ -17,7 +17,22 @@ import { enviarAvisosVendedores } from "./cola-vendedores.ts";
 // Producción: siempre https://mcp930.org. Staging Docker: web local (SITE_URL), ver _shared/site.ts.
 const SITE = sitioPublico();
 
+function igualSeguro(a: string, b: string) {
+  if (!a || !b || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i += 1) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+// Red de seguridad (pg_cron cada 5 min, scripts/tienda_programar_avisos.sql): solo puede procesar la cola ya registrada.
+// Usa el mismo secreto que los demás avisos programados (MEETING_CRON_SECRET, en el vault «meeting_cron_secret»).
+function esCron(req: Request) {
+  const secreto = Deno.env.get("STORE_CRON_SECRET") || Deno.env.get("MEETING_CRON_SECRET") || "";
+  return igualSeguro(req.headers.get("x-cron-secret") || "", secreto);
+}
+
 async function isAuthorized(req: Request, soloCola = false) {
+  if (soloCola && esCron(req)) return true;
   const bearer = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
   if (!bearer) return false;
   if (bearer === requiredEnv("SUPABASE_SERVICE_ROLE_KEY")) return true;   // llamada interna

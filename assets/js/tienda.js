@@ -143,7 +143,7 @@
       if (a.agotado) status = "Este artículo está agotado.";
       else if (needTalla || needColor) status = `Elige ${[needTalla && "una talla", needColor && "un color"].filter(Boolean).join(" y ")}.`;
       else if (!v || v.disponible < 1) status = "Esta combinación no está disponible.";
-      else if (max < 1) status = "Ya tienes en el carrito todas las unidades disponibles.";
+      else if (max < 1) status = `Solo hay ${v.disponible} ${v.disponible === 1 ? "unidad" : "unidades"} de esta opción y ya ${v.disponible === 1 ? "está" : "están"} en tu carrito.`;
       else if (v.disponible <= 5) status = `Quedan ${v.disponible} disponibles.`;
 
       content.replaceChildren(el("div", { class: "t-detail" }, [

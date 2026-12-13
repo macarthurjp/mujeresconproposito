@@ -2,7 +2,7 @@
 // (antes la app incluía siempre todas y para elegir había que ir a la web). Mismo RPC y reglas que tienda-admin.js.
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { DateField } from '@/components/date-field';
 import { m, Nota } from '@/components/mi-tienda-ui';
@@ -10,6 +10,7 @@ import { SheetHeader } from '@/components/sheet-header';
 import { SheetModal } from '@/components/sheet-modal';
 import { T } from '@/components/tienda-ds';
 import { Campo, Entrada } from '@/components/tienda-form';
+import { Button } from '@/components/ui';
 import { C, sans } from '@/constants/theme';
 import type { TiendaConfigPublica } from '@/lib/api';
 import { sinCortes } from '@/lib/avisos-tienda';
@@ -64,7 +65,7 @@ export function PrepararLiquidacion({ vendedor, cfg, onClose, onDone }: {
         <SheetHeader eyebrow="Preparar liquidación" title={vendedor.nombre}
           left={{ label: 'Cancelar', onPress: onClose }} right={ops?.length ? { label: busy ? '…' : 'Preparar', strong: true, disabled: busy, onPress: () => void preparar() } : null} />
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-          <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
+          <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 48 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
             <Nota>Si el colaborador tiene crédito a favor, se descuenta automáticamente. Otra persona valida la liquidación; nada se cobra ni se cierra todavía.</Nota>
             {!ops ? <ActivityIndicator color={C.wine} /> : !ops.length ? (
               <View style={m.vacio}><Text style={m.vacioTit}>Nada que liquidar</Text><Text style={[m.muted, { textAlign: 'center' }]}>{vendedor.nombre} no tiene operaciones pagadas, entregadas y sin liquidar.</Text></View>
@@ -96,10 +97,11 @@ export function PrepararLiquidacion({ vendedor, cfg, onClose, onDone }: {
                 <Text style={m.h3}>Datos opcionales</Text>
                 <Campo label="Periodo desde" optional><DateField calendar title="Periodo desde" value={desde} onChange={setDesde} minimumDate={new Date(2024, 0, 1)} maximumDate={new Date()} defaultDate={new Date()} /></Campo>
                 <Campo label="Periodo hasta" optional><DateField calendar title="Periodo hasta" value={hasta} onChange={setHasta} minimumDate={new Date(2024, 0, 1)} maximumDate={new Date()} defaultDate={new Date()} /></Campo>
-                <Campo label="Notas" optional><Entrada value={notas} onChangeText={setNotas} multiline maxLength={1000} accessibilityLabel="Notas de la liquidación" /></Campo>
+                <Campo label="Notas" optional><Entrada value={notas} onChangeText={setNotas} multiline maxLength={1000} returnKeyType="done" submitBehavior="blurAndSubmit" accessibilityLabel="Notas de la liquidación" /></Campo>
               </View>
             </>}
             {error ? <Text style={l.error} accessibilityRole="alert">{error}</Text> : null}
+            {ops?.length ? <Button label={busy ? 'Preparando…' : `Preparar liquidación · ${money(total, cfg)}`} icon="checkmark-circle-outline" onPress={() => { Keyboard.dismiss(); void preparar(); }} /> : null}
           </ScrollView>
         </KeyboardAvoidingView>
       </View>

@@ -12,6 +12,7 @@ import { Button } from '@/components/ui';
 import { C } from '@/constants/theme';
 import { AvisoContenido } from '@/components/aviso-tienda';
 import { destinoAviso, estructurarAviso, horaAviso, tiendaKind, type DestinoAviso } from '@/lib/avisos-tienda';
+import { procesarAvisos } from '@/lib/avisos-cola';
 import { supabase } from '@/lib/supabase';
 import { paisTexto, pct } from '@/lib/tienda-form';
 import { canAdmin } from '@/lib/admin';
@@ -78,6 +79,7 @@ export default function MiTienda() {
     const r = data as { bloqueada?: boolean; mensaje?: string } | null;
     if (r?.bloqueada) { Alert.alert('Invitación en revisión', r.mensaje ?? 'MCP930 revisará el caso y te avisará.'); return void cargar(); }
     await supabase.auth.refreshSession().catch(() => null);
+    void procesarAvisos();
     Alert.alert('¡Bienvenida!', 'Tu cuenta ya gestiona Mi Tienda Solidaria.'); void cargar();
   };
 

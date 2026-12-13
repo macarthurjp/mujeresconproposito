@@ -212,3 +212,20 @@ export function accionesOperacion(op: OpAcc, can: (accion: string) => boolean) {
     cancelar: can('cancel') && viva && op.estado_pago === 'pendiente',
   };
 }
+
+// ---------- Existencias de una variante frente al carrito (textos claros para el comprador) ----------
+const uds = (n: number) => `${n} ${n === 1 ? 'unidad' : 'unidades'}`;
+/** Qué decir cuando no se puede añadir la cantidad elegida; null si sí se puede. */
+export function avisoExistencias(disponible: number, enCarrito: number, cantidad: number): { titulo: string; texto: string; enCarrito: boolean } | null {
+  const libres = Math.max(0, disponible - enCarrito);
+  if (cantidad <= libres) return null;
+  if (disponible <= 0) return { titulo: 'Agotado', texto: 'No quedan unidades de esta opción. Prueba con otra talla o color.', enCarrito: false };
+  if (libres === 0) return { titulo: 'Ya está todo en tu carrito', texto: `Solo hay ${uds(disponible)} de esta opción y ya ${disponible === 1 ? 'está' : 'están'} en tu carrito.`, enCarrito: true };
+  return { titulo: `Solo puedes añadir ${uds(libres)} más`, texto: `Hay ${uds(disponible)} de esta opción y ${enCarrito === 1 ? 'una ya está' : `${enCarrito} ya están`} en tu carrito.`, enCarrito: enCarrito > 0 };
+}
+/** Texto bajo el selector de cantidad. */
+export function pistaExistencias(disponible: number, enCarrito: number) {
+  const libres = Math.max(0, disponible - enCarrito);
+  if (libres > 0) return libres <= 3 ? `¡Solo quedan ${libres}!` : `${libres} disponibles`;
+  return disponible > 0 ? 'Todas las disponibles ya están en tu carrito' : 'Agotado en esta opción';
+}

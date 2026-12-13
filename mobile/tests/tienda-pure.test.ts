@@ -189,3 +189,15 @@ test('conAgotado: publicado sin existencias en ninguna variante → agotado; con
   assert.equal(conAgotado({ agotado: false, variantes: [] }).agotado, false);
   assert.equal(conAgotado({ agotado: true, variantes: [v(5)] }).agotado, true);   // estado manual «Agotado» se respeta
 });
+
+test('existencias: avisos claros según lo que ya está en el carrito', async () => {
+  const { avisoExistencias, pistaExistencias } = await import('../src/lib/tienda-pure.ts');
+  assert.equal(avisoExistencias(5, 0, 2), null);
+  assert.deepEqual(avisoExistencias(1, 1, 1), { titulo: 'Ya está todo en tu carrito', texto: 'Solo hay 1 unidad de esta opción y ya está en tu carrito.', enCarrito: true });
+  assert.deepEqual(avisoExistencias(3, 3, 1), { titulo: 'Ya está todo en tu carrito', texto: 'Solo hay 3 unidades de esta opción y ya están en tu carrito.', enCarrito: true });
+  assert.deepEqual(avisoExistencias(3, 1, 3), { titulo: 'Solo puedes añadir 2 unidades más', texto: 'Hay 3 unidades de esta opción y una ya está en tu carrito.', enCarrito: true });
+  assert.equal(avisoExistencias(0, 0, 1)?.titulo, 'Agotado');
+  assert.equal(pistaExistencias(1, 1), 'Todas las disponibles ya están en tu carrito');
+  assert.equal(pistaExistencias(10, 2), '8 disponibles');
+  assert.equal(pistaExistencias(4, 2), '¡Solo quedan 2!');
+});

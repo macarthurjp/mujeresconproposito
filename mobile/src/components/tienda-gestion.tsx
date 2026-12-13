@@ -17,6 +17,7 @@ import { SheetModal } from '@/components/sheet-modal';
 import { Campo, Entrada, EntradaConUnidad, EntradaCorreo, opcionesMoneda, opcionesPais, Segmentado, Selector, t, Telefono, type Opcion } from '@/components/tienda-form';
 import { Button } from '@/components/ui';
 import { C, sans } from '@/constants/theme';
+import { procesarAvisos } from '@/lib/avisos-cola';
 import { bytesJustificante, elegirJustificante } from '@/lib/justificante';
 import { supabase } from '@/lib/supabase';
 import { errorFechasDescuento, estadoDescuento, money, textoBusqueda, textoVigencia } from '@/lib/tienda';
@@ -26,7 +27,9 @@ import type { TiendaConfigPublica } from '@/lib/api';
 import { sinCortes } from '@/lib/avisos-tienda';
 
 /** Campo del diálogo `ask`: texto (por defecto), interruptor, fecha (calendario, hoy por defecto, nunca futura) u opciones (control segmentado). */
-export type AskField = { key: string; label: string; required?: boolean; multiline?: boolean; value?: string; toggle?: boolean; date?: boolean; options?: [string, string][] };
+export type AskField = { key: string; label: string; required?: boolean; multiline?: boolean; value?: string; toggle?: boolean; date?: boolean; options?: [string, string][];
+  /** Teclado numérico: «decimal» para importes, «entero» para cantidades u horas. */
+  teclado?: 'decimal' | 'entero' };
 type Ask = (o: { title: string; text?: string; confirm: string; danger?: boolean; fields?: AskField[] }) => Promise<Record<string, string | boolean> | null>;
 export type GestionCtx = {
   cfg: (TiendaConfigPublica & { simbolo?: string }) | null; can: (m: string, a: string) => boolean; ask: Ask; guard: (fn: () => Promise<void>) => Promise<void>;
@@ -36,7 +39,7 @@ const msg = (e: unknown) => (e instanceof Error ? e.message : (e as { message?: 
 const hoy = () => new Date().toISOString().slice(0, 10);
 
 /** Procesa la cola de avisos ya registrados por la base (nunca crea avisos). Un fallo no bloquea la acción. */
-export async function procesarAvisos() { try { await supabase.functions.invoke('send-store-notifications', { body: { pendientes: true } }); } catch { /* quedan pendientes */ } }
+export { procesarAvisos };
 
 /** Sube una imagen como justificante privado y la registra (cobros y ajustes). */
 /** Sube un justificante (foto o PDF, ≤ 10 MB) a la carpeta privada y lo registra: el servidor comprueba permisos y lo audita. */
@@ -89,7 +92,7 @@ export function Finanzas({ cfg, can, ask, guard, must, s, vista = 'liquidaciones
       { text: 'Regularizar una diferencia', onPress: () => res('diferencia') }, { text: 'Cancelar', style: 'cancel' as const, onPress: () => res(null) }]));
     if (!tipo) return;
     const r = await ask({ title: tipo === 'credito_aplicado' ? 'Aplicar crédito a favor' : 'Regularizar diferencia', text: tipo === 'diferencia' ? 'Adjunta después la evidencia.' : undefined, confirm: 'Proponer',
-      fields: [{ key: 'importe', label: `Importe (${l.moneda ?? cfg?.moneda ?? 'DOP'})`, required: true }, { key: 'motivo', label: 'Justificación (mínimo 15 caracteres)', required: true, multiline: true }] });
+      fields: [{ key: 'importe', label: `Importe (${l.moneda ?? cfg?.moneda ?? 'DOP'})`, required: true, teclado: 'decimal' }, { key: 'motivo', label: 'Justificación (mínimo 15 caracteres)', required: true, multiline: true }] });
     if (!r) return; const imp = importeValido(String(r.importe)); if (!imp) return Alert.alert('Importe no válido', 'Escribe un importe positivo con hasta dos decimales.');
     await rpc('tienda_regularizacion_proponer', { p_liquidacion: l.id, p_tipo: tipo, p_importe: imp, p_motivo: r.motivo }); await hecho('Ajuste propuesto');
   });
@@ -144,6 +147,7 @@ export function Finanzas({ cfg, can, ask, guard, must, s, vista = 'liquidaciones
               </View>
               <View style={g.figs}>{cifra('Esperado', l.aporte_neto)}{cifra('Recibido', sd ? Number(sd.recibido ?? sd.validado ?? 0) : null)}{cifra('Pendiente', sd ? Number(sd.pendiente) : null, true)}</View>
               {a.esMia ? <Text style={g.note}>La preparaste tú: debe validarla otra persona.</Text> : null}
+              {(l.cobros ?? []).some((c) => accionesCobro(l, c, yo, fin, excepcion).faltaJustificante) ? <Text style={g.note}>Falta el justificante de un cobro: ábrela con «Ver detalle» para adjuntarlo.</Text> : null}
               <Text style={g.more}>{abiertaEsta ? 'Ocultar detalle' : 'Ver detalle'}</Text>
             </Pressable>
             {abiertaEsta ? <View style={{ gap: 12 }}>
@@ -198,10 +202,17 @@ export function Finanzas({ cfg, can, ask, guard, must, s, vista = 'liquidaciones
               {a.registrarCobro ? <Button style={g.accion} label="Registrar cobro" onPress={() => void guard(async () => {
                 const r = await ask({ title: `Registrar cobro · ${sinCortes(l.numero)}`, text: `Pendiente ${money(sd?.pendiente ?? l.aporte_neto, cfg)} (${l.moneda ?? cfg?.moneda ?? ''}). Sin tipos de cambio; la comisión va aparte. Después adjunta el justificante.`, confirm: 'Registrar',
                   fields: [{ key: 'fecha', label: 'Fecha de recepción', date: true, required: true }, { key: 'metodo', label: 'Método', options: [['transferencia', 'Transferencia'], ['deposito', 'Depósito'], ['efectivo', 'Efectivo'], ['otro', 'Otro']] },
-                    { key: 'importe', label: 'Importe recibido', required: true }, { key: 'comision', label: 'Comisión bancaria (opcional)' }, { key: 'ref', label: 'Referencia bancaria (opcional)' }, { key: 'obs', label: 'Observaciones (opcional)', multiline: true }] });
+                    { key: 'importe', label: 'Importe recibido', required: true, teclado: 'decimal' }, { key: 'comision', label: 'Comisión bancaria (opcional)', teclado: 'decimal' }, { key: 'ref', label: 'Referencia bancaria (opcional)' }, { key: 'obs', label: 'Observaciones (opcional)', multiline: true }] });
                 if (!r) return; const imp = importeValido(String(r.importe)); if (!imp) return Alert.alert('Importe no válido', 'Escribe un importe positivo con hasta dos decimales.');
                 const datos: Record<string, unknown> = { fecha: String(r.fecha || hoy()), metodo: r.metodo || 'transferencia', importe_bruto: imp }; if (r.comision) datos.comision = importeValido(String(r.comision)) ?? r.comision; if (r.ref) datos.referencia_bancaria = r.ref; if (r.obs) datos.observaciones = r.obs;
-                await rpc('tienda_conciliacion_registrar', { p_liquidacion: l.id, p_datos: datos, p_excepcion: null }); await hecho('Cobro registrado: adjunta su justificante');
+                const cobroId = await must(supabase.rpc('tienda_conciliacion_registrar', { p_liquidacion: l.id, p_datos: datos, p_excepcion: null })) as string;
+                // El justificante se pide en el momento (antes había que buscar «Adjuntar justificante» dentro de «Ver detalle»).
+                const ahora = await new Promise<boolean>((res) => Alert.alert('Cobro registrado', 'Adjunta ahora el justificante (foto o PDF). Sin él, el cobro no se puede validar.', [
+                  { text: 'Más tarde', style: 'cancel', onPress: () => res(false) }, { text: 'Adjuntar ahora', onPress: () => res(true) }]));
+                const adjunto = ahora && cobroId ? await adjuntarJustificante('conciliacion', cobroId).catch((e) => { Alert.alert('Justificante no adjuntado', msg(e)); return false; }) : false;
+                setAbierta(l.id);   // deja abierto el detalle: ahí se ve el cobro y, si falta, «Adjuntar justificante»
+                await load(); void procesarAvisos();
+                if (adjunto) Alert.alert('Justificante adjuntado');
               })} /> : null}
               {a.proponerAjuste ? <Button style={g.accion} label="Proponer ajuste" variant="ghost" onPress={() => void proponerAjuste(l)} /> : null}
               {a.cerrar ? <Button style={g.accion} label="Cerrar liquidación" onPress={() => void guard(async () => { const r = await ask({ title: `Cerrar ${sinCortes(l.numero)}`, text: 'Cubierta: sin pendiente ni exceso sin tratar. Una vez cerrada no se modifica.', confirm: 'Cerrar' }); if (r) { await rpc('tienda_liquidacion_confirmar', { p_liquidacion: l.id, p_fecha: hoy(), p_excepcion: null }); await hecho('Liquidación cerrada'); } })} /> : null}
@@ -406,7 +417,7 @@ export function Vendedores({ cfg, can, ask, guard, must, s }: GestionCtx) {
             <Pressable accessibilityRole="button" onPress={() => void activar(v)} style={s.btnGhost}><Text style={s.btnGhostText}>{v.activo ? 'Desactivar' : 'Reactivar'}</Text></Pressable>
           </View> : null}
         </View>); })}
-      {edit ? <VendedorSheet key={edit.v?.id ?? 'nuevo'} v={edit.v} cfg={cfg} visible must={must} canEdit={can('store_vendors', 'manage')} puedeAcuerdo={can('store_agreements', 'manage')} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); void load(); Alert.alert('Colaborador guardado'); }} /> : null}
+      {edit ? <VendedorSheet key={edit.v?.id ?? 'nuevo'} v={edit.v} cfg={cfg} visible must={must} canEdit={can('store_vendors', 'manage')} puedeAcuerdo={can('store_agreements', 'manage')} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); void load(); void procesarAvisos(); Alert.alert('Colaborador guardado'); }} /> : null}
     </View>
   );
 }

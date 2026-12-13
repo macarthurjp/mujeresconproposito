@@ -379,7 +379,8 @@
         "Confirmas que entregaste los artículos al comprador. Desde ese momento el aporte solidario de este pedido entra en tu próxima liquidación.", "Marcar entregado", "Entrega confirmada") }) : null,
       activa && o.estado_pago === "pendiente" ? el("button", { class: "ta-btn small ghost", type: "button", text: "Cancelar pedido", onclick: () => declarar("cancelacion", "Cancelar tu parte del pedido", [{ key: "t", type: "textarea", label: "Motivo", required: true, max: 500 }],
         "Se cancela tu parte del pedido y las existencias reservadas vuelven a estar disponibles. No se puede deshacer.", "Cancelar pedido", "Pedido cancelado", true) }) : null,
-      ["pagado", "reembolsado_parcial"].includes(o.estado_pago) && pendientesReembolso(o).length ? el("button", { class: "ta-btn small ghost", type: "button", text: "Registrar reembolso", onclick: () => run(() => registrarReembolso(o, dlg, recargar)) }) : null]);
+      ["pagado", "reembolsado_parcial"].includes(o.estado_pago) && pendientesReembolso(o).length ? el("button", { class: "ta-btn small ghost", type: "button", text: "Reembolsar artículos", onclick: () => run(() => registrarReembolso(o, dlg, recargar)) }) : null,
+      ["pagado", "reembolsado_parcial"].includes(o.estado_pago) && pendientesReembolso(o).some((l) => importePendiente(l) > 0) ? el("button", { class: "ta-btn small ghost", type: "button", text: "Devolver parte del precio", onclick: () => run(() => registrarReembolsoImporte(o, dlg, recargar)) }) : null]);
     const dlg = openModal(o.referencia, el("div", {}, [
       el("div", { class: "meta", style: "margin-bottom:12px" }, [badge(ESTADO_OP, o.estado), badge(ESTADO_PAGO, o.estado_pago), ...declaraciones(o)]),
       el("section", { class: "ui-section" }, [el("h3", { class: "ui-section-title", text: "Comprador" }),
@@ -409,6 +410,35 @@
   }
   /** Líneas con unidades aún sin reembolsar. */
   const pendientesReembolso = (o) => (o.lineas || []).filter((l) => l.id && Number(l.cantidad) - Number(l.cantidad_reembolsada || 0) > 0);
+  const importePendiente = (l) => Math.max(0, Math.round((Number(l.total) - Number(l.reemb_total || 0)) * 100) / 100);
+  /** 2026-12-13 (pruebas build 9): el colaborador también devuelve una PARTE del precio (descuento por defecto, retraso…).
+   *  El artículo sigue vendido y las existencias no cambian; la base ajusta ITBIS y aporte en proporción. */
+  async function registrarReembolsoImporte(o, dlg, recargar) {
+    const lineas = pendientesReembolso(o).filter((l) => importePendiente(l) > 0);
+    const leer = (x) => { const t = String(x || "").trim().replace(",", "."); return t === "" ? 0 : /^\d+(\.\d{1,2})?$/.test(t) ? Number(t) : NaN; };
+    const r = await ask({ title: `Devolver parte del precio · ${o.referencia}`, confirmLabel: "Registrar e informar a MCP930",
+      text: "Registra el dinero que ya devolviste al comprador sin que devuelva el artículo (por ejemplo, un descuento por un defecto). Tus existencias no cambian; el ITBIS y el aporte solidario se ajustan en proporción.",
+      fields: [...lineas.map((l) => ({ key: `i_${l.id}`, type: "number", label: `Importe devuelto · ${l.nombre}`, hint: `Máximo ${money(importePendiente(l))}`, value: "", step: "0.01", min: "0" })),
+        { key: "motivo", type: "textarea", label: "Motivo", required: true, max: 500 },
+        { key: "ref", label: "Cómo devolviste el dinero", hint: "Por ejemplo: transferencia BHD 12345 o efectivo en mano", required: true, max: 200 },
+        { key: "fecha", type: "date", label: "Fecha del reembolso", required: true, value: new Date().toISOString().slice(0, 10) }],
+      validate: (v) => {
+        const sel = lineas.map((l) => [l, leer(v[`i_${l.id}`])]);
+        if (sel.some(([, n]) => Number.isNaN(n))) return "Escribe los importes con números y hasta 2 decimales.";
+        const pasa = sel.find(([l, n]) => n > importePendiente(l));
+        if (pasa) return `«${pasa[0].nombre}»: como máximo puedes devolver ${money(importePendiente(pasa[0]))}.`;
+        if (!sel.some(([, n]) => n > 0)) return "Indica el importe que devolviste de al menos un artículo.";
+        if (v.motivo.length < 10) return "Explica el motivo (mínimo 10 caracteres).";
+        if (v.fecha > new Date().toISOString().slice(0, 10)) return "La fecha no puede ser futura.";
+        return "";
+      } });
+    if (!r) return;
+    const p_lineas = lineas.map((l) => ({ linea_id: l.id, importe: leer(r[`i_${l.id}`]), tratamiento: "sin_devolucion" })).filter((x) => x.importe > 0);
+    const res = await rpc("tienda_portal_reembolsar", { p_operacion: o.id, p_lineas, p_motivo: r.motivo, p_referencia: r.ref, p_fecha: r.fecha });
+    await procesarAvisos(); dlg.close();
+    toast(res && res.efecto_aporte === "credito_proxima_liquidacion" ? `Reembolso registrado. ${money(res.aporte)} de aporte se descontará de tu próxima liquidación.` : "Reembolso registrado. No tienes que hacer nada más.");
+    await recargar();
+  }
   /** Regla 2026-12-06: la colaboradora devuelve el dinero al comprador y lo registra aquí; MCP930 recibe el aviso.
    *  El aporte ya pagado no se devuelve: se descuenta de su próxima liquidación. */
   async function registrarReembolso(o, dlg, recargar) {
