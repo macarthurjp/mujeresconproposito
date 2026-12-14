@@ -155,7 +155,7 @@
               el("span", { class: "t-gallery-count", "aria-live": "polite", text: `${sel.img + 1} / ${imgs.length}` }),
               el("button", { class: "t-gallery-arrow", type: "button", "aria-label": "Fotografía siguiente", disabled: sel.img === imgs.length - 1, text: "›", onclick: () => { sel.img = (sel.img + 1) % imgs.length; draw(); } }),
             ]) : null,
-            imgs[sel.img] ? el("button", { class: "t-gallery-zoom", type: "button", "aria-label": "Ampliar fotografía", text: "Ampliar", onclick: () => ampliarImagen(imgs[sel.img].url, a.nombre) }) : null,
+            imgs[sel.img] ? el("button", { class: "t-gallery-zoom", type: "button", "aria-label": "Ampliar fotografía", title: "Ampliar fotografía", onclick: () => ampliarImagen(imgs[sel.img].url, a.nombre) }) : null,
           ]),
           imgs.length > 1 ? el("div", { class: "t-thumbs", role:"group", "aria-label":"Elegir fotografía" }, imgs.map((im, i) => el("button", { class: "t-thumb", type: "button", "aria-label": `Foto ${i + 1}`, "aria-current": String(i === sel.img), onclick: () => { sel.img = i; draw(); } }, [productImage(im.url, "", "t-thumb-img")]))) : null,
         ]),
