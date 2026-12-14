@@ -429,7 +429,7 @@ export default function AdminDashboard() {
         </View>
         <View style={s.search}>
           <Ionicons name="search" size={18} color={C.muted} />
-          <TextInput value={query} onChangeText={(value) => { setQuery(value); setPage(0); }} placeholder={canReadPrivate ? 'Buscar nombre, correo o país' : 'Buscar nombre, comunidad o país'} placeholderTextColor="#a28f8c" style={s.searchInput} autoCapitalize="none" />
+          <TextInput value={query} onChangeText={(value) => { setQuery(value); setPage(0); }} placeholder={canReadPrivate ? 'Buscar nombre, correo o país' : 'Buscar nombre, comunidad o país'} placeholderTextColor="#a99a97" style={s.searchInput} autoCapitalize="none" />
         </View>
         <Group header="Filtros y orden">
           <FieldRow label="País de residencia"><WheelPicker title="Filtrar por país" value={countryFilter} options={countryFilterOptions} onChange={(value) => { setCountryFilter(value); setPage(0); }} /></FieldRow>
@@ -525,7 +525,7 @@ export default function AdminDashboard() {
                 {showBirthDatePicker && Platform.OS === 'android' ? <DateTimePicker value={birthPickerDate} mode="date" display="default" maximumDate={latestAdultBirthDate} minimumDate={new Date(1900, 0, 1)} onChange={handleBirthDateChange} /> : null}
               </FieldRow>
               <InputRow label="Hijos" value={String(memberForm.hijos ?? 0)} onChangeText={(value) => updateForm('hijos', Math.max(0, Number.parseInt(value.replace(/\D/g, ''), 10) || 0))} keyboardType="number-pad" />
-              <FieldRow label="Comentarios"><TextInput multiline value={memberForm.comments} onChangeText={(value) => updateForm('comments', value)} placeholder="Información adicional" placeholderTextColor="#a28f8c" style={s.commentsInput} /></FieldRow>
+              <FieldRow label="Comentarios"><TextInput multiline value={memberForm.comments} onChangeText={(value) => updateForm('comments', value)} placeholder="Información adicional" placeholderTextColor="#a99a97" style={s.commentsInput} /></FieldRow>
             </Group>
             <Group footer="Al guardar, el registro se actualiza en la web y en la app.">
               <Pressable disabled={savingMember} onPress={() => void saveMember()} style={[s.saveButton, savingMember && { opacity: 0.65 }]}><Text style={s.saveButtonText}>{savingMember ? 'Guardando…' : 'Guardar cambios'}</Text></Pressable>

@@ -260,7 +260,7 @@ export default function AdminRoles() {
         <View style={s.card}>
           <View style={s.search}>
             <Ionicons name="search" size={17} color={C.muted} />
-            <TextInput value={query} onChangeText={setQuery} placeholder="Buscar por nombre o correo" placeholderTextColor="#a58e88" autoCapitalize="none" autoCorrect={false} style={s.searchInput} />
+            <TextInput value={query} onChangeText={setQuery} placeholder="Buscar por nombre o correo" placeholderTextColor="#a99a97" autoCapitalize="none" autoCorrect={false} style={s.searchInput} />
             {query ? <Pressable onPress={() => setQuery('')} hitSlop={10}><Ionicons name="close-circle" size={18} color={C.muted} /></Pressable> : null}
           </View>
           {query.trim().length > 0 && query.trim().length < 3 ? <Text style={s.hint}>Escribe al menos 3 letras.</Text> : null}
@@ -417,9 +417,9 @@ export default function AdminRoles() {
         <SheetHeader eyebrow="Roles" title={roleSheet?.role ? 'Editar rol' : 'Nuevo rol'} left={{ label: 'Cancelar', onPress: () => setRoleSheet(null) }} right={{ label: busy ? 'Guardando…' : 'Guardar', strong: true, disabled: busy, onPress: saveRoleSheet }} />
         <ScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">
           <Text style={s.miniLabel}>Nombre</Text>
-          <TextInput value={roleName} onChangeText={setRoleName} placeholder="Ej. Coordinadora Europa" placeholderTextColor="#a58e88" maxLength={80} style={s.input} />
+          <TextInput value={roleName} onChangeText={setRoleName} placeholder="Ej. Coordinadora Europa" placeholderTextColor="#a99a97" maxLength={80} style={s.input} />
           <Text style={[s.miniLabel, { marginTop: 14 }]}>Descripción</Text>
-          <TextInput value={roleDescription} onChangeText={setRoleDescription} placeholder="Qué hace quien tenga este rol (se muestra al asignarlo)" placeholderTextColor="#a58e88" maxLength={300} multiline style={[s.input, { minHeight: 80 }]} textAlignVertical="top" />
+          <TextInput value={roleDescription} onChangeText={setRoleDescription} placeholder="Qué hace quien tenga este rol (se muestra al asignarlo)" placeholderTextColor="#a99a97" maxLength={300} multiline style={[s.input, { minHeight: 80 }]} textAlignVertical="top" />
           {roleSheet?.role && roleSheet.role.id !== COLAB_ROLE ? <>
             <Pressable accessibilityRole="button" accessibilityLabel={`Duplicar el rol ${roleSheet.role.name}`} disabled={busy} onPress={() => roleSheet.role && duplicateRole(roleSheet.role)} style={({ pressed }) => [s.secondaryBtn, pressed && { opacity: 0.7 }]}>
               <Ionicons name="copy-outline" size={17} color={C.wine} /><Text style={s.secondaryBtnText}>Duplicar rol</Text>

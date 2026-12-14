@@ -161,7 +161,7 @@ export default function AdminHome() {
           <View style={a.sheet}>
             <Text style={a.sheetTitle}>Confirma tu contraseña</Text>
             <Text style={a.sheetCopy}>Para activar {bioLabel} necesitamos tu contraseña una sola vez.</Text>
-            <TextInput value={pwd} onChangeText={setPwd} secureTextEntry autoFocus autoCapitalize="none" autoCorrect={false} textContentType="password" placeholder="Contraseña" placeholderTextColor="#a58e88" style={a.input} onSubmitEditing={() => void confirmPassword()} returnKeyType="done" />
+            <TextInput value={pwd} onChangeText={setPwd} secureTextEntry autoFocus autoCapitalize="none" autoCorrect={false} textContentType="password" placeholder="Contraseña" placeholderTextColor="#a99a97" style={a.input} onSubmitEditing={() => void confirmPassword()} returnKeyType="done" />
             <View style={a.sheetActions}>
               <Pressable onPress={() => setAskPassword(false)} style={a.sheetBtn}><Text style={a.sheetCancel}>Cancelar</Text></Pressable>
               <Pressable disabled={busy || !pwd} onPress={() => void confirmPassword()} style={[a.sheetBtn, a.sheetPrimary, (busy || !pwd) && { opacity: 0.5 }]}><Text style={a.sheetOk}>{busy ? 'Comprobando…' : 'Activar'}</Text></Pressable>

@@ -40,7 +40,7 @@ export function AddressInput({ value, onChangeText, placeholder = 'Dirección o 
           value={value}
           onChangeText={(text) => { onChangeText(text); setQuery(text); if (!text.trim()) setItems([]); }}
           placeholder={placeholder}
-          placeholderTextColor="#a58e88"
+          placeholderTextColor="#a99a97"
           autoCorrect={false}
           accessibilityLabel="Dirección del evento"
           style={[a.input, style]}

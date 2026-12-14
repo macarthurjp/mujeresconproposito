@@ -2,7 +2,7 @@
 // selector en hoja con búsqueda (hoja nativa en iOS; pantalla con «Atrás» del sistema en Android), teléfono internacional,
 // porcentaje con sufijo fijo y fichas de talla/color con muestra. Los catálogos y validaciones viven en lib/tienda-form.
 import { Ionicons } from '@expo/vector-icons';
-import { useMemo, useState, type ReactNode } from 'react';
+import { Children, cloneElement, isValidElement, useMemo, useState, type ReactNode } from 'react';
 import { FlatList, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 
 import { SheetHeader } from '@/components/sheet-header';
@@ -14,12 +14,21 @@ import { textoBusqueda } from '@/lib/tienda-pure';
 
 export type Opcion = { value: string; label: string; sub?: string; leading?: string; disabled?: boolean; note?: string };
 
+/** 2026-12-14 · Texto pálido dentro de cada campo (como en el login): si el campo no trae el suyo, se usa su etiqueta. */
+export function conTextoPalido(children: ReactNode, label: string): ReactNode {
+  return Children.map(children, (c) => {
+    if (!isValidElement<TextInputProps>(c)) return c;
+    const esCampo = c.type === Entrada || c.type === EntradaCorreo || c.type === EntradaConUnidad || c.type === TextInput;
+    return esCampo && !c.props.placeholder ? cloneElement(c, { placeholder: label }) : c;
+  });
+}
+
 /** Campo con etiqueta, marca de obligatorio/opcional, ayuda y error (anunciado a VoiceOver/TalkBack). */
 export function Campo({ label, required, optional, hint, error, children }: { label: string; required?: boolean; optional?: boolean; hint?: string; error?: string; children: ReactNode }) {
   return (
     <View style={t.field}>
       <Text style={t.label}>{label}{required ? <Text style={{ color: C.live }}> *</Text> : null}{optional ? <Text style={t.opt}> (opcional)</Text> : null}</Text>
-      {children}
+      {conTextoPalido(children, label)}
       {hint && !error ? <View style={t.hintRow}><Ionicons name="information-circle-outline" size={15} color="#8c817e" /><Text style={t.hint}>{hint}</Text></View> : null}
       {error ? <View style={t.errorRow} accessibilityRole="alert" accessibilityLiveRegion="polite"><Ionicons name="alert-circle" size={16} color="#b3261e" /><Text style={t.error}>{error}</Text></View> : null}
     </View>

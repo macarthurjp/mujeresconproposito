@@ -263,7 +263,7 @@ export default function AdminUsuarios() {
       <ScrollView contentContainerStyle={s.page} refreshControl={<RefreshControl refreshing={loading && !!users} onRefresh={load} tintColor={C.wine} colors={[C.wine]} />} keyboardShouldPersistTaps="handled">
         <View style={s.search}>
           <Ionicons name="search" size={16} color={C.muted} />
-          <TextInput value={query} onChangeText={setQuery} placeholder="Buscar por nombre o correo" placeholderTextColor="#b3a3a0" autoCapitalize="none" style={s.searchInput} />
+          <TextInput value={query} onChangeText={setQuery} placeholder="Buscar por nombre o correo" placeholderTextColor="#a99a97" autoCapitalize="none" style={s.searchInput} />
         </View>
         {users ? (
           <View style={s.summary}>

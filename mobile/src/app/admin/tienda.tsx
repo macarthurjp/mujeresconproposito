@@ -68,7 +68,7 @@ function useAsk() {
         ) : f.toggle ? (
           <View key={f.key} style={s.switchRow}><Text style={[s.muted, { flex: 1 }]}>{f.label}</Text><Switch value={!!vals[f.key]} onValueChange={(v) => setVals((p) => ({ ...p, [f.key]: v }))} trackColor={{ true: C.wine }} /></View>
         ) : (
-          <View key={f.key}><Text style={s.label}>{f.label}</Text><TextInput style={[s.input, f.multiline && { height: 80, textAlignVertical: 'top' }]} multiline={f.multiline} value={String(vals[f.key] ?? '')} onChangeText={(v) => setVals((p) => ({ ...p, [f.key]: v }))} accessibilityLabel={f.label}
+          <View key={f.key}><Text style={s.label}>{f.label}</Text><TextInput style={[s.input, f.multiline && { height: 80, textAlignVertical: 'top' }]} placeholder={f.label} placeholderTextColor="#a99a97" multiline={f.multiline} value={String(vals[f.key] ?? '')} onChangeText={(v) => setVals((p) => ({ ...p, [f.key]: v }))} accessibilityLabel={f.label}
             keyboardType={f.teclado === 'decimal' ? 'decimal-pad' : f.teclado === 'entero' ? 'number-pad' : 'default'} returnKeyType="done" submitBehavior={f.multiline ? 'blurAndSubmit' : undefined} /></View>))}
         {err ? <Text style={s.err} accessibilityRole="alert">{err}</Text> : null}
         <View style={s.rowEnd}>
@@ -528,7 +528,7 @@ function Articulos({ can, ask, guard, must }: Ctx) {
   return (
     <View style={{ gap: 10 }}>
       {can('store_articles', 'create') ? <Button label="Nuevo artículo" icon="add-circle-outline" onPress={() => router.push('/admin/tienda-articulo')} /> : null}
-      <TextInput style={s.input} value={texto} onChangeText={setTexto} placeholder="Buscar por nombre o SKU" placeholderTextColor="#a58e88" accessibilityLabel="Buscar artículos" />
+      <TextInput style={s.input} value={texto} onChangeText={setTexto} placeholder="Buscar por nombre o SKU" placeholderTextColor="#a99a97" accessibilityLabel="Buscar artículos" />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
         {[{ id: '', nombre: 'Todas las categorías' }, ...cats].map((c) => <Pressable key={c.id || 'all'} accessibilityRole="button" accessibilityState={{ selected: categoria === c.id }} onPress={() => setCategoria(c.id)} style={[s.chip, categoria === c.id && s.chipOn]}><Text style={[s.chipText, categoria === c.id && { color: '#fff' }]}>{c.nombre}</Text></Pressable>)}
       </ScrollView>

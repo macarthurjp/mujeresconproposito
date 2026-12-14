@@ -85,7 +85,7 @@ export default function Devocionales() {
             value={query}
             onChangeText={(v) => { setQuery(v); setShown(PAGE); }}
             placeholder="Buscar por título, tema o autora"
-            placeholderTextColor="#9c8784"
+            placeholderTextColor="#a99a97"
             style={s.searchInput}
             returnKeyType="search"
             clearButtonMode="while-editing"

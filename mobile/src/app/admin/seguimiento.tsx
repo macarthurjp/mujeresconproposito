@@ -76,9 +76,9 @@ function FollowSheet({ persona, me, onClose, onSaved }: { persona: Persona; me: 
           </View>
 
           <Text style={s.label}>Contactada por</Text>
-          <TextInput value={quien} onChangeText={setQuien} placeholder="Nombre de quien la contactó" placeholderTextColor="#a58e88" style={s.input} />
+          <TextInput value={quien} onChangeText={setQuien} placeholder="Nombre de quien la contactó" placeholderTextColor="#a99a97" style={s.input} />
           <Text style={s.label}>Notas</Text>
-          <TextInput value={notas} onChangeText={setNotas} multiline placeholder="Ej. Le encantaría unirse a la oración de la mañana." placeholderTextColor="#a58e88" style={[s.input, { minHeight: 110 }]} textAlignVertical="top" />
+          <TextInput value={notas} onChangeText={setNotas} multiline placeholder="Ej. Le encantaría unirse a la oración de la mañana." placeholderTextColor="#a99a97" style={[s.input, { minHeight: 110 }]} textAlignVertical="top" />
           {persona.seguimiento_at ? <Text style={s.hint}>Última actualización {ago(persona.seguimiento_at)}.</Text> : null}
         </ScrollView>
       </KeyboardAvoidingView>

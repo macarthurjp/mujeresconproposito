@@ -233,7 +233,7 @@ export default function TiendaArticulo() {
           }} />
           {!f.usa_variantes ? (
             <CampoF label="Cantidad disponible" hint={vars[0]?.reservada ? `${vars[0].reservada} unidades reservadas por pedidos sin pagar.` : 'Unidades en existencia.'}>
-              <EntradaConUnidad unidad="u." keyboardType="number-pad" value={vars[0]?.cantidad ?? '0'} onChangeText={(t) => setVar(vars[0].key, { cantidad: t.replace(/[^0-9]/g, '') })} editable={!ro} accessibilityLabel="Cantidad disponible" />
+              <EntradaConUnidad unidad="u." placeholder="0" keyboardType="number-pad" value={vars[0]?.cantidad ?? '0'} onChangeText={(t) => setVar(vars[0].key, { cantidad: t.replace(/[^0-9]/g, '') })} editable={!ro} accessibilityLabel="Cantidad disponible" />
             </CampoF>) : (() => {
             const tallas = ordenarTallas([...new Set(vars.map((v) => v.talla).filter(Boolean))]); const colores = [...new Set(vars.map((v) => v.color).filter(Boolean))];
             const sis = sistema || (tallas.length ? sistemaDe(tallas) : 'ropa'); const cat = SISTEMAS_TALLA[sis];
@@ -253,7 +253,7 @@ export default function TiendaArticulo() {
               {combos.length ? <View style={s.matrix}>{combos.map((v, i) => (
                 <View key={v.key} style={[s.mRow, i > 0 && s.mSep]}>
                   <Text style={s.mLabel}>{[v.talla && `Talla ${v.talla}`, v.color].filter(Boolean).join(' · ')}{v.reservada > 0 ? `  (${v.reservada} reserv.)` : ''}</Text>
-                  <View style={{ width: 116 }}><EntradaConUnidad unidad="u." keyboardType="number-pad" value={v.cantidad} onChangeText={(t) => setVar(v.key, { cantidad: t.replace(/[^0-9]/g, '') })} editable={!ro} accessibilityLabel={`Existencias de ${[v.talla, v.color].filter(Boolean).join(' ')}`} /></View>
+                  <View style={{ width: 116 }}><EntradaConUnidad unidad="u." placeholder="0" keyboardType="number-pad" value={v.cantidad} onChangeText={(t) => setVar(v.key, { cantidad: t.replace(/[^0-9]/g, '') })} editable={!ro} accessibilityLabel={`Existencias de ${[v.talla, v.color].filter(Boolean).join(' ')}`} /></View>
                 </View>))}</View> : <Text style={s.hint}>Elige al menos una talla o un color.</Text>}
             </View>;
           })()}

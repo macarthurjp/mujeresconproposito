@@ -340,7 +340,7 @@ export default function AdminDevocionales() {
         <Text style={s.title}>{reviewer ? 'Por revisar' : 'Devocionales'}</Text>
         <Text style={s.subtitle}>{editor ? 'Escribe y envía tus reflexiones al equipo para su revisión.' : reviewer ? 'Revisa las reflexiones enviadas por el equipo.' : 'Administra los artículos de la comunidad.'}</Text>
         {!reviewer ? <>
-          <View style={s.articleSearch}><Ionicons name="search" size={17} color={C.muted} /><TextInput value={articleQuery} onChangeText={setArticleQuery} placeholder="Buscar devocional" placeholderTextColor="#a28f8c" style={s.articleSearchInput} /></View>
+          <View style={s.articleSearch}><Ionicons name="search" size={17} color={C.muted} /><TextInput value={articleQuery} onChangeText={setArticleQuery} placeholder="Buscar devocional" placeholderTextColor="#a99a97" style={s.articleSearchInput} /></View>
           <View style={s.filterChips}>{(['all', 'published', 'draft'] as const).map((filter) => <Pressable key={filter} onPress={() => setArticleFilter(filter)} style={[s.filterChip, articleFilter === filter && s.filterChipActive]}><Text style={[s.filterChipText, articleFilter === filter && s.filterChipTextActive]}>{filter === 'all' ? 'Todos' : filter === 'published' ? 'Publicados' : 'Borradores'}</Text></Pressable>)}</View>
         </> : null}
         {loading ? <ActivityIndicator color={C.wine} style={{ marginTop: 30 }} /> : <View style={s.articleCollection}>
@@ -419,7 +419,7 @@ export default function AdminDevocionales() {
                 <Group header="Datos del devocional">
                   <View style={s.textField}>
                     <View style={s.textFieldHeader}><Text style={s.textFieldLabel}>Título</Text><View style={s.editableTag}><Ionicons name="create-outline" size={11} color={C.wine} /><Text style={s.editableTagText}>EDITABLE</Text></View></View>
-                    <TextInput value={title} onChangeText={setTitle} placeholder="Un título que inspire" placeholderTextColor="#a28f8c" style={s.textFieldInput} returnKeyType="next" />
+                    <TextInput value={title} onChangeText={setTitle} placeholder="Un título que inspire" placeholderTextColor="#a99a97" style={s.textFieldInput} returnKeyType="next" />
                   </View>
                   <View style={s.authorInfo}>
                     <View style={s.authorInfoTop}>
@@ -432,11 +432,11 @@ export default function AdminDevocionales() {
                   </View>
                   <View style={s.textField}>
                     <View style={s.textFieldHeader}><Text style={s.textFieldLabel}>Versículo bíblico</Text><View style={s.editableTag}><Ionicons name="create-outline" size={11} color={C.wine} /><Text style={s.editableTagText}>EDITABLE</Text></View></View>
-                    <TextInput value={verse} onChangeText={setVerse} placeholder="Salmos 23:1" placeholderTextColor="#a28f8c" style={s.textFieldInput} returnKeyType="next" />
+                    <TextInput value={verse} onChangeText={setVerse} placeholder="Salmos 23:1" placeholderTextColor="#a99a97" style={s.textFieldInput} returnKeyType="next" />
                   </View>
                   <View style={s.contentField}>
                     <View style={s.textFieldHeader}><Text style={s.fieldLabel}>Introducción</Text><View style={s.editableTag}><Ionicons name="create-outline" size={11} color={C.wine} /><Text style={s.editableTagText}>EDITABLE</Text></View></View>
-                    <TextInput multiline value={summary} onChangeText={setSummary} placeholder="Un breve resumen para presentar la reflexión…" placeholderTextColor="#a28f8c" style={s.summaryInput} />
+                    <TextInput multiline value={summary} onChangeText={setSummary} placeholder="Un breve resumen para presentar la reflexión…" placeholderTextColor="#a99a97" style={s.summaryInput} />
                   </View>
                   <View style={s.contentField}>
                     <Text style={s.fieldLabel}>Categorías</Text>
@@ -459,14 +459,14 @@ export default function AdminDevocionales() {
                       <Pressable accessibilityLabel="Lista con viñetas" onPress={() => applyBlock('• ')} style={s.richTool}><Ionicons name="list" size={18} color={C.wine} /></Pressable>
                       <Pressable accessibilityLabel="Lista numerada" onPress={() => applyBlock('', true)} style={s.richTool}><Text style={s.richToolText}>1.</Text></Pressable>
                     </View>
-                    <TextInput ref={contentInputRef} multiline value={content} onChangeText={setContent} onSelectionChange={(event) => setSelection(event.nativeEvent.selection)} placeholder="Escribe aquí la reflexión…" placeholderTextColor="#a28f8c" style={s.contentInput} />
+                    <TextInput ref={contentInputRef} multiline value={content} onChangeText={setContent} onSelectionChange={(event) => setSelection(event.nativeEvent.selection)} placeholder="Escribe aquí la reflexión…" placeholderTextColor="#a99a97" style={s.contentInput} />
                     <Text style={s.markupHint}>Selecciona texto para aplicar formato. Los títulos, citas y listas se conservan al publicar.</Text>
                   </View>
                 </View>
                 <View style={s.editorSection}>
                   <View style={s.editorSectionHeader}><View><Text style={s.kicker}>OPCIONAL</Text><Text style={s.editorSectionTitle}>Oración final</Text></View></View>
                   <View style={s.richEditor}>
-                    <TextInput multiline value={prayer} onChangeText={setPrayer} accessibilityLabel="Oración final" placeholder="Una oración breve para cerrar el devocional…" placeholderTextColor="#a28f8c" style={[s.contentInput, { minHeight: 110 }]} />
+                    <TextInput multiline value={prayer} onChangeText={setPrayer} accessibilityLabel="Oración final" placeholder="Una oración breve para cerrar el devocional…" placeholderTextColor="#a99a97" style={[s.contentInput, { minHeight: 110 }]} />
                   </View>
                 </View>
               </ScrollView>
@@ -504,7 +504,7 @@ export default function AdminDevocionales() {
       <SheetModal visible={!!changeRequest} onRequestClose={() => setChangeRequest(null)}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: C.bg }}>
           <SheetHeader eyebrow="Devocional" title="Solicitar cambios" left={{ label: 'Cancelar', onPress: () => setChangeRequest(null) }} right={{ label: busy ? 'Enviando…' : 'Enviar', strong: true, disabled: busy, onPress: () => void submitChangeRequest() }} />
-          <View style={s.changeNoteWrap}><Text style={s.fieldLabel}>Explica qué debe ajustar la autora</Text><TextInput multiline value={changeNote} onChangeText={setChangeNote} placeholder="Escribe una nota para la autora…" placeholderTextColor="#a28f8c" style={s.changeNote} /></View>
+          <View style={s.changeNoteWrap}><Text style={s.fieldLabel}>Explica qué debe ajustar la autora</Text><TextInput multiline value={changeNote} onChangeText={setChangeNote} placeholder="Escribe una nota para la autora…" placeholderTextColor="#a99a97" style={s.changeNote} /></View>
         </KeyboardAvoidingView>
       </SheetModal>
       <SheetModal visible={!!approvalArticle} onRequestClose={() => setApprovalArticle(null)}>

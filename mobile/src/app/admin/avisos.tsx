@@ -112,9 +112,9 @@ export default function Avisos() {
         </Group>
 
         <Text style={s.label}>Título</Text>
-        <TextInput value={titulo} onChangeText={setTitulo} maxLength={80} placeholder="Ej. Cambio de horario hoy" placeholderTextColor="#a58e88" style={s.input} />
+        <TextInput value={titulo} onChangeText={setTitulo} maxLength={80} placeholder="Ej. Cambio de horario hoy" placeholderTextColor="#a99a97" style={s.input} />
         <Text style={s.label}>Mensaje</Text>
-        <TextInput value={mensaje} onChangeText={setMensaje} maxLength={240} multiline placeholder="Ej. La oración de esta noche empieza a las 20:30." placeholderTextColor="#a58e88" style={[s.input, { minHeight: 100 }]} textAlignVertical="top" />
+        <TextInput value={mensaje} onChangeText={setMensaje} maxLength={240} multiline placeholder="Ej. La oración de esta noche empieza a las 20:30." placeholderTextColor="#a99a97" style={[s.input, { minHeight: 100 }]} textAlignVertical="top" />
         <Text style={s.counter}>{mensaje.length}/240</Text>
 
         <View style={s.preview}>

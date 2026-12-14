@@ -106,11 +106,11 @@ function SignupFields({ destacada, form }: { destacada: Destacada; form: SignupF
       {destacada.titulo ? <Text style={s.eventSub}>{destacada.titulo}</Text> : null}
       {when ? <Text style={s.eventWhen}>{when}{destacada.lugar ? ` · ${destacada.lugar}` : ''}</Text> : null}
       <View style={s.card}>
-        <TextInput value={form.nombre} onChangeText={form.setNombre} placeholder="Nombre y apellido" placeholderTextColor="#a58e88" style={s.input} autoComplete="name" textContentType="name" />
+        <TextInput value={form.nombre} onChangeText={form.setNombre} placeholder="Nombre y apellido" placeholderTextColor="#a99a97" style={s.input} autoComplete="name" textContentType="name" />
         <View style={s.sep} />
-        <TextInput value={form.email} onChangeText={form.setEmail} placeholder="Correo electrónico" placeholderTextColor="#a58e88" style={s.input} keyboardType="email-address" autoCapitalize="none" autoComplete="email" textContentType="emailAddress" />
+        <TextInput value={form.email} onChangeText={form.setEmail} placeholder="Correo electrónico" placeholderTextColor="#a99a97" style={s.input} keyboardType="email-address" autoCapitalize="none" autoComplete="email" textContentType="emailAddress" />
         <View style={s.sep} />
-        <TextInput value={form.telefono} onChangeText={form.setTelefono} placeholder="Teléfono (opcional)" placeholderTextColor="#a58e88" style={s.input} keyboardType="phone-pad" textContentType="telephoneNumber" />
+        <TextInput value={form.telefono} onChangeText={form.setTelefono} placeholder="Teléfono (opcional)" placeholderTextColor="#a99a97" style={s.input} keyboardType="phone-pad" textContentType="telephoneNumber" />
       </View>
       <View style={[s.card, s.stepperRow]}>
         <View style={{ flex: 1 }}><Text style={s.stepLabel}>Acompañantes</Text><Text style={s.stepHint}>Personas que vienen contigo</Text></View>

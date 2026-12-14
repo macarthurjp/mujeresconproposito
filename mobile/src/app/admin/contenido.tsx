@@ -251,7 +251,7 @@ export default function AdminContenido() {
         {kind === 'banner' ? (
           <Group header="Aviso de bienvenida" footer="El banner aparece en la página de inicio mientras esté activado.">
             <InputRow label="Título" value={bannerTitle} onChangeText={setBannerTitle} placeholder="Título del aviso" editable={canAdmin(access,'content','edit')} />
-            <View style={s.messageField}><Text style={s.fieldLabel}>Mensaje</Text><TextInput multiline value={bannerMessage} onChangeText={setBannerMessage} editable={canAdmin(access,'content','edit')} placeholder="Escribe el aviso para la comunidad" placeholderTextColor="#a28f8c" style={s.messageInput} /></View>
+            <View style={s.messageField}><Text style={s.fieldLabel}>Mensaje</Text><TextInput multiline value={bannerMessage} onChangeText={setBannerMessage} editable={canAdmin(access,'content','edit')} placeholder="Escribe el aviso para la comunidad" placeholderTextColor="#a99a97" style={s.messageInput} /></View>
             <View style={s.toggle}><Text style={s.toggleLabel}>Mostrar banner</Text><Switch value={bannerActive} disabled={!canAdmin(access,'content','publish')} onValueChange={setBannerActive} trackColor={{ true: C.wine, false: '#e5dcda' }} thumbColor="#fff" /></View>
             <View style={s.bannerPreview}>
               <View style={s.bannerPreviewTop}><Text style={s.bannerPreviewKicker}>VISTA PREVIA</Text><View style={[s.bannerState, bannerActive && s.bannerStateOn]}><View style={[s.bannerStateDot, bannerActive && s.bannerStateDotOn]} /><Text style={[s.bannerStateText, bannerActive && s.bannerStateTextOn]}>{bannerActive ? 'Activo' : 'Inactivo'}</Text></View></View>
