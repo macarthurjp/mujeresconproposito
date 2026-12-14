@@ -244,8 +244,8 @@ function Ordenes({ cfg, can, guard, must, foco, onFoco }: Ctx & { cfg: Cfg | nul
       </View> : null}
       <SearchField value={text} onChangeText={setText} placeholder="Número, nombre o teléfono" onFilters={() => setFechas((v) => !v)} filtersActive={fechas || !!desde || !!hasta} />
       {fechas || desde || hasta ? <View style={o.fechas}>
-        <View style={{ flex: 1, gap: 4 }}><Text style={o.fLabel}>Desde</Text><DateField calendar compact title="Desde" placeholder="Elegir" value={desde} onChange={setDesde} onClear={() => setDesde('')} minimumDate={new Date(2024, 0, 1)} maximumDate={hasta ? fechaLocal(hasta) : new Date()} defaultDate={hasta ? fechaLocal(hasta) : new Date()} /></View>
-        <View style={{ flex: 1, gap: 4 }}><Text style={o.fLabel}>Hasta</Text><DateField calendar compact title="Hasta" placeholder="Elegir" value={hasta} onChange={setHasta} onClear={() => setHasta('')} minimumDate={desde ? fechaLocal(desde) : new Date(2024, 0, 1)} maximumDate={new Date()} defaultDate={new Date()} /></View>
+        <View style={{ flex: 1, gap: 4 }}><Text style={o.fLabel}>Desde</Text><DateField calendar compact title="Desde" rangeWith={hasta} placeholder="Elegir" value={desde} onChange={setDesde} onClear={() => setDesde('')} minimumDate={new Date(2024, 0, 1)} maximumDate={hasta ? fechaLocal(hasta) : new Date()} defaultDate={hasta ? fechaLocal(hasta) : new Date()} /></View>
+        <View style={{ flex: 1, gap: 4 }}><Text style={o.fLabel}>Hasta</Text><DateField calendar compact title="Hasta" rangeWith={desde} placeholder="Elegir" value={hasta} onChange={setHasta} onClear={() => setHasta('')} minimumDate={desde ? fechaLocal(desde) : new Date(2024, 0, 1)} maximumDate={new Date()} defaultDate={new Date()} /></View>
       </View> : null}
       <SegmentRail style={{ marginHorizontal: -16 }} value={estado || null} onChange={(k) => setEstado(k ?? '')} items={[{ id: null, label: 'Todas' }, ...Object.entries(ESTADO).map(([k, l]) => ({ id: k, label: l }))]} max={8} />
       {fail ? <Text style={s.err}>{fail}</Text> : null}

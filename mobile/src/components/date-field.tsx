@@ -1,11 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
-import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { createElement, useState } from 'react';
-import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Platform, Pressable, StyleSheet, Text } from 'react-native';
 
-import { C, sans } from '@/constants/theme';
+import { C, PALIDO, sans } from '@/constants/theme';
 
+import { CalendarioModal } from './calendario';
 import { tapFeedback } from './ui';
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -17,8 +16,8 @@ const fromISO = (v: string) => {
 };
 
 /**
- * Date field that never asks the user to type a date: iOS wheel in a
- * Cancelar/Listo sheet, Android system calendar, native date input on web.
+ * Date field that never asks the user to type a date: opens the house calendar
+ * (glass card, Monday first, wine selection) on iOS and Android; native input on web.
  * Value is "YYYY-MM-DD".
  */
 export function DateField({
@@ -32,6 +31,7 @@ export function DateField({
   calendar = false,
   compact = false,
   onClear,
+  rangeWith,
 }: {
   value: string;
   onChange: (iso: string) => void;
@@ -40,14 +40,15 @@ export function DateField({
   minimumDate?: Date;
   maximumDate?: Date;
   defaultDate?: Date;
-  /** iOS: month grid instead of wheels (Android/web already show a calendar). */
+  /** Chevron style only (the calendar is always a month grid). */
   calendar?: boolean;
   /** Short label ("11 dic 2026") for half-width fields. */
   compact?: boolean;
   /** Shows a clear button when there is a value (optional filters). */
   onClear?: () => void;
+  /** Other end of a Desde/Hasta pair ("YYYY-MM-DD"): the calendar shades the range between both days. */
+  rangeWith?: string;
 }) {
-  const insets = useSafeAreaInsets();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<Date>(value ? fromISO(value) : defaultDate);
   const label = value
@@ -68,18 +69,7 @@ export function DateField({
 
   const openPicker = () => {
     tapFeedback();
-    const start = value ? fromISO(value) : defaultDate;
-    if (Platform.OS === 'android') {
-      DateTimePickerAndroid.open({
-        value: start,
-        mode: 'date',
-        minimumDate,
-        maximumDate,
-        onChange: (event, date) => { if (event.type === 'set' && date) onChange(toISO(date)); },
-      });
-      return;
-    }
-    setDraft(start);
+    setDraft(value ? fromISO(value) : defaultDate);
     setOpen(true);
   };
 
@@ -87,38 +77,14 @@ export function DateField({
     <>
       <Pressable accessibilityRole="button" accessibilityLabel={`${title}: ${label || placeholder}`} onPress={openPicker} style={d.field}>
         <Ionicons name="calendar-outline" size={18} color={C.wine} />
-        <Text style={[d.value, !label && { color: '#a58e88' }]} numberOfLines={1}>{label || placeholder}</Text>
+        <Text style={[d.value, !label && { color: PALIDO }]} numberOfLines={1}>{label || placeholder}</Text>
         {onClear && value
           ? <Pressable accessibilityRole="button" accessibilityLabel={`Borrar ${title.toLowerCase()}`} hitSlop={10} onPress={() => { tapFeedback(); onClear(); }}><Ionicons name="close-circle" size={18} color={C.muted} /></Pressable>
           : <Ionicons name={calendar ? 'chevron-down' : 'chevron-expand'} size={16} color={C.wine} />}
       </Pressable>
-
-      <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
-        <Pressable style={d.backdrop} onPress={() => setOpen(false)}>
-          <Pressable style={[d.sheet, { paddingBottom: insets.bottom + 6 }]} onPress={() => {}}>
-            <View style={d.bar}>
-              <Pressable onPress={() => setOpen(false)} hitSlop={10}><Text style={d.cancel}>Cancelar</Text></Pressable>
-              <Text style={d.title}>{title}</Text>
-              <Pressable onPress={() => { tapFeedback(); onChange(toISO(draft)); setOpen(false); }} hitSlop={10}>
-                <Text style={d.done}>Listo</Text>
-              </Pressable>
-            </View>
-            <DateTimePicker
-              value={draft}
-              mode="date"
-              display={calendar ? 'inline' : 'spinner'}
-              locale="es-ES"
-              minimumDate={minimumDate}
-              maximumDate={maximumDate}
-              themeVariant="light"
-              textColor={C.ink}
-              accentColor={C.wine}
-              onChange={(_, date) => { if (date) setDraft(date); }}
-              style={{ alignSelf: 'stretch' }}
-            />
-          </Pressable>
-        </Pressable>
-      </Modal>
+      <CalendarioModal visible={open} value={draft} title={title} minimumDate={minimumDate} maximumDate={maximumDate}
+        otherEnd={rangeWith ? fromISO(rangeWith) : null}
+        onCancel={() => setOpen(false)} onConfirm={(dt) => { onChange(toISO(dt)); setOpen(false); }} />
     </>
   );
 }
@@ -126,10 +92,4 @@ export function DateField({
 const d = StyleSheet.create({
   field: { minHeight: 50, borderRadius: 13, borderWidth: 1, borderColor: 'rgba(28,17,23,0.13)', backgroundColor: '#fffaf9', flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14 },
   value: { flex: 1, fontFamily: sans, fontSize: 16, color: C.ink },
-  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(25,14,16,0.3)' },
-  sheet: { backgroundColor: '#f7f2f1', borderTopLeftRadius: 16, borderTopRightRadius: 16, overflow: 'hidden' },
-  bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingHorizontal: 16, paddingVertical: 13, backgroundColor: '#fff', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.separator },
-  title: { flex: 1, textAlign: 'center', fontFamily: sans, fontSize: 15, fontWeight: '600', color: C.ink },
-  cancel: { fontFamily: sans, fontSize: 16, color: C.muted },
-  done: { fontFamily: sans, fontSize: 16, fontWeight: '700', color: C.wine },
 });
