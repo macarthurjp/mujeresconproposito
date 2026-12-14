@@ -227,3 +227,159 @@ body.mcp-brand.admin-unlocked .admin-main .admin-list-card :is(#adminEventosList
   /* The section title is already in the large title bar: its hidden placeholder must not take a row */
   body.mcp-brand.admin-unlocked .admin-main .admin-tab-panel > .admin-devotional-page-head > div:first-child:has(> h3:only-child) { display: none !important; }
 }
+
+/* =====================================================================
+   EDIT SHEETS (Nuevo evento / destacada / foto / video) — same Apple pass
+   ===================================================================== */
+body.mcp-brand.admin-unlocked .admin-edit-modal { background: rgba(28, 20, 19, 0.34) !important; -webkit-backdrop-filter: blur(14px) saturate(140%) !important; backdrop-filter: blur(14px) saturate(140%) !important; padding: 24px !important; }
+body.mcp-brand.admin-unlocked .admin-edit-modal .admin-edit-card {
+  position: relative !important;
+  width: min(680px, 100%) !important; max-width: 680px !important;
+  max-height: calc(100vh - 48px) !important; overflow-y: auto !important; overscroll-behavior: contain;
+  margin: 0 !important; padding: 30px 36px 0 !important;
+  border-radius: 26px !important; border: 1px solid rgba(255, 255, 255, 0.6) !important;
+  background: #fff !important;
+  box-shadow: 0 30px 80px rgba(28, 20, 19, 0.28), 0 2px 8px rgba(28, 20, 19, 0.08) !important;
+  text-align: left !important;
+  animation: apSheetIn 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes apSheetIn { from { opacity: 0; transform: translateY(10px) scale(0.985); } to { opacity: 1; transform: none; } }
+body.mcp-brand.admin-unlocked .admin-edit-modal .admin-modal-x {
+  position: absolute !important; top: 18px !important; right: 18px !important;
+  width: 30px !important; height: 30px !important; min-height: 0 !important; padding: 0 !important;
+  display: grid !important; place-items: center !important;
+  border: 0 !important; border-radius: 50% !important; background: var(--ap-fill) !important; color: var(--ap-2) !important;
+  font: 500 19px/1 -apple-system, sans-serif !important; box-shadow: none !important; z-index: 3;
+}
+body.mcp-brand.admin-unlocked .admin-edit-modal .admin-modal-x:hover { background: rgba(41, 37, 36, 0.1) !important; color: var(--ap-ink) !important; }
+/* Header */
+body.mcp-brand.admin-unlocked .admin-edit-modal .admin-gallery-modal-head { display: flex !important; flex-direction: column !important; align-items: center !important; gap: 0 !important; margin: 0 0 26px !important; padding: 0 !important; text-align: center !important; }
+body.mcp-brand.admin-unlocked .admin-edit-modal .admin-gallery-modal-icon { width: 46px !important; height: 46px !important; margin: 0 0 12px !important; border-radius: 14px !important; background: rgba(164, 72, 64, 0.1) !important; color: var(--ap-wine) !important; font-size: 19px !important; box-shadow: none !important; display: grid !important; place-items: center !important; }
+body.mcp-brand.admin-unlocked .admin-edit-modal .admin-edit-card h3 { margin: 0 !important; font: 700 24px/1.15 Manrope, -apple-system, sans-serif !important; letter-spacing: -0.025em !important; color: var(--ap-ink) !important; text-align: center !important; }
+body.mcp-brand.admin-unlocked .admin-edit-modal .admin-edit-card > .admin-card-subtitle,
+body.mcp-brand.admin-unlocked .admin-edit-modal .admin-gallery-modal-head .admin-card-subtitle { margin: 6px 0 0 !important; font-size: 14.5px !important; font-weight: 500 !important; color: var(--ap-2) !important; text-align: center !important; }
+
+/* Form rhythm */
+body.mcp-brand.admin-unlocked .admin-edit-modal form { display: flex !important; flex-direction: column !important; gap: 18px !important; }
+body.mcp-brand.admin-unlocked .admin-edit-modal .admin-evt-row { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 18px 16px !important; align-items: start !important; }
+body.mcp-brand.admin-unlocked .admin-edit-modal .admin-evt-row:first-child { grid-template-columns: 1fr !important; }
+body.mcp-brand.admin-unlocked .admin-edit-modal .admin-evt-row > .admin-check-inline { grid-column: 1 / -1 !important; }
+body.mcp-brand.admin-unlocked .admin-edit-modal label,
+body.mcp-brand.admin-unlocked .admin-edit-modal .admin-time-field { display: flex !important; flex-direction: column !important; gap: 7px !important; margin: 0 !important; font: 600 13.5px Manrope, -apple-system, sans-serif !important; color: var(--ap-ink) !important; text-align: left !important; }
+body.mcp-brand.admin-unlocked .admin-edit-modal :is(label, .admin-time-field) > span:first-child { display: inline-flex !important; align-items: center !important; gap: 6px !important; font: 600 13.5px Manrope, -apple-system, sans-serif !important; color: var(--ap-ink) !important; letter-spacing: 0 !important; text-transform: none !important; }
+body.mcp-brand.admin-unlocked .admin-edit-modal :is(label, .admin-time-field) > span:first-child > i { display: none !important; }
+body.mcp-brand.admin-unlocked .admin-edit-modal label > .admin-yt-help:not(:last-child) { display: inline !important; margin: -26px 0 0 auto !important; font-size: 12.5px !important; font-weight: 500 !important; color: var(--ap-3) !important; }
+body.mcp-brand.admin-unlocked .admin-edit-modal .admin-yt-help { font-size: 12.5px !important; font-weight: 500 !important; line-height: 1.45 !important; color: var(--ap-2) !important; text-align: left !important; margin: 0 !important; }
+body.mcp-brand.admin-unlocked .admin-edit-modal form > p.admin-yt-help { padding: 10px 12px !important; border-radius: 12px !important; background: #faf7f5 !important; color: var(--ap-2) !important; }
+body.mcp-brand.admin-unlocked .admin-edit-modal form > p.admin-yt-help i { color: var(--ap-wine) !important; margin-right: 4px; }
+
+/* Fields */
+body.mcp-brand.admin-unlocked .admin-edit-modal :is(input[type="text"], input[type="url"], input[type="email"], input[type="number"], input[type="search"], select, textarea, .cal-campo) {
+  width: 100% !important; min-height: 44px !important; height: auto !important; box-sizing: border-box !important;
+  padding: 0 13px !important; margin: 0 !important;
+  border: 1px solid rgba(41, 37, 36, 0.14) !important; border-radius: 11px !important;
+  background: #fff !important; box-shadow: none !important;
+  font: 500 15px Manrope, -apple-system, sans-serif !important; color: var(--ap-ink) !important; -webkit-text-fill-color: var(--ap-ink) !important;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease !important;
+}
+body.mcp-brand.admin-unlocked .admin-edit-modal textarea { padding: 11px 13px !important; min-height: 96px !important; line-height: 1.5 !important; }
+body.mcp-brand.admin-unlocked .admin-edit-modal select { padding-right: 36px !important; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236f6461' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") !important; background-repeat: no-repeat !important; background-position: right 13px center !important; -webkit-appearance: none !important; appearance: none !important; }
+body.mcp-brand.admin-unlocked .admin-edit-modal :is(input, select, textarea)::placeholder { color: #a99a97 !important; -webkit-text-fill-color: #a99a97 !important; font-weight: 400 !important; }
+body.mcp-brand.admin-unlocked .admin-edit-modal :is(input[type="text"], input[type="url"], input[type="email"], input[type="number"], select, textarea):hover { border-color: rgba(41, 37, 36, 0.24) !important; }
+body.mcp-brand.admin-unlocked .admin-edit-modal :is(input[type="text"], input[type="url"], input[type="email"], input[type="number"], select, textarea):focus { outline: none !important; border-color: var(--ap-wine) !important; box-shadow: 0 0 0 3px rgba(164, 72, 64, 0.15) !important; }
+body.mcp-brand.admin-unlocked .admin-edit-modal .admin-time-selects { display: grid !important; grid-template-columns: 1fr 1fr !important; gap: 8px !important; }
+
+/* Icon presets: compact grid of round tiles */
+body.mcp-brand.admin-unlocked .admin-edit-modal .admin-event-icon-presets { margin: 10px 0 0 !important; padding: 0 !important; background: none !important; display: flex !important; flex-direction: column !important; gap: 8px !important; }
+body.mcp-brand.admin-unlocked .admin-edit-modal .admin-event-icon-presets > span { font-size: 12.5px !important; font-weight: 500 !important; color: var(--ap-2) !important; text-align: left !important; }
+body.mcp-brand.admin-unlocked .admin-edit-modal .admin-event-icon-options { display: grid !important; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)) !important; gap: 8px !important; overflow: visible !important; padding: 0 !important; margin: 0 !important; background: none !important; mask-image: none !important; -webkit-mask-image: none !important; }
+body.mcp-brand.admin-unlocked .admin-edit-modal .admin-event-icon-options button {
+  width: auto !important; min-width: 0 !important; height: 40px !important; min-height: 0 !important; flex: none !important; padding: 0 !important;
+  display: grid !important; place-items: center !important;
+  border: 0 !important; border-radius: 11px !important;
+  background: rgba(41, 37, 36, 0.05) !important; background-image: none !important; color: var(--ap-2) !important;
+  box-shadow: none !important; font-size: 15px !important; transform: none !important;
+  transition: background 0.15s ease, color 0.15s ease !important;
+}
+body.mcp-brand.admin-unlocked .admin-edit-modal .admin-event-icon-options button:hover { background: rgba(164, 72, 64, 0.1) !important; color: var(--ap-wine) !important; }
+body.mcp-brand.admin-unlocked .admin-edit-modal .admin-event-icon-options button.is-active { background: var(--ap-wine) !important; color: #fff !important; box-shadow: 0 3px 10px rgba(164, 72, 64, 0.3) !important; }
+body.mcp-brand.admin-unlocked .admin-edit-modal .admin-event-icon-options button:focus-visible { outline: 2px solid var(--ap-wine) !important; outline-offset: 2px !important; }
+
+/* Upload area */
+body.mcp-brand.admin-unlocked .admin-edit-modal .admin-gallery-dropzone { min-height: 0 !important; margin: 7px 0 0 !important; padding: 18px 16px !important; gap: 3px !important; border: 1.5px dashed rgba(164, 72, 64, 0.32) !important; border-radius: 14px !important; background: #fcf9f8 !important; box-shadow: none !important; }
+body.mcp-brand.admin-unlocked .admin-edit-modal .admin-gallery-dropzone:hover { background: #faf3f1 !important; border-color: rgba(164, 72, 64, 0.55) !important; }
+body.mcp-brand.admin-unlocked .admin-edit-modal .admin-gallery-dropzone > i { font-size: 18px !important; color: var(--ap-wine) !important; }
+body.mcp-brand.admin-unlocked .admin-edit-modal .admin-gallery-dropzone strong { font-size: 14px !important; font-weight: 650 !important; color: var(--ap-ink) !important; }
+body.mcp-brand.admin-unlocked .admin-edit-modal .admin-gallery-dropzone span { font-size: 12.5px !important; color: var(--ap-2) !important; }
+
+/* Section headers */
+body.mcp-brand.admin-unlocked .admin-edit-modal .admin-yt-divider { display: flex !important; align-items: center !important; gap: 8px !important; margin: 10px 0 -4px !important; padding: 0 !important; }
+body.mcp-brand.admin-unlocked .admin-edit-modal .admin-yt-divider i { display: none !important; }
+body.mcp-brand.admin-unlocked .admin-edit-modal .admin-yt-divider span { font-size: 12px !important; font-weight: 700 !important; letter-spacing: 0.06em !important; text-transform: uppercase !important; color: var(--ap-3) !important; }
+body.mcp-brand.admin-unlocked .admin-edit-modal .admin-yt-divider::after { content: ""; flex: 1; height: 1px; background: var(--ap-hair); }
+body.mcp-brand.admin-unlocked .admin-edit-modal .admin-yt-divider::before { display: none !important; }
+
+/* Days */
+body.mcp-brand.admin-unlocked .admin-edit-modal #adminEventoDias > span { font-size: 13.5px !important; font-weight: 600 !important; color: var(--ap-ink) !important; text-align: left !important; margin-bottom: -1px; }
+body.mcp-brand.admin-unlocked .admin-edit-modal #adminEventoDias label { min-height: 34px !important; padding: 0 14px !important; border: 0 !important; background: rgba(41, 37, 36, 0.055) !important; font: 600 13.5px Manrope, -apple-system, sans-serif !important; flex-direction: row !important; }
+body.mcp-brand.admin-unlocked .admin-edit-modal #adminEventoDias label:hover { background: rgba(41, 37, 36, 0.09) !important; }
+body.mcp-brand.admin-unlocked .admin-edit-modal #adminEventoDias label:has(input:checked) { background: var(--ap-wine) !important; color: #fff !important; }
+
+/* Switch rows: grouped like Settings */
+body.mcp-brand.admin-unlocked .admin-edit-modal .admin-check-inline { gap: 7px !important; }
+body.mcp-brand.admin-unlocked .admin-edit-modal .admin-check-inline > span:last-child,
+body.mcp-brand.admin-unlocked .admin-edit-modal .admin-toggle-field {
+  flex-direction: row-reverse !important; justify-content: space-between !important; align-items: center !important;
+  padding: 12px 14px !important; border: 0 !important; border-radius: 13px !important; background: #faf7f5 !important;
+  font: 500 14.5px Manrope, -apple-system, sans-serif !important; color: var(--ap-ink) !important;
+}
+body.mcp-brand.admin-unlocked .admin-edit-modal .admin-toggle-copy strong { font-size: 14.5px !important; font-weight: 650 !important; color: var(--ap-ink) !important; }
+body.mcp-brand.admin-unlocked .admin-edit-modal .admin-toggle-copy small { font-size: 12.5px !important; color: var(--ap-2) !important; font-weight: 500 !important; }
+
+/* Footer: sticky, translucent */
+body.mcp-brand.admin-unlocked .admin-edit-modal .admin-yt-submit-row {
+  position: sticky !important; bottom: 0 !important; z-index: 2;
+  display: flex !important; justify-content: flex-end !important; align-items: center !important; gap: 10px !important;
+  margin: 6px -36px 0 !important; padding: 14px 36px 18px !important;
+  background: rgba(255, 255, 255, 0.86) !important; -webkit-backdrop-filter: blur(16px) !important; backdrop-filter: blur(16px) !important;
+  border-top: 1px solid var(--ap-hair) !important;
+}
+body.mcp-brand.admin-unlocked .admin-edit-modal .admin-yt-submit-row :is(.admin-yt-cancel, .btn, button[type="submit"]) {
+  min-height: 42px !important; padding: 0 20px !important; border-radius: 999px !important; width: auto !important; flex: none !important;
+  font: 600 14.5px Manrope, -apple-system, sans-serif !important; box-shadow: none !important; transform: none !important;
+}
+body.mcp-brand.admin-unlocked .admin-edit-modal .admin-yt-cancel { border: 0 !important; background: var(--ap-fill) !important; color: var(--ap-ink) !important; }
+body.mcp-brand.admin-unlocked .admin-edit-modal .admin-yt-cancel:hover { background: rgba(41, 37, 36, 0.1) !important; }
+body.mcp-brand.admin-unlocked .admin-edit-modal .admin-yt-submit-row :is(.btn, button[type="submit"]) { background: var(--ap-wine) !important; background-image: none !important; color: #fff !important; border: 0 !important; box-shadow: 0 1px 2px rgba(143, 58, 51, 0.25), 0 4px 14px rgba(164, 72, 64, 0.2) !important; }
+body.mcp-brand.admin-unlocked .admin-edit-modal .admin-yt-submit-row :is(.btn, button[type="submit"]):hover { background: var(--ap-wine-d) !important; }
+body.mcp-brand.admin-unlocked .admin-edit-modal .admin-yt-submit-row :is(.btn, button[type="submit"]) i { font-size: 13px !important; margin-right: 2px; }
+body.mcp-brand.admin-unlocked .admin-edit-modal .form-message { margin: 0 0 16px !important; }
+
+@media (max-width: 640px) {
+  body.mcp-brand.admin-unlocked .admin-edit-modal { padding: 0 !important; align-items: end !important; }
+  body.mcp-brand.admin-unlocked .admin-edit-modal .admin-edit-card { width: 100% !important; max-height: 94vh !important; padding: 24px 20px 0 !important; border-radius: 24px 24px 0 0 !important; }
+  body.mcp-brand.admin-unlocked .admin-edit-modal .admin-evt-row { grid-template-columns: 1fr !important; }
+  body.mcp-brand.admin-unlocked .admin-edit-modal .admin-yt-submit-row { margin: 6px -20px 0 !important; padding: 12px 20px calc(14px + env(safe-area-inset-bottom)) !important; }
+  body.mcp-brand.admin-unlocked .admin-edit-modal .admin-yt-submit-row :is(.admin-yt-cancel, .btn, button[type="submit"]) { flex: 1 !important; }
+}
+body.mcp-brand.admin-unlocked .admin-edit-modal form { align-items: stretch !important; width: 100% !important; max-width: none !important; }
+body.mcp-brand.admin-unlocked .admin-edit-modal form > *,
+body.mcp-brand.admin-unlocked .admin-edit-modal .admin-evt-row > * { width: auto !important; max-width: none !important; min-width: 0 !important; margin-left: 0 !important; margin-right: 0 !important; }
+body.mcp-brand.admin-unlocked .admin-edit-modal .admin-evt-row > div { display: flex !important; flex-direction: column !important; gap: 0 !important; }
+body.mcp-brand.admin-unlocked .admin-edit-modal :is(#adminEventForm, form) { align-items: stretch !important; }
+body.mcp-brand.admin-unlocked .admin-edit-modal .admin-event-icon-options button { width: 100% !important; justify-self: stretch !important; }
+body.mcp-brand.admin-unlocked .admin-edit-modal :is(#adminEventForm, #adminYoutubeForm, #adminDestacadaForm, form) .admin-yt-cancel { min-height: 42px !important; padding: 0 20px !important; border-radius: 999px !important; background: var(--ap-fill) !important; color: var(--ap-ink) !important; font: 600 14.5px Manrope, -apple-system, sans-serif !important; align-items: center !important; }
+body.mcp-brand.admin-unlocked .admin-edit-modal :is(#adminEventForm, #adminYoutubeForm, #adminDestacadaForm, form) .admin-yt-cancel:hover { background: rgba(41, 37, 36, 0.1) !important; }
+body.mcp-brand.admin-unlocked .admin-edit-modal :is(#adminEventForm, form) .admin-event-icon-options > button { grid-column: auto !important; grid-row: auto !important; }
+body.mcp-brand.admin-unlocked .admin-edit-modal :is(#adminEventForm, #adminYoutubeForm, #adminDestacadaForm, #adminGaleriaForm, form) select {
+  padding-right: 36px !important; -webkit-appearance: none !important; appearance: none !important;
+  background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236f6461' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 13px center !important;
+}
+body.mcp-brand.admin-unlocked .admin-edit-modal .admin-time-field > span:first-child { margin: 0 !important; }
+body.mcp-brand.admin-unlocked .admin-edit-modal :is(#adminEventForm, form) .admin-evt-row > .admin-check-inline { grid-column: 1 / -1 !important; }
+body.mcp-brand.admin-unlocked .admin-edit-modal :is(#adminEventForm, form) .admin-evt-row > :is(label, .admin-time-field) { padding: 0 !important; margin: 0 !important; }
+body.mcp-brand.admin-unlocked .admin-edit-modal :is(#adminEventForm, form) .admin-time-selects { margin: 0 !important; padding: 0 !important; }
+body.mcp-brand.admin-unlocked .admin-edit-modal :is(#adminEventForm, form) :is(label, .admin-time-field) { gap: 7px !important; }
+body.mcp-brand.admin-unlocked .admin-edit-modal :is(#adminEventForm, form) :is(label, .admin-time-field) > span:first-child { line-height: 1.3 !important; margin: 0 !important; padding: 0 !important; }
+body.mcp-brand.admin-unlocked .admin-edit-modal :is(#adminEventForm, #adminYoutubeForm, #adminDestacadaForm, form) .admin-yt-submit-row { flex-direction: row !important; flex-wrap: nowrap !important; }
+body.mcp-brand.admin-unlocked .admin-edit-modal .admin-edit-card > .admin-card-subtitle { margin-bottom: 24px !important; }
