@@ -7,7 +7,7 @@ import { type ComponentRef, useEffect, useLayoutEffect, useRef, useState } from 
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { ofrecerBiometria } from '@/components/acceso-biometrico';
-import { sans } from '@/constants/theme';
+import { C, PALIDO, sans } from '@/constants/theme';
 import { enabledProviders, sendPasswordReset, signIn, signInWithProvider } from '@/lib/admin';
 import {
   biometricLabel, clearBiometricAdminCredentials, getBiometricAdminCredentials,
@@ -129,13 +129,13 @@ export function AdminLogin({ titulo, texto, tienda }: { titulo?: string; texto?:
 
   return (
     <View style={s.root}>
-      <StatusBar style="light" />
-      {/* Fondo: degradado nocturno con brillos difuminados (vino y lavanda), como un cristal esmerilado. */}
-      <LinearGradient colors={['#1d1233', '#2b1530', '#151029']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-      <View style={[s.glow, { top: '14%', left: '18%', backgroundColor: '#8f2f3d' }]} />
-      <View style={[s.glow, { bottom: '-8%', right: '-14%', backgroundColor: '#8f9cf0', width: 380, height: 380 }]} />
-      <View style={[s.glow, { bottom: '6%', left: '-22%', backgroundColor: '#6b2a44' }]} />
-      <BlurView intensity={90} tint="dark" style={StyleSheet.absoluteFill} />
+      <StatusBar style="dark" />
+      {/* Fondo con los colores de la web: marfil con brillos terracota, rosa y oro, difuminados como un cristal esmerilado. */}
+      <LinearGradient colors={['#fbf9f7', '#f8efec', '#f3e4df']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+      <View style={[s.glow, { top: '10%', left: '4%', backgroundColor: '#a44840', opacity: 0.32 }]} />
+      <View style={[s.glow, { bottom: '-8%', right: '-14%', backgroundColor: '#c9a46b', width: 380, height: 380, opacity: 0.4 }]} />
+      <View style={[s.glow, { bottom: '6%', left: '-22%', backgroundColor: '#e7a8a0', opacity: 0.5 }]} />
+      <BlurView intensity={90} tint="light" style={StyleSheet.absoluteFill} />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={[s.page, { paddingTop: insets.top + 10, paddingBottom: insets.bottom + 32 }]} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
           <Pressable
@@ -143,37 +143,37 @@ export function AdminLogin({ titulo, texto, tienda }: { titulo?: string; texto?:
             accessibilityLabel={tienda ? 'Volver a la tienda' : 'Volver al inicio de la aplicación'}
             onPress={() => (router.canGoBack() ? router.back() : router.replace(tienda ? '/tienda' : '/(tabs)'))}
             style={({ pressed }) => [s.back, pressed && { opacity: 0.7 }]}>
-            <Ionicons name="chevron-back" size={17} color="#fff" />
+            <Ionicons name="chevron-back" size={17} color={C.ink} />
             <Text style={s.backText}>{tienda ? 'Tienda' : 'Inicio'}</Text>
           </Pressable>
 
           <View style={s.cardWrap}>
-            <BlurView intensity={40} tint="light" style={s.card}>
+            <BlurView intensity={50} tint="light" style={s.card}>
               <View style={s.avatar} accessible accessibilityLabel={titulo ?? 'Panel privado'}>
-                <Ionicons name="person" size={66} color="rgba(255,255,255,0.55)" style={{ marginTop: 16 }} />
+                <Ionicons name="person" size={66} color="rgba(164,72,64,0.42)" style={{ marginTop: 16 }} />
               </View>
               <Text style={s.title} accessibilityRole="header">{titulo ?? 'Panel privado'}</Text>
 
               <View style={s.field}>
-                <Ionicons name="mail" size={18} color="#fff" />
-                <TextInput value={email} onChangeText={setEmail} placeholder="Correo electrónico" placeholderTextColor="rgba(255,255,255,0.78)" style={s.input}
+                <Ionicons name="mail" size={18} color={C.wine} />
+                <TextInput value={email} onChangeText={setEmail} placeholder="Correo electrónico" placeholderTextColor={PALIDO} style={s.input}
                   keyboardType="email-address" autoCapitalize="none" autoCorrect={false} spellCheck={false} autoComplete="email" textContentType="username"
-                  returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => passRef.current?.focus()} accessibilityLabel="Correo electrónico" keyboardAppearance="dark" selectionColor="#fff" />
+                  returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => passRef.current?.focus()} accessibilityLabel="Correo electrónico" selectionColor={C.wine} />
               </View>
               <View style={s.field}>
-                <Ionicons name="lock-closed" size={18} color="#fff" />
-                <TextInput ref={passRef} value={password} onChangeText={setPassword} placeholder="Contraseña" placeholderTextColor="rgba(255,255,255,0.78)" style={s.input}
+                <Ionicons name="lock-closed" size={18} color={C.wine} />
+                <TextInput ref={passRef} value={password} onChangeText={setPassword} placeholder="Contraseña" placeholderTextColor={PALIDO} style={s.input}
                   secureTextEntry={!showPassword} autoCapitalize="none" autoCorrect={false} autoComplete="password" textContentType="password"
-                  onSubmitEditing={submit} returnKeyType="go" accessibilityLabel="Contraseña" keyboardAppearance="dark" selectionColor="#fff" />
+                  onSubmitEditing={submit} returnKeyType="go" accessibilityLabel="Contraseña" selectionColor={C.wine} />
                 <Pressable accessibilityRole="button" accessibilityLabel={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'} hitSlop={10} onPress={() => setShowPassword((v) => !v)}>
-                  <Ionicons name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={19} color="rgba(255,255,255,0.8)" />
+                  <Ionicons name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={19} color={C.muted} />
                 </Pressable>
               </View>
 
               <View style={s.options}>
                 <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: remember }} accessibilityLabel="Recordarme en este dispositivo" hitSlop={8}
                   onPress={() => setRemember((v) => !v)} style={s.check}>
-                  <View style={[s.box, remember && s.boxOn]}>{remember ? <Ionicons name="checkmark" size={13} color="#2a1730" /> : null}</View>
+                  <View style={[s.box, remember && s.boxOn]}>{remember ? <Ionicons name="checkmark" size={13} color="#fff" /> : null}</View>
                   <Text style={s.checkText}>Recordarme</Text>
                 </Pressable>
                 <Pressable accessibilityRole="button" disabled={busy} onPress={forgotPassword} hitSlop={8}>
@@ -183,22 +183,22 @@ export function AdminLogin({ titulo, texto, tienda }: { titulo?: string; texto?:
 
               <Pressable accessibilityRole="button" accessibilityLabel="Entrar" accessibilityState={{ busy }} disabled={busy} onPress={submit}
                 style={({ pressed }) => [s.loginWrap, pressed && { opacity: 0.86, transform: [{ scale: 0.99 }] }]}>
-                <LinearGradient colors={['#4a1233', '#6a4fa8', '#7d8ee6']} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={s.login}>
+                <LinearGradient colors={['#8f3a33', '#a44840', '#c0625a']} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={s.login}>
                   {busy ? <ActivityIndicator color="#fff" /> : <Text style={s.loginText}>ENTRAR</Text>}
                 </LinearGradient>
               </Pressable>
 
               {biometricLoginAvailable ? <Pressable accessibilityRole="button" disabled={busy} onPress={biometricSignIn} style={({ pressed }) => [s.ghost, pressed && { opacity: 0.75 }]}>
-                <Ionicons name="finger-print-outline" size={20} color="#fff" />
+                <Ionicons name="finger-print-outline" size={20} color={C.wine} />
                 <Text style={s.ghostText}>Entrar con {bioLabel}</Text>
               </Pressable> : null}
               {(providers.apple && Platform.OS === 'ios') || providers.google ? <View style={s.divider}><View style={s.rule} /><Text style={s.or}>o continúa con</Text><View style={s.rule} /></View> : null}
               {providers.apple && Platform.OS === 'ios' ? <Pressable accessibilityRole="button" disabled={busy} onPress={() => providerSignIn('apple')} style={({ pressed }) => [s.ghost, pressed && { opacity: 0.75 }]}>
-                <Ionicons name="logo-apple" size={20} color="#fff" />
+                <Ionicons name="logo-apple" size={20} color={C.ink} />
                 <Text style={s.ghostText}>Continuar con Apple</Text>
               </Pressable> : null}
               {providers.google ? <Pressable accessibilityRole="button" disabled={busy} onPress={() => providerSignIn('google')} style={({ pressed }) => [s.ghost, pressed && { opacity: 0.75 }]}>
-                <Ionicons name="logo-google" size={18} color="#fff" />
+                <Ionicons name="logo-google" size={18} color="#4285F4" />
                 <Text style={s.ghostText}>Continuar con Google</Text>
               </Pressable> : null}
             </BlurView>
@@ -211,33 +211,33 @@ export function AdminLogin({ titulo, texto, tienda }: { titulo?: string; texto?:
 }
 
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#1d1233' },
-  glow: { position: 'absolute', width: 300, height: 300, borderRadius: 999, opacity: 0.75 },
+  root: { flex: 1, backgroundColor: '#fbf9f7' },
+  glow: { position: 'absolute', width: 300, height: 300, borderRadius: 999 },
   page: { flexGrow: 1, paddingHorizontal: 22 },
   back: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 4, paddingLeft: 9, paddingRight: 14, paddingVertical: 8, borderRadius: 999,
-    backgroundColor: 'rgba(255,255,255,0.12)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.28)' },
-  backText: { fontFamily: sans, color: '#fff', fontSize: 14, fontWeight: '600' },
+    backgroundColor: 'rgba(255,255,255,0.7)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(41,37,36,0.14)' },
+  backText: { fontFamily: sans, color: C.ink, fontSize: 14, fontWeight: '600' },
   cardWrap: { flex: 1, justifyContent: 'center', paddingVertical: 28, width: '100%', maxWidth: 420, alignSelf: 'center' },
-  card: { borderRadius: 40, overflow: 'hidden', paddingHorizontal: 30, paddingTop: 34, paddingBottom: 30, backgroundColor: 'rgba(255,255,255,0.07)',
-    borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.32)' },
-  avatar: { width: 116, height: 116, borderRadius: 58, alignSelf: 'center', overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.16)' },
-  title: { fontFamily: sans, color: '#fff', fontSize: 19, fontWeight: '600', letterSpacing: 0.2, textAlign: 'center', marginTop: 16, marginBottom: 14 },
-  field: { flexDirection: 'row', alignItems: 'center', gap: 14, borderBottomWidth: 1.2, borderBottomColor: 'rgba(255,255,255,0.85)', marginTop: 22, paddingBottom: 6 },
-  input: { flex: 1, fontFamily: sans, color: '#fff', fontSize: 17, paddingVertical: 8, letterSpacing: 0.3 },
+  card: { borderRadius: 40, overflow: 'hidden', paddingHorizontal: 30, paddingTop: 34, paddingBottom: 30, backgroundColor: 'rgba(255,255,255,0.55)',
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.9)' },
+  avatar: { width: 112, height: 112, borderRadius: 56, alignSelf: 'center', overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(164,72,64,0.10)' },
+  title: { fontFamily: sans, color: C.ink, fontSize: 22, fontWeight: '700', letterSpacing: -0.4, textAlign: 'center', marginTop: 16, marginBottom: 14 },
+  field: { flexDirection: 'row', alignItems: 'center', gap: 14, borderBottomWidth: 1.2, borderBottomColor: 'rgba(41,37,36,0.28)', marginTop: 22, paddingBottom: 6 },
+  input: { flex: 1, fontFamily: sans, color: C.ink, fontSize: 17, paddingVertical: 8 },
   options: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 24, gap: 10 },
   check: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  box: { width: 18, height: 18, borderRadius: 4, borderWidth: 1.4, borderColor: 'rgba(255,255,255,0.85)', alignItems: 'center', justifyContent: 'center' },
-  boxOn: { backgroundColor: '#fff', borderColor: '#fff' },
-  checkText: { fontFamily: sans, color: 'rgba(255,255,255,0.88)', fontSize: 13.5 },
-  forgot: { fontFamily: sans, color: 'rgba(255,255,255,0.78)', fontSize: 13.5, fontStyle: 'italic' },
-  loginWrap: { marginTop: 30, borderRadius: 16, overflow: 'hidden', boxShadow: '0 10px 28px rgba(20,10,40,0.35)' },
+  box: { width: 18, height: 18, borderRadius: 5, borderWidth: 1.4, borderColor: 'rgba(41,37,36,0.45)', backgroundColor: 'rgba(255,255,255,0.6)', alignItems: 'center', justifyContent: 'center' },
+  boxOn: { backgroundColor: C.wine, borderColor: C.wine },
+  checkText: { fontFamily: sans, color: C.ink, fontSize: 13.5 },
+  forgot: { fontFamily: sans, color: C.wine, fontSize: 13.5, fontStyle: 'italic', fontWeight: '500' },
+  loginWrap: { marginTop: 30, borderRadius: 16, overflow: 'hidden', boxShadow: '0 12px 28px rgba(164,72,64,0.28)' },
   login: { minHeight: 54, alignItems: 'center', justifyContent: 'center' },
   loginText: { fontFamily: sans, color: '#fff', fontSize: 15, fontWeight: '700', letterSpacing: 2.6 },
   ghost: { minHeight: 50, marginTop: 12, borderRadius: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9,
-    backgroundColor: 'rgba(255,255,255,0.10)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.35)' },
-  ghostText: { fontFamily: sans, color: '#fff', fontSize: 15, fontWeight: '600' },
+    backgroundColor: 'rgba(255,255,255,0.62)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(41,37,36,0.16)' },
+  ghostText: { fontFamily: sans, color: C.ink, fontSize: 15, fontWeight: '600' },
   divider: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 20, marginBottom: 4 },
-  rule: { height: StyleSheet.hairlineWidth, flex: 1, backgroundColor: 'rgba(255,255,255,0.35)' },
-  or: { fontFamily: sans, fontSize: 13, color: 'rgba(255,255,255,0.75)' },
-  copy: { fontFamily: sans, fontSize: 13, lineHeight: 19, color: 'rgba(255,255,255,0.7)', textAlign: 'center', paddingHorizontal: 24, maxWidth: 420, alignSelf: 'center' },
+  rule: { height: StyleSheet.hairlineWidth, flex: 1, backgroundColor: 'rgba(41,37,36,0.2)' },
+  or: { fontFamily: sans, fontSize: 13, color: C.muted },
+  copy: { fontFamily: sans, fontSize: 13, lineHeight: 19, color: C.muted, textAlign: 'center', paddingHorizontal: 24, maxWidth: 420, alignSelf: 'center' },
 });

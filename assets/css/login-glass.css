@@ -1,155 +1,135 @@
 /* =====================================================================
-   LOGIN · cristal esmerilado (2026-12-14). Mismo diseño que la app
-   (mobile/src/components/admin-login.tsx): fondo nocturno con brillos
-   vino y lavanda, tarjeta translúcida, avatar, campos subrayados con
-   icono, «Recordarme» / «¿Olvidaste tu contraseña?» y botón degradado.
-   Se aplica a: admin.html, dashboard.html, tienda-admin.html, mi-tienda.html.
-   Todas las reglas van bajo el id del contenedor del login (#adminLoginCard,
-   #dashboardAccessScreen, #loginBox) para ganar a los estilos antiguos con !important.
+   LOGIN · cristal esmerilado con los colores de la web (2026-12-14).
+   Mismo diseño que la app (mobile/src/components/admin-login.tsx):
+   fondo marfil con brillos terracota, rosa y oro, tarjeta translúcida,
+   avatar, campos subrayados con icono, «Recordarme» / «¿Olvidaste tu
+   contraseña?» y botón vino. Páginas: admin, dashboard, tienda-admin, mi-tienda.
+   Todo va bajo el id del contenedor (G) para ganar a los estilos antiguos.
    ===================================================================== */
-
 :is(#adminLoginCard, #dashboardAccessScreen, #loginBox).glass-scene {
-  --g-white: #fff;
-  --g-soft: rgba(255,255,255,.78);
-  --g-line: rgba(255,255,255,.85);
-  position: fixed !important; inset: 0 !important; z-index: 30000 !important;
-  overflow-y: auto; -webkit-overflow-scrolling: touch;
+  --g-ink: #292524; --g-muted: #6b6360; --g-wine: #a44840; --g-pale: #a99a97; --g-line: rgba(41,37,36,.28);
+  position: fixed !important; inset: 0 !important; z-index: 30000 !important; overflow-y: auto; -webkit-overflow-scrolling: touch;
   display: grid !important; place-items: center; align-content: center;
   padding: max(64px, env(safe-area-inset-top)) 20px max(40px, env(safe-area-inset-bottom)) !important;
-  margin: 0 !important; max-width: none !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important;
-  font-family: "Manrope", system-ui, -apple-system, "Segoe UI", sans-serif !important;
-  color: var(--g-white);
+  margin: 0 !important; max-width: none !important; width: auto !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important;
+  font-family: "Manrope", system-ui, -apple-system, "Segoe UI", sans-serif !important; color: var(--g-ink);
   background:
-    radial-gradient(38% 34% at 30% 24%, rgba(143,47,61,.78) 0%, rgba(143,47,61,0) 100%),
-    radial-gradient(46% 42% at 100% 100%, rgba(143,156,240,.75) 0%, rgba(143,156,240,0) 100%),
-    radial-gradient(40% 40% at 0% 88%, rgba(107,42,68,.7) 0%, rgba(107,42,68,0) 100%),
-    linear-gradient(135deg, #1d1233 0%, #2b1530 52%, #151029 100%) !important;
+    radial-gradient(40% 36% at 22% 18%, rgba(164,72,64,.30) 0%, rgba(164,72,64,0) 100%),
+    radial-gradient(46% 42% at 100% 100%, rgba(201,164,107,.38) 0%, rgba(201,164,107,0) 100%),
+    radial-gradient(42% 40% at 0% 92%, rgba(231,168,160,.45) 0%, rgba(231,168,160,0) 100%),
+    linear-gradient(160deg, #fbf9f7 0%, #f8efec 55%, #f3e4df 100%) !important;
 }
 :is(#adminLoginCard, #dashboardAccessScreen, #loginBox).glass-scene[hidden] { display: none !important; }
-/* Las páginas del panel ocultan la tarjeta con style="display:none": respetarlo. */
 :is(#adminLoginCard, #dashboardAccessScreen, #loginBox).glass-scene[style*="display: none"], :is(#adminLoginCard, #dashboardAccessScreen, #loginBox).glass-scene[style*="display:none"] { display: none !important; }
 
 :is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-back {
   position: fixed; top: max(14px, env(safe-area-inset-top)); left: 16px; z-index: 2;
   display: inline-flex; align-items: center; gap: 6px; padding: 8px 15px 8px 11px; border-radius: 999px;
-  background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.28); color: #fff !important;
-  font: 600 14px/1 "Manrope", system-ui, sans-serif; text-decoration: none !important;
+  background: rgba(255,255,255,.7); border: 1px solid rgba(41,37,36,.12); color: var(--g-ink) !important;
+  font: 600 14px/1 "Manrope", system-ui, sans-serif; text-decoration: none !important; box-shadow: 0 4px 14px rgba(63,38,35,.08);
   -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
 }
-:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-back:hover { background: rgba(255,255,255,.2); }
-:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-back::before { content: ""; width: 8px; height: 8px; border: solid #fff; border-width: 0 0 2px 2px; transform: rotate(45deg); margin-left: 4px; }
+:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-back:hover { background: #fff; }
+:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-back::before { content: ""; width: 8px; height: 8px; border: solid var(--g-ink); border-width: 0 0 2px 2px; transform: rotate(45deg); margin-left: 4px; }
 
 :is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card {
   position: relative; width: min(100%, 400px); box-sizing: border-box;
   padding: 34px 30px 30px !important; margin: 0 !important; border-radius: 40px !important;
-  background: rgba(255,255,255,.08) !important; border: 1px solid rgba(255,255,255,.3) !important;
-  box-shadow: 0 30px 80px rgba(10,5,25,.35) !important;
-  -webkit-backdrop-filter: blur(28px) saturate(140%); backdrop-filter: blur(28px) saturate(140%);
-  color: #fff !important; text-align: left; display: block !important; min-height: 0 !important;
+  background: rgba(255,255,255,.58) !important; border: 1px solid rgba(255,255,255,.85) !important;
+  box-shadow: 0 30px 80px rgba(63,38,35,.14), inset 0 1px 0 rgba(255,255,255,.9) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(150%); backdrop-filter: blur(28px) saturate(150%);
+  color: var(--g-ink) !important; text-align: left; display: block !important; min-height: 0 !important;
 }
+:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card, :is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card * { -webkit-text-fill-color: currentColor !important; }
 :is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card > * { max-width: 100%; }
 
 :is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-avatar {
-  width: 116px; height: 116px; margin: 0 auto 16px; border-radius: 50%; overflow: hidden; display: block;
-  background: rgba(255,255,255,.16) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 116 116'%3E%3Cg fill='%23ffffff' fill-opacity='.55'%3E%3Cellipse cx='58' cy='46' rx='20' ry='23'/%3E%3Cpath d='M18 116c2-24 18-36 40-36s38 12 40 36z'/%3E%3C/g%3E%3C/svg%3E") center / 100% 100% no-repeat;
+  width: 112px; height: 112px; margin: 0 auto 16px; border-radius: 50%; overflow: hidden; display: block;
+  background: rgba(164,72,64,.10) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 116 116'%3E%3Cg fill='%23a44840' fill-opacity='.42'%3E%3Cellipse cx='58' cy='46' rx='20' ry='23'/%3E%3Cpath d='M18 116c2-24 18-36 40-36s38 12 40 36z'/%3E%3C/g%3E%3C/svg%3E") center / 100% 100% no-repeat;
+  box-shadow: inset 0 0 0 1px rgba(164,72,64,.12);
 }
 
-/* Textos: la misma letra que toda la web (Manrope), en blanco. */
 :is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card :is(h1, h2, h3) {
-  font-family: "Manrope", system-ui, -apple-system, sans-serif !important;
-  color: #fff !important; font-size: 21px !important; font-weight: 700 !important; letter-spacing: -.01em !important; line-height: 1.2 !important;
-  text-align: center !important; margin: 0 0 6px !important;
+  font-family: "Manrope", system-ui, -apple-system, sans-serif !important; color: var(--g-ink) !important;
+  font-size: 22px !important; font-weight: 700 !important; letter-spacing: -.02em !important; line-height: 1.2 !important; text-align: center !important; margin: 0 0 6px !important;
 }
-:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card .glass-eyebrow, :is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card .private-access-eyebrow {
-  display: block; text-align: center; margin: 0 0 6px !important; color: var(--g-soft) !important; background: none !important; padding: 0 !important;
-  font: 600 11.5px/1.3 "Manrope", system-ui, sans-serif !important; letter-spacing: .14em !important; text-transform: uppercase;
+:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card :is(.glass-eyebrow, .private-access-eyebrow) {
+  display: block !important; width: 100% !important; max-width: none !important; text-align: center !important; margin: 0 0 6px !important;
+  color: var(--g-wine) !important; background: none !important; padding: 0 !important;
+  font: 700 11.5px/1.3 "Manrope", system-ui, sans-serif !important; letter-spacing: .14em !important; text-transform: uppercase;
 }
-:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card > p, :is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card p.muted, :is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card .glass-copy {
-  text-align: center; margin: 0 0 6px !important; color: rgba(255,255,255,.72) !important; font: 400 13.5px/1.5 "Manrope", system-ui, sans-serif !important;
-}
-:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card .private-access-brand { display: none !important; }   /* el avatar ocupa su lugar */
+:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card > p, :is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card p.muted { text-align: center; margin: 0 0 6px !important; color: var(--g-muted) !important; font: 400 13.5px/1.5 "Manrope", system-ui, sans-serif !important; }
+:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card .private-access-brand { display: none !important; }
 
-/* Formulario */
-:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card form, :is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card .t-form { display: block !important; gap: 0 !important; margin: 0 !important; padding: 0 !important; background: none !important; border: 0 !important; box-shadow: none !important; }
+:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card :is(form, .t-form) { display: block !important; gap: 0 !important; margin: 0 !important; padding: 0 !important; background: none !important; border: 0 !important; box-shadow: none !important; }
 :is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-field {
   position: relative; display: flex !important; align-items: center; gap: 14px; margin: 22px 0 0 !important; padding: 0 0 6px !important;
   border: 0 !important; border-bottom: 1.2px solid var(--g-line) !important; background: none !important; box-shadow: none !important; border-radius: 0 !important;
+  transition: border-color .2s ease;
 }
 :is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-field::before { content: ""; flex: 0 0 18px; height: 18px; background: center / contain no-repeat; }
-:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-mail::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23fff' d='M3 5h18a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zm.8 2 8.2 6 8.2-6H3.8z'/%3E%3C/svg%3E"); }
-:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-lock::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23fff' d='M12 2a5 5 0 0 1 5 5v3h1a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h1V7a5 5 0 0 1 5-5zm0 2a3 3 0 0 0-3 3v3h6V7a3 3 0 0 0-3-3zm0 9.5a1.5 1.5 0 0 0-.8 2.8V18h1.6v-1.7a1.5 1.5 0 0 0-.8-2.8z'/%3E%3C/svg%3E"); }
-:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-field input, :is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card .glass-field input[type="email"], :is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card .glass-field input[type="password"], :is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card .glass-field input[type="text"] {
+:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-mail::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23a44840' d='M3 5h18a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zm.8 2 8.2 6 8.2-6H3.8z'/%3E%3C/svg%3E"); }
+:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-lock::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23a44840' d='M12 2a5 5 0 0 1 5 5v3h1a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h1V7a5 5 0 0 1 5-5zm0 2a3 3 0 0 0-3 3v3h6V7a3 3 0 0 0-3-3zm0 9.5a1.5 1.5 0 0 0-.8 2.8V18h1.6v-1.7a1.5 1.5 0 0 0-.8-2.8z'/%3E%3C/svg%3E"); }
+:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-field input, :is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card .glass-field :is(input[type="email"], input[type="password"], input[type="text"]) {
   flex: 1; min-width: 0; width: auto !important; height: auto !important; min-height: 0 !important; margin: 0 !important;
   padding: 8px 0 !important; border: 0 !important; border-radius: 0 !important; outline: 0 !important; box-shadow: none !important;
-  background: transparent !important; color: #fff !important; -webkit-text-fill-color: #fff;
-  font: 400 17px/1.3 "Manrope", system-ui, sans-serif !important; letter-spacing: .02em; caret-color: #fff;
+  background: transparent !important; color: var(--g-ink) !important; -webkit-text-fill-color: var(--g-ink) !important;
+  font: 400 17px/1.3 "Manrope", system-ui, sans-serif !important; caret-color: var(--g-wine);
 }
-:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-field input::placeholder { color: var(--g-soft) !important; opacity: 1; }
-:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-field:focus-within { border-bottom-color: #fff !important; box-shadow: 0 1px 0 #fff !important; }
-:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-field input:-webkit-autofill { -webkit-box-shadow: 0 0 0 40px #3a2047 inset !important; -webkit-text-fill-color: #fff !important; }
-:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-eye { flex: 0 0 auto; border: 0; background: none; padding: 4px; cursor: pointer; color: var(--g-soft); font: 600 12px/1 "Manrope", sans-serif; }
-:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-eye:hover { color: #fff; }
+:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-field input::placeholder { color: var(--g-pale) !important; -webkit-text-fill-color: var(--g-pale) !important; opacity: 1; }
+:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-field:focus-within { border-bottom-color: var(--g-wine) !important; box-shadow: 0 1px 0 var(--g-wine) !important; }
+:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-field input:-webkit-autofill { -webkit-box-shadow: 0 0 0 40px #fbf5f3 inset !important; -webkit-text-fill-color: var(--g-ink) !important; }
+:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-eye { flex: 0 0 auto; border: 0; background: none; padding: 4px; cursor: pointer; color: var(--g-muted); font: 600 12px/1 "Manrope", sans-serif; }
+:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-eye:hover { color: var(--g-wine); }
 :is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-sr { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 :is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-options { display: flex !important; align-items: center; justify-content: space-between; gap: 10px; margin: 24px 0 0 !important; flex-wrap: wrap; }
-:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-options label, :is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card .ta-remember { display: inline-flex !important; align-items: center; gap: 8px; margin: 0 !important; color: rgba(255,255,255,.88) !important; font: 400 13.5px/1.3 "Manrope", sans-serif !important; cursor: pointer; }
-:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-options input[type="checkbox"] {
-  appearance: none; -webkit-appearance: none; width: 18px; height: 18px; margin: 0; border-radius: 4px; border: 1.4px solid rgba(255,255,255,.85); background: transparent; display: grid; place-content: center; cursor: pointer;
-}
-:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-options input[type="checkbox"]:checked { background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='%232a1730' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round' d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / 13px no-repeat; }
-:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-options input[type="checkbox"]:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card .glass-link, :is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card .ta-forgot, :is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card .private-link-btn {
-  border: 0 !important; background: none !important; padding: 0 !important; margin: 0 !important; box-shadow: none !important; min-height: 0 !important; width: auto !important;
-  color: var(--g-soft) !important; font: italic 400 13.5px/1.3 "Manrope", sans-serif !important; cursor: pointer; text-decoration: none !important;
-}
-:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card .glass-link:hover, :is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card .ta-forgot:hover, :is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card .private-link-btn:hover { color: #fff !important; text-decoration: underline !important; }
 :is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-options:not(:has(label)) { justify-content: flex-end; }
+:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-options label { display: inline-flex !important; align-items: center; gap: 8px; margin: 0 !important; color: var(--g-ink) !important; font: 400 13.5px/1.3 "Manrope", sans-serif !important; cursor: pointer; }
+:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-options input[type="checkbox"] { appearance: none; -webkit-appearance: none; width: 18px; height: 18px; margin: 0; border-radius: 5px; border: 1.4px solid rgba(41,37,36,.45); background: rgba(255,255,255,.6); cursor: pointer; }
+:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-options input[type="checkbox"]:checked { border-color: var(--g-wine); background: var(--g-wine) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='%23fff' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round' d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / 13px no-repeat; }
+:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-options input[type="checkbox"]:focus-visible { outline: 2px solid var(--g-wine); outline-offset: 2px; }
+:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card :is(.glass-link, .ta-forgot, .private-link-btn) {
+  border: 0 !important; background: none !important; padding: 0 !important; margin: 0 !important; box-shadow: none !important; min-height: 0 !important; width: auto !important;
+  color: var(--g-wine) !important; font: italic 500 13.5px/1.3 "Manrope", sans-serif !important; cursor: pointer; text-decoration: none !important;
+}
+:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card :is(.glass-link, .ta-forgot, .private-link-btn):hover { text-decoration: underline !important; }
 
-/* Botón principal: degradado vino → lavanda, en mayúsculas espaciadas. */
-:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card .glass-submit, :is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card button.glass-submit {
+:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card .glass-submit {
   display: flex !important; align-items: center; justify-content: center; width: 100% !important; min-height: 54px !important; margin: 30px 0 0 !important; padding: 0 18px !important;
   border: 0 !important; border-radius: 16px !important; cursor: pointer;
-  background: linear-gradient(90deg, #4a1233 0%, #6a4fa8 55%, #7d8ee6 100%) !important; color: #fff !important;
+  background: linear-gradient(90deg, #8f3a33 0%, #a44840 50%, #c0625a 100%) !important; color: #fff !important;
   font: 700 15px/1 "Manrope", system-ui, sans-serif !important; letter-spacing: .18em !important; text-transform: uppercase;
-  box-shadow: 0 10px 28px rgba(20,10,40,.35) !important; transition: transform .15s ease, filter .15s ease;
+  box-shadow: 0 12px 28px rgba(164,72,64,.28) !important; transition: transform .15s ease, filter .15s ease;
 }
-:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card .glass-submit:hover { filter: brightness(1.08); }
+:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card .glass-submit:hover { filter: brightness(1.06); }
 :is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card .glass-submit:active { transform: scale(.99); }
-:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card .glass-submit:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card .glass-submit:focus-visible { outline: 2px solid var(--g-wine); outline-offset: 3px; }
 :is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card .private-access-actions { margin: 0 !important; padding: 0 !important; display: block !important; }
 
-/* Botones secundarios (Face ID / huella, Apple, Google): cristal. */
 :is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card :is(.private-passkey-btn, .social-login-btn) {
   width: 100% !important; min-height: 50px !important; margin: 12px 0 0 !important; border-radius: 16px !important; justify-content: center;
-  background: rgba(255,255,255,.10) !important; border: 1px solid rgba(255,255,255,.35) !important; color: #fff !important; box-shadow: none !important;
+  background: rgba(255,255,255,.62) !important; border: 1px solid rgba(41,37,36,.14) !important; color: var(--g-ink) !important; box-shadow: none !important;
   font: 600 15px/1 "Manrope", system-ui, sans-serif !important;
 }
-:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card .private-passkey-actions, :is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card .social-login-actions { display: grid; gap: 0; margin: 0 !important; }
-:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card .social-login-actions[hidden], :is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card .social-login-divider[hidden], :is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card [hidden] { display: none !important; }
-:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card .social-login-divider span { color: rgba(255,255,255,.75) !important; background: none !important; }
+:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card :is(.private-passkey-btn, .social-login-btn):hover { background: #fff !important; }
+:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card :is(.private-passkey-actions, .social-login-actions) { display: grid; grid-template-columns: 1fr !important; gap: 0; margin: 0 !important; }
+:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card [hidden] { display: none !important; }
+:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card .social-login-divider span { color: var(--g-muted) !important; background: none !important; }
 :is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card .private-cancel-btn {
   display: block !important; margin: 18px auto 0 !important; border: 0 !important; background: none !important; box-shadow: none !important; min-height: 0 !important; width: auto !important;
-  color: rgba(255,255,255,.72) !important; font: 600 14px/1 "Manrope", sans-serif !important; cursor: pointer;
+  color: var(--g-muted) !important; font: 600 14px/1 "Manrope", sans-serif !important; cursor: pointer;
 }
+:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card .private-cancel-btn:hover { color: var(--g-wine) !important; }
 
-/* Mensajes */
 :is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card :is(.t-error, .ta-login-message, .form-message, .mt-login-ok) {
-  margin: 16px 0 0 !important; padding: 10px 12px !important; border-radius: 12px !important; border: 1px solid rgba(255,255,255,.25) !important;
-  background: rgba(255,255,255,.12) !important; color: #fff !important; font: 500 13.5px/1.45 "Manrope", sans-serif !important; text-align: left;
+  margin: 16px 0 0 !important; padding: 10px 12px !important; border-radius: 12px !important; border: 1px solid rgba(41,37,36,.1) !important;
+  background: rgba(255,255,255,.75) !important; color: var(--g-ink) !important; font: 500 13.5px/1.45 "Manrope", sans-serif !important; text-align: left;
 }
-:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card :is(.t-error, .ta-login-message.error, .form-message.error) { background: rgba(214,69,69,.22) !important; border-color: rgba(255,160,160,.45) !important; }
-:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card .glass-foot { margin: 18px 0 0 !important; text-align: center; color: rgba(255,255,255,.7) !important; font: 400 13px/1.5 "Manrope", sans-serif !important; }
+:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card :is(.t-error, .ta-login-message.error, .form-message.error) { background: #fdecea !important; border-color: #f3c4bd !important; color: #8f2f26 !important; }
 
 @media (max-width: 420px) {
   :is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card { padding: 28px 22px 24px !important; border-radius: 32px !important; }
-  :is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-avatar { width: 100px; height: 100px; }
+  :is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-avatar { width: 98px; height: 98px; }
 }
-@media (prefers-reduced-transparency: reduce) {
-  :is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card { background: rgba(48,30,62,.94) !important; -webkit-backdrop-filter: none; backdrop-filter: none; }
-}
-
-/* Los estilos antiguos fuerzan el color con -webkit-text-fill-color: dentro de la tarjeta manda el color del propio texto. */
-:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card, :is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card * { -webkit-text-fill-color: currentColor !important; }
-:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card .private-access-eyebrow { text-align: center !important; width: 100% !important; max-width: none !important; display: block !important; }
-:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card .private-passkey-actions { grid-template-columns: 1fr !important; }
-:is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card :is(.private-passkey-btn, .social-login-btn, .private-cancel-btn):hover { background: rgba(255,255,255,.18) !important; color: #fff !important; }
+@media (prefers-reduced-transparency: reduce) { :is(#adminLoginCard, #dashboardAccessScreen, #loginBox) .glass-card { background: #fff !important; -webkit-backdrop-filter: none; backdrop-filter: none; } }
