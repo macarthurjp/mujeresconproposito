@@ -187,7 +187,7 @@ export default function Aportar() {
               value={custom}
               onChangeText={(v) => setCustom(v.replace(/[^\d.,]/g, ''))}
               placeholder="Otro monto"
-              placeholderTextColor="#8a817c"
+              placeholderTextColor="#a99a97"
               keyboardType="decimal-pad"
               inputMode="decimal"
               style={s.customInput}

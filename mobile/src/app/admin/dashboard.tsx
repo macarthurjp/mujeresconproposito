@@ -1,6 +1,5 @@
 import { pieLogoHtml } from '@/lib/logo-pdf';
 import { Ionicons } from '@expo/vector-icons';
-import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { File, Paths } from 'expo-file-system';
 import * as Print from 'expo-print';
 import { Stack, useFocusEffect } from 'expo-router';
@@ -9,6 +8,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { ActionSheetIOS, ActivityIndicator, Alert, KeyboardAvoidingView, Linking, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { AdminLogin } from '@/components/admin-login';
+import { CalendarioModal } from '@/components/calendario';
 import { FieldRow, Group, InputRow, Row } from '@/components/form';
 import { C, sans } from '@/constants/theme';
 import { formOptions } from '@/lib/form-options';
@@ -213,9 +213,9 @@ export default function AdminDashboard() {
   };
   const closeMemberEditor = () => { if (!savingMember) setEditingMember(null); };
   const updateForm = <K extends keyof MemberForm>(key: K, value: MemberForm[K]) => setMemberForm((current) => ({ ...current, [key]: value }));
-  const handleBirthDateChange = (event: DateTimePickerEvent, date?: Date) => {
-    if (date) updateForm('fecha_nacimiento', `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`);
-    if (Platform.OS !== 'ios' || event.type === 'dismissed') setShowBirthDatePicker(false);
+  const handleBirthDateChange = (date: Date) => {
+    updateForm('fecha_nacimiento', `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`);
+    setShowBirthDatePicker(false);
   };
 
   const saveMember = async () => {
@@ -429,7 +429,7 @@ export default function AdminDashboard() {
         </View>
         <View style={s.search}>
           <Ionicons name="search" size={18} color={C.muted} />
-          <TextInput value={query} onChangeText={(value) => { setQuery(value); setPage(0); }} placeholder={canReadPrivate ? 'Buscar nombre, correo o país' : 'Buscar nombre, comunidad o país'} placeholderTextColor="#a28f8c" style={s.searchInput} autoCapitalize="none" />
+          <TextInput value={query} onChangeText={(value) => { setQuery(value); setPage(0); }} placeholder={canReadPrivate ? 'Buscar nombre, correo o país' : 'Buscar nombre, comunidad o país'} placeholderTextColor="#a99a97" style={s.searchInput} autoCapitalize="none" />
         </View>
         <Group header="Filtros y orden">
           <FieldRow label="País de residencia"><WheelPicker title="Filtrar por país" value={countryFilter} options={countryFilterOptions} onChange={(value) => { setCountryFilter(value); setPage(0); }} /></FieldRow>
@@ -516,16 +516,11 @@ export default function AdminDashboard() {
                   <Text style={[s.dateSelectorText, !memberForm.fecha_nacimiento && { color: '#a28f8c' }]}>{memberForm.fecha_nacimiento ? fmtDate(memberForm.fecha_nacimiento) : 'Selecciona una fecha'}</Text>
                   <Ionicons name="calendar-outline" size={18} color={C.wine} />
                 </Pressable>
-                {showBirthDatePicker && Platform.OS === 'ios' ? (
-                  <View style={s.datePickerCard}>
-                    <DateTimePicker value={birthPickerDate} mode="date" display="spinner" maximumDate={latestAdultBirthDate} minimumDate={new Date(1900, 0, 1)} onChange={handleBirthDateChange} />
-                    <Pressable onPress={() => setShowBirthDatePicker(false)} style={s.datePickerDone}><Text style={s.datePickerDoneText}>Listo</Text></Pressable>
-                  </View>
-                ) : null}
-                {showBirthDatePicker && Platform.OS === 'android' ? <DateTimePicker value={birthPickerDate} mode="date" display="default" maximumDate={latestAdultBirthDate} minimumDate={new Date(1900, 0, 1)} onChange={handleBirthDateChange} /> : null}
+                <CalendarioModal visible={showBirthDatePicker} title="Fecha de nacimiento" value={birthPickerDate} maximumDate={latestAdultBirthDate} minimumDate={new Date(1900, 0, 1)}
+                  onCancel={() => setShowBirthDatePicker(false)} onConfirm={handleBirthDateChange} />
               </FieldRow>
               <InputRow label="Hijos" value={String(memberForm.hijos ?? 0)} onChangeText={(value) => updateForm('hijos', Math.max(0, Number.parseInt(value.replace(/\D/g, ''), 10) || 0))} keyboardType="number-pad" />
-              <FieldRow label="Comentarios"><TextInput multiline value={memberForm.comments} onChangeText={(value) => updateForm('comments', value)} placeholder="Información adicional" placeholderTextColor="#a28f8c" style={s.commentsInput} /></FieldRow>
+              <FieldRow label="Comentarios"><TextInput multiline value={memberForm.comments} onChangeText={(value) => updateForm('comments', value)} placeholder="Información adicional" placeholderTextColor="#a99a97" style={s.commentsInput} /></FieldRow>
             </Group>
             <Group footer="Al guardar, el registro se actualiza en la web y en la app.">
               <Pressable disabled={savingMember} onPress={() => void saveMember()} style={[s.saveButton, savingMember && { opacity: 0.65 }]}><Text style={s.saveButtonText}>{savingMember ? 'Guardando…' : 'Guardar cambios'}</Text></Pressable>
@@ -565,9 +560,6 @@ const s = StyleSheet.create({
   exportText: { fontFamily: sans, fontSize: 16, fontWeight: '600', color: C.wine },
   dateSelector: { minHeight: 46, borderRadius: 12, borderWidth: 1, borderColor: C.line, backgroundColor: C.card, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   dateSelectorText: { fontFamily: sans, fontSize: 15, color: C.ink },
-  datePickerCard: { marginTop: 10, padding: 8, borderRadius: 18, backgroundColor: C.card, borderWidth: 1, borderColor: C.line, overflow: 'hidden' },
-  datePickerDone: { alignSelf: 'flex-end', paddingHorizontal: 14, paddingVertical: 9 },
-  datePickerDoneText: { fontFamily: sans, fontWeight: '700', color: C.wine, fontSize: 15 },
   modalBar: { height: 58, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: StyleSheet.hairlineWidth, borderColor: C.line, backgroundColor: C.bg },
   modalAction: { fontFamily: sans, fontSize: 15, color: C.wine },
   modalActionStrong: { fontWeight: '700' },

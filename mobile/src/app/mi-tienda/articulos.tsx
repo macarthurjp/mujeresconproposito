@@ -1,7 +1,7 @@
 import * as ImagePicker from 'expo-image-picker';
 import { Image } from 'expo-image';
-import { useFocusEffect } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -44,6 +44,12 @@ export default function MisArticulos() {
     setArts((a.data as ArticuloPortal[]) ?? []); setCats((c.data as Cat[]) ?? []); setPerfil(p.data as typeof perfil); setItbis(Number((cfg.data as { itbis_pct_default?: number } | null)?.itbis_pct_default ?? 18));
   }, []);
   useFocusEffect(useCallback(() => { void cargar(); }, [cargar]));
+  // Desde un aviso: /mi-tienda/articulos?articulo=<id> abre ese artículo.
+  const { articulo } = useLocalSearchParams<{ articulo?: string }>();
+  useEffect(() => {
+    const a = articulo ? arts?.find((x) => x.id === articulo) : undefined; if (!a) return;
+    const t0 = setTimeout(() => { setEdit({ a }); router.setParams({ articulo: '' }); }, 0); return () => clearTimeout(t0);
+  }, [articulo, arts]);
 
   const accion = (a: ArticuloPortal, tipo: 'enviar' | 'retirar' | 'publicar') => {
     const textos = { enviar: ['Solicitar publicación', `MCP930 revisará «${a.nombre}» y te avisará.`, 'Solicitar'], retirar: ['Retirar temporalmente', `«${a.nombre}» deja de verse en la tienda. Los pedidos hechos no cambian.`, 'Retirar'],
@@ -196,14 +202,14 @@ function Editor({ a, cats, promos, perfil, itbis, onClose, onSaved }: { a: Artic
               <Text style={m.h3}>Inventario</Text>
               <Segmentado disabled={bloqueado} opciones={[['unico', 'Inventario único'], ['variantes', 'Por talla y color']]} value={usa ? 'variantes' : 'unico'} onChange={(x) => { const v = x === 'variantes'; setUsa(v); if (!v) setVars((pv) => [{ ...(pv[0] ?? nuevo('', '')), talla: '', color: '' }, ...pv.slice(1).filter((z) => z.reservada > 0)]); }} />
               {!usa ? <Campo label="Cantidad disponible" hint={vars[0]?.reservada ? `${vars[0].reservada} unidades reservadas.` : 'Se aplica al momento.'}>
-                <EntradaConUnidad unidad="u." keyboardType="number-pad" editable={!bloqueado} value={vars[0]?.cantidad ?? '0'} onChangeText={(t) => setVars((pv) => pv.map((v, i) => (i === 0 ? { ...v, cantidad: t.replace(/[^0-9]/g, '') } : v)))} accessibilityLabel="Cantidad disponible" /></Campo>
+                <EntradaConUnidad unidad="u." placeholder="0" keyboardType="number-pad" editable={!bloqueado} value={vars[0]?.cantidad ?? '0'} onChangeText={(t) => setVars((pv) => pv.map((v, i) => (i === 0 ? { ...v, cantidad: t.replace(/[^0-9]/g, '') } : v)))} accessibilityLabel="Cantidad disponible" /></Campo>
                 : <View style={{ gap: 12 }}>
                   <Campo label="Tipo de talla"><Selector disabled={bloqueado} value={sis} title="Tipo de talla" searchable={false} options={[...Object.entries(SISTEMAS_TALLA).map(([k2, x]) => ({ value: k2, label: x.label })), { value: 'ninguna', label: 'Sin talla (solo color)' }]} onChange={setSistema} /></Campo>
                   {sis !== 'ninguna' ? <Campo label="Tallas"><Fichas disabled={bloqueado} opciones={cat?.tallas ?? []} extras={tallas} seleccion={tallas} bloqueadas={bloqT} onToggle={(x) => setVars((pv) => combinar(ordenarTallas(toggle(tallas, x)), colores, pv, nuevo))} /></Campo> : null}
                   <Campo label="Colores"><Fichas scroll disabled={bloqueado} conMuestra opciones={COLORES.map(([n]) => n)} extras={colores.filter((c) => !colorHex(c))} seleccion={colores} bloqueadas={bloqC} onToggle={(x) => setVars((pv) => combinar(tallas, toggle(colores, x), pv, nuevo))} /></Campo>
                   {vars.filter((v) => v.talla || v.color).map((v) => <View key={v.key} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                     <Text style={[m.muted, { flex: 1 }]}>{[v.talla && `Talla ${v.talla}`, v.color].filter(Boolean).join(' · ')}{v.reservada ? ` (${v.reservada} reserv.)` : ''}</Text>
-                    <View style={{ width: 116 }}><EntradaConUnidad unidad="u." keyboardType="number-pad" editable={!bloqueado} value={v.cantidad} onChangeText={(t) => setVars((pv) => pv.map((z) => (z.key === v.key ? { ...z, cantidad: t.replace(/[^0-9]/g, '') } : z)))} accessibilityLabel={`Existencias de ${[v.talla, v.color].filter(Boolean).join(' ')}`} /></View>
+                    <View style={{ width: 116 }}><EntradaConUnidad unidad="u." placeholder="0" keyboardType="number-pad" editable={!bloqueado} value={v.cantidad} onChangeText={(t) => setVars((pv) => pv.map((z) => (z.key === v.key ? { ...z, cantidad: t.replace(/[^0-9]/g, '') } : z)))} accessibilityLabel={`Existencias de ${[v.talla, v.color].filter(Boolean).join(' ')}`} /></View>
                   </View>)}
                 </View>}
               {err.otros ? <Text style={{ color: C.live }} accessibilityRole="alert">{err.otros}</Text> : null}

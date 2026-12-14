@@ -111,7 +111,7 @@ export default function DevocionalDetalle() {
                   <Text style={[s.favText, favorite && { color: '#fff' }]}>{favorite ? 'Guardado' : 'Guardar'}</Text>
                 </Pressable>
               </View>
-              <TextInput value={note} onChangeText={onNote} multiline placeholder="¿Qué te habló Dios hoy?" placeholderTextColor="#a58e88" style={s.notesInput} textAlignVertical="top" />
+              <TextInput value={note} onChangeText={onNote} multiline placeholder="¿Qué te habló Dios hoy?" placeholderTextColor="#a99a97" style={s.notesInput} textAlignVertical="top" />
               <Text style={s.notesHint}>Se guardan solo en este teléfono.</Text>
             </View>
             {/* Texto arriba y botón a todo el ancho debajo: en pantallas pequeñas el texto ya no queda en una columna estrecha. */}

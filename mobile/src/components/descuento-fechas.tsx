@@ -39,11 +39,11 @@ export function DescuentoFechas({ pct, desde, hasta, onChange, readOnly, categor
       {readOnly ? <Text style={s.ro}>{textoVigencia(desde, hasta, hoy) || 'Descuento sin fechas'}</Text> : (
         <View style={s.row}>
           <View style={{ flex: 1 }}><Campo label="Descuento desde" optional>
-            <DateField calendar compact title="Inicio del descuento" placeholder="Desde hoy" value={desde} onChange={(v) => onChange('descuento_desde', v)} onClear={() => onChange('descuento_desde', '')}
+            <DateField calendar compact title="Inicio del descuento" rangeWith={hasta} placeholder="Desde hoy" value={desde} onChange={(v) => onChange('descuento_desde', v)} onClear={() => onChange('descuento_desde', '')}
               minimumDate={new Date(2024, 0, 1)} maximumDate={hasta ? aFecha(hasta) : new Date(2035, 11, 31)} defaultDate={hasta && aFecha(hasta) < new Date() ? aFecha(hasta) : new Date()} />
           </Campo></View>
           <View style={{ flex: 1 }}><Campo label="Hasta" optional error={error ?? undefined}>
-            <DateField calendar compact title="Fin del descuento" placeholder="Sin fin" value={hasta} onChange={(v) => onChange('descuento_hasta', v)} onClear={() => onChange('descuento_hasta', '')}
+            <DateField calendar compact title="Fin del descuento" rangeWith={desde} placeholder="Sin fin" value={hasta} onChange={(v) => onChange('descuento_hasta', v)} onClear={() => onChange('descuento_hasta', '')}
               minimumDate={desde ? aFecha(desde) : new Date(2024, 0, 1)} maximumDate={new Date(2035, 11, 31)} defaultDate={desde && aFecha(desde) > new Date() ? aFecha(desde) : new Date()} />
           </Campo></View>
         </View>)}

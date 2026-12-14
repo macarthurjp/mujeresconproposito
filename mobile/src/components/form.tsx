@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import type { ComponentProps, ComponentRef, ReactNode, Ref } from 'react';
+import { Children, cloneElement, isValidElement, type ComponentProps, type ComponentRef, type ReactNode, type Ref } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, type TextInputProps } from 'react-native';
 
 import { C, sans } from '@/constants/theme';
@@ -88,7 +88,7 @@ export function InputRow({ label, ref, ...props }: { label: string; ref?: Ref<Co
   return (
     <View style={f.inputRow}>
       <Text style={f.inputLabel}>{label}</Text>
-      <TextInput ref={ref} placeholderTextColor="#b3a3a0" style={f.input} {...props} />
+      <TextInput ref={ref} placeholderTextColor="#a99a97" style={f.input} placeholder={label} {...props} />
     </View>
   );
 }
@@ -98,7 +98,7 @@ export function FieldRow({ label, children }: { label: string; children: ReactNo
   return (
     <View style={f.inputRow}>
       <Text style={f.inputLabel}>{label}</Text>
-      {children}
+      {Children.map(children, (c) => (isValidElement<TextInputProps>(c) && c.type === TextInput && !c.props.placeholder ? cloneElement(c, { placeholder: label, placeholderTextColor: '#a99a97' }) : c))}
     </View>
   );
 }

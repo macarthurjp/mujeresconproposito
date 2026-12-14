@@ -23,7 +23,7 @@ function Field({ label, value, onChangeText, placeholder, keyboardType, multilin
 }) {
   return <View style={s.field}>
     <Text style={s.label}>{label}</Text>
-    <TextInput value={value} onChangeText={onChangeText} placeholder={placeholder || label} placeholderTextColor="#a58e88" keyboardType={keyboardType} inputMode={inputMode} multiline={multiline} autoCapitalize={autoCapitalize} style={[s.input, multiline && s.textarea]} />
+    <TextInput value={value} onChangeText={onChangeText} placeholder={placeholder || label} placeholderTextColor="#a99a97" keyboardType={keyboardType} inputMode={inputMode} multiline={multiline} autoCapitalize={autoCapitalize} style={[s.input, multiline && s.textarea]} />
   </View>;
 }
 
@@ -47,7 +47,7 @@ function PhoneField({ dial, onDial, value, onChangeText }: { dial: string; onDia
         onChange={onDial}
         style={{ width: 118, flexShrink: 0 }}
       />
-      <TextInput value={value} onChangeText={(v) => onChangeText(v.replace(/[^\d\s]/g, ''))} placeholder="Número" placeholderTextColor="#a58e88" keyboardType="phone-pad" inputMode="tel" textContentType="telephoneNumber" style={[s.input, { flex: 1, minWidth: 0 }]} />
+      <TextInput value={value} onChangeText={(v) => onChangeText(v.replace(/[^\d\s]/g, ''))} placeholder="Número" placeholderTextColor="#a99a97" keyboardType="phone-pad" inputMode="tel" textContentType="telephoneNumber" style={[s.input, { flex: 1, minWidth: 0 }]} />
     </View>
   </View>;
 }

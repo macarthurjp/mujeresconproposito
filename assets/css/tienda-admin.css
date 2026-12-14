@@ -4,7 +4,7 @@ body.tadmin { background:var(--bg); }
 .ta-card { background:#fff; border:1px solid var(--line); border-radius:var(--r-lg); padding:20px; }
 .ta-login { max-width:400px; margin:48px auto; }
 .ta-login { padding:28px; border-radius:22px; box-shadow:0 14px 40px rgba(42,29,27,.07); }
-.ta-login h1 { font-family:var(--serif); font-weight:500; font-size:30px; line-height:1.15; letter-spacing:-.02em; margin:0 0 4px; }
+.ta-login h1 { font-family:var(--sans); font-weight:700; letter-spacing:-.02em; font-size:30px; line-height:1.15; letter-spacing:-.02em; margin:0 0 4px; }
 .ta-login > p { margin:0 0 6px; font:400 15px/1.5 var(--sans); color:var(--muted); }
 .ta-login .t-form { gap:14px; }
 .ta-login .t-form label.f { display:grid; gap:7px; color:var(--ink); font:600 13.5px/1.35 var(--sans); }
@@ -285,6 +285,9 @@ h3.ta-h3 { font-size:17px; font-weight:700; margin:28px 0 10px; }
 .ta-notif .motivo b { color:var(--ink); font-weight:600; }
 .ta-notif .acts { grid-column:2 / -1; display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
 .ta-notif > .pill { grid-column:3; grid-row:1; margin:0; }
+.ta-notif.clickable { cursor:pointer; transition:background .15s ease, box-shadow .15s ease; }
+.ta-notif.clickable:hover { background:#fbfaf9; box-shadow:0 4px 14px rgba(41,37,36,.06); }
+.ta-notif.clickable:focus-visible { outline:2px solid var(--wine, #a44840); outline-offset:2px; }
 /* Solo la barra principal de la hoja queda fija al pie; las filas de acciones internas (por colaborador, cobros…) fluyen con el contenido */
 .t-sheet .ta-op .ta-dialog-actions, .t-sheet .ta-detail-sec .ta-dialog-actions, .t-sheet li .ta-dialog-actions { position:static; margin:12px 0 0; padding:12px 0 0; background:none; backdrop-filter:none; border-top:1px solid var(--line); }
 /* Botones sueltos tras una lista dentro de una sección (p. ej. «Reintentar envío» bajo los avisos): separación de 12 px */

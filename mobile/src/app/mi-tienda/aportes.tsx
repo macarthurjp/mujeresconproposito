@@ -1,5 +1,5 @@
 import { File, Paths } from 'expo-file-system';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Alert, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -32,10 +32,13 @@ export default function Aportes() {
   const [busy, setBusy] = useState(false);
   const [exportando, setExportando] = useState(false);
   const [pdfId, setPdfId] = useState<string | null>(null);
+  // Desde un aviso: /mi-tienda/aportes?liquidacion=<id> pone esa liquidación la primera.
+  const { liquidacion } = useLocalSearchParams<{ liquidacion?: string }>();
   const cargar = useCallback(async () => {
     const [r, l, p] = await Promise.all([supabase.rpc('tienda_portal_resumen', { p_desde: null, p_hasta: null }), supabase.rpc('tienda_portal_liquidaciones'), supabase.rpc('tienda_portal_perfil')]);
-    setRes((r.data as Record<string, number>) ?? {}); setLiqs((l.data as LiquidacionPortal[]) ?? []); setPerfilId((p.data as { id?: string } | null)?.id ?? '');
-  }, []);
+    setRes((r.data as Record<string, number>) ?? {}); const ls = (l.data as LiquidacionPortal[]) ?? []; const pedida = liquidacion ? ls.find((x) => x.id === liquidacion) : undefined;
+    setLiqs(pedida ? [pedida, ...ls.filter((x) => x !== pedida)] : ls); setPerfilId((p.data as { id?: string } | null)?.id ?? '');
+  }, [liquidacion]);
   useFocusEffect(useCallback(() => { void cargar(); }, [cargar]));
 
   // Constancia de aportes entregados (misma que llega por correo al cerrarse la liquidación).

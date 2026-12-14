@@ -63,8 +63,8 @@ export function ExportarExcel({ vendedores, onClose }: { vendedores: { id: strin
             <Campo label="Colaborador" optional>
               <Selector value={vendedor} title="Colaborador" placeholder="Todos" options={[{ value: '', label: 'Todos' }, ...vendedores.map((v) => ({ value: v.id, label: v.nombre, sub: v.codigo }))]} onChange={(v) => { setVendedor(v); setError(''); }} />
             </Campo>
-            <Campo label="Desde" optional><DateField calendar title="Desde" value={desde} onChange={(x) => { setDesde(x); setError(''); }} minimumDate={new Date(2024, 0, 1)} maximumDate={new Date()} defaultDate={new Date()} /></Campo>
-            <Campo label="Hasta" optional><DateField calendar title="Hasta" value={hasta} onChange={(x) => { setHasta(x); setError(''); }} minimumDate={new Date(2024, 0, 1)} maximumDate={new Date()} defaultDate={new Date()} /></Campo>
+            <Campo label="Desde" optional><DateField calendar title="Desde" rangeWith={hasta} value={desde} onChange={(x) => { setDesde(x); setError(''); }} minimumDate={new Date(2024, 0, 1)} maximumDate={new Date()} defaultDate={new Date()} /></Campo>
+            <Campo label="Hasta" optional><DateField calendar title="Hasta" rangeWith={desde} value={hasta} onChange={(x) => { setHasta(x); setError(''); }} minimumDate={new Date(2024, 0, 1)} maximumDate={new Date()} defaultDate={new Date()} /></Campo>
           </View>
           {error ? <Text style={e.error} accessibilityRole="alert">{error}</Text> : null}
         </ScrollView>

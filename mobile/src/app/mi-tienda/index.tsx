@@ -11,7 +11,7 @@ import { Segmentado } from '@/components/tienda-form';
 import { Button } from '@/components/ui';
 import { C } from '@/constants/theme';
 import { AvisoContenido } from '@/components/aviso-tienda';
-import { destinoAviso, estructurarAviso, horaAviso, tiendaKind, type DestinoAviso } from '@/lib/avisos-tienda';
+import { destinoAviso, estructurarAviso, horaAviso, tiendaKind, type DestinoAviso, type DestinoCaso } from '@/lib/avisos-tienda';
 import { procesarAvisos } from '@/lib/avisos-cola';
 import { supabase } from '@/lib/supabase';
 import { paisTexto, pct } from '@/lib/tienda-form';
@@ -22,7 +22,7 @@ import { money } from '@/lib/tienda-pure';
 type Perfil = { id: string; codigo: string; nombre_comercial: string; pais: string | null; activo: boolean; aporte_modo: string; aporte_pct: number | null };
 type Resumen = Record<string, number> & { acuerdo?: { modo: string; pct: number | null } };
 type Invitacion = { id: string; colaborador: string; codigo: string; expira_at: string; vigente: boolean };
-type Aviso = { id: string; titulo: string; cuerpo: string; fecha: string; leida: boolean; evento?: string | null; orden_id?: string | null; liquidacion_id?: string | null };
+type Aviso = { id: string; titulo: string; cuerpo: string; fecha: string; leida: boolean; evento?: string | null; orden_id?: string | null; liquidacion_id?: string | null; destino?: DestinoCaso };
 
 const PERIODOS: [string, string][] = [['mes', 'Mes'], ['trimestre', '3 meses'], ['anio', 'Año'], ['todo', 'Todo']];
 function desdeDe(p: string) {

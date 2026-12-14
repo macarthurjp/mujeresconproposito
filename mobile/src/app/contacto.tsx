@@ -106,7 +106,7 @@ function Field({ label, value, onChangeText, multiline = false, keyboardType = '
         value={value}
         onChangeText={onChangeText}
         placeholder={label}
-        placeholderTextColor="#a58e88"
+        placeholderTextColor="#a99a97"
         keyboardType={keyboardType}
         autoCapitalize={autoCapitalize}
         autoComplete={autoComplete}

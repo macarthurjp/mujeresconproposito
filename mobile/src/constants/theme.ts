@@ -25,6 +25,9 @@ export const C = {
   live: '#d64545',
 };
 
+/** Texto pálido dentro de los campos (placeholder): el mismo tono en toda la app y la web. */
+export const PALIDO = '#a99a97';
+
 export const serif = Platform.select({ ios: 'Georgia', android: 'serif', default: 'Georgia, serif' });
 // System font (SF Pro on iOS, Roboto on Android) for UI and screen titles, like native apps.
 export const sans = Platform.select({ ios: 'System', android: 'sans-serif', default: '-apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", sans-serif' });

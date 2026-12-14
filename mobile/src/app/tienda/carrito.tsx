@@ -215,13 +215,13 @@ export default function Carrito() {
             {resumen}
             <SectionHeader title="Tus datos" />
             <Surface style={{ gap: 16 }}>
-              <Campo label="Nombre" required error={err.nombre}><Entrada value={f.nombre} error={err.nombre} onChangeText={(v) => set('nombre', v)} autoComplete="given-name" textContentType="givenName" autoCapitalize="words" maxLength={80} accessibilityLabel="Nombre" returnKeyType="next" /></Campo>
-              <Campo label="Apellido" required error={err.apellido}><Entrada value={f.apellido} error={err.apellido} onChangeText={(v) => set('apellido', v)} autoComplete="family-name" textContentType="familyName" autoCapitalize="words" maxLength={80} accessibilityLabel="Apellido" returnKeyType="next" /></Campo>
+              <Campo label="Nombre" required error={err.nombre}><Entrada value={f.nombre} error={err.nombre} onChangeText={(v) => set('nombre', v)} autoComplete="given-name" textContentType="givenName" autoCapitalize="words" maxLength={80} accessibilityLabel="Nombre" placeholder="Ej.: María" returnKeyType="next" /></Campo>
+              <Campo label="Apellido" required error={err.apellido}><Entrada value={f.apellido} error={err.apellido} onChangeText={(v) => set('apellido', v)} autoComplete="family-name" textContentType="familyName" autoCapitalize="words" maxLength={80} accessibilityLabel="Apellido" placeholder="Ej.: Pérez" returnKeyType="next" /></Campo>
               <Campo label="Teléfono" required error={err.telefono} hint="Elige el país del número. Para otro país también puedes escribirlo con «+».">
                 <Telefono pais={f.pais} numero={f.telefono} error={err.telefono || errTelVivo} onChange={(v) => { setF((p) => ({ ...p, pais: v.pais, telefono: v.numero })); if (err.telefono) setErr((e) => ({ ...e, telefono: '' })); }} />
               </Campo>
               <View style={s.switchRow}><Text style={[type.callout, { flex: 1, color: T.charcoal }]}>Puedo recibir WhatsApp en este número</Text><Switch value={f.whatsapp} onValueChange={(v) => set('whatsapp', v)} trackColor={{ true: T.terracotta }} accessibilityLabel="Puedo recibir WhatsApp en este número" /></View>
-              <Campo label="Correo electrónico" optional error={err.email} hint="Te enviaremos una copia de la orden."><EntradaCorreo value={f.email} error={err.email} onChangeText={(v) => set('email', v)} onBlur={() => setF((p) => ({ ...p, email: normalizarEmail(p.email) }))} accessibilityLabel="Correo electrónico (opcional)" /></Campo>
+              <Campo label="Correo electrónico" optional error={err.email} hint="Te enviaremos una copia de la orden."><EntradaCorreo value={f.email} error={err.email} onChangeText={(v) => set('email', v)} onBlur={() => setF((p) => ({ ...p, email: normalizarEmail(p.email) }))} accessibilityLabel="Correo electrónico (opcional)" placeholder="nombre@ejemplo.com" /></Campo>
               <Campo label="Observaciones" optional><Entrada value={f.observaciones} onChangeText={(v) => set('observaciones', v)} multiline maxLength={500} accessibilityLabel="Observaciones (opcional)" /></Campo>
             </Surface>
             <Surface style={[s.switchRow, err.privacidad ? { borderColor: T.bad } : null]}>

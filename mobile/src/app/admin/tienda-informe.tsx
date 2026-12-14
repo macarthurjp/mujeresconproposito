@@ -75,9 +75,9 @@ export default function InformeAportesScreen() {
       <SegmentRail style={{ marginHorizontal: -16 }} items={PERIODOS.map((p) => ({ id: p.id, label: p.label }))} value={rapido} onChange={elegirRapido} />
       <View style={s.fechas}>
         <View style={{ flex: 1 }}><Text style={s.mini}>Desde</Text>
-          <DateField calendar compact title="Desde" value={desde} onChange={(v) => { setDesde(v); setRapido(null); }} minimumDate={new Date(2024, 0, 1)} maximumDate={aFecha(hasta)} defaultDate={aFecha(desde)} /></View>
+          <DateField calendar compact title="Desde" rangeWith={hasta} value={desde} onChange={(v) => { setDesde(v); setRapido(null); }} minimumDate={new Date(2024, 0, 1)} maximumDate={aFecha(hasta)} defaultDate={aFecha(desde)} /></View>
         <View style={{ flex: 1 }}><Text style={s.mini}>Hasta</Text>
-          <DateField calendar compact title="Hasta" value={hasta} onChange={(v) => { setHasta(v); setRapido(null); }} minimumDate={aFecha(desde)} maximumDate={new Date(2100, 0, 1)} defaultDate={aFecha(hasta)} /></View>
+          <DateField calendar compact title="Hasta" rangeWith={desde} value={hasta} onChange={(v) => { setHasta(v); setRapido(null); }} minimumDate={aFecha(desde)} maximumDate={new Date(2100, 0, 1)} defaultDate={aFecha(hasta)} /></View>
       </View>
       <Text style={s.label}>Tiendas</Text>
       <StoreButton variant="secondary" icon="storefront-outline" label={alcance} onPress={() => setElegir(true)} />

@@ -50,10 +50,20 @@
     $("loading").hidden = true;
     ["loginBox", "inviteBox", "denied", "app"].forEach((id) => { $(id).hidden = id !== ({ login: "loginBox", invite: "inviteBox", denied: "denied", app: "app" })[which]; });
     $("signOut").hidden = which === "login";
+    pintarQuien(which);
+  }
+  // 2026-12-14: arriba a la derecha, quién está conectado y, para el colaborador, el nombre de su tienda.
+  function pintarQuien(which) {
+    const p = state.perfil, correo = state.correo || "";
+    const nombre = which === "app" && p ? (p.nombre_comercial || "") : correo;
+    const sub = which === "app" && p ? ((p.contacto_nombre || "").trim() || correo) : (which === "login" ? "" : "Sesión iniciada");
+    $("whoami").hidden = which === "login" || !nombre;
+    $("whoName").textContent = nombre; $("whoSub").textContent = sub; $("whoami").title = [nombre, sub].filter(Boolean).join(" · ");
   }
   async function enter() {
     const { data } = await client().auth.getUser();
     const uid = data && data.user && data.user.id;
+    state.correo = ((data && data.user && data.user.email) || "").toLowerCase();
     if (!uid) { show("login"); return false; }
     state.uid = uid;
     let perfil = null; try { perfil = await rpc("tienda_portal_perfil"); } catch (_) { perfil = null; }
@@ -538,7 +548,12 @@
     return out;
   }
   function destinoAviso(n, e) {
-    const ev = n.evento || "";
+    const ev = n.evento || "", d = n.destino;
+    // Caso exacto calculado por el servidor (tienda_mis_avisos → destino).
+    if (d && d.tipo === "articulo") return ["Ver el artículo", async () => {
+      selectTab("articulos"); const a = ((await rpc("tienda_portal_articulos")) || []).find((x) => x.id === d.id);
+      if (a) editorArticulo(a); else toast("El artículo ya no aparece en tu portal.");
+    }];
     if (n.liquidacion_id || ev.startsWith("aporte") || ev.startsWith("liquidacion") || (e.codigo || "").startsWith("LIQ-")) return ["Ver aportes", () => selectTab("aportes")];
     if (n.orden_id || (e.ref || "").startsWith("MCP-") || /pedido|pago|entrega|cancelacion|reembolso/.test(ev)) return ["Ver pedido", () => abrirPedidoDeAviso(e)];
     if (ev.startsWith("articulo")) return ["Ver artículos", () => selectTab("articulos")];
@@ -602,7 +617,7 @@
 
   async function renderPerfil() {
     const turno = ++state.turno;
-    state.perfil = await rpc("tienda_portal_perfil"); pintarHero();
+    state.perfil = await rpc("tienda_portal_perfil"); pintarHero(); pintarQuien("app");
     const p = state.perfil; const pend = p.perfil_pendiente || {};
     const redes = p.redes || {};
     const enRev = (k) => (k in pend ? "En revisión por MCP930" : null);
@@ -735,7 +750,7 @@
       } catch (_) { $("loginError").textContent = "No se pudo enviar el enlace. Inténtalo de nuevo en unos minutos."; $("loginError").hidden = false; }
       finally { boton.disabled = false; }
     });
-    $("signOut").addEventListener("click", () => run(async () => { await client().auth.signOut(); state.perfil = null; state.tab = "resumen"; show("login"); }));
+    $("signOut").addEventListener("click", () => run(async () => { await client().auth.signOut(); state.perfil = null; state.correo = ""; state.tab = "resumen"; show("login"); }));
     await run(enter);
   }
   document.addEventListener("DOMContentLoaded", boot);

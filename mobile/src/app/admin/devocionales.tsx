@@ -1,5 +1,4 @@
 import { Ionicons } from '@expo/vector-icons';
-import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as ImagePicker from 'expo-image-picker';
@@ -8,6 +7,7 @@ import { useCallback, useRef, useState, type ComponentRef, type ReactNode } from
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { AdminLogin } from '@/components/admin-login';
+import { CalendarioModal } from '@/components/calendario';
 import { AdminGestureRow } from '@/components/admin-gesture-row';
 import { Group, InputRow, Row } from '@/components/form';
 import { C, sans } from '@/constants/theme';
@@ -196,16 +196,6 @@ export default function AdminDevocionales() {
     });
   };
 
-  const onPublishDateChange = (event: DateTimePickerEvent, date?: Date) => {
-    if (date) setPublishAt((current) => new Date(date.getFullYear(), date.getMonth(), date.getDate(), current.getHours(), current.getMinutes()));
-    if (event.type === 'dismissed' || Platform.OS !== 'ios') setShowDatePicker(false);
-  };
-
-  const onPublishTimeChange = (event: DateTimePickerEvent, date?: Date) => {
-    if (date) setPublishAt((current) => new Date(current.getFullYear(), current.getMonth(), current.getDate(), date.getHours(), date.getMinutes()));
-    if (event.type === 'dismissed' || Platform.OS !== 'ios') setShowTimePicker(false);
-  };
-
   const save = async (mode: 'draft' | 'submit' | 'publish') => {
     const submitForReview = mode === 'submit';
     if (!title.trim() || !content.trim()) return Alert.alert('Completa el devocional', 'Escribe un título y la reflexión.');
@@ -340,7 +330,7 @@ export default function AdminDevocionales() {
         <Text style={s.title}>{reviewer ? 'Por revisar' : 'Devocionales'}</Text>
         <Text style={s.subtitle}>{editor ? 'Escribe y envía tus reflexiones al equipo para su revisión.' : reviewer ? 'Revisa las reflexiones enviadas por el equipo.' : 'Administra los artículos de la comunidad.'}</Text>
         {!reviewer ? <>
-          <View style={s.articleSearch}><Ionicons name="search" size={17} color={C.muted} /><TextInput value={articleQuery} onChangeText={setArticleQuery} placeholder="Buscar devocional" placeholderTextColor="#a28f8c" style={s.articleSearchInput} /></View>
+          <View style={s.articleSearch}><Ionicons name="search" size={17} color={C.muted} /><TextInput value={articleQuery} onChangeText={setArticleQuery} placeholder="Buscar devocional" placeholderTextColor="#a99a97" style={s.articleSearchInput} /></View>
           <View style={s.filterChips}>{(['all', 'published', 'draft'] as const).map((filter) => <Pressable key={filter} onPress={() => setArticleFilter(filter)} style={[s.filterChip, articleFilter === filter && s.filterChipActive]}><Text style={[s.filterChipText, articleFilter === filter && s.filterChipTextActive]}>{filter === 'all' ? 'Todos' : filter === 'published' ? 'Publicados' : 'Borradores'}</Text></Pressable>)}</View>
         </> : null}
         {loading ? <ActivityIndicator color={C.wine} style={{ marginTop: 30 }} /> : <View style={s.articleCollection}>
@@ -413,13 +403,13 @@ export default function AdminDevocionales() {
                   {image ? <InputRow label="Descripción de la imagen" value={coverAlt} onChangeText={setCoverAlt} placeholder="Opcional · si la dejas vacía se usa el título" maxLength={180} /> : null}
                   <Row icon="calendar-outline" label="Fecha de publicación" value={dateTimeLabel(publishAt)} onPress={() => setShowDatePicker(true)} />
                   <Row icon="time-outline" label="Hora de publicación" value={new Intl.DateTimeFormat('es', { hour: '2-digit', minute: '2-digit' }).format(publishAt)} onPress={() => setShowTimePicker(true)} />
-                  {showDatePicker ? <View style={s.pickerCard}><DateTimePicker value={publishAt} mode="date" display={Platform.OS === 'ios' ? 'spinner' : 'default'} onChange={onPublishDateChange} /><Pressable onPress={() => setShowDatePicker(false)} style={s.pickerDone}><Text style={s.pickerDoneText}>Listo</Text></Pressable></View> : null}
-                  {showTimePicker ? <View style={s.pickerCard}><DateTimePicker value={publishAt} mode="time" display={Platform.OS === 'ios' ? 'spinner' : 'default'} onChange={onPublishTimeChange} /><Pressable onPress={() => setShowTimePicker(false)} style={s.pickerDone}><Text style={s.pickerDoneText}>Listo</Text></Pressable></View> : null}
+                  <CalendarioModal visible={showDatePicker || showTimePicker} withTime title="Fecha y hora de publicación" value={publishAt}
+                    onCancel={() => { setShowDatePicker(false); setShowTimePicker(false); }} onConfirm={(d) => { setPublishAt(d); setShowDatePicker(false); setShowTimePicker(false); }} />
                 </Group>
                 <Group header="Datos del devocional">
                   <View style={s.textField}>
                     <View style={s.textFieldHeader}><Text style={s.textFieldLabel}>Título</Text><View style={s.editableTag}><Ionicons name="create-outline" size={11} color={C.wine} /><Text style={s.editableTagText}>EDITABLE</Text></View></View>
-                    <TextInput value={title} onChangeText={setTitle} placeholder="Un título que inspire" placeholderTextColor="#a28f8c" style={s.textFieldInput} returnKeyType="next" />
+                    <TextInput value={title} onChangeText={setTitle} placeholder="Un título que inspire" placeholderTextColor="#a99a97" style={s.textFieldInput} returnKeyType="next" />
                   </View>
                   <View style={s.authorInfo}>
                     <View style={s.authorInfoTop}>
@@ -432,11 +422,11 @@ export default function AdminDevocionales() {
                   </View>
                   <View style={s.textField}>
                     <View style={s.textFieldHeader}><Text style={s.textFieldLabel}>Versículo bíblico</Text><View style={s.editableTag}><Ionicons name="create-outline" size={11} color={C.wine} /><Text style={s.editableTagText}>EDITABLE</Text></View></View>
-                    <TextInput value={verse} onChangeText={setVerse} placeholder="Salmos 23:1" placeholderTextColor="#a28f8c" style={s.textFieldInput} returnKeyType="next" />
+                    <TextInput value={verse} onChangeText={setVerse} placeholder="Salmos 23:1" placeholderTextColor="#a99a97" style={s.textFieldInput} returnKeyType="next" />
                   </View>
                   <View style={s.contentField}>
                     <View style={s.textFieldHeader}><Text style={s.fieldLabel}>Introducción</Text><View style={s.editableTag}><Ionicons name="create-outline" size={11} color={C.wine} /><Text style={s.editableTagText}>EDITABLE</Text></View></View>
-                    <TextInput multiline value={summary} onChangeText={setSummary} placeholder="Un breve resumen para presentar la reflexión…" placeholderTextColor="#a28f8c" style={s.summaryInput} />
+                    <TextInput multiline value={summary} onChangeText={setSummary} placeholder="Un breve resumen para presentar la reflexión…" placeholderTextColor="#a99a97" style={s.summaryInput} />
                   </View>
                   <View style={s.contentField}>
                     <Text style={s.fieldLabel}>Categorías</Text>
@@ -459,14 +449,14 @@ export default function AdminDevocionales() {
                       <Pressable accessibilityLabel="Lista con viñetas" onPress={() => applyBlock('• ')} style={s.richTool}><Ionicons name="list" size={18} color={C.wine} /></Pressable>
                       <Pressable accessibilityLabel="Lista numerada" onPress={() => applyBlock('', true)} style={s.richTool}><Text style={s.richToolText}>1.</Text></Pressable>
                     </View>
-                    <TextInput ref={contentInputRef} multiline value={content} onChangeText={setContent} onSelectionChange={(event) => setSelection(event.nativeEvent.selection)} placeholder="Escribe aquí la reflexión…" placeholderTextColor="#a28f8c" style={s.contentInput} />
+                    <TextInput ref={contentInputRef} multiline value={content} onChangeText={setContent} onSelectionChange={(event) => setSelection(event.nativeEvent.selection)} placeholder="Escribe aquí la reflexión…" placeholderTextColor="#a99a97" style={s.contentInput} />
                     <Text style={s.markupHint}>Selecciona texto para aplicar formato. Los títulos, citas y listas se conservan al publicar.</Text>
                   </View>
                 </View>
                 <View style={s.editorSection}>
                   <View style={s.editorSectionHeader}><View><Text style={s.kicker}>OPCIONAL</Text><Text style={s.editorSectionTitle}>Oración final</Text></View></View>
                   <View style={s.richEditor}>
-                    <TextInput multiline value={prayer} onChangeText={setPrayer} accessibilityLabel="Oración final" placeholder="Una oración breve para cerrar el devocional…" placeholderTextColor="#a28f8c" style={[s.contentInput, { minHeight: 110 }]} />
+                    <TextInput multiline value={prayer} onChangeText={setPrayer} accessibilityLabel="Oración final" placeholder="Una oración breve para cerrar el devocional…" placeholderTextColor="#a99a97" style={[s.contentInput, { minHeight: 110 }]} />
                   </View>
                 </View>
               </ScrollView>
@@ -504,14 +494,14 @@ export default function AdminDevocionales() {
       <SheetModal visible={!!changeRequest} onRequestClose={() => setChangeRequest(null)}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: C.bg }}>
           <SheetHeader eyebrow="Devocional" title="Solicitar cambios" left={{ label: 'Cancelar', onPress: () => setChangeRequest(null) }} right={{ label: busy ? 'Enviando…' : 'Enviar', strong: true, disabled: busy, onPress: () => void submitChangeRequest() }} />
-          <View style={s.changeNoteWrap}><Text style={s.fieldLabel}>Explica qué debe ajustar la autora</Text><TextInput multiline value={changeNote} onChangeText={setChangeNote} placeholder="Escribe una nota para la autora…" placeholderTextColor="#a28f8c" style={s.changeNote} /></View>
+          <View style={s.changeNoteWrap}><Text style={s.fieldLabel}>Explica qué debe ajustar la autora</Text><TextInput multiline value={changeNote} onChangeText={setChangeNote} placeholder="Escribe una nota para la autora…" placeholderTextColor="#a99a97" style={s.changeNote} /></View>
         </KeyboardAvoidingView>
       </SheetModal>
       <SheetModal visible={!!approvalArticle} onRequestClose={() => setApprovalArticle(null)}>
         <View style={{ flex: 1, backgroundColor: C.bg }}><SheetHeader eyebrow="Devocional" title="Aprobar y publicar" left={{ label: 'Cancelar', onPress: () => setApprovalArticle(null) }} right={{ label: busy ? '…' : 'Publicar', strong: true, disabled: busy, onPress: () => void confirmApproval() }} />
           <ScrollView contentContainerStyle={s.page}><Text style={s.subtitle}>{String(approvalArticle?.pending_content?.titulo ?? approvalArticle?.titulo ?? '')}</Text><Row icon="calendar-outline" label="Fecha de publicación" value={dateTimeLabel(approvalDate)} onPress={() => setShowDatePicker(true)} /><Row icon="time-outline" label="Hora de publicación" value={new Intl.DateTimeFormat('es', { hour: '2-digit', minute: '2-digit' }).format(approvalDate)} onPress={() => setShowTimePicker(true)} />
-            {showDatePicker ? <DateTimePicker value={approvalDate} mode="date" display={Platform.OS === 'ios' ? 'spinner' : 'default'} onChange={(event, date) => { if (date) setApprovalDate((current) => new Date(date.getFullYear(), date.getMonth(), date.getDate(), current.getHours(), current.getMinutes())); if (Platform.OS !== 'ios' || event.type === 'dismissed') setShowDatePicker(false); }} /> : null}
-            {showTimePicker ? <DateTimePicker value={approvalDate} mode="time" display={Platform.OS === 'ios' ? 'spinner' : 'default'} onChange={(event, date) => { if (date) setApprovalDate((current) => new Date(current.getFullYear(), current.getMonth(), current.getDate(), date.getHours(), date.getMinutes())); if (Platform.OS !== 'ios' || event.type === 'dismissed') setShowTimePicker(false); }} /> : null}
+            <CalendarioModal visible={showDatePicker || showTimePicker} withTime title="Fecha y hora de publicación" value={approvalDate}
+              onCancel={() => { setShowDatePicker(false); setShowTimePicker(false); }} onConfirm={(d) => { setApprovalDate(d); setShowDatePicker(false); setShowTimePicker(false); }} />
           </ScrollView>
         </View>
       </SheetModal>
@@ -557,7 +547,6 @@ const s = StyleSheet.create({
   contentField: { padding: 16 }, fieldLabel: { fontFamily: sans, color: C.muted, fontSize: 12, fontWeight: '600', marginBottom: 8 }, summaryInput: { minHeight: 100, textAlignVertical: 'top', backgroundColor: '#faf7f6', borderRadius: 13, padding: 12, fontFamily: sans, color: C.ink, fontSize: 15, lineHeight: 23 }, contentInput: { minHeight: 250, textAlignVertical: 'top', paddingHorizontal: 5, paddingVertical: 8, fontFamily: sans, color: C.ink, fontSize: 16, lineHeight: 26, textAlign: 'left' },
   richToolbar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 7, marginBottom: 10, paddingBottom: 9, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: C.line }, richTool: { minWidth: 34, height: 34, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 9, borderRadius: 11, backgroundColor: '#f8eeec' }, richToolText: { color: C.wine, fontSize: 15, fontWeight: '700' }, toolbarDivider: { width: 1, height: 22, backgroundColor: C.separator, marginHorizontal: 1 }, markupHint: { fontFamily: sans, color: C.muted, fontSize: 11, lineHeight: 16, marginTop: 8 },
   coverPreview: { width: '100%', height: 220, borderRadius: 18, backgroundColor: C.sand, marginBottom: 8 }, coverButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 12 }, coverButtonText: { fontFamily: sans, color: C.wine, fontWeight: '600', fontSize: 14 },
-  pickerCard: { marginTop: 8, marginHorizontal: 12, padding: 8, borderRadius: 16, backgroundColor: C.card }, pickerDone: { alignSelf: 'flex-end', padding: 10 }, pickerDoneText: { fontFamily: sans, color: C.wine, fontWeight: '700' },
   previewButton: { minHeight: 48, borderRadius: 15, borderWidth: 1, borderColor: 'rgba(166,75,67,0.18)', backgroundColor: '#fff', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }, previewButtonText: { fontFamily: sans, color: C.wine, fontWeight: '700', fontSize: 14 },
   previewPage: { paddingHorizontal: 22, paddingTop: 20, paddingBottom: 50 }, previewKicker: { color: C.wine, fontFamily: sans, fontSize: 10, fontWeight: '800', letterSpacing: 1.3, marginBottom: 12 }, previewHero: { minHeight: 330, borderRadius: 27, overflow: 'hidden', backgroundColor: '#92504a', justifyContent: 'flex-end', borderWidth: 1, borderColor: 'rgba(255,255,255,0.85)', boxShadow: '0 14px 28px rgba(82,42,39,0.15)' }, previewHeroContent: { padding: 21, paddingTop: 70 }, previewByline: { color: 'rgba(255,255,255,0.84)', fontFamily: sans, fontSize: 10, fontWeight: '800', letterSpacing: 1, textTransform: 'uppercase', marginBottom: 8 }, previewHeroTitle: { color: '#fff', fontFamily: 'Georgia', fontSize: 32, lineHeight: 38, fontWeight: '700' }, previewCategoryRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 15 }, previewCategory: { overflow: 'hidden', color: C.wine, backgroundColor: C.blush, fontFamily: sans, fontSize: 10, fontWeight: '700', borderRadius: 99, paddingHorizontal: 11, paddingVertical: 7 }, previewVerseCard: { borderRadius: 19, backgroundColor: '#fff', padding: 17, gap: 10, marginTop: 21, marginBottom: 19, borderWidth: 1, borderColor: 'rgba(166,75,67,0.10)' }, previewIntroCard: { marginTop: 22, paddingHorizontal: 17, paddingVertical: 16, borderRadius: 19, backgroundColor: '#f6e9e6', borderLeftWidth: 3, borderLeftColor: C.rose }, previewSectionLabel: { color: C.wine, fontFamily: sans, fontSize: 9, fontWeight: '800', letterSpacing: 1.35 }, previewIntroText: { color: C.muted, fontFamily: sans, fontSize: 15, lineHeight: 24, textAlign: 'justify', marginTop: 8 }, previewReflection: { marginTop: 27 }, previewReflectionHeading: { flexDirection: 'row', alignItems: 'center', gap: 11, marginBottom: 2 }, previewReflectionRule: { flex: 1, height: 1, backgroundColor: 'rgba(166,75,67,0.19)' }, previewArticleBody: { marginTop: 5 }, previewBlock: { marginTop: 15 }, previewSubheading: { color: C.ink, fontFamily: 'Georgia', fontSize: 23, lineHeight: 29, fontWeight: '700' }, previewQuote: { borderLeftWidth: 2, borderLeftColor: C.rose, paddingLeft: 14, marginVertical: 11 }, previewQuoteText: { color: C.wine, fontFamily: 'Georgia', fontSize: 18, lineHeight: 27, fontStyle: 'italic', textAlign: 'justify' }, previewListRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 9, marginTop: 7 }, previewBullet: { color: C.wine, fontFamily: sans, fontSize: 15, fontWeight: '800' }, previewEnd: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 11, marginTop: 27 }, previewEndLine: { width: 48, height: 1, backgroundColor: 'rgba(166,75,67,0.18)' },
   previewHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }, previewTitle: { fontFamily: 'Georgia', fontSize: 30, lineHeight: 36, fontWeight: '700', color: C.ink, marginTop: 12 }, previewMeta: { fontFamily: sans, fontSize: 13, color: C.muted, marginTop: 8 }, previewVerse: { fontFamily: 'Georgia', fontStyle: 'italic', color: C.wine, fontSize: 19, lineHeight: 27, marginTop: 0, textAlign: 'left' }, previewSummary: { fontFamily: sans, color: C.muted, fontSize: 16, lineHeight: 24, marginTop: 16, textAlign: 'justify' }, previewBody: { fontFamily: sans, color: C.ink, fontSize: 16, lineHeight: 26, textAlign: 'justify' },

@@ -184,8 +184,13 @@
     const input = el("input", { type: "tel", inputmode: "tel", autocomplete: "tel", maxlength: "24", "aria-label": ariaLabel || "Número de teléfono", value: inicial.valid ? nationalOf(inicial) : (value || "") });
     if (required) input.required = true;
     const dial = () => (pais(cc) || {}).dial || "";
+    // Texto pálido: un ejemplo con el formato del país elegido (si no lo conocemos, «Número de teléfono»).
+    const EJ = { DO: "809 555 1234", US: "(201) 555-0123", PR: "(787) 555-0123", ES: "612 34 56 78", LU: "628 123 456", FR: "06 12 34 56 78", MX: "55 1234 5678", CO: "321 1234567", VE: "412-1234567", HT: "34 10 1234" };
+    const ejemplo = () => { input.placeholder = EJ[cc] || "Número de teléfono"; };
+    ejemplo();
     const shortLabel = () => { const p = pais(cc); prefijo.querySelector(".ui-combo-val, .ui-combo-ph").textContent = p ? `${p.flag} ${p.dial}` : "+"; };
     function reformat() {
+      ejemplo();
       const lp = LP(); const v = input.value;
       if (lp && v && !v.startsWith("+")) { try { input.value = new lp.AsYouType(cc).input(v.replace(/[^\d]/g, "")); } catch (_) { /* sin cambios */ } }
       shortLabel();

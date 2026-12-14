@@ -95,8 +95,8 @@ export function PrepararLiquidacion({ vendedor, cfg, onClose, onDone }: {
               <View style={l.total}><Text style={l.totalLabel}>Aporte seleccionado</Text><Text style={l.totalValor}>{money(total, cfg)}</Text></View>
               <View style={m.card}>
                 <Text style={m.h3}>Datos opcionales</Text>
-                <Campo label="Periodo desde" optional><DateField calendar title="Periodo desde" value={desde} onChange={setDesde} minimumDate={new Date(2024, 0, 1)} maximumDate={new Date()} defaultDate={new Date()} /></Campo>
-                <Campo label="Periodo hasta" optional><DateField calendar title="Periodo hasta" value={hasta} onChange={setHasta} minimumDate={new Date(2024, 0, 1)} maximumDate={new Date()} defaultDate={new Date()} /></Campo>
+                <Campo label="Periodo desde" optional><DateField calendar title="Periodo desde" rangeWith={hasta} value={desde} onChange={setDesde} minimumDate={new Date(2024, 0, 1)} maximumDate={new Date()} defaultDate={new Date()} /></Campo>
+                <Campo label="Periodo hasta" optional><DateField calendar title="Periodo hasta" rangeWith={desde} value={hasta} onChange={setHasta} minimumDate={new Date(2024, 0, 1)} maximumDate={new Date()} defaultDate={new Date()} /></Campo>
                 <Campo label="Notas" optional><Entrada value={notas} onChangeText={setNotas} multiline maxLength={1000} returnKeyType="done" submitBehavior="blurAndSubmit" accessibilityLabel="Notas de la liquidación" /></Campo>
               </View>
             </>}

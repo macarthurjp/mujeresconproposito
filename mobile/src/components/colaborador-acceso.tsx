@@ -131,7 +131,7 @@ export function AccesoColaborador({ v, puedeGestionar, onCambio }: { v: Colab; p
       {form ? <View style={[a.card, { padding: 14, gap: 10 }]}>
         <Text style={a.titulo}>Invitar a {v.nombre_comercial}</Text>
         <Campo label="Correo de acceso" required error={form.error} hint="Recibirá el correo para crear su contraseña. Puede ser el mismo correo de contacto u otro.">
-          <EntradaCorreo value={form.email} error={form.error} onChangeText={(x) => setForm({ email: x, error: '' })} accessibilityLabel="Correo de acceso" autoFocus />
+          <EntradaCorreo placeholder="nombre@ejemplo.com" value={form.email} error={form.error} onChangeText={(x) => setForm({ email: x, error: '' })} accessibilityLabel="Correo de acceso" autoFocus />
         </Campo>
         <Button label={busy ? 'Enviando…' : 'Enviar invitación'} icon="paper-plane-outline" onPress={() => void enviar()} />
         <Button label="Cancelar" variant="ghost" onPress={() => setForm(null)} />

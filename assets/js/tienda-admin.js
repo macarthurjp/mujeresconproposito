@@ -49,10 +49,13 @@
     const { data: userData } = await client().auth.getUser();
     const uid = userData && userData.user && userData.user.id;
     if (!uid) return false;
-    const role = await must(client().from("user_roles").select("is_super_admin,is_revoked").eq("user_id", uid).maybeSingle());
+    const role = await must(client().from("user_roles").select("is_super_admin,is_revoked,nombre").eq("user_id", uid).maybeSingle());
     if (!role || role.is_revoked) return false;
     state.uid = uid;
     state.superAdmin = !!role.is_super_admin;
+    // 2026-12-14: arriba a la derecha, quién está conectado.
+    const correo = (userData.user.email || "").toLowerCase();
+    state.quien = { nombre: (role.nombre || "").trim() || correo, sub: (role.nombre || "").trim() ? correo : (state.superAdmin ? "Superadministración" : "Administración") };
     state.perms = new Set();
     // También para el superadministrador: el servidor devuelve las claves financieras solo si tiene autorización vigente.
     (await must(client().rpc("admin_current_module_permissions"))).filter((r) => r.allowed).forEach((r) => state.perms.add(r.permission_key));
@@ -89,7 +92,7 @@
     const nav = $("tabs"); nav.replaceChildren();
     tabs.forEach(([key, label]) => nav.appendChild(el("button", { class: `ta-tab${key === "config" ? " ta-tab-config" : ""}`, type: "button", role: "tab", "aria-selected": String(state.tab === key), text: key === "config" ? `⚙ ${label}` : label, "aria-label": label, onclick: () => selectTab(key) })));
   }
-  function selectTab(key) { if (key !== state.tab) state.configEditando = false; state.tab = key; showTabs(); const render = { articulos: renderArticulos, ordenes: renderOrdenes, vendedores: renderVendedores, finanzas: renderFinanzas, avisos: renderAvisos, config: renderConfig, misavisos: renderMisAvisos }[key]; $("panel").replaceChildren(el("p", { class: "muted", text: "Cargando…" })); Promise.resolve().then(render).catch(fail); }
+  function selectTab(key) { if (key !== state.tab) state.configEditando = false; state.tab = key; showTabs(); const render = { articulos: renderArticulos, ordenes: renderOrdenes, vendedores: renderVendedores, finanzas: renderFinanzas, avisos: renderAvisos, config: renderConfig, misavisos: renderMisAvisos }[key]; $("panel").replaceChildren(el("p", { class: "muted", text: "Cargando…" })); return Promise.resolve().then(render).catch(fail); }
 
   // ---------- campos reutilizables ----------
   // Turno de pintado: cada render toma un turno; si al terminar ya empezó otro (cambio de pestaña o recarga más reciente), no
@@ -1331,18 +1334,39 @@
   const ESTADO_AVISO = { pendiente: ["Pendiente", "warn"], enviando: ["Enviando", "info"], enviada: ["Aceptada por Brevo", "ok"], fallida: ["Fallida", "bad"], omitida: ["Omitida · contacto manual", ""] };
   // DR-UX05: avisos internos de la cuenta (misma cola de la tienda; no es un centro paralelo).
   async function contarNoLeidos() { try { state.noLeidos = ((await must(client().rpc("tienda_mis_avisos", { p_limite: 100 }))) || []).filter((a) => !a.leida).length; } catch (_) { state.noLeidos = 0; } }
+  // Caso exacto de un aviso (tienda_mis_avisos → destino): la orden, la liquidación, el artículo o la ficha del colaborador.
+  function casoAviso(n) {
+    const d = n.destino || (n.orden_id ? { tipo: "operacion", orden_id: n.orden_id } : n.liquidacion_id ? { tipo: "liquidacion", id: n.liquidacion_id } : n.vendedor_id ? { tipo: "vendedor", id: n.vendedor_id } : null);
+    const hay = (k) => tabsAllowed().some(([t]) => t === k);
+    if (!d) return null;
+    if (d.tipo === "operacion" && d.orden_id && hay("ordenes")) return ["Ver la orden", async () => { await selectTab("ordenes"); await openOrder(d.orden_id, () => selectTab("ordenes")); }];
+    if (d.tipo === "articulo" && hay("articulos")) return ["Ver el artículo", async () => {
+      await selectTab("articulos"); const a = (state.articulos || []).find((x) => x.id === d.id);
+      if (a) openArticleDetalle(a); else toast("El artículo ya no existe.");
+    }];
+    if (d.tipo === "liquidacion" && hay("finanzas")) return ["Ver la liquidación", async () => {
+      finState.vista = "liquidaciones"; finState.vendedor = ""; await selectTab("finanzas");
+      const l = ((await must(client().rpc("tienda_liquidaciones_admin", { p_vendedor: null, p_incluir_cerradas: true }))) || []).find((x) => x.id === d.id);
+      if (l) openLiquidacion(l); else toast("La liquidación ya no aparece.");
+    }];
+    if (d.tipo === "vendedor" && hay("vendedores")) return ["Ver el colaborador", async () => { history.replaceState(null, "", `${location.pathname}?vendedor=${encodeURIComponent(d.id)}`); await selectTab("vendedores"); }];
+    return null;
+  }
   async function renderMisAvisos() {
     const turno = ++state.turno;
     const avisos = (await must(client().rpc("tienda_mis_avisos", { p_limite: 100 }))) || [];
     state.noLeidos = avisos.filter((a) => !a.leida).length; showTabs();
     const marcar = state.noLeidos ? el("button", { class: "ta-btn small soft", type: "button", text: "Marcar todo como leído", onclick: () => run(async () => { await must(client().rpc("tienda_mis_avisos_leer", { p_id: null })); await renderMisAvisos(); }) }) : null;
     pintar(turno, el("div", { class: "ta-head" }, [el("div", {}, [el("h2", { text: "Mis avisos" }), el("p", { text: "Avisos de la Tienda Solidaria para tu cuenta, según los eventos en los que te incluyeron (Configuración → Destinatarios)." })]), marcar ? el("div", { class: "acts" }, [marcar]) : null]),
-      avisos.length ? el("ul", { class: "ta-notifs" }, avisos.map((n) => el("li", { class: `ta-notif${n.leida ? "" : " nuevo"}` }, [el("span", { class: "ico", "aria-hidden": "true", text: n.evento === "perfil_actualizado" ? "👤" : n.liquidacion_id ? "💳" : n.orden_id ? "🧾" : "🛍️" }),
+      avisos.length ? el("ul", { class: "ta-notifs" }, avisos.map((n) => { const caso = casoAviso(n);
+        const abrir = caso ? () => run(async () => { if (!n.leida) { await must(client().rpc("tienda_mis_avisos_leer", { p_id: n.id })); state.noLeidos = Math.max(0, state.noLeidos - 1); } await caso[1](); }) : null;
+        return el("li", { class: `ta-notif${n.leida ? "" : " nuevo"}${caso ? " clickable" : ""}`, tabindex: caso ? "0" : null, role: caso ? "button" : null, "aria-label": caso ? `${n.titulo || "Aviso"}. ${caso[0]}` : null,
+          onclick: abrir ? (e) => { if (!e.target.closest("button")) abrir(); } : null, onkeydown: abrir ? (e) => { if (e.key === "Enter" && e.target === e.currentTarget) abrir(); } : null }, [el("span", { class: "ico", "aria-hidden": "true", text: n.evento === "perfil_actualizado" ? "👤" : n.liquidacion_id ? "💳" : n.orden_id ? "🧾" : "🛍️" }),
         el("div", { class: "tit" }, [n.titulo || "Aviso", el("small", { text: ` · ${EVENTO[n.evento] || n.evento || ""} · ${fmtDate(n.fecha)}` })]), n.leida ? pill("Leído", "") : pill("Nuevo", "info"),
         n.prioridad === "alta" ? pill("Prioridad alta", "warn") : null,
         n.cuerpo ? el("div", { class: "dest", text: n.cuerpo }) : null,
-        n.vendedor_id && (can("store_vendors","view") || can("store_vendors","manage")) ? el("a", { class:"ta-store-deep-link", href:`tienda-admin.html?vendedor=${encodeURIComponent(n.vendedor_id)}`, text:"Abrir ficha del colaborador" }) : null,
-        n.leida ? null : el("div", { class: "acts" }, [el("button", { class: "ta-btn small ghost", type: "button", text: "Marcar como leído", onclick: () => run(async () => { await must(client().rpc("tienda_mis_avisos_leer", { p_id: n.id })); await renderMisAvisos(); }) })])])))
+        caso || !n.leida ? el("div", { class: "acts" }, [caso ? el("button", { class: "ta-btn small", type: "button", text: `${caso[0]} ›`, onclick: () => abrir() }) : null,
+          n.leida ? null : el("button", { class: "ta-btn small ghost", type: "button", text: "Marcar como leído", onclick: () => run(async () => { await must(client().rpc("tienda_mis_avisos_leer", { p_id: n.id })); await renderMisAvisos(); }) })]) : null]); }))
         : el("div", { class: "t-empty" }, [el("h2", { text: "Sin avisos" }), el("p", { text: "Cuando ocurra un evento en el que te incluyeron, lo verás aquí." })]));
   }
   async function renderAvisos() {
@@ -1663,6 +1687,8 @@
   // ====================================================================================
   function show(which) { // which: login | denied | app
     $("loading").hidden = true; $("loginBox").hidden = which !== "login"; $("denied").hidden = which !== "denied"; $("app").hidden = which !== "app"; $("signOut").hidden = which === "login";
+    const q = which !== "login" && state.quien; $("whoami").hidden = !q;
+    if (q) { $("whoName").textContent = q.nombre; $("whoSub").textContent = q.sub; $("whoami").title = `${q.nombre} · ${q.sub}`; }
   }
   async function enter() {
     const ok = await loadAccess();
@@ -1717,7 +1743,7 @@
       $("loginPass").value = "";
       if (!(await enter())) loginMessage("Esta cuenta no tiene acceso de administración.");
     }); });
-    $("signOut").addEventListener("click", () => run(async () => { await client().auth.signOut(); state.perms = new Set(); state.superAdmin = false; show("login"); }));
+    $("signOut").addEventListener("click", () => run(async () => { await client().auth.signOut(); state.perms = new Set(); state.superAdmin = false; state.quien = null; show("login"); }));
     await run(enter);
   }
   document.addEventListener("DOMContentLoaded", boot);

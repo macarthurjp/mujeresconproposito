@@ -163,7 +163,7 @@ export function SearchField({ value, onChangeText, placeholder = 'Buscar', onFil
     <View style={ds.searchRow}>
       <View style={ds.search}>
         <Ionicons name="search" size={18} color={T.muted} />
-        <TextInput value={value} onChangeText={onChangeText} placeholder={placeholder} placeholderTextColor={T.muted} style={ds.searchInput}
+        <TextInput value={value} onChangeText={onChangeText} placeholder={placeholder} placeholderTextColor="#a99a97" style={ds.searchInput}
           returnKeyType="search" autoCorrect={false} clearButtonMode="never" accessibilityLabel={placeholder} />
         {value ? <Pressable accessibilityRole="button" accessibilityLabel="Borrar búsqueda" hitSlop={10} onPress={() => onChangeText('')}><Ionicons name="close-circle" size={18} color={T.muted} /></Pressable> : null}
       </View>
