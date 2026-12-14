@@ -11,13 +11,13 @@ import { SegmentRail } from '@/components/tienda-ds';
 import { C, sans } from '@/constants/theme';
 import { clearInbox, markAllSeen, removeNotification, useInbox, type InboxItem, type InboxKind } from '@/lib/notification-inbox';
 import { AvisoContenido } from '@/components/aviso-tienda';
-import { destinoAviso, estructurarAviso, tiendaKind } from '@/lib/avisos-tienda';
+import { destinoAdmin, destinoAviso, estructurarAviso, tiendaKind, type DestinoCaso } from '@/lib/avisos-tienda';
 import { canAdmin } from '@/lib/admin';
 import { useAdmin } from '@/lib/use-admin';
 import { supabase } from '@/lib/supabase';
 
 // Avisos de la Tienda Solidaria de la cuenta con sesión (misma cola del servidor que la web: «Mis avisos» / Mi Tienda Solidaria).
-type AvisoTienda = { id: string; titulo: string; cuerpo: string; fecha: string; leida: boolean; evento?: string; prioridad?: string; vendedor_id?: string | null; orden_id?: string | null; liquidacion_id?: string | null };
+type AvisoTienda = { id: string; titulo: string; cuerpo: string; fecha: string; leida: boolean; evento?: string; prioridad?: string; vendedor_id?: string | null; orden_id?: string | null; liquidacion_id?: string | null; destino?: DestinoCaso };
 
 const KIND: Record<InboxKind, { icon: keyof typeof Ionicons.glyphMap; tint: string; label: string }> = {
   broadcast: { icon: 'megaphone', tint: '#a44840', label: 'Aviso' },
@@ -114,7 +114,7 @@ export default function Notificaciones() {
   const adminTienda = !!access && (canAdmin(access, 'store_orders', 'view') || canAdmin(access, 'store_finance', 'view') || canAdmin(access, 'store_articles', 'view'));
   // Administración → panel de la tienda; colaborador → su pedido, aportes o artículos en Mi Tienda Solidaria.
   const destinoTienda = (a: AvisoTienda) => adminTienda
-    ? (a.vendedor_id || a.orden_id || a.liquidacion_id ? { label: 'Abrir en la administración', href: '/admin/tienda' } : null)
+    ? destinoAdmin(a.destino, a)
     : destinoAviso(a, estructurarAviso(a.titulo, a.cuerpo));
   const [filtro, setFiltro] = useState<'todas'|'tienda'|'comunidad'>('todas');
   const cargarTienda = useCallback(async () => {

@@ -1,7 +1,7 @@
 import * as ImagePicker from 'expo-image-picker';
 import { Image } from 'expo-image';
-import { useFocusEffect } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -44,6 +44,12 @@ export default function MisArticulos() {
     setArts((a.data as ArticuloPortal[]) ?? []); setCats((c.data as Cat[]) ?? []); setPerfil(p.data as typeof perfil); setItbis(Number((cfg.data as { itbis_pct_default?: number } | null)?.itbis_pct_default ?? 18));
   }, []);
   useFocusEffect(useCallback(() => { void cargar(); }, [cargar]));
+  // Desde un aviso: /mi-tienda/articulos?articulo=<id> abre ese artículo.
+  const { articulo } = useLocalSearchParams<{ articulo?: string }>();
+  useEffect(() => {
+    const a = articulo ? arts?.find((x) => x.id === articulo) : undefined; if (!a) return;
+    const t0 = setTimeout(() => { setEdit({ a }); router.setParams({ articulo: '' }); }, 0); return () => clearTimeout(t0);
+  }, [articulo, arts]);
 
   const accion = (a: ArticuloPortal, tipo: 'enviar' | 'retirar' | 'publicar') => {
     const textos = { enviar: ['Solicitar publicación', `MCP930 revisará «${a.nombre}» y te avisará.`, 'Solicitar'], retirar: ['Retirar temporalmente', `«${a.nombre}» deja de verse en la tienda. Los pedidos hechos no cambian.`, 'Retirar'],

@@ -285,6 +285,9 @@ h3.ta-h3 { font-size:17px; font-weight:700; margin:28px 0 10px; }
 .ta-notif .motivo b { color:var(--ink); font-weight:600; }
 .ta-notif .acts { grid-column:2 / -1; display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
 .ta-notif > .pill { grid-column:3; grid-row:1; margin:0; }
+.ta-notif.clickable { cursor:pointer; transition:background .15s ease, box-shadow .15s ease; }
+.ta-notif.clickable:hover { background:#fbfaf9; box-shadow:0 4px 14px rgba(41,37,36,.06); }
+.ta-notif.clickable:focus-visible { outline:2px solid var(--wine, #a44840); outline-offset:2px; }
 /* Solo la barra principal de la hoja queda fija al pie; las filas de acciones internas (por colaborador, cobros…) fluyen con el contenido */
 .t-sheet .ta-op .ta-dialog-actions, .t-sheet .ta-detail-sec .ta-dialog-actions, .t-sheet li .ta-dialog-actions { position:static; margin:12px 0 0; padding:12px 0 0; background:none; backdrop-filter:none; border-top:1px solid var(--line); }
 /* Botones sueltos tras una lista dentro de una sección (p. ej. «Reintentar envío» bajo los avisos): separación de 12 px */

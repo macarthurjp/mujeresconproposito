@@ -89,20 +89,24 @@ export default function TiendaAdmin() {
   const { access, ready } = useAdmin();
   // RC8-03: administración móvil completa (los permisos los decide el servidor; las claves financieras nunca por ser Super Admin).
   const can = useCallback((m: string, a: string) => canAdmin(access, m as Parameters<typeof canAdmin>[1], a), [access]);
+  const nav = useRouter();
   const tabs = useMemo(() => [
     can('store_orders', 'view') && 'ordenes',
     (can('store_finance', 'view') || can('store_finance', 'contributions') || can('store_finance', 'prepare') || can('store_finance', 'settle')) && 'aportes',
     can('store_articles', 'view') && 'articulos', (can('store_vendors', 'view') || can('store_vendors', 'manage')) && 'vendedores',
     can('store_settings', 'params') && 'categorias', (can('store_orders', 'view') || can('store_finance', 'view')) && 'avisos',
   ].filter(Boolean) as Tab[], [can]);
-  const { tab: tabInicial } = useLocalSearchParams<{ tab?: string }>();   // p. ej. «Ver ficha» desde Roles abre Colaboradores
+  // p. ej. «Ver ficha» desde Roles abre Colaboradores; un aviso abre el caso exacto: ?tab=ordenes&orden=…, ?tab=aportes&liquidacion=…, ?tab=vendedores&vendedor=…
+  const { tab: tabInicial, orden: focoOrden, liquidacion: focoLiq, vendedor: focoVend } = useLocalSearchParams<{ tab?: string; orden?: string; liquidacion?: string; vendedor?: string }>();
   const [tab, setTab] = useState<Tab>(() => (tabInicial && tabInicial in TAB_LABEL ? tabInicial as Tab : 'ordenes'));
-  const [vistaAportes, setVistaAportes] = useState<'resumen' | 'liquidaciones' | 'saldos'>('resumen');
+  const [vistaAportes, setVistaAportes] = useState<'resumen' | 'liquidaciones' | 'saldos'>(() => (focoLiq ? 'liquidaciones' : 'resumen'));
+  // Con la pantalla ya abierta, un aviso nuevo cambia los parámetros: se sigue a la pestaña que pide.
+  useEffect(() => { const t0 = setTimeout(() => { if (tabInicial && tabInicial in TAB_LABEL) setTab(tabInicial as Tab); if (focoLiq) setVistaAportes('liquidaciones'); }, 0); return () => clearTimeout(t0); }, [tabInicial, focoLiq]);
+  const focoUsado = useCallback((k: 'orden' | 'liquidacion' | 'vendedor') => nav.setParams({ [k]: '' }), [nav]);
   const [cfg, setCfg] = useState<Cfg | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [version, setVersion] = useState(0);
   const { ask, node } = useAsk();
-  const nav = useRouter();
   const active = tabs.includes(tab) ? tab : tabs[0];
 
   useEffect(() => { void supabase.from('tienda_config').select('*').maybeSingle().then(({ data }) => setCfg(data as Cfg | null)); }, []);
@@ -125,13 +129,13 @@ export default function TiendaAdmin() {
         </ScrollView>
       </View>
       <ScrollView contentContainerStyle={s.page} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={C.wine} />} keyboardShouldPersistTaps="handled">
-        {active === 'ordenes' ? <Ordenes key={`o${version}`} cfg={cfg} can={can} ask={ask} guard={guard} must={must} /> : null}
+        {active === 'ordenes' ? <Ordenes key={`o${version}`} foco={focoOrden || null} onFoco={() => focoUsado('orden')} cfg={cfg} can={can} ask={ask} guard={guard} must={must} /> : null}
         {active === 'aportes' ? <View style={{ gap: 14 }}>
           <Segmentado opciones={[['resumen', 'Resumen'], ['liquidaciones', 'Liquidaciones'], ['saldos', 'Saldos']]} value={vistaAportes} onChange={(v) => setVistaAportes(v as 'resumen' | 'liquidaciones' | 'saldos')} />
-          {vistaAportes === 'resumen' ? <Aportes key={`a${version}`} cfg={cfg} can={can} ask={ask} guard={guard} must={must} /> : <Finanzas key={`f${version}${vistaAportes}`} vista={vistaAportes} cfg={cfg} can={can} ask={ask} guard={guard} must={must} s={s} />}
+          {vistaAportes === 'resumen' ? <Aportes key={`a${version}`} cfg={cfg} can={can} ask={ask} guard={guard} must={must} /> : <Finanzas key={`f${version}${vistaAportes}`} foco={focoLiq || null} vista={vistaAportes} cfg={cfg} can={can} ask={ask} guard={guard} must={must} s={s} />}
         </View> : null}
         {active === 'articulos' ? <Articulos key={`r${version}`} can={can} ask={ask} guard={guard} must={must} /> : null}
-        {active === 'vendedores' ? <Vendedores key={`v${version}`} cfg={cfg} can={can} ask={ask} guard={guard} must={must} s={s} /> : null}
+        {active === 'vendedores' ? <Vendedores key={`v${version}`} foco={focoVend || null} onFoco={() => focoUsado('vendedor')} cfg={cfg} can={can} ask={ask} guard={guard} must={must} s={s} /> : null}
         {active === 'categorias' ? <Categorias key={`c${version}`} cfg={cfg} can={can} ask={ask} guard={guard} must={must} s={s} /> : null}
         {active === 'avisos' ? <Avisos key={`n${version}`} cfg={cfg} can={can} ask={ask} guard={guard} must={must} s={s} /> : null}
       </ScrollView>
@@ -190,7 +194,7 @@ const o = StyleSheet.create({
 type Ctx = { can: (m: string, a: string) => boolean; ask: ReturnType<typeof useAsk>['ask']; guard: (fn: () => Promise<void>) => Promise<void>; must: <T>(p: PromiseLike<{ data: T; error: { message: string } | null }>) => Promise<T> };
 
 // ---------------- Órdenes ----------------
-function Ordenes({ cfg, can, guard, must }: Ctx & { cfg: Cfg | null }) {
+function Ordenes({ cfg, can, guard, must, foco, onFoco }: Ctx & { cfg: Cfg | null; foco?: string | null; onFoco?: () => void }) {
   // iOS no presenta un Modal de la raíz sobre la hoja (pageSheet) del detalle: el diálogo de esta sección se monta
   // DENTRO de la hoja mientras está abierta (antes «Confirmar pago», «Marcar entregada»… no hacían nada en el detalle).
   const { ask, node: dialogo } = useAsk();
@@ -218,7 +222,9 @@ function Ordenes({ cfg, can, guard, must }: Ctx & { cfg: Cfg | null }) {
   }, [estado, text, desde, hasta, must]);
   useEffect(() => { const t = setTimeout(() => { void load(); }, 350); return () => clearTimeout(t); }, [load]);
 
-  const open = (id: string) => guard(async () => setDetail(await must(supabase.rpc('tienda_orden_admin', { p_orden: id })) as OrdenDetalle));
+  const open = useCallback((id: string) => guard(async () => setDetail(await must(supabase.rpc('tienda_orden_admin', { p_orden: id })) as OrdenDetalle)), [guard, must]);
+  // Desde un aviso: abre directamente el detalle de esa orden (una sola vez).
+  useEffect(() => { if (!foco) return; const t0 = setTimeout(() => { void open(foco); onFoco?.(); }, 0); return () => clearTimeout(t0); }, [foco, open, onFoco]);
   const acc = detail ? accionesOrden(detail, (a) => can('store_orders', a)) : null;
   const ops = detail?.operaciones ?? [];
   // Pedido con varios colaboradores: cancelar todo de una vez (el servidor lo hace en una sola transacción y lo bloquea si alguna parte ya está pagada).

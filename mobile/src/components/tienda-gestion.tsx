@@ -58,8 +58,9 @@ async function adjuntarJustificante(tipo: 'conciliacion' | 'regularizacion' | 'r
 }
 
 // ---------------- Finanzas ----------------
-export function Finanzas({ cfg, can, ask, guard, must, s, vista = 'liquidaciones' }: GestionCtx & { vista?: 'liquidaciones' | 'saldos' }) {
-  const [abierta, setAbierta] = useState<string | null>(null);
+export function Finanzas({ cfg, can, ask, guard, must, s, vista = 'liquidaciones', foco = null }: GestionCtx & { vista?: 'liquidaciones' | 'saldos'; foco?: string | null }) {
+  // foco: liquidación pedida por un aviso; sale la primera y abierta.
+  const [abierta, setAbierta] = useState<string | null>(foco);
   const [liqs, setLiqs] = useState<Liquidacion[] | null>(null);
   const [vendRep, setVendRep] = useState<Record<string, unknown>[] | null>(null);
   const [vendedores, setVendedores] = useState<{ id: string; nombre: string; codigo: string }[]>([]);
@@ -71,12 +72,14 @@ export function Finanzas({ cfg, can, ask, guard, must, s, vista = 'liquidaciones
     try {
       const { data } = await supabase.auth.getUser(); setYo(data.user?.id ?? null);
       try { const f = await must(supabase.rpc('tienda_mis_permisos_financieros')) as { excepcion_superadministrador?: boolean } | null; setExcepcion(!!f?.excepcion_superadministrador); } catch { setExcepcion(false); }
-      setLiqs(((await must(supabase.rpc('tienda_liquidaciones_admin', { p_vendedor: null, p_incluir_cerradas: true }))) as Liquidacion[]).slice(0, 30));
+      const todas = (await must(supabase.rpc('tienda_liquidaciones_admin', { p_vendedor: null, p_incluir_cerradas: true }))) as Liquidacion[];
+      const pedida = foco ? todas.find((l) => l.id === foco) : undefined;
+      setLiqs(pedida ? [pedida, ...todas.filter((l) => l !== pedida).slice(0, 29)] : todas.slice(0, 30));
       if (can('store_finance', 'view')) setVendRep(await must(supabase.rpc('tienda_reporte', { p_desde: null, p_hasta: null, p_estado: null, p_pago: null, p_articulo: null, p_categoria: null, p_para_exportar: false, p_vendedor: null, p_tipo: 'vendedores' })) as Record<string, unknown>[]);
       try { setVendedores(await must(supabase.rpc('tienda_vendedores_opciones')) as { id: string; nombre: string; codigo: string }[]); } catch { setVendedores([]); }
       setFail('');
     } catch (e) { setFail(msg(e)); }
-  }, [can, must]);
+  }, [can, must, foco]);
   useEffect(() => { const t = setTimeout(() => { void load(); }, 0); return () => clearTimeout(t); }, [load]);
   const hecho = async (texto: string) => { await load(); void procesarAvisos(); Alert.alert(texto); };
   const rpc = async (fn: string, args: Record<string, unknown>) => { await must(supabase.rpc(fn, args)); };
@@ -376,7 +379,7 @@ function VendedorSheet({ v, cfg, visible, onClose, onSaved, must, canEdit = true
   );
 }
 
-export function Vendedores({ cfg, can, ask, guard, must, s }: GestionCtx) {
+export function Vendedores({ cfg, can, ask, guard, must, s, foco = null, onFoco }: GestionCtx & { foco?: string | null; onFoco?: () => void }) {
   const [rows, setRows] = useState<Vendedor[] | null>(null);
   const [aportes, setAportes] = useState<Record<string, number[]>>({});
   const [fail, setFail] = useState('');
@@ -393,6 +396,11 @@ export function Vendedores({ cfg, can, ask, guard, must, s }: GestionCtx) {
     } catch (e) { setFail(msg(e)); }
   }, [must, can]);
   useEffect(() => { const t0 = setTimeout(() => { void load(); }, 0); return () => clearTimeout(t0); }, [load]);
+  // Desde un aviso: abre la ficha del colaborador en cuanto la lista está cargada.
+  useEffect(() => {
+    const v = foco ? rows?.find((x) => x.id === foco) : undefined; if (!v) return;
+    const t0 = setTimeout(() => { setEdit({ v }); onFoco?.(); }, 0); return () => clearTimeout(t0);
+  }, [foco, rows, onFoco]);
   const activar = (v: Vendedor) => guard(async () => {
     const r = await ask({ title: v.activo ? 'Desactivar colaborador' : 'Reactivar colaborador', text: v.activo ? 'Sus artículos dejan de venderse; el historial se conserva.' : '', confirm: v.activo ? 'Desactivar' : 'Reactivar', danger: v.activo, fields: [{ key: 'm', label: 'Motivo (mínimo 10 caracteres)', required: true, multiline: true }] });
     if (!r) return; await must(supabase.rpc('tienda_vendedor_activar', { p_id: v.id, p_activo: !v.activo, p_motivo: r.m })); await load();

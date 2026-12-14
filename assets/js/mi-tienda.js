@@ -548,7 +548,12 @@
     return out;
   }
   function destinoAviso(n, e) {
-    const ev = n.evento || "";
+    const ev = n.evento || "", d = n.destino;
+    // Caso exacto calculado por el servidor (tienda_mis_avisos → destino).
+    if (d && d.tipo === "articulo") return ["Ver el artículo", async () => {
+      selectTab("articulos"); const a = ((await rpc("tienda_portal_articulos")) || []).find((x) => x.id === d.id);
+      if (a) editorArticulo(a); else toast("El artículo ya no aparece en tu portal.");
+    }];
     if (n.liquidacion_id || ev.startsWith("aporte") || ev.startsWith("liquidacion") || (e.codigo || "").startsWith("LIQ-")) return ["Ver aportes", () => selectTab("aportes")];
     if (n.orden_id || (e.ref || "").startsWith("MCP-") || /pedido|pago|entrega|cancelacion|reembolso/.test(ev)) return ["Ver pedido", () => abrirPedidoDeAviso(e)];
     if (ev.startsWith("articulo")) return ["Ver artículos", () => selectTab("articulos")];

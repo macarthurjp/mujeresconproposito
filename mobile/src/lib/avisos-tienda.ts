@@ -83,9 +83,26 @@ export function estructurarAviso(titulo: string, cuerpo: string | null | undefin
 }
 
 export type DestinoAviso = { label: string; href: string | { pathname: string; params: Record<string, string> } };
+/** Caso exacto de un aviso, calculado por el servidor (tienda_mis_avisos → destino). */
+export type DestinoCaso = { tipo: 'operacion' | 'liquidacion' | 'articulo' | 'vendedor'; id: string; orden_id?: string | null } | null;
+
+/** A dónde lleva un aviso en la administración: la orden, la liquidación, el artículo o la ficha del colaborador. */
+export function destinoAdmin(d: DestinoCaso | undefined, a: { orden_id?: string | null; liquidacion_id?: string | null; vendedor_id?: string | null }): DestinoAviso | null {
+  if (d?.tipo === 'operacion' && d.orden_id) return { label: 'Ver la orden', href: { pathname: '/admin/tienda', params: { tab: 'ordenes', orden: d.orden_id } } };
+  if (d?.tipo === 'liquidacion') return { label: 'Ver la liquidación', href: { pathname: '/admin/tienda', params: { tab: 'aportes', liquidacion: d.id } } };
+  if (d?.tipo === 'articulo') return { label: 'Ver el artículo', href: { pathname: '/admin/tienda-articulo', params: { id: d.id } } };
+  if (d?.tipo === 'vendedor') return { label: 'Ver el colaborador', href: { pathname: '/admin/tienda', params: { tab: 'vendedores', vendedor: d.id } } };
+  if (a.orden_id) return { label: 'Ver la orden', href: { pathname: '/admin/tienda', params: { tab: 'ordenes', orden: a.orden_id } } };
+  if (a.liquidacion_id) return { label: 'Ver la liquidación', href: { pathname: '/admin/tienda', params: { tab: 'aportes', liquidacion: a.liquidacion_id } } };
+  if (a.vendedor_id) return { label: 'Ver el colaborador', href: { pathname: '/admin/tienda', params: { tab: 'vendedores', vendedor: a.vendedor_id } } };
+  return null;
+}
 /** A dónde lleva un aviso en el portal del colaborador: el pedido concreto, los aportes, los artículos o el acuerdo. */
-export function destinoAviso(a: { evento?: string | null; orden_id?: string | null; liquidacion_id?: string | null }, e: AvisoEstructurado): DestinoAviso | null {
+export function destinoAviso(a: { evento?: string | null; orden_id?: string | null; liquidacion_id?: string | null; destino?: DestinoCaso }, e: AvisoEstructurado): DestinoAviso | null {
   const ev = a.evento ?? '';
+  const d = a.destino;
+  if (d?.tipo === 'liquidacion') return { label: 'Ver aportes', href: { pathname: '/mi-tienda/aportes', params: { liquidacion: d.id } } };
+  if (d?.tipo === 'articulo') return { label: 'Ver el artículo', href: { pathname: '/mi-tienda/articulos', params: { articulo: d.id } } };
   const pedido = e.ref?.replace(/\u2011/g, '-') ?? null;
   if (a.liquidacion_id || ev.startsWith('aporte') || ev.startsWith('liquidacion') || e.codigo?.startsWith('LIQ-')) return { label: 'Ver aportes', href: '/mi-tienda/aportes' };
   if (a.orden_id || pedido?.startsWith('MCP-') || /pedido|pago|entrega|cancelacion|reembolso/.test(ev))
