@@ -85,6 +85,10 @@ export function Selector({ value, options, placeholder, title, onChange, disable
 export const opcionesPais = (conVacio = false): Opcion[] => [...(conVacio ? [{ value: '', label: 'Sin país registrado', leading: '—' }] : []), ...paises.map((p) => ({ value: p.code, label: p.name, sub: p.code, leading: p.flag }))];
 export const opcionesMoneda = (actual?: string): Opcion[] => monedas.map((m) => ({ value: m.code, label: `${m.code} — ${m.name}`, sub: m.symbol, leading: m.symbol, disabled: !m.supported && m.code !== actual, note: m.supported ? undefined : 'No disponible' }));
 
+/** Texto pálido del número: un ejemplo con el formato del país (si no lo conocemos, «Número de teléfono»). */
+const EJEMPLOS_TEL: Record<string, string> = { DO: '809 555 1234', US: '(201) 555-0123', PR: '(787) 555-0123', ES: '612 34 56 78', LU: '628 123 456', FR: '06 12 34 56 78', MX: '55 1234 5678', CO: '321 1234567', VE: '412-1234567', HT: '34 10 1234' };
+export const ejemploTelefono = (cc?: string) => EJEMPLOS_TEL[(cc ?? '').toUpperCase()] ?? 'Número de teléfono';
+
 /** Teléfono: prefijo por país (sugerido) + número con teclado telefónico y formato mientras se escribe. */
 export function Telefono({ pais: cc, numero, onChange, error, accessibilityLabel, disabled }: { pais: string; numero: string; onChange: (v: { pais: string; numero: string }) => void; error?: string; accessibilityLabel?: string; disabled?: boolean }) {
   const opciones = useMemo(() => paises.map((p) => ({ value: p.code, label: `${p.name} ${p.dial}`, sub: p.dial, leading: p.flag })), []);
@@ -93,7 +97,7 @@ export function Telefono({ pais: cc, numero, onChange, error, accessibilityLabel
     <View style={{ flexDirection: 'row', gap: 8 }}>
       {/* El prefijo se ajusta a su contenido (+1, +352, +1 868) y a la letra grande de iOS: nunca «+3…». */}
       <View style={{ minWidth: 112, flexShrink: 0 }}><Selector compact disabled={disabled} value={p?.code ?? 'DO'} options={opciones} title="Prefijo del país" accessibilityLabel="Prefijo telefónico" onChange={(v) => onChange({ pais: v, numero: formatearMientras(numero, v) })} /></View>
-      <View style={{ flex: 1 }}><Entrada editable={!disabled} value={numero} error={error} onChangeText={(v) => onChange({ pais: cc, numero: formatearMientras(v, cc, numero) })} keyboardType="phone-pad" inputMode="tel" autoComplete="tel" textContentType="telephoneNumber" maxLength={24} accessibilityLabel={accessibilityLabel ?? 'Número de teléfono'} placeholder="Número" /></View>
+      <View style={{ flex: 1 }}><Entrada editable={!disabled} value={numero} error={error} onChangeText={(v) => onChange({ pais: cc, numero: formatearMientras(v, cc, numero) })} keyboardType="phone-pad" inputMode="tel" autoComplete="tel" textContentType="telephoneNumber" maxLength={24} accessibilityLabel={accessibilityLabel ?? 'Número de teléfono'} placeholder={ejemploTelefono(p?.code)} /></View>
     </View>
   );
 }

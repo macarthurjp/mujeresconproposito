@@ -353,3 +353,6 @@ input[type=checkbox][role=switch]:focus-visible { outline:3px solid rgba(166,75,
 .t-account-btn { text-decoration:none; }
 .t-account-btn.is-signed { color:var(--wine); border-color:var(--wine); }
 .t-account-btn.is-signed circle:first-child { fill:color-mix(in srgb, var(--wine) 10%, transparent); }
+
+/* 2026-12-14 · Texto pálido de ejemplo dentro de los campos (mismo tono que la app: #a99a97). */
+.t-form :is(input, textarea)::placeholder, .ui-phone input::placeholder { color:#a99a97; opacity:1; font-weight:400; }

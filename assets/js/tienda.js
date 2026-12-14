@@ -265,7 +265,8 @@
     const t = cartTotals();
     const inp = (name, type, extra) => el("input", { type, name, id: `f_${name}`, autocomplete: extra.ac, maxlength: extra.max, inputmode: extra.mode || null, autocapitalize: extra.cap || null, spellcheck: extra.spell === false ? "false" : null, ...(extra.req ? { required: true } : {}) });
     const nombre = inp("nombre", "text", { ac: "given-name", max: 80, req: true, cap: "words" }); const apellido = inp("apellido", "text", { ac: "family-name", max: 80, req: true, cap: "words" });
-    const email = inp("email", "email", { ac: "email", max: 120, mode: "email", cap: "off", spell: false });
+    nombre.placeholder = "Ej.: María"; apellido.placeholder = "Ej.: Pérez";
+    const email = inp("email", "email", { ac: "email", max: 120, mode: "email", cap: "off", spell: false }); email.placeholder = "nombre@ejemplo.com";
     const telBox = UI.telefono({ pais: "DO", required: true, ariaLabel: "Teléfono" }); telBox.input.id = "f_telefono"; telBox.input.name = "telefono";
     const wa = el("input", { type: "checkbox", id: "f_whatsapp" }); const obs = el("textarea", { id: "f_obs", maxlength: "1000", rows: "3" });
     const priv = el("input", { type: "checkbox", id: "f_priv" });
