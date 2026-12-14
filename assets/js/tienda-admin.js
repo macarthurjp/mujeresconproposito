@@ -49,10 +49,13 @@
     const { data: userData } = await client().auth.getUser();
     const uid = userData && userData.user && userData.user.id;
     if (!uid) return false;
-    const role = await must(client().from("user_roles").select("is_super_admin,is_revoked").eq("user_id", uid).maybeSingle());
+    const role = await must(client().from("user_roles").select("is_super_admin,is_revoked,nombre").eq("user_id", uid).maybeSingle());
     if (!role || role.is_revoked) return false;
     state.uid = uid;
     state.superAdmin = !!role.is_super_admin;
+    // 2026-12-14: arriba a la derecha, quién está conectado.
+    const correo = (userData.user.email || "").toLowerCase();
+    state.quien = { nombre: (role.nombre || "").trim() || correo, sub: (role.nombre || "").trim() ? correo : (state.superAdmin ? "Superadministración" : "Administración") };
     state.perms = new Set();
     // También para el superadministrador: el servidor devuelve las claves financieras solo si tiene autorización vigente.
     (await must(client().rpc("admin_current_module_permissions"))).filter((r) => r.allowed).forEach((r) => state.perms.add(r.permission_key));
@@ -1663,6 +1666,8 @@
   // ====================================================================================
   function show(which) { // which: login | denied | app
     $("loading").hidden = true; $("loginBox").hidden = which !== "login"; $("denied").hidden = which !== "denied"; $("app").hidden = which !== "app"; $("signOut").hidden = which === "login";
+    const q = which !== "login" && state.quien; $("whoami").hidden = !q;
+    if (q) { $("whoName").textContent = q.nombre; $("whoSub").textContent = q.sub; $("whoami").title = `${q.nombre} · ${q.sub}`; }
   }
   async function enter() {
     const ok = await loadAccess();
@@ -1717,7 +1722,7 @@
       $("loginPass").value = "";
       if (!(await enter())) loginMessage("Esta cuenta no tiene acceso de administración.");
     }); });
-    $("signOut").addEventListener("click", () => run(async () => { await client().auth.signOut(); state.perms = new Set(); state.superAdmin = false; show("login"); }));
+    $("signOut").addEventListener("click", () => run(async () => { await client().auth.signOut(); state.perms = new Set(); state.superAdmin = false; state.quien = null; show("login"); }));
     await run(enter);
   }
   document.addEventListener("DOMContentLoaded", boot);

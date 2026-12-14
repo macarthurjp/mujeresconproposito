@@ -21,23 +21,26 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&display=swap" />
   <link rel="stylesheet" href="assets/css/brand.css?v=20261115-3" />
   <link rel="stylesheet" href="assets/css/app-parity.css?v=20261120-invite-only-1" />
+  <link rel="stylesheet" href="assets/css/login-glass.css?v=20261214-glass-1" />
+  <script src="assets/js/login-glass.js?v=20261214-glass-1" defer></script>
 </head>
 <body class="mcp-brand private-locked auth-pending" data-private-page="dashboard">
   <main id="dashboard-main">
-  <section class="private-access-screen" id="dashboardAccessScreen">
-    <div class="private-access-card">
-      <img class="private-access-brand" src="assets/images/logo.webp?v=2" alt="Mujeres con Propósito" />
+  <section class="glass-scene" id="dashboardAccessScreen">
+    <a class="glass-back" href="index.html">Inicio</a>
+    <div class="glass-card">
+      <span class="glass-avatar" aria-hidden="true"></span>
       <span class="private-access-eyebrow">Área de miembros</span>
       <h3>Bienvenida</h3>
       <p>Acceso solo por invitación. Entra con el correo en el que recibiste tu invitación.</p>
-      <div class="private-field private-field-email">
-        <input type="email" id="dashboardAccessEmail" placeholder="Email" autocomplete="email" />
+      <label class="glass-field glass-mail"><span class="glass-sr">Correo electrónico</span><input type="email" id="dashboardAccessEmail" placeholder="Correo electrónico" autocomplete="email" /></label>
+      <label class="glass-field glass-lock"><span class="glass-sr">Contraseña</span><input type="password" id="dashboardAccessCode" placeholder="Contraseña" autocomplete="current-password" /><button type="button" class="glass-eye" data-glass-eye aria-label="Mostrar contraseña">Ver</button></label>
+      <div class="glass-options">
+        <button type="button" class="private-link-btn" id="dashboardForgotPasswordBtn">¿Olvidaste tu contraseña?</button>
       </div>
-      <div class="private-field private-field-password">
-        <input type="password" id="dashboardAccessCode" placeholder="Contraseña" />
-      </div>
+      <div id="dashboardLoginMsg" class="form-message" style="display:none;"></div>
       <div class="private-access-actions private-access-actions-single">
-        <button type="button" class="btn" id="dashboardLoginBtn">Entrar</button>
+        <button type="button" class="btn glass-submit" id="dashboardLoginBtn">Entrar</button>
       </div>
       <div class="social-login-divider" hidden><span>o continúa con</span></div>
       <div class="social-login-actions" hidden>
@@ -49,8 +52,6 @@
         <button type="button" class="private-passkey-btn private-passkey-secondary" id="dashboardEnrollPasskeyBtn">Activar Face ID / huella</button>
       </div>
       <button type="button" class="private-cancel-btn" id="dashboardCancelBtn">Cancelar</button>
-      <button type="button" class="private-link-btn" id="dashboardForgotPasswordBtn">Olvidé mi contraseña</button>
-      <div id="dashboardLoginMsg" class="form-message" style="display:none;"></div>
     </div>
   </section>
 
