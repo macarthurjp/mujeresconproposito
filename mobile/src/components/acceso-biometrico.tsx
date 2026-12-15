@@ -30,9 +30,11 @@ export async function ofrecerBiometria(email: string, password: string) {
   } catch { /* sin biometría disponible: no se ofrece nada */ }
 }
 
-/** Sección «Cuenta» del portal: interruptor de Face ID / Touch ID y cierre de sesión.
- *  `conAcceso` = la cuenta sí gestiona un colaborador; si no, solo se ofrece entrar con otra cuenta (no se ofrece Face ID). */
-export function CuentaAcceso({ email, conAcceso = true }: { email: string; conAcceso?: boolean }) {
+/** Acciones de la hoja «Tu cuenta» (usuario-conectado.tsx). `tienda`: la cuenta gestiona un colaborador → Face ID / Touch ID y
+ *  cierre de sesión. `cambiar`: cuenta sin colaborador en el portal → solo entrar con otra. `administracion`: solo cerrar sesión
+ *  (Face ID del panel se activa en su pantalla principal). `alSalir` cierra la hoja antes de cerrar la sesión. */
+export function CuentaAcceso({ email, modo = 'tienda', alSalir }: { email: string; modo?: 'tienda' | 'cambiar' | 'administracion'; alSalir?: () => void }) {
+  const cambia = modo === 'cambiar';
   const [soporta, setSoporta] = useState(false);
   const [activo, setActivo] = useState(false);
   const [label, setLabel] = useState('Face ID');
@@ -52,15 +54,15 @@ export function CuentaAcceso({ email, conAcceso = true }: { email: string; conAc
       .catch(() => Alert.alert('No se pudo activar', 'Inténtalo de nuevo más tarde.'));
   };
 
-  const salir = () => Alert.alert(conAcceso ? 'Cerrar sesión' : 'Entrar con otra cuenta',
-    conAcceso ? '¿Quieres salir de Mi Tienda Solidaria?' : `Se cerrará la sesión de ${email} y podrás entrar con el correo de colaborador.`, [
+  const salir = () => Alert.alert(cambia ? 'Entrar con otra cuenta' : 'Cerrar sesión',
+    modo === 'tienda' ? '¿Quieres salir de Mi Tienda Solidaria?' : modo === 'administracion' ? '¿Quieres salir del panel?' : `Se cerrará la sesión de ${email} y podrás entrar con el correo de colaborador.`, [
     { text: 'Cancelar', style: 'cancel' },
-    { text: conAcceso ? 'Cerrar sesión' : 'Continuar', style: conAcceso ? 'destructive' : 'default', onPress: () => { void signOut(); } },
+    { text: cambia ? 'Continuar' : 'Cerrar sesión', style: cambia ? 'default' : 'destructive', onPress: () => { alSalir?.(); void signOut(); } },
   ]);
 
   return (
     <View style={m.group}>
-      {soporta && conAcceso ? <>
+      {soporta && modo === 'tienda' ? <>
         <View style={[m.fila, { justifyContent: 'space-between' }]} accessible accessibilityRole="switch" accessibilityState={{ checked: activo }} accessibilityLabel={`Entrar con ${label}`}>
           <View style={{ flex: 1 }}>
             <Text style={m.filaTit}>Entrar con {label}</Text>
@@ -70,7 +72,7 @@ export function CuentaAcceso({ email, conAcceso = true }: { email: string; conAc
         </View>
         <View style={m.sep} />
       </> : null}
-      <Fila icon={conAcceso ? 'log-out-outline' : 'swap-horizontal-outline'} titulo={conAcceso ? 'Cerrar sesión' : 'Entrar con otra cuenta'} sub={email} onPress={salir} />
+      <Fila icon={cambia ? 'swap-horizontal-outline' : 'log-out-outline'} titulo={cambia ? 'Entrar con otra cuenta' : 'Cerrar sesión'} sub={email} onPress={salir} />
     </View>
   );
 }

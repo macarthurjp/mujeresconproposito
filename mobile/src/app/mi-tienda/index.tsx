@@ -3,7 +3,6 @@ import { router, useFocusEffect, type Href } from 'expo-router';
 import { useCallback, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
-import { CuentaAcceso } from '@/components/acceso-biometrico';
 import { FadeIn, PressScale } from '@/components/glass';
 import { Fila, m, Nota, Pill } from '@/components/mi-tienda-ui';
 import { EmptyState, ESCALA, Metric, R, SectionHeader, Surface, T, type } from '@/components/tienda-ds';
@@ -100,13 +99,12 @@ export default function MiTienda() {
           <Text style={[m.muted, { textAlign: 'center' }]}>Mi Tienda Solidaria es el espacio de los colaboradores. Tu cuenta gestiona la tienda desde la administración.</Text>
         </View> : <View style={m.vacio}>
           <Text style={m.vacioTit}>Sin acceso a Mi Tienda Solidaria</Text>
-          <Text style={[m.muted, { textAlign: 'center' }]}>Esta cuenta no está vinculada a ningún colaborador con acceso activo. Si MCP930 te invitó, entra con el correo invitado; si tu acceso fue suspendido, contacta con MCP930.</Text>
+          <Text style={[m.muted, { textAlign: 'center' }]}>Esta cuenta no está vinculada a ningún colaborador con acceso activo. Si MCP930 te invitó, toca tu círculo arriba a la derecha y entra con el correo invitado; si tu acceso fue suspendido, contacta con MCP930.</Text>
         </View>) : null}
       {sinAcceso ? <View style={{ gap: 10 }}>
         {esAdminTienda ? <Button label="Abrir la administración de la tienda" icon="briefcase-outline" onPress={() => router.push('/admin/tienda' as Href)} /> : null}
         <Button label="Volver a la tienda" icon="bag-handle-outline" variant={esAdminTienda ? 'ghost' : undefined} onPress={() => (router.canGoBack() ? router.back() : router.replace('/tienda' as Href))} />
       </View> : null}
-      {access ? <CuentaAcceso email={access.email} conAcceso={!sinAcceso} /> : null}
     </ScrollView>
   );
 
@@ -183,8 +181,6 @@ export default function MiTienda() {
               <AvisoContenido e={e} fecha={a.fecha} leida={a.leida} accion={dest?.label} />
             </Pressable></View>);
       })}</View> : <EmptyState icon="notifications-outline" title="Sin avisos por ahora" text="Aquí verás aprobaciones, pedidos y cambios de tu acuerdo." />}
-      <SectionHeader title="Cuenta" />
-      {access ? <CuentaAcceso email={access.email} /> : null}
     </ScrollView>
   );
 }
