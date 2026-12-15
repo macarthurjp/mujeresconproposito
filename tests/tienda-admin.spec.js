@@ -435,71 +435,30 @@ test("RC6: pedido con dos colaboradores → una tarjeta por operación y el pago
   expect(log.rpc.tienda_confirmar_pago).toBeUndefined();   // nunca la función del pedido completo
 });
 
-test("RC6: reembolso parcial por unidades de una línea → tienda_reembolsar con línea, cantidad y tratamiento", async ({ page }) => {
-  const log = await abrirMulti(page);
-  await opCard(page, OPA.referencia).getByRole("button", { name: "Reembolsar" }).click();
-  const dlg = page.getByRole("dialog", { name: `Reembolso · ${OPA.referencia}` });
-  await dlg.getByLabel("Reembolso de Camiseta").selectOption("unidades");
-  await dlg.getByLabel("Cantidad o importe de Camiseta").fill("1");
-  await dlg.getByLabel("Inventario de Camiseta").selectOption("devolucion_reponer");
-  await dlg.getByRole("button", { name: "Registrar reembolso" }).click();
-  await expect(dlg.locator(".t-error")).toContainText("mínimo 5 caracteres");
-  expect(log.rpc.tienda_reembolsar).toBeUndefined();
-  await dlg.getByLabel("Motivo (mínimo 5 caracteres)").fill("Talla equivocada, devuelve una unidad");
-  await dlg.getByRole("button", { name: "Registrar reembolso" }).click();
-  await expect(page.locator("#toast")).toContainText("Orden actualizada");
-  expect(log.rpc.tienda_reembolsar).toMatchObject({ p_operacion: "opA", p_lineas: [{ linea_id: "l1", cantidad: 1, tratamiento: "devolucion_reponer" }], p_motivo: "Talla equivocada, devuelve una unidad", p_excepcion: null });
-});
-
-test("RC6: reembolso por importe y total; un importe 0 no llega al servidor", async ({ page }) => {
-  const log = await abrirMulti(page);
-  await opCard(page, OPA.referencia).getByRole("button", { name: "Reembolsar" }).click();
-  const dlg = page.getByRole("dialog", { name: `Reembolso · ${OPA.referencia}` });
-  await dlg.getByLabel("Reembolso de Camiseta").selectOption("importe");
-  await dlg.getByLabel("Motivo (mínimo 5 caracteres)").fill("Compensación por retraso");
-  await dlg.getByRole("button", { name: "Registrar reembolso" }).click();
-  await expect(dlg.locator(".t-error")).toContainText("mayor que 0");
-  await dlg.getByLabel("Cantidad o importe de Camiseta").fill("150.50");
-  await dlg.getByRole("button", { name: "Registrar reembolso" }).click();
-  await expect(page.locator("#toast")).toContainText("Orden actualizada");
-  expect(log.rpc.tienda_reembolsar.p_lineas).toEqual([{ linea_id: "l1", importe: 150.5, tratamiento: "sin_devolucion" }]);
-  // Total de la operación.
-  await page.getByRole("button", { name: "Ver detalle" }).click();
-  await opCard(page, OPA.referencia).getByRole("button", { name: "Reembolsar" }).click();
-  const dlg2 = page.getByRole("dialog", { name: `Reembolso · ${OPA.referencia}` });
-  await dlg2.getByLabel("Tipo de reembolso").selectOption("total");
-  await dlg2.getByLabel("Inventario", { exact: true }).selectOption("defectuoso");
-  await dlg2.getByLabel("Motivo (mínimo 5 caracteres)").fill("Producto defectuoso");
-  await dlg2.getByRole("button", { name: "Registrar reembolso" }).click();
-  await expect(page.locator("#toast")).toContainText("Orden actualizada");
-  expect(log.rpc.tienda_reembolsar_total).toMatchObject({ p_operacion: "opA", p_tratamiento: "defectuoso", p_motivo: "Producto defectuoso" });
-});
+// Regla de la propietaria (2026-12-13): el reembolso de una operación lo hace solo el colaborador, desde Mi Tienda
+// (probado en mi-tienda-pedidos.spec.js). El panel muestra los reembolsos, pero no los inicia, ni con todos los permisos.
+for (const [quien, opts] of [["con autorización financiera", {}], ["superadministrador con autorización financiera", { superAdmin: true, fin: ["refund"] }]]) {
+  test(`reembolsos: ${quien}, la operación pagada no ofrece «Reembolsar» en el panel`, async ({ page }) => {
+    const log = await abrirMulti(page, opts);
+    await expect(opCard(page, OPA.referencia)).toContainText("Pagado");
+    await expect(page.getByRole("button", { name: "Reembolsar" })).toHaveCount(0);
+    await expect(page.getByText(/intervención excepcional/)).toHaveCount(0);
+    expect(log.rpc.tienda_reembolsar).toBeUndefined();
+    expect(log.rpc.tienda_reembolsar_total).toBeUndefined();
+  });
+}
 
 test("RC6 (DR-49): sin store_finance.refund explícito (y sin ser superadministrador) no hay «Reembolsar»", async ({ page }) => {
   await abrirMulti(page, { fin: ["view"] });
   await expect(page.getByRole("button", { name: "Reembolsar" })).toHaveCount(0);
 });
 
-// RC7 (DEC-1) sustituye DR-49: el superadministrador ya no actúa con motivo excepcional. Sin autorización financiera no hay
-// «Reembolsar» (ni campo de motivo); con ella, el reembolso se envía sin p_excepcion.
+// RC7 (DEC-1) sustituye DR-49: el superadministrador ya no actúa con motivo excepcional.
 test("RC7 (DEC-1): superadministrador sin autorización financiera → sin «Reembolsar» ni intervención excepcional", async ({ page }) => {
   await abrirMulti(page, { superAdmin: true, fin: [], perms: ALL.filter((k) => !["store_orders.confirm_payment", "store_finance.refund", "store_finance.prepare", "store_finance.settle", "store_finance.receipts", "store_finance.export"].includes(k)) });
   await expect(opCard(page, OPA.referencia).getByRole("button", { name: "Reembolsar" })).toHaveCount(0);
   await expect(opCard(page, OPB.referencia).getByRole("button", { name: "Confirmar pago" })).toHaveCount(0);
   await expect(page.getByText(/intervención excepcional/)).toHaveCount(0);
-});
-
-test("RC7 (DEC-1): superadministrador CON autorización financiera reembolsa sin motivo excepcional", async ({ page }) => {
-  const log = await abrirMulti(page, { superAdmin: true, fin: ["refund"] });
-  await opCard(page, OPA.referencia).getByRole("button", { name: "Reembolsar" }).click();
-  const dlg = page.getByRole("dialog", { name: `Reembolso · ${OPA.referencia}` });
-  await dlg.getByLabel("Tipo de reembolso").selectOption("total");
-  await dlg.getByLabel("Motivo (mínimo 5 caracteres)").fill("Error de cobro duplicado");
-  await expect(dlg.getByLabel(/intervención excepcional/)).toHaveCount(0);
-  await dlg.getByRole("button", { name: "Registrar reembolso" }).click();
-  await expect(page.locator("#toast")).toContainText("Orden actualizada");
-  expect(log.rpc.tienda_reembolsar_total.p_excepcion ?? null).toBeNull();
-  await expect.poll(() => (log.avisos || []).length).toBeGreaterThan(0);   // DEC-4: se pide enviar los avisos registrados
 });
 
 test("RC6: cancelar una operación pendiente no toca la otra", async ({ page }) => {
@@ -510,6 +469,7 @@ test("RC6: cancelar una operación pendiente no toca la otra", async ({ page }) 
   await page.getByRole("dialog", { name: "Cancelar operación" }).getByRole("button", { name: "Cancelar operación" }).click();
   await expect(page.locator("#toast")).toContainText("Orden actualizada");
   expect(log.rpc.tienda_op_cancelar).toEqual({ p_operacion: "opB", p_motivo: "El comprador ya no la quiere" });
+  await expect.poll(() => (log.avisos || []).length).toBeGreaterThan(0);   // DEC-4: se pide enviar los avisos registrados
 });
 
 test("RC6: cerrar un diálogo con × no deja la pantalla bloqueada (las acciones siguientes responden)", async ({ page }) => {
