@@ -25,8 +25,7 @@ function ProductCard({ a, config, width }: { a: TiendaArticulo; config: TiendaCo
     <Pressable accessibilityRole="button" accessibilityLabel={`${a.nombre}${a.vendedor?.nombre ? `, de ${a.vendedor.nombre}` : ''}, ${money(final, config)}${desc ? `, antes ${money(a.precio, config)}${a.descuento_hasta ? `, oferta hasta el ${fechaDescuento(a.descuento_hasta)}` : ''}` : ''}${a.agotado ? ', agotado' : ''}`}
       onPress={() => { tapFeedback(); router.push({ pathname: '/tienda/[id]', params: { id: a.id } }); }} style={({ pressed }) => [{ width }, pressed && { opacity: 0.86 }]}>
       <View style={s.imgBox}>
-        <StoreImage uri={img?.url} style={StyleSheet.absoluteFill} />
-        {desc && !a.agotado ? <View style={s.tag}><Text style={s.tagText}>−{Number(a.descuento_pct)} %</Text></View> : null}
+        <StoreImage uri={img?.url} style={StyleSheet.absoluteFill} descuento={a.agotado ? 0 : Number(a.descuento_pct)} />
         {a.agotado ? <View style={[s.tag, s.tagSold]}><Text style={s.tagText}>Agotado</Text></View> : null}
       </View>
       <View style={s.info}>
