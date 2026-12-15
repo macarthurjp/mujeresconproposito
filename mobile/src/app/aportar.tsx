@@ -29,11 +29,24 @@ const cargarTienda = async () => {
   if (!cfg?.activa || !(cfg.visible || esCompilacionPruebas)) return null;
   const lista = items ?? [];
   const destacados = lista.filter((a) => !a.agotado && a.imagenes.length).slice(0, 6).map((a) => ({
-    id: a.id, nombre: a.nombre, precio: money(precioConDescuento(a), cfg), oferta: Number(a.descuento_pct) > 0,
+    id: a.id, nombre: a.nombre, precio: money(precioConDescuento(a), cfg), antes: Number(a.descuento_pct) > 0 ? money(a.precio, cfg) : null, descuento: Number(a.descuento_pct) || 0,
     foto: (a.imagenes.find((i) => i.principal) ?? a.imagenes[0]).url,
   }));
   return { destacados, total: lista.length };
 };
+type Destacado = { id: string; nombre: string; precio: string; antes: string | null; descuento: number; foto: string };
+const leer = (p: Destacado) => `${p.nombre}, ${p.precio}${p.antes ? `, antes ${p.antes}, ${p.descuento} % de descuento` : ''}`;
+function Precio({ p }: { p: Destacado }) {
+  return <View style={s.prodPrecios}><Text style={s.prodPrecio}>{p.precio}</Text>{p.antes ? <Text style={s.prodAntes}>{p.antes}</Text> : null}</View>;
+}
+function Ficha({ p, style, onPress }: { p: Destacado; style?: object; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={leer(p)} onPress={onPress} style={({ pressed }) => [s.prod, style, pressed && { transform: [{ scale: 0.97 }] }]}>
+      <StoreImage uri={p.foto} style={s.prodFoto} iconSize={22} descuento={p.descuento} />
+      <View style={s.prodInfo}><Text style={s.prodNombre} numberOfLines={2}>{p.nombre}</Text><Precio p={p} /></View>
+    </Pressable>
+  );
+}
 function TiendaDestacada() {
   const { data } = useAsync(cargarTienda);
   if (!data) return null;
@@ -47,29 +60,30 @@ function TiendaDestacada() {
       <View style={s.storeTop}>
         <View style={s.storeIcon}><Ionicons name="bag-handle" size={20} color="#fff" /></View>
         <Text style={s.storeEyebrow}>OTRA FORMA DE APOYAR</Text>
-        <View style={s.storeCount}><Text style={s.storeCountText}>{total} piezas</Text></View>
+        {total ? <View style={s.storeCount}><Text style={s.storeCountText}>{total} {total === 1 ? 'pieza' : 'piezas'}</Text></View> : null}
       </View>
       <Text style={s.storeTitle}>Tienda Solidaria</Text>
       <Text style={s.storeCopy}>Piezas hechas por colaboradoras de la comunidad. Cada compra impulsa su crecimiento.</Text>
-      {destacados.length ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.storeRail} contentContainerStyle={s.storeRailIn}>
-          {destacados.map((p) => (
-            <Pressable key={p.id} accessibilityRole="button" accessibilityLabel={`${p.nombre}, ${p.precio}`} onPress={() => abrir(`/tienda/${p.id}`)}
-              style={({ pressed }) => [s.prod, pressed && { transform: [{ scale: 0.97 }] }]}>
-              <StoreImage uri={p.foto} style={s.prodFoto} iconSize={22} />
-              {p.oferta ? <View style={s.prodOferta}><Text style={s.prodOfertaText}>Oferta</Text></View> : null}
-              <View style={s.prodInfo}>
-                <Text style={s.prodNombre}>{p.nombre}</Text>
-                <Text style={s.prodPrecio}>{p.precio}</Text>
-              </View>
+      {/* Uno: ficha a todo el ancho. Dos: a medias. Desde tres: carrusel con «Ver todo». Nunca queda un hueco vacío a la derecha. */}
+      {destacados.length === 1 ? (() => { const p = destacados[0]; return (
+        <Pressable accessibilityRole="button" accessibilityLabel={leer(p)} onPress={() => abrir(`/tienda/${p.id}`)} style={({ pressed }) => [s.prod, s.prodSolo, pressed && { transform: [{ scale: 0.98 }] }]}>
+          <StoreImage uri={p.foto} style={s.prodSoloFoto} iconSize={22} descuento={p.descuento} />
+          <View style={s.prodSoloInfo}>
+            <Text style={s.prodSoloNombre} numberOfLines={3}>{p.nombre}</Text>
+            <Precio p={p} />
+            <View style={s.prodVer}><Text style={s.prodVerText}>Ver artículo</Text><Ionicons name="chevron-forward" size={14} color={C.wine} /></View>
+          </View>
+        </Pressable>); })()
+        : destacados.length === 2 ? <View style={s.storePar}>{destacados.map((p) => <Ficha key={p.id} p={p} style={s.prodMedia} onPress={() => abrir(`/tienda/${p.id}`)} />)}</View>
+        : destacados.length ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.storeRail} contentContainerStyle={s.storeRailIn}>
+            {destacados.map((p) => <Ficha key={p.id} p={p} style={s.prodCarrusel} onPress={() => abrir(`/tienda/${p.id}`)} />)}
+            <Pressable accessibilityRole="button" accessibilityLabel="Ver toda la tienda" onPress={() => abrir('/tienda')} style={({ pressed }) => [s.prodMas, pressed && { opacity: 0.8 }]}>
+              <View style={s.prodMasIcon}><Ionicons name="arrow-forward" size={20} color="#fff" /></View>
+              <Text style={s.prodMasText}>Ver todo</Text>
             </Pressable>
-          ))}
-          <Pressable accessibilityRole="button" accessibilityLabel="Ver toda la tienda" onPress={() => abrir('/tienda')} style={({ pressed }) => [s.prodMas, pressed && { opacity: 0.8 }]}>
-            <View style={s.prodMasIcon}><Ionicons name="arrow-forward" size={20} color="#fff" /></View>
-            <Text style={s.prodMasText}>Ver todo</Text>
-          </Pressable>
-        </ScrollView>
-      ) : null}
+          </ScrollView>
+        ) : null}
       <View style={s.storeValores}>
         <View style={s.valor}><Ionicons name="heart" size={14} color="#fff" /><Text style={s.valorText}>Aporte solidario en cada compra</Text></View>
         <View style={s.valor}><Ionicons name="people" size={14} color="#fff" /><Text style={s.valorText}>Hecho por la comunidad</Text></View>
@@ -254,7 +268,8 @@ const s = StyleSheet.create({
   card: { marginTop: 22, borderRadius: 20, backgroundColor: '#fff', padding: 16, gap: 12, boxShadow: '0 1px 2px rgba(41,37,36,0.04), 0 8px 24px rgba(41,37,36,0.06)' },
   cardHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   store: { marginTop: 26, borderRadius: 28, overflow: 'hidden', paddingVertical: 20, gap: 8, boxShadow: '0 18px 40px rgba(95,39,35,0.30)' },
-  storeFlor: { position: 'absolute', top: -40, right: -34, width: 160, height: 257, opacity: 0.16, transform: [{ rotate: '-14deg' }] },
+  // Abajo a la derecha, junto a las insignias: arriba cruzaba el título y el contador.
+  storeFlor: { position: 'absolute', bottom: 8, right: -30, width: 150, height: 241, opacity: 0.14, transform: [{ rotate: '-14deg' }] },
   storeGlow: { position: 'absolute', width: 230, height: 230, borderRadius: 115, backgroundColor: 'rgba(255,255,255,0.09)' },
   storeTop: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 20 },
   storeIcon: { width: 36, height: 36, borderRadius: 11, backgroundColor: 'rgba(255,255,255,0.18)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.35)', alignItems: 'center', justifyContent: 'center' },
@@ -265,12 +280,21 @@ const s = StyleSheet.create({
   storeCopy: { fontFamily: sans, fontSize: 15, lineHeight: 21, color: 'rgba(255,255,255,0.88)', paddingHorizontal: 20 },
   storeRail: { flexGrow: 0, marginTop: 8 },
   storeRailIn: { paddingHorizontal: 20, gap: 10 },
-  prod: { width: 138, borderRadius: 18, backgroundColor: '#fff', overflow: 'hidden', boxShadow: '0 8px 20px rgba(40,12,10,0.25)' },
+  prod: { borderRadius: 18, backgroundColor: '#fff', overflow: 'hidden', boxShadow: '0 8px 20px rgba(40,12,10,0.25)' },
   prodFoto: { width: '100%', aspectRatio: 1, backgroundColor: '#F4ECE6' },
-  prodOferta: { position: 'absolute', top: 8, left: 8, paddingHorizontal: 8, height: 22, borderRadius: 11, justifyContent: 'center', backgroundColor: C.wine },
-  prodOfertaText: { fontFamily: sans, fontSize: 11.5, fontWeight: '700', color: '#fff' },
   prodInfo: { padding: 10, gap: 3, flex: 1 },
-  prodNombre: { fontFamily: sans, fontSize: 13.5, lineHeight: 17, fontWeight: '600', color: C.ink, minHeight: 34 },
+  prodNombre: { fontFamily: sans, fontSize: 13.5, lineHeight: 17, fontWeight: '600', color: C.ink },
+  prodPrecios: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 6, marginTop: 'auto' },
+  prodAntes: { fontFamily: sans, fontSize: 12, color: C.muted, textDecorationLine: 'line-through', fontVariant: ['tabular-nums'] },
+  storePar: { flexDirection: 'row', gap: 10, marginTop: 8, paddingHorizontal: 20 },
+  prodCarrusel: { width: 138 },
+  prodMedia: { flex: 1 },
+  prodSolo: { flexDirection: 'row', marginTop: 8, marginHorizontal: 20 },
+  prodSoloFoto: { width: 128, height: 128 },
+  prodSoloInfo: { flex: 1, minWidth: 0, padding: 14, gap: 5, justifyContent: 'center' },
+  prodSoloNombre: { fontFamily: sans, fontSize: 16, lineHeight: 21, fontWeight: '600', color: C.ink },
+  prodVer: { flexDirection: 'row', alignItems: 'center', gap: 2, marginTop: 4 },
+  prodVerText: { fontFamily: sans, fontSize: 14, fontWeight: '600', color: C.wine },
   prodPrecio: { fontFamily: sans, fontSize: 14, fontWeight: '700', color: C.wine, fontVariant: ['tabular-nums'] },
   prodMas: { width: 104, borderRadius: 18, alignItems: 'center', justifyContent: 'center', gap: 10, backgroundColor: 'rgba(255,255,255,0.12)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.35)' },
   prodMasIcon: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.2)' },
