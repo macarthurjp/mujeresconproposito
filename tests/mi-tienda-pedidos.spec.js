@@ -34,6 +34,7 @@ async function setup(page, op, calls) {
     if (p === "/rest/v1/rpc/tienda_portal_config") return json({ moneda: "DOP", itbis_pct: 18 });
     if (p === "/rest/v1/rpc/tienda_portal_resumen") return json({});
     if (p === "/rest/v1/rpc/tienda_portal_pedidos") return json([op]);
+    if (p === "/rest/v1/rpc/tienda_portal_reembolsar") { calls.push(req.postDataJSON()); return json({ efecto_aporte: "sin_efecto", aporte: 0 }); }
     if (p === "/rest/v1/rpc/tienda_portal_operacion_declarar") { calls.push(req.postDataJSON()); return json(null); }
     return json([]);
   });
@@ -67,4 +68,60 @@ test("pagado: el colaborador marca la entrega", async ({ page }) => {
   await page.getByRole("button", { name: "Marcar entregado" }).click();
   await page.getByRole("button", { name: "Marcar entregado" }).last().click();
   await expect.poll(() => calls).toEqual([{ p_operacion: "op1", p_tipo: "entrega", p_texto: null }]);
+});
+
+async function abrirPagado(page, calls, extra = {}) {
+  await setup(page, OP({ estado_pago: "pagado", ...extra }), calls);
+  await page.goto("/mi-tienda.html");
+  await page.getByRole("tab", { name: "Pedidos y ventas" }).click();
+  await page.getByRole("button", { name: "Ver detalle" }).click();
+}
+
+test("reembolso por unidades: lo registra el colaborador, con motivo y cómo devolvió el dinero", async ({ page }) => {
+  const calls = [];
+  const linea = { ...OP({}).lineas[0], cantidad: 2, total: 1062 };
+  await abrirPagado(page, calls, { lineas: [linea] });
+  await page.getByRole("button", { name: "Reembolsar artículos" }).click();
+  const dlg = page.getByRole("dialog", { name: /Registrar reembolso/ });
+  const registrar = dlg.getByRole("button", { name: "Registrar e informar a MCP930" });
+  await dlg.getByLabel(/Unidades reembolsadas/).fill("3");   // más de las vendidas
+  await dlg.getByLabel("Motivo").fill("Talla equivocada, la devuelve");
+  await dlg.getByLabel(/Cómo devolviste el dinero/).fill("transferencia 777");
+  await registrar.click();
+  await expect(dlg).toContainText("Revisa las unidades");
+  expect(calls).toEqual([]);
+  await dlg.getByLabel(/Unidades reembolsadas/).fill("1");
+  await dlg.getByLabel(/El comprador devolvió los artículos/).check();
+  await registrar.click();
+  await expect(page.locator("#toast")).toContainText("Reembolso registrado");
+  expect(calls).toEqual([{ p_operacion: "op1", p_lineas: [{ linea_id: "l1", cantidad: 1, tratamiento: "devolucion_reponer" }],
+    p_motivo: "Talla equivocada, la devuelve", p_referencia: "transferencia 777", p_fecha: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) }]);
+});
+
+test("devolver parte del precio: 0 o más de lo pagado no llega al servidor; el importe correcto sí", async ({ page }) => {
+  const calls = [];
+  await abrirPagado(page, calls);
+  await page.getByRole("button", { name: "Devolver parte del precio" }).click();
+  const dlg = page.getByRole("dialog", { name: /Devolver parte del precio/ });
+  const registrar = dlg.getByRole("button", { name: "Registrar e informar a MCP930" });
+  await dlg.getByLabel("Motivo").fill("Descuento por un defecto");
+  await dlg.getByLabel(/Cómo devolviste el dinero/).fill("efectivo en mano");
+  await dlg.getByLabel(/Importe devuelto/).fill("0");
+  await registrar.click();
+  await expect(dlg).toContainText("Indica el importe que devolviste");
+  await dlg.getByLabel(/Importe devuelto/).fill("600");
+  await registrar.click();
+  await expect(dlg).toContainText("como máximo puedes devolver");
+  expect(calls).toEqual([]);
+  await dlg.getByLabel(/Importe devuelto/).fill("150.50");
+  await registrar.click();
+  await expect(page.locator("#toast")).toContainText("Reembolso registrado");
+  expect(calls).toEqual([{ p_operacion: "op1", p_lineas: [{ linea_id: "l1", importe: 150.5, tratamiento: "sin_devolucion" }],
+    p_motivo: "Descuento por un defecto", p_referencia: "efectivo en mano", p_fecha: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) }]);
+});
+
+test("sin pago confirmado no hay reembolso", async ({ page }) => {
+  await abrirPagado(page, [], { estado_pago: "pendiente" });
+  await expect(page.getByRole("button", { name: "Confirmar pago recibido" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Reembolsar|Devolver parte/ })).toHaveCount(0);
 });
