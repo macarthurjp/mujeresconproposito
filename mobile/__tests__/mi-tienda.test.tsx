@@ -27,14 +27,10 @@ jest.mock('@/lib/supabase', () => ({ supabase: {
   auth: { refreshSession: async () => ({}) },
 } }));
 
-// Sesión y sección «Cuenta» (Face ID/Keychain/AsyncStorage son nativos): sesión fija y sección de paso con su texto visible.
+// Sesión fija. La cuenta (Face ID, cerrar sesión, cambiar de cuenta) está en el círculo de la cabecera: usuario-conectado.test.tsx.
 const mockAccess = { email: 'colab@test.local', isSuperAdmin: false, isRevoked: false, permissions: [] as string[], modulePermissions: ['store_portal.access'], roleName: 'Colaborador', nombre: 'Colab' };
 let mockAccessActual = mockAccess;
 jest.mock('@/lib/use-admin', () => ({ useAdmin: () => ({ access: mockAccessActual, ready: true }) }));
-jest.mock('@/components/acceso-biometrico', () => {
-  const { Text } = require('react-native');
-  return { CuentaAcceso: ({ email }: { email: string }) => <Text>{`Cerrar sesión · ${email}`}</Text>, ofrecerBiometria: async () => {} };
-});
 
 import MiTienda from '../src/app/mi-tienda/index';
 
@@ -63,8 +59,8 @@ test('sin perfil ni invitación: explica que no hay acceso', async () => {
   mockRpc = { tienda_portal_perfil: { data: null, error: { message: 'sin acceso' } }, tienda_colab_mi_invitacion: { data: null, error: null } };
   render(<MiTienda />);
   expect(await screen.findByText('Sin acceso a Mi Tienda Solidaria')).toBeTruthy();
-  // Sin acceso también se puede cerrar sesión (p. ej. entró con otro correo).
-  expect(screen.getByText('Cerrar sesión · colab@test.local')).toBeTruthy();
+  // Sin acceso también se puede cambiar de cuenta (p. ej. entró con otro correo): se indica dónde.
+  expect(screen.getByText(/toca tu círculo arriba a la derecha/)).toBeTruthy();
 });
 
 test('cuenta de administración sin perfil de colaborador: lleva a la administración, no a un callejón sin salida', async () => {

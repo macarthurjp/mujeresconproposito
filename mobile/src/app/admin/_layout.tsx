@@ -35,7 +35,7 @@ export default function AdminLayout() {
         contentStyle: { backgroundColor: C.bg },
         animation: Platform.OS === 'android' ? 'ios_from_right' : 'default',
       }}>
-      <Stack.Screen name="index" options={{ title: 'Administración', headerLeft: () => <Volver label="Atrás" onPress={() => (router.canGoBack() ? router.back() : router.navigate('/(tabs)/mas'))} />, headerRight: () => <UsuarioConectado /> }} />
+      <Stack.Screen name="index" options={{ title: 'Administración', headerLeft: () => <Volver label="Atrás" onPress={() => (router.canGoBack() ? router.back() : router.navigate('/(tabs)/mas'))} />, headerRight: () => <UsuarioConectado access={access} /> }} />
       <Stack.Screen name="eventos" options={{ title: 'Eventos' }} />
       <Stack.Screen name="evento" options={{ title: 'Evento', presentation: 'modal' }} />
       <Stack.Screen name="galeria" options={{ title: 'Galería', presentation: 'modal' }} />
@@ -51,7 +51,7 @@ export default function AdminLayout() {
       <Stack.Screen name="devocionales" options={{ title: 'Devocionales' }} />
       <Stack.Screen name="tienda" options={({ navigation }) => ({ title: 'Tienda Solidaria',
         // Primera pantalla de esta pila (p. ej. abierta desde el portal o un enlace): canGoBack() mira también la pila padre, por eso se usa el índice propio.
-        headerLeft: navigation.getState().index > 0 ? undefined : () => <Volver label="Administración" onPress={() => router.replace('/admin')} />, headerRight: () => <UsuarioConectado /> })} />
+        headerLeft: navigation.getState().index > 0 ? undefined : () => <Volver label="Administración" onPress={() => router.replace('/admin')} />, headerRight: () => <UsuarioConectado access={access} /> })} />
       <Stack.Screen name="tienda-articulo" options={{ title: 'Artículo' }} />
       <Stack.Screen name="tienda-informe" options={{ title: 'Informe de aportes' }} />
     </Stack>
