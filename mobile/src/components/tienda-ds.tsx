@@ -12,6 +12,7 @@ import { SheetModal } from '@/components/sheet-modal';
 import { tapFeedback } from '@/components/ui';
 import { sans, serif } from '@/constants/theme';
 import { textoBusqueda } from '@/lib/tienda-pure';
+import { margenFoto, type Medida } from '@/lib/foto-encajada';
 
 // ---------- Tokens ----------
 export const T = {
@@ -46,18 +47,36 @@ export const type = StyleSheet.create({
 export const hairline = StyleSheet.hairlineWidth;
 export const MARK = require('../../assets/images/mcp-mark.png');
 
+// Etiqueta de descuento: borde blanco y sombra para que destaque sobre cualquier foto (2026-12-15).
+const etq = StyleSheet.create({
+  caja: { position: 'absolute', backgroundColor: T.terracotta, borderRadius: 9, borderWidth: 1.5, borderColor: T.white, paddingHorizontal: 8, paddingVertical: 3, boxShadow: '0 2px 8px rgba(41,37,36,0.28)' },
+  cajaGrande: { borderRadius: 14, borderWidth: 2, paddingHorizontal: 14, paddingVertical: 6, boxShadow: '0 4px 14px rgba(41,37,36,0.32)' },
+  texto: { fontFamily: sans, color: T.white, fontSize: 15, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  textoGrande: { fontSize: 25, letterSpacing: -0.3 },
+});
+
 /** Imagen de producto con respaldo de marca si falta o no carga (nunca un bloque vacío). */
-export function StoreImage({ uri, style, label, iconSize = 30 }: { uri?: string | null; style?: StyleProp<ViewStyle>; label?: string; iconSize?: number }) {
+export function StoreImage({ uri, style, label, iconSize = 30, descuento = 0, etiquetaGrande }: { uri?: string | null; style?: StyleProp<ViewStyle>; label?: string; iconSize?: number;
+  /** % de descuento: etiqueta en la esquina superior izquierda de la FOTO (no del marco, que puede ser más alto o más ancho). */
+  descuento?: number; etiquetaGrande?: boolean }) {
   const [failed, setFailed] = useState(false);
+  const [marco, setMarco] = useState<Medida | null>(null);
+  const [foto, setFoto] = useState<Medida | null>(null);
   const ok = !!uri && !failed;
+  const borde = ok ? margenFoto(marco, foto) : { x: 0, y: 0 };   // null hasta conocer la foto: la etiqueta no salta de sitio
+  const sep = etiquetaGrande ? 14 : 8;
   return (
-    <View style={[{ backgroundColor: T.sand, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }, style]} accessible={!!label} accessibilityLabel={label} accessibilityRole={label ? 'image' : undefined}>
+    <View onLayout={descuento > 0 ? (e) => setMarco({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height }) : undefined} style={[{ backgroundColor: T.sand, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }, style]} accessible={!!label} accessibilityLabel={label} accessibilityRole={label ? 'image' : undefined}>
       {ok ? <>
         {/* La foto completa, sin recortes; detrás, la misma foto ampliada y difuminada para que el espacio libre tome sus colores. */}
         <Image source={{ uri: uri! }} style={[StyleSheet.absoluteFill, { transform: [{ scale: 1.35 }], opacity: 0.85 }]} contentFit="cover" blurRadius={28} accessible={false} />
-        <Image source={{ uri: uri! }} style={StyleSheet.absoluteFill} contentFit="contain" transition={180} onError={() => setFailed(true)} />
+        <Image source={{ uri: uri! }} style={StyleSheet.absoluteFill} contentFit="contain" transition={180} onError={() => setFailed(true)}
+          onLoad={descuento > 0 ? (e) => setFoto({ width: e.source.width, height: e.source.height }) : undefined} />
       </>
         : <Image source={MARK} style={{ width: iconSize * 1.6, height: iconSize * 1.6, opacity: 0.35, borderRadius: iconSize / 2 }} contentFit="cover" />}
+      {descuento > 0 && borde ? <View pointerEvents="none" style={[etq.caja, etiquetaGrande && etq.cajaGrande, { top: borde.y + sep, left: borde.x + sep }]}>
+        <Text style={[etq.texto, etiquetaGrande && etq.textoGrande]} maxFontSizeMultiplier={1.2}>−{descuento} %</Text>
+      </View> : null}
     </View>
   );
 }

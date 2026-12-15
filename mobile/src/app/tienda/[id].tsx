@@ -98,7 +98,7 @@ export default function Articulo() {
           <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false} onMomentumScrollEnd={(e) => { const n = Math.round(e.nativeEvent.contentOffset.x / width); if (n !== page) { tapFeedback(); setPage(n); } }} accessibilityLabel={`Galería de ${imgs.length} ${imgs.length === 1 ? 'imagen' : 'imágenes'}`}>
             {imgs.map((im, i) => (
               <View key={i} style={{ width, aspectRatio: 4 / 5, backgroundColor: T.sand }}>
-                <StoreImage uri={im.url} style={StyleSheet.absoluteFill} iconSize={44} label={`${a.nombre}, imagen ${i + 1} de ${imgs.length}`} />
+                <StoreImage uri={im.url} style={StyleSheet.absoluteFill} iconSize={44} label={`${a.nombre}, imagen ${i + 1} de ${imgs.length}`} descuento={a.agotado ? 0 : Number(a.descuento_pct)} etiquetaGrande />
               </View>))}
           </ScrollView>
           {imgs.length > 1 ? (
@@ -106,7 +106,6 @@ export default function Articulo() {
               <Material variant="light" radius={14} style={s.counter}><Text style={s.counterText} accessibilityLiveRegion="polite">{page + 1} / {imgs.length}</Text></Material>
               <View style={s.dots}>{imgs.map((_, i) => <Animated.View key={i} layout={rm ? undefined : LinearTransition.springify().damping(18)} style={[s.dot, i === page && s.dotOn]} />)}</View>
             </>) : null}
-          {desc && !a.agotado ? <View style={s.tag}><Text style={s.tagText}>−{Number(a.descuento_pct)} %</Text></View> : null}
           <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: '#1c1917' }, heroShade]} />
         </Animated.View>
 
@@ -192,8 +191,6 @@ const s = StyleSheet.create({
   dots: { position: 'absolute', bottom: 36, alignSelf: 'center', flexDirection: 'row', gap: 6 },
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.55)' },
   dotOn: { backgroundColor: T.white, width: 18 },
-  tag: { position: 'absolute', top: 14, left: 14, backgroundColor: T.terracotta, borderRadius: 8, paddingHorizontal: 9, paddingVertical: 4 },
-  tagText: { color: T.white, fontSize: 13, fontWeight: '700' },
   sheet: { flexGrow: 1, zIndex: 1, marginTop: -22, backgroundColor: T.ivory, borderTopLeftRadius: 26, borderTopRightRadius: 26, boxShadow: '0 -8px 24px rgba(41,37,36,0.08)' },
   body: { paddingHorizontal: S.xl, paddingTop: S.xl, gap: 4 },
   priceRow: { flexDirection: 'row', alignItems: 'baseline', gap: 10, marginTop: 6 },
