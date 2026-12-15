@@ -132,7 +132,7 @@ test("private login and password reset keep only the intended controls", async (
   await expect(page.locator(".admin-site-header")).toBeHidden();
   await expect(page.locator(".admin-hero-premium")).toBeHidden();
   await expect(page.locator("#adminLoginCard")).toBeVisible();
-  await expect(page.locator("#adminLoginCard .private-access-brand")).toBeVisible();
+  await expect(page.locator("#adminLoginCard .glass-avatar")).toBeVisible();   // login de cristal (2026-12-14)
 
   await page.goto("/reset-password.html");
   await expect(page.getByRole("button", { name: "Guardar" })).toBeVisible();
@@ -147,7 +147,7 @@ test("private access is invitation-only: Apple and Google stay hidden even if th
     status: 200, contentType: "application/json",
     body: JSON.stringify({ external: { apple: true, google: true, email: true }, disable_signup: true }),
   }));
-  for (const [path, card] of [["/admin.html", "#adminLoginCard"], ["/dashboard.html", "#dashboardLoginCard, .private-access-card"]]) {
+  for (const [path, card] of [["/admin.html", "#adminLoginCard"], ["/dashboard.html", "#dashboardAccessScreen"]]) {
     await page.goto(path);
     await expect(page.locator(card).first()).toContainText("solo por invitación");
     await page.waitForTimeout(300);
