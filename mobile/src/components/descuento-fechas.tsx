@@ -37,15 +37,19 @@ export function DescuentoFechas({ pct, desde, hasta, onChange, readOnly, categor
   return (
     <View style={{ gap: 6 }}>
       {readOnly ? <Text style={s.ro}>{textoVigencia(desde, hasta, hoy) || 'Descuento sin fechas'}</Text> : (
+        // Título común y etiquetas cortas: con «(opcional)» en cada una, la primera ocupaba dos líneas y bajaba su campo.
+        <View style={{ gap: 8 }}>
+        <Text style={s.titulo}>Fechas del descuento<Text style={s.opcional}> (opcional)</Text></Text>
         <View style={s.row}>
-          <View style={{ flex: 1 }}><Campo label="Descuento desde" optional>
+          <View style={{ flex: 1 }}><Campo label="Desde">
             <DateField calendar compact title="Inicio del descuento" rangeWith={hasta} placeholder="Desde hoy" value={desde} onChange={(v) => onChange('descuento_desde', v)} onClear={() => onChange('descuento_desde', '')}
               minimumDate={new Date(2024, 0, 1)} maximumDate={hasta ? aFecha(hasta) : new Date(2035, 11, 31)} defaultDate={hasta && aFecha(hasta) < new Date() ? aFecha(hasta) : new Date()} />
           </Campo></View>
-          <View style={{ flex: 1 }}><Campo label="Hasta" optional error={error ?? undefined}>
+          <View style={{ flex: 1 }}><Campo label="Hasta" error={error ?? undefined}>
             <DateField calendar compact title="Fin del descuento" rangeWith={desde} placeholder="Sin fin" value={hasta} onChange={(v) => onChange('descuento_hasta', v)} onClear={() => onChange('descuento_hasta', '')}
               minimumDate={desde ? aFecha(desde) : new Date(2024, 0, 1)} maximumDate={new Date(2035, 11, 31)} defaultDate={desde && aFecha(desde) > new Date() ? aFecha(desde) : new Date()} />
           </Campo></View>
+        </View>
         </View>)}
       {notaCat}
       {nota ? <View style={[s.nota, { backgroundColor: nota.tono.bg }]} accessibilityLiveRegion="polite"><Ionicons name={nota.icon} size={16} color={nota.tono.fg} /><Text style={[s.notaText, { color: nota.tono.fg }]}>{nota.texto}</Text></View> : null}
@@ -68,7 +72,9 @@ function NotasPromo({ promos, pct, desde, hasta, hoy }: { promos: OtraPromo[]; p
 }
 
 const s = StyleSheet.create({
-  row: { flexDirection: 'row', gap: 10 },
+  titulo: { fontFamily: sans, fontSize: 14, fontWeight: '600', color: C.ink },
+  opcional: { fontWeight: '400', color: C.muted },
+  row: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   ro: { fontFamily: sans, fontSize: 15, color: C.ink },
   nota: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8 },
   notaText: { flex: 1, fontFamily: sans, fontSize: 13.5, lineHeight: 18 },

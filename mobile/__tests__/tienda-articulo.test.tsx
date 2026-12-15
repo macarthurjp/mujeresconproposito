@@ -197,8 +197,8 @@ test('descuento: muestra las fechas opcionales y el estado; sin descuento no apa
   render(<TiendaArticulo />);
   expect(await screen.findByText('Descuento sin fechas')).toBeTruthy();   // modo consulta
   fireEvent.press(screen.getByLabelText('Editar artículo'));
-  expect(await screen.findByText(/Descuento desde/)).toBeTruthy();
+  expect(await screen.findByText(/Fechas del descuento/)).toBeTruthy();
   expect(screen.getByText('Se aplica ahora y sin fecha de fin, hasta que lo quites.')).toBeTruthy();
   await fill('Descuento en porcentaje', '0');
-  expect(screen.queryByText(/Descuento desde/)).toBeNull();
+  expect(screen.queryByText(/Fechas del descuento/)).toBeNull();
 });
