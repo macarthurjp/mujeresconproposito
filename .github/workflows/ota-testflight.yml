@@ -1,0 +1,63 @@
+# Publica lo último de la app como actualización de la compilación de TestFlight (solo iOS, canal «testflight», sin compilar).
+# Desde el celular: GitHub en el navegador → Actions → «OTA TestFlight» → Run workflow.
+# mobile/scripts/ota-testflight.mjs comprueba las variables, el código nativo y que no se tape trabajo más nuevo, o se detiene.
+# Necesita el secreto EXPO_TOKEN (Settings → Secrets and variables → Actions). Solo se lanza a mano: ni los PR ni los forks lo usan.
+name: OTA TestFlight
+
+on:
+  workflow_dispatch:
+    inputs:
+      solo_comprobar:
+        description: Solo comprobar, sin publicar
+        type: boolean
+        default: false
+      reemplazar:
+        description: Reemplazar aunque la actualización actual salga de un commit que no está en main
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ota-testflight
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - run: npm ci
+
+      - name: Comprobar la app
+        run: |
+          npx tsc --noEmit
+          npm test
+          npm run test:components
+
+      - name: Comprobar y publicar
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          SOLO_COMPROBAR: ${{ inputs.solo_comprobar }}
+          REEMPLAZAR: ${{ inputs.reemplazar }}
+        run: |
+          args=()
+          if [ "$SOLO_COMPROBAR" = "true" ]; then args+=(--comprobar); fi
+          if [ "$REEMPLAZAR" = "true" ]; then args+=(--reemplazar); fi
+          node scripts/ota-testflight.mjs "${args[@]}"
