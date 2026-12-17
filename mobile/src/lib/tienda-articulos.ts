@@ -31,7 +31,7 @@ export function validarArticulo(f: ArticuloForm, variantes: VarianteForm[], imag
   const d = num(f.descuento_pct), i = num(f.itbis_pct), a = num(f.aporte_pct);
   if (!(d >= 0 && d <= 100)) p.push('El descuento debe estar entre 0 % y 100 %.');
   if (d > 0 && f.descuento_desde && f.descuento_hasta && f.descuento_hasta < f.descuento_desde) p.push('La fecha de fin del descuento no puede ser anterior a la de inicio.');
-  if (!(i >= 0 && i <= 100)) p.push('El ITBIS debe estar entre 0 % y 100 %.');
+  if (!(i >= 0 && i <= 100)) p.push('El impuesto debe estar entre 0 % y 100 %.');
   if (!(o.aporteOpcional && !String(f.aporte_pct).trim()) && !(a > 0 && a <= 100)) p.push('El aporte solidario debe ser mayor que 0 % y no superar el 100 %.');
   const vistos = new Set<string>();
   if (!variantes.length) p.push('Agrega al menos una cantidad en inventario.');

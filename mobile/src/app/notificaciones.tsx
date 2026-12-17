@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AdminGestureRow } from '@/components/admin-gesture-row';
 import { tapFeedback } from '@/components/ui';
+import { HeaderBoton } from '@/components/header-boton';
 import { SegmentRail } from '@/components/tienda-ds';
 import { C, sans } from '@/constants/theme';
 import { clearInbox, markAllSeen, removeNotification, useInbox, type InboxItem, type InboxKind } from '@/lib/notification-inbox';
@@ -149,9 +150,7 @@ export default function Notificaciones() {
     <>
       <Stack.Screen options={{
         headerRight: items.length ? () => (
-          <Pressable accessibilityRole="button" hitSlop={10} onPress={confirmClear}>
-            <Text style={s.headerAction}>Borrar</Text>
-          </Pressable>
+          <HeaderBoton label="Borrar" accessibilityLabel="Borrar notificaciones" onPress={confirmClear} />
         ) : undefined,
       }} />
       <ScrollView

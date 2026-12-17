@@ -13,6 +13,9 @@
 
   const state = { uid: null, perfil: null, config: {}, categorias: [], tab: "resumen", busy: false, turno: 0, noLeidos: 0, periodo: "mes" };
   const money = (n) => T.money(n, state.config || {});
+  // 2026-12-18 · Impuesto por país: el de tu país según MCP930 (ITBIS en RD, MwSt en Alemania…); sin dato, «ITBIS» y el porcentaje por defecto.
+  const impNombre = () => (state.config && state.config.impuesto && state.config.impuesto.nombre) || "ITBIS";
+  const impPct = () => Number((state.config && state.config.impuesto && state.config.impuesto.pct) ?? (state.config && state.config.itbis_pct_default) ?? 18);
   const fmtDate = (iso) => (iso ? new Date(iso).toLocaleString("es-DO", { dateStyle: "medium", timeStyle: "short" }) : "—");
   const fmtDia = (iso) => (iso ? new Date(String(iso).length === 10 ? `${iso}T12:00:00` : iso).toLocaleDateString("es-DO", { dateStyle: "medium" }) : "—");
   const openModal = UI.openModal;
@@ -100,7 +103,7 @@
       el("p", { class: "muted", text: inv.vigente ? `Válida hasta el ${fmtDate(inv.expira_at).replace(/\.$/, "")}. Solo se puede usar una vez.` : "Esta invitación caducó. Pide a MCP930 una nueva." }),
       el("ul", { class: "mt-list" }, [el("li", { text: "Verás y gestionarás solo tus artículos, pedidos, ventas, aportes y perfil." }),
         el("li", { text: "Los cambios de contenido y los datos sensibles los revisa MCP930 antes de publicarse." }),
-        el("li", { text: "El ITBIS y el porcentaje de aporte solidario los fija MCP930 en tu acuerdo." })]), err,
+        el("li", { text: "El impuesto de tu país y el porcentaje de aporte solidario los fija MCP930 en tu acuerdo." })]), err,
       inv.vigente ? aceptar : null);
     aceptar.addEventListener("click", () => run(async () => {
       err.hidden = true; aceptar.disabled = true;
@@ -178,7 +181,7 @@
         kpi("Aporte recibido", money(r.aporte_recibido), "Conciliado por MCP930"), kpi("Aporte pendiente", money(r.aporte_pendiente), "Total pendiente (todas las fechas)", "hl"),
         Number(r.creditos) > 0 ? kpi("Crédito a tu favor", money(r.creditos), "Se descuenta de tu próxima liquidación") : null]),
       el("div", { class: "ta-card mt-acuerdo" }, [el("h3", { text: "Tu acuerdo solidario" }),
-        el("p", { text: ac.modo === "general" ? `Aporte solidario general del ${UI.pct(ac.pct)} sobre la venta neta (sin ITBIS) de todos tus artículos.` : "Aporte solidario definido por MCP930 en cada artículo." }),
+        el("p", { text: ac.modo === "general" ? `Aporte solidario general del ${UI.pct(ac.pct)} sobre la venta neta (sin ${impNombre()}) de todos tus artículos.` : "Aporte solidario definido por MCP930 en cada artículo." }),
         el("p", { class: "muted", text: "Lo gestiona MCP930. Cualquier cambio se te notifica, se justifica y solo se aplica a pedidos nuevos." })]));
   }
   // CSV con fórmulas neutralizadas (una celda que empieza por = + - @ se antepone con ').
@@ -186,9 +189,9 @@
   async function descargarInforme(desde, hasta) {
     const ops = (await rpc("tienda_portal_pedidos", { p_desde: desde, p_hasta: hasta })) || [];
     // Reembolsos por línea y en su propia sección (REE-2/REE-3), igual que el informe de la app.
-    const filas = [["Referencia", "Pedido", "Fecha", "Estado", "Pago", "Artículo", "SKU", "Talla", "Color", "Cantidad", "Precio unitario", "Descuento", "ITBIS", "Total", "Aporte %", "Aporte", "Uds. reembolsadas", "Importe reembolsado"]];
+    const filas = [["Referencia", "Pedido", "Fecha", "Estado", "Pago", "Artículo", "SKU", "Talla", "Color", "Cantidad", "Precio unitario", "Descuento", "Impuesto", "Importe del impuesto", "Total", "Aporte %", "Aporte", "Uds. reembolsadas", "Importe reembolsado"]];
     ops.forEach((o) => (o.lineas || []).forEach((l) => filas.push([o.referencia, o.pedido, fmtDia(o.fecha), (ESTADO_OP[o.estado] || [o.estado])[0], (ESTADO_PAGO[o.estado_pago] || [o.estado_pago])[0],
-      l.nombre, l.sku, l.talla, l.color, l.cantidad, l.precio_unitario, l.descuento, l.itbis, l.total, l.aporte_pct, l.aporte, Number(l.cantidad_reembolsada || 0), Number(l.reemb_total || 0)])));
+      l.nombre, l.sku, l.talla, l.color, l.cantidad, l.precio_unitario, l.descuento, l.impuesto_nombre || o.impuesto_nombre || "ITBIS", l.itbis, l.total, l.aporte_pct, l.aporte, Number(l.cantidad_reembolsada || 0), Number(l.reemb_total || 0)])));
     const lineas = filas.length - 1;
     const reemb = ops.flatMap((o) => (o.reembolsos || []).map((r) => [o.referencia, o.pedido, fmtDia(r.fecha), r.total, r.aporte,
       r.aporte_ya_liquidado ? "Crédito en tu próxima liquidación" : "Reduce el aporte exigible", r.motivo, r.referencia || ""]));
@@ -227,7 +230,7 @@
     if (["publicado", "agotado", "publicado_cambios"].includes(a.estado_visible)) acts.appendChild(el("button", { class: "ta-btn small soft", type: "button", text: "Retirar", onclick: () => run(() => cambiarVisible(a, false)) }));
     if (a.estado_visible === "retirado") acts.appendChild(el("button", { class: "ta-btn small soft", type: "button", text: "Volver a publicar", onclick: () => run(() => cambiarVisible(a, true)) }));
     return el("div", { class: "ta-row" }, [img ? el("img", { class: "thumb", src: img.url, alt: "" }) : el("div", { class: "thumb", "aria-hidden": "true" }),
-      el("div", {}, [el("h3", { text: a.nombre }), el("small", { text: `Código ${a.sku} · ${money(T.precioConDescuento(a))}${Number(a.descuento_pct) > 0 ? ` (−${UI.pct(a.descuento_pct)})` : ""} sin ITBIS · ${stock} disponibles` }),
+      el("div", {}, [el("h3", { text: a.nombre }), el("small", { text: `Código ${a.sku} · ${money(T.precioConDescuento(a))}${Number(a.descuento_pct) > 0 ? ` (−${UI.pct(a.descuento_pct)})` : ""} sin ${T.impuestoNombre(a)} · ${stock} disponibles` }),
         a.revision_motivo && a.revision_estado === "rechazada" ? el("small", { class: "reserva", text: `Motivo de MCP930: ${a.revision_motivo}` }) : null,
         el("div", { class: "meta" }, [badge(ESTADO_ART, a.estado_visible), a.aporte_pct != null ? el("span", { class: "ta-tag accent", text: `Aporte solidario ${UI.pct(a.aporte_pct)}` }) : el("span", { class: "ta-tag", text: "Aporte: lo fija MCP930" })])]),
       acts]);
@@ -259,9 +262,9 @@
     const enRevision = a && a.aprobado_at;
     const C = { nombre: UI.campo("Nombre", f.nombre, { required: true, hint: enRevision ? "Un cambio pasa a revisión de MCP930." : null }),
       descripcion: UI.campo("Descripción", f.descripcion, { required: true, full: true }), categoria: UI.campo("Categoría", f.categoria, { required: true }),
-      precio: UI.campo(`Precio unitario sin ITBIS (${state.config.moneda || "DOP"})`, f.precio, { required: true, hint: "Se aplica al momento." }),
+      precio: UI.campo(`Precio unitario sin ${impNombre()} (${state.config.moneda || "DOP"})`, f.precio, { required: true, hint: "Se aplica al momento." }),
       descuento: UI.campo("Descuento", f.descuento, { hint: "De 0 % a 100 %. Se aplica al momento." }) };
-    const itbis = a ? a.itbis_pct : (state.config.itbis_pct_default ?? 18);
+    const itbis = a ? a.itbis_pct : impPct(); const impN = a ? T.impuestoNombre(a) : impNombre();
     const aporte = a ? a.aporte_pct : (state.perfil.aporte_modo === "general" ? state.perfil.aporte_pct : null);
     const calc = el("div", { class: "ta-calc", "aria-live": "polite" });
     const drawCalc = () => {
@@ -270,7 +273,7 @@
       const c = T.calcLine({ precio: pr, descuento_pct: ds, itbis_pct: itbis }, 1);
       const ap = aporte != null ? Math.round(Math.round(c.neta * 100) * Number(aporte) / 100) / 100 : null;
       calc.replaceChildren(el("strong", { text: "Desglose por unidad (informativo)" }),
-        el("div", {}, [el("span", { text: "Importe neto" }), el("span", { text: money(c.neta) })]), el("div", {}, [el("span", { text: `ITBIS ${UI.pct(itbis)} (lo fija MCP930)` }), el("span", { text: money(c.itbis) })]),
+        el("div", {}, [el("span", { text: "Importe neto" }), el("span", { text: money(c.neta) })]), el("div", {}, [el("span", { text: `${impN} ${UI.pct(itbis)} (lo fija MCP930)` }), el("span", { text: money(c.itbis) })]),
         el("div", {}, [el("span", { text: "Precio al comprador" }), el("span", { text: money(c.total) })]),
         el("div", { class: "hl" }, [el("span", { text: aporte != null ? `Aporte solidario ${UI.pct(aporte)}` : "Aporte solidario: lo fija MCP930" }), el("span", { text: ap != null ? money(ap) : "—" })]));
     };
@@ -287,7 +290,7 @@
         bloqueado ? el("p", { class: "ta-alert", text: "MCP930 desactivó este artículo: no se puede modificar. Contacta con el equipo." }) : null]);
     const dlg = openModal(isNew ? "Nuevo artículo" : a.nombre, el("div", {}, [aviso,
       UI.seccion("Información general", [C.nombre, C.categoria, C.descripcion]),
-      UI.seccion("Precio", [C.precio, C.descuento, el("div", { class: "full" }, [calc])], "El ITBIS y el aporte solidario los fija MCP930 según tu acuerdo."),
+      UI.seccion("Precio", [C.precio, C.descuento, el("div", { class: "full" }, [calc])], `El ${impNombre()} y el aporte solidario los fija MCP930 según tu acuerdo.`),
       el("section", { class: "ui-section" }, [el("h3", { class: "ui-section-title", text: "Imágenes" }), el("p", { class: "ui-section-desc", text: enRevision ? "Los cambios de imágenes pasan a revisión." : "La primera marcada como principal es la portada." }), el("div", { style: "margin-top:12px" }, [ims.nodo])]),
       el("section", { class: "ui-section" }, [el("h3", { class: "ui-section-title", text: "Inventario" }), el("p", { class: "ui-section-desc", text: "Tallas, colores y existencias se aplican al momento. Lo reservado por pedidos sin pagar no se puede quitar." }), inv.nodo]),
       err, bloqueado ? null : el("div", { class: "ta-dialog-actions" }, [el("button", { class: "ta-btn ghost", type: "button", text: "Cancelar", onclick: () => dlg.close() }), guardarEnviar, guardar])]), { wide: true });
@@ -367,8 +370,8 @@
   /** Recibo de SU parte del pedido para compartir con el comprador (igual que la app: sin aporte solidario). */
   function ordenPdfDeOperacion(o) {
     const lineas = (o.lineas || []).map((l) => ({ nombre: l.nombre, sku: l.sku, talla: l.talla, color: l.color, cantidad: l.cantidad,
-      precio_unitario: Number(l.precio_unitario || 0), descuento: Number(l.descuento || 0), itbis: Number(l.itbis || 0), total: Number(l.total) }));
-    return { numero: o.pedido, fecha: o.fecha, estado: o.estado, estado_pago: o.estado_pago, moneda: "DOP", comprador: Object.assign({}, o.comprador), observaciones: null,
+      precio_unitario: Number(l.precio_unitario || 0), descuento: Number(l.descuento || 0), itbis: Number(l.itbis || 0), impuesto_nombre: l.impuesto_nombre || o.impuesto_nombre, total: Number(l.total) }));
+    return { numero: o.pedido, impuesto_nombre: o.impuesto_nombre, fecha: o.fecha, estado: o.estado, estado_pago: o.estado_pago, moneda: "DOP", comprador: Object.assign({}, o.comprador), observaciones: null,
       subtotal: lineas.reduce((t, l) => t + l.precio_unitario * l.cantidad, 0), descuento_total: lineas.reduce((t, l) => t + l.descuento, 0), itbis_total: Number(o.itbis), total: Number(o.total), lineas,
       reembolsos: (o.reembolsos || []).map((r) => ({ fecha: r.fecha, total: Number(r.total) })) };
   }
@@ -406,8 +409,8 @@
           el("span", { class: "mt-linea-imp", text: money(l.total) })])))]),
       el("section", { class: "ui-section" }, [el("h3", { class: "ui-section-title", text: "Importes de tu parte" }),
         el("div", { class: "mt-importes" }, [
-          el("div", {}, [el("span", { text: "Venta neta (sin ITBIS)" }), el("span", { text: money(o.venta_neta) })]),
-          el("div", {}, [el("span", { text: "ITBIS" }), el("span", { text: money(o.itbis) })]),
+          el("div", {}, [el("span", { text: `Venta neta (sin ${T.impuestoNombre(o)})` }), el("span", { text: money(o.venta_neta) })]),
+          el("div", {}, [el("span", { text: T.impuestoNombre(o) }), el("span", { text: money(o.itbis) })]),
           el("div", { class: "total" }, [el("span", { text: "Total" }), el("span", { text: money(o.total) })]),
           el("div", {}, [el("span", { text: "Aporte solidario" }), el("span", { text: money(o.aporte) })]),
           el("div", {}, [el("span", { text: "Liquidación" }), el("span", { text: o.liquidacion ? `${o.liquidacion.numero} · ${(ESTADO_LIQ[o.liquidacion.estado] || [o.liquidacion.estado])[0]}` : "Sin liquidar" })])])]),
@@ -427,7 +430,7 @@
     const lineas = pendientesReembolso(o).filter((l) => importePendiente(l) > 0);
     const leer = (x) => { const t = String(x || "").trim().replace(",", "."); return t === "" ? 0 : /^\d+(\.\d{1,2})?$/.test(t) ? Number(t) : NaN; };
     const r = await ask({ title: `Devolver parte del precio · ${o.referencia}`, confirmLabel: "Registrar e informar a MCP930",
-      text: "Registra el dinero que ya devolviste al comprador sin que devuelva el artículo (por ejemplo, un descuento por un defecto). Tus existencias no cambian; el ITBIS y el aporte solidario se ajustan en proporción.",
+      text: "Registra el dinero que ya devolviste al comprador sin que devuelva el artículo (por ejemplo, un descuento por un defecto). Tus existencias no cambian; el impuesto y el aporte solidario se ajustan en proporción.",
       fields: [...lineas.map((l) => ({ key: `i_${l.id}`, type: "number", label: `Importe devuelto · ${l.nombre}`, hint: `Máximo ${money(importePendiente(l))}`, value: "", step: "0.01", min: "0" })),
         { key: "motivo", type: "textarea", label: "Motivo", required: true, max: 500 },
         { key: "ref", label: "Cómo devolviste el dinero", hint: "Por ejemplo: transferencia BHD 12345 o efectivo en mano", required: true, max: 200 },
@@ -484,7 +487,7 @@
     const turno = ++state.turno;
     const [r, liqs] = await Promise.all([rpc("tienda_portal_resumen", { p_desde: null, p_hasta: null }), rpc("tienda_portal_liquidaciones")]);
     const list = el("div", { class: "ta-list" }, (liqs || []).length ? liqs.map(filaLiquidacion) : [el("div", { class: "t-empty" }, [el("h2", { text: "Sin liquidaciones" }), el("p", { text: "MCP930 prepara las liquidaciones de tus aportes según la frecuencia de tu acuerdo." })])]);
-    pintar(turno, head("Aportes y liquidaciones", "El aporte solidario se calcula sobre la venta neta (sin ITBIS) y se vuelve exigible con el pedido pagado y entregado."),
+    pintar(turno, head("Aportes y liquidaciones", "El aporte solidario se calcula sobre la venta neta (sin impuestos) y se vuelve exigible con el pedido pagado y entregado."),
       el("div", { class: "ta-cards" }, [kpi("Aporte generado", money(r.aporte_generado)), kpi("Aporte exigible", money(r.aporte_exigible)), kpi("Aporte recibido", money(r.aporte_recibido)), kpi("Aporte pendiente", money(r.aporte_pendiente), null, "hl"),
         Number(r.creditos) > 0 ? kpi("Crédito a tu favor", money(r.creditos), "Se descuenta de tu próxima liquidación") : null]),
       el("h3", { class: "ta-h3", text: "Liquidaciones" }), list);

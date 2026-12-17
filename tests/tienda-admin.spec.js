@@ -145,7 +145,7 @@ test("crear artículo valida los campos y guarda como borrador", async ({ page }
   await dlg.getByLabel("Código SKU").fill("TAZ-1");
   await dlg.getByLabel("Descripción").fill("Taza solidaria");
   await elegir(page, dlg, "Categoría", "Ropa");
-  await dlg.getByLabel("Precio sin ITBIS").fill("500");
+  await dlg.getByLabel("Precio sin impuestos").fill("500");
   await dlg.getByLabel("Aporte solidario").fill("10");
   await page.getByRole("button", { name: "Crear artículo" }).click();
   await expect(page.locator(".ui-field-error:visible", { hasText: "Elige el colaborador del artículo" })).toBeVisible();
@@ -171,7 +171,7 @@ test("DR-UX04: sin permiso de acuerdos el aporte del artículo no se edita y se 
   await dlg.getByLabel("Descripción").fill("Taza solidaria");
   await elegir(page, dlg, "Categoría", "Ropa");
   await elegir(page, dlg, "Colaborador", "Cerámica");
-  await dlg.getByLabel("Precio sin ITBIS").fill("500");
+  await dlg.getByLabel("Precio sin impuestos").fill("500");
   await page.getByRole("button", { name: "Crear artículo" }).click();
   await expect(page.locator("#toast")).toContainText("Artículo creado");
   expect(log.rpc.tienda_articulo_aporte_fijar).toBeUndefined();
@@ -324,6 +324,48 @@ test("configuración: la duración de la reserva se guarda como número", async 
   expect(w.body.reserva_horas).toBe(48);
 });
 
+// 2026-12-18 · Impuesto por país.
+const IMPUESTOS = [
+  { pais: "DO", nombre: "ITBIS", pct: 18, configurado: true, colaboradores: 3, articulos: 12, distintos: 2 },
+  { pais: "DE", nombre: "MwSt", pct: 19, configurado: true, colaboradores: 1, articulos: 4, distintos: 0 },
+  { pais: "LU", nombre: null, pct: null, configurado: false, colaboradores: 1, articulos: 2, distintos: 0 },
+];
+test("impuestos por país: lista en Configuración y guarda nombre, porcentaje y «aplicar» con la función del servidor", async ({ page }) => {
+  const log = await setup(page, { rpcResult: { tienda_impuestos_resumen: IMPUESTOS, tienda_impuesto_pais_guardar: { pais: "LU", nombre: "TVA", pct: 17, articulos: 2 } } });
+  await page.goto("/tienda-admin.html");
+  await page.getByRole("tab", { name: "Configuración" }).click();
+  await expect(page.getByRole("heading", { name: "Impuestos por país" })).toBeVisible();
+  await expect(page.locator(".ta-cat").filter({ hasText: "Alemania" })).toContainText("MwSt");
+  await expect(page.locator(".ta-cat").filter({ hasText: "Luxemburgo" })).toContainText("Sin configurar");
+  // República Dominicana no se puede quitar; Alemania sí.
+  await expect(page.locator(".ta-cat").filter({ hasText: "República Dominicana" }).getByRole("button", { name: "Quitar" })).toHaveCount(0);
+  await expect(page.locator(".ta-cat").filter({ hasText: "Alemania" }).getByRole("button", { name: "Quitar" })).toHaveCount(1);
+  await page.locator(".ta-cat").filter({ hasText: "Luxemburgo" }).getByRole("button", { name: "Configurar" }).click();
+  const dlg = page.getByRole("dialog");
+  await dlg.getByLabel("Nombre del impuesto").fill("TVA");
+  await dlg.getByLabel("Porcentaje", { exact: true }).fill("17");
+  await dlg.getByLabel(/Poner también este porcentaje/).check();
+  await dlg.getByRole("button", { name: "Guardar" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Sí, cambiar" }).click();
+  await expect(page.locator("#toast")).toContainText("2 artículos actualizados");
+  expect(log.rpc.tienda_impuesto_pais_guardar).toEqual({ p_pais: "LU", p_nombre: "TVA", p_pct: 17, p_aplicar: true });
+  if (process.env.CAPTURA_IMPUESTOS) await page.locator(".ta-cat-card").first().screenshot({ path: process.env.CAPTURA_IMPUESTOS });
+});
+
+test("impuestos por país: el editor propone el impuesto del país del colaborador", async ({ page }) => {
+  await setup(page);
+  await page.route("**/rest/v1/rpc/tienda_vendedores_opciones", (r) => r.fulfill({ status: 200, headers: { "access-control-allow-origin": "*" }, contentType: "application/json",
+    body: JSON.stringify([...VENDEDORES, { id: "vd3", codigo: "V0003", nombre: "Atelier Berlin", activo: true, pais: "DE", impuesto: { pais: "DE", nombre: "MwSt", pct: 19 } }]) }));
+  await page.goto("/tienda-admin.html");
+  await page.getByRole("button", { name: "Nuevo artículo" }).click();
+  const dlg = page.getByRole("dialog");
+  await elegir(page, dlg, "Colaborador", "Atelier Berlin");
+  await expect(dlg.getByLabel("Impuesto", { exact: true })).toHaveValue("19");
+  await expect(dlg).toContainText("MwSt · ");
+  await dlg.getByLabel("Precio sin impuestos").fill("100");
+  await expect(dlg.locator(".ta-calc")).toContainText("MwSt 19");
+});
+
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
 async function llenarArticuloConImagen(page) {
   await page.goto("/tienda-admin.html");
@@ -333,7 +375,7 @@ async function llenarArticuloConImagen(page) {
   await dlg.getByLabel("Código SKU").fill("TAZ-9");
   await dlg.getByLabel("Descripción").fill("Taza solidaria");
   await elegir(page, dlg, "Categoría", "Ropa");
-  await dlg.getByLabel("Precio sin ITBIS").fill("500");
+  await dlg.getByLabel("Precio sin impuestos").fill("500");
   await dlg.getByLabel("Aporte solidario").fill("10");
   await elegir(page, dlg, "Colaborador", "Taller Ana");
   await page.locator("#imgFiles").setInputFiles({ name: "t.png", mimeType: "image/png", buffer: PNG });

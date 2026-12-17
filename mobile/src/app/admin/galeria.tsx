@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 
 import { FieldRow, Group, InputRow, Row, SwitchRow } from '@/components/form';
+import { HeaderBoton } from '@/components/header-boton';
 import { AdminLogin } from '@/components/admin-login';
 import { tapFeedback } from '@/components/ui';
 import { WheelPicker } from '@/components/wheel-picker';
@@ -159,11 +160,9 @@ export default function AdminGaleria() {
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
       <Stack.Screen
         options={{
-          headerLeft: () => <Pressable hitSlop={10} disabled={busy} onPress={() => router.back()}><Text style={s.cancel}>Cancelar</Text></Pressable>,
+          headerLeft: () => <HeaderBoton label="Cancelar" disabled={busy} onPress={() => router.back()} />,
           headerRight: () => mode === 'upload' && canAdmin(access,'gallery','add') ? (
-            <Pressable hitSlop={10} disabled={busy} onPress={() => { void upload(); }}>
-              <Text style={[s.done, (busy || !photos.length) && { opacity: 0.45 }]}>{busy ? `${progress!.done}/${progress!.total}` : 'Subir'}</Text>
-            </Pressable>
+            <HeaderBoton fuerte label={busy ? `${progress!.done}/${progress!.total}` : 'Subir'} disabled={busy || !photos.length} onPress={() => { void upload(); }} />
           ) : null,
         }}
       />

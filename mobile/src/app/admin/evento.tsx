@@ -8,6 +8,7 @@ import { ActivityIndicator, Alert, KeyboardAvoidingView, Linking, Platform, Pres
 import { Chips, FieldRow, Group, InputRow, Row, SwitchRow } from '@/components/form';
 import { EventArtwork, meetingPlatform } from '@/components/meeting-card';
 import { tapFeedback } from '@/components/ui';
+import { HeaderBoton } from '@/components/header-boton';
 import { AdminLogin } from '@/components/admin-login';
 import { WheelPicker } from '@/components/wheel-picker';
 import { C, sans } from '@/constants/theme';
@@ -169,7 +170,7 @@ export default function AdminEventoScreen() {
   if (loadError) {
     return (
       <View style={s.errorBox}>
-        <Stack.Screen options={{ title: 'Editar evento', headerLeft: () => <Pressable hitSlop={10} onPress={() => router.back()}><Text style={s.cancel}>Cerrar</Text></Pressable>, headerRight: () => null }} />
+        <Stack.Screen options={{ title: 'Editar evento', headerLeft: () => <HeaderBoton label="Cerrar" onPress={() => router.back()} />, headerRight: () => null }} />
         <Ionicons name="cloud-offline-outline" size={40} color={C.muted} />
         <Text style={s.errorTitle}>No se pudo cargar el evento</Text>
         <Text style={s.errorText}>{loadError}</Text>
@@ -183,12 +184,8 @@ export default function AdminEventoScreen() {
       <Stack.Screen
         options={{
           title: editing ? 'Editar evento' : 'Nuevo evento',
-          headerLeft: () => <Pressable hitSlop={10} onPress={() => router.back()}><Text style={s.cancel}>Cancelar</Text></Pressable>,
-          headerRight: () => (
-            <Pressable hitSlop={10} disabled={saving} onPress={() => { void save(); }}>
-              <Text style={[s.done, saving && { opacity: 0.5 }]}>{saving ? 'Guardando…' : 'Guardar'}</Text>
-            </Pressable>
-          ),
+          headerLeft: () => <HeaderBoton label="Cancelar" onPress={() => router.back()} />,
+          headerRight: () => <HeaderBoton fuerte label={saving ? 'Guardando…' : 'Guardar'} disabled={saving} onPress={() => { void save(); }} />,
         }}
       />
       <ScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">

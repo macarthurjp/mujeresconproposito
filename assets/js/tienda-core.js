@@ -50,7 +50,24 @@
     return { subtotal: sub / 100, descuento: des / 100, neta: net / 100, itbis: itb / 100, total: (net + itb) / 100 };
   }
 
-  /** Precio unitario con descuento aplicado (sin ITBIS), solo para mostrar. */
+  /** 2026-12-18 · Impuesto por país: nombre del impuesto de un artículo, línea u operación (antes todo era «ITBIS»). */
+  function impuestoNombre(x) { return (x && x.impuesto_nombre) || "ITBIS"; }
+  /** Desglose de impuestos de una orden: [{nombre, importe}]. Sin desglose (orden anterior), una fila con su nombre o «ITBIS».
+   *  Con varios impuestos se omiten los que suman 0 (p. ej. un artículo exento junto a otro con impuesto). */
+  function desgloseImpuestos(o) {
+    const l = Array.isArray(o && o.impuestos) ? o.impuestos.map((i) => ({ nombre: i.nombre || "ITBIS", importe: Number(i.importe || 0) })) : [];
+    const conImporte = l.filter((i) => i.importe !== 0);
+    if (conImporte.length) return conImporte;
+    if (l.length) return [l[0]];
+    return [{ nombre: (o && o.impuesto_nombre) || "ITBIS", importe: Number((o && (o.itbis_total ?? o.itbis)) || 0) }];
+  }
+  /** Una etiqueta para una columna o fila de impuesto: el nombre si es uno solo, «Impuesto» si hay varios. */
+  function etiquetaImpuesto(lista) {
+    const n = [...new Set((lista || []).map(impuestoNombre))];
+    return n.length === 1 ? n[0] : n.length ? "Impuesto" : "ITBIS";
+  }
+
+  /** Precio unitario con descuento aplicado (sin impuestos), solo para mostrar. */
   function precioConDescuento(articulo) {
     return Math.round(cents(articulo.precio) * (1 - Number(articulo.descuento_pct) / 100)) / 100;
   }
@@ -148,7 +165,7 @@
     if (c.email) lines.push(c.email);
     doc.text(lines, width - 250, 148);
 
-    const head = [["Artículo", "Talla / Color", "Cant.", "Precio unit.", "Desc.", "ITBIS", "Total"]];
+    const head = [["Artículo", "Talla / Color", "Cant.", "Precio unit.", "Desc.", etiquetaImpuesto(orden.lineas), "Total"]];
     const bodyOf = (lineas) => lineas.map((l) => [
       `${l.nombre}${l.sku ? `\n${l.sku}` : ""}`, [l.talla, l.color].filter(Boolean).join(" / ") || "—", String(l.cantidad),
       m(l.precio_unitario), Number(l.descuento) > 0 ? `- ${m(l.descuento)}` : "—", m(l.itbis), m(l.total),
@@ -192,7 +209,7 @@
     y += 6; room(110 + 18 * (reemb.lista.length ? reemb.lista.length + 1 : 0));
     row("Subtotal", m(orden.subtotal));
     if (Number(orden.descuento_total) > 0) row("Descuentos", `- ${m(orden.descuento_total)}`);
-    row("ITBIS", m(orden.itbis_total));
+    desgloseImpuestos(orden).forEach((i) => row(i.nombre, m(i.importe)));
     if (reemb.lista.length) {
       // Con reembolsos: el total original, cada devolución y lo que queda (igual que la app).
       row("Total del pedido", m(orden.total));
@@ -244,5 +261,5 @@
     .replace(/[\u2010-\u2015\u2212\uFE58\uFE63\uFF0D]/g, "-").replace(/[\u200B-\u200D\u2060\uFEFF]/g, "")
     .replace(/[\u00A0\u2007\u2009\u200A\u202F]/g, " ").replace(/\s+/g, " ").trim();
 
-  window.McpTienda = { textoBusqueda, rpc, callFunction, vendorGroups, loadPdfLibs, money, calcLine, precioConDescuento, el, buildOrderPdf, downloadOrderPdf, reembolsosPdf, formatDate, whatsappNumber, whatsappUrl };
+  window.McpTienda = { impuestoNombre, desgloseImpuestos, etiquetaImpuesto, textoBusqueda, rpc, callFunction, vendorGroups, loadPdfLibs, money, calcLine, precioConDescuento, el, buildOrderPdf, downloadOrderPdf, reembolsosPdf, formatDate, whatsappNumber, whatsappUrl };
 })();

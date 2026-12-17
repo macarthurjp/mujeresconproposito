@@ -12,7 +12,7 @@ import { Campo, Entrada, EntradaCorreo, Telefono } from '@/components/tienda-for
 import { ErrorNote, Loading, useAsync } from '@/components/ui';
 import { SITE_URL } from '@/constants/theme';
 import { api } from '@/lib/api';
-import { agruparPorVendedor, calcLine, cartStore, loadCart, money, newKey, precioConDescuento, saveLastOrder, shareOrderPdf, useCart } from '@/lib/tienda';
+import { agruparPorVendedor, calcLine, cartStore, impuestoNombre, impuestosDeLineas, loadCart, money, newKey, precioConDescuento, saveLastOrder, shareOrderPdf, useCart } from '@/lib/tienda';
 import type { TiendaOperacionPublica } from '@/lib/api';
 import { analizarTelefono, errorEmail, normalizarEmail } from '@/lib/tienda-form';
 import * as Linking from 'expo-linking';
@@ -51,6 +51,8 @@ export default function Carrito() {
   }, [cart, data]);
   const removed = data ? cart.length - lines.length : 0;
   const totals = lines.reduce((t, l) => ({ sub: t.sub + l.calc.subtotal, des: t.des + l.calc.descuento, itb: t.itb + l.calc.itbis, tot: t.tot + l.calc.total }), { sub: 0, des: 0, itb: 0, tot: 0 });
+  // Impuesto por país: una fila por impuesto (ITBIS, MwSt…).
+  const impuestos = impuestosDeLineas(lines.map((l) => ({ itbis: l.calc.itbis, impuesto_nombre: l.a.impuesto_nombre })), totals.itb);
   const cfg = data?.config;
   // RC6 (DR-47): un solo carrito; cada colaborador cobra y entrega su parte por separado.
   const grupos = useMemo(() => agruparPorVendedor(lines), [lines]);
@@ -163,7 +165,7 @@ export default function Carrito() {
     <Surface>
       <View style={s.sr}><Text style={type.callout}>Subtotal</Text><Text style={s.sv}>{money(totals.sub, cfg)}</Text></View>
       {totals.des > 0 ? <View style={s.sr}><Text style={type.callout}>Descuentos</Text><Text style={[s.sv, { color: T.terracotta }]}>− {money(totals.des, cfg)}</Text></View> : null}
-      <View style={s.sr}><Text style={type.callout}>ITBIS</Text><Text style={s.sv}>{money(totals.itb, cfg)}</Text></View>
+      {impuestos.map((i) => <View key={i.nombre} style={s.sr}><Text style={type.callout}>{i.nombre}</Text><Text style={s.sv}>{money(i.importe, cfg)}</Text></View>)}
       <View style={s.totalRow}><Text style={type.headline}>Total a pagar</Text><Text style={s.total}>{money(totals.tot, cfg)}</Text></View>
     </Surface>
   );
@@ -193,7 +195,7 @@ export default function Carrito() {
                     <View style={{ flex: 1, gap: 2 }}>
                       <Text style={type.headline}>{l.a.nombre}</Text>
                       {l.v.talla || l.v.color ? <Text style={type.footnote}>{[l.v.talla, l.v.color].filter(Boolean).join(' · ')}</Text> : null}
-                      <Text style={type.footnote}>{money(precioConDescuento(l.a), cfg)} c/u · {Number(l.a.itbis_pct) > 0 ? `ITBIS ${Number(l.a.itbis_pct)} %` : 'Exento de ITBIS'}</Text>
+                      <Text style={type.footnote}>{money(precioConDescuento(l.a), cfg)} c/u · {Number(l.a.itbis_pct) > 0 ? `${impuestoNombre(l.a)} ${Number(l.a.itbis_pct)} %` : `Exento de ${impuestoNombre(l.a)}`}</Text>
                       {l.changed ? <Text style={[type.footnote, { color: T.warn }]}>Cantidad ajustada por existencias</Text> : null}
                       <View style={s.qtyRow}>
                         {step === 'cart' ? (
