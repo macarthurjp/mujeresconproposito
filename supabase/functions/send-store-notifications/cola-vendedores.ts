@@ -1,7 +1,8 @@
 // RC7 (DEC-4) · Envío de la cola de avisos a COLABORADORES (módulo sin servidor: se prueba con fetch simulado en cola-vendedores.test.ts).
 import { sendEmail } from "../_shared/email.ts";
 import { serviceRest } from "../_shared/turnstile.ts";
-import { buyerPaymentEmail, type DatosPagoComprador, type DatosVendedor, vendorEmail } from "./plantillas.ts";
+import { buyerPaymentEmail, type DatosInterno, type DatosPagoComprador, type DatosVendedor, internalEmail, vendorEmail } from "./plantillas.ts";
+import { sitioPublico } from "../_shared/site.ts";
 import { aBase64, constanciaPdf } from "./constancia.ts";
 import { requiredEnv } from "../_shared/http.ts";
 
@@ -37,7 +38,10 @@ export async function enviarAvisosVendedores(limite = 50): Promise<{ sent: numbe
     const paraComprador = (item.datos as unknown as { para?: string })?.para === "comprador";
     try {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(item.destinatario)) throw new Error("Destinatario no válido");
-      const message = paraComprador ? buyerPaymentEmail(item.datos as unknown as DatosPagoComprador) : vendorEmail(item.datos);
+      // 2026-12-17: los avisos internos (equipo y superadmin) llevan «detalle» → correo con el caso completo y la tienda.
+      const interno = (item.datos as unknown as DatosInterno)?.generico && (item.datos as unknown as DatosInterno)?.detalle;
+      const message = paraComprador ? buyerPaymentEmail(item.datos as unknown as DatosPagoComprador)
+        : interno ? internalEmail(item.datos as unknown as DatosInterno, sitioPublico()) : vendorEmail(item.datos);
       // 2026-12-13: al cerrarse la liquidación se adjunta la constancia de aportes en PDF. Si el PDF fallara, el aviso sale igual
       // (la constancia sigue disponible en el portal del colaborador).
       let attachments: { name: string; content: string }[] | undefined;

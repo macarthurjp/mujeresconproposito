@@ -10,6 +10,7 @@ import { Campo, EntradaConUnidad, Segmentado, Selector } from '@/components/tien
 import { Button } from '@/components/ui';
 import { C, sans } from '@/constants/theme';
 import { tituloPromo, validarPromocion, type PromocionPortal } from '@/lib/mi-tienda';
+import { procesarAvisos } from '@/lib/avisos-cola';
 import { supabase } from '@/lib/supabase';
 import { estadoDescuento, textoVigencia } from '@/lib/tienda-pure';
 
@@ -66,11 +67,12 @@ function PromoSheet({ p, promos, cats, onClose, onSaved }: { p: PromocionPortal 
     const r = await supabase.rpc('tienda_portal_promocion_guardar', { p_id: p?.id ?? null, p_categoria: categoria, p_pct: Number(pct.replace(',', '.')), p_desde: desde || null, p_hasta: hasta || null });
     setBusy(false);
     if (r.error) return Alert.alert('No se pudo guardar', r.error.message);
+    void procesarAvisos();
     onSaved();
   };
   const quitar = () => p && Alert.alert('Quitar promoción', `${tituloPromo(p)} deja de aplicarse. Tus artículos vuelven a su precio, con su propio descuento si lo tienen.`, [
     { text: 'Cancelar', style: 'cancel' },
-    { text: 'Quitar', style: 'destructive', onPress: () => { void (async () => { const r = await supabase.rpc('tienda_portal_promocion_quitar', { p_id: p.id }); if (r.error) Alert.alert('No se pudo quitar', r.error.message); else onSaved(); })(); } }]);
+    { text: 'Quitar', style: 'destructive', onPress: () => { void (async () => { const r = await supabase.rpc('tienda_portal_promocion_quitar', { p_id: p.id }); if (r.error) Alert.alert('No se pudo quitar', r.error.message); else { void procesarAvisos(); onSaved(); } })(); } }]);
 
   return (
     <SheetModal visible onRequestClose={onClose}>

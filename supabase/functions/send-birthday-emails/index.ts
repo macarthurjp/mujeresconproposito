@@ -223,7 +223,7 @@ Deno.serve(async (req) => {
           eyebrow: "Feliz cumpleaños 🎂",
           title: `¡Feliz cumpleaños${nombre ? `, ${nombre}` : ""}!`,
           intro: "Hoy celebramos tu vida con mucho amor.",
-          body: paragraph(`Querida <strong style="color:#a64b43;">${esc(displayName)}</strong>,`)
+          body: paragraph(`Querida <strong style="color:#a44840;">${esc(displayName)}</strong>,`)
             + paragraph("Hoy damos gracias a Dios por tu vida. Eres una bendición, y oramos para que este nuevo año venga lleno de paz, amor, salud, crecimiento espiritual y propósito.")
             + quoteBlock("El Señor te bendiga y te guarde.", "Números 6:24")
             + paragraph("Que el amor de Dios te acompañe siempre y que cada paso que des esté lleno de gracia y favor."),

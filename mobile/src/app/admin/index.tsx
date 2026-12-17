@@ -1,5 +1,5 @@
 import { router, type Href } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { AdminLogin } from '@/components/admin-login';
@@ -10,6 +10,7 @@ import {
   biometricLabel, clearBiometricAdminCredentials, confirmWithBiometrics, deviceSupportsBiometrics,
   getBiometricLoginAvailable, getSessionPassword, rememberSessionPassword, saveBiometricAdminCredentials,
 } from '@/lib/app-preferences';
+import { linkPushToAccount } from '@/lib/notifications';
 import { useAdmin } from '@/lib/use-admin';
 import { usePullToRefresh } from '@/components/pull-refresh';
 
@@ -29,6 +30,14 @@ export default function AdminHome() {
   const [askPassword, setAskPassword] = useState(false);
   const [pwd, setPwd] = useState('');
   const [busy, setBusy] = useState(false);
+
+  // 2026-12-17: un superadmin recibe en este teléfono la push de cada aviso de la tienda.
+  const pushVinculado = useRef<string | null>(null);
+  useEffect(() => {
+    if (!access?.isSuperAdmin || access.isRevoked || pushVinculado.current === access.email) return;
+    pushVinculado.current = access.email;
+    void linkPushToAccount(true).catch(() => {});
+  }, [access]);
 
   useEffect(() => {
     void Promise.all([deviceSupportsBiometrics(), getBiometricLoginAvailable(), biometricLabel()])

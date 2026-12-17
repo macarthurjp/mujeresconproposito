@@ -7,12 +7,15 @@
 //  - RC7 (DEC-4): además envía los avisos a COLABORADORES de la bandeja de salida (tienda_notificaciones, tipo «colaborador»), creados por
 //    la base en la misma transacción que cada evento. Con {"pendientes": true} solo procesa esa cola (lo pide la web de
 //    administración tras una acción; nunca crea avisos nuevos). «Enviada» = aceptada por Brevo, no entregada.
+//  - 2026-12-17: todos los superadmin reciben el correo de cada orden nueva (además de CONTACT_EMAIL) y la cola procesa también
+//    las push al teléfono de los superadmin (filas tipo «push», push-tienda.ts).
 import { corsHeaders, jsonResponse, requiredEnv } from "../_shared/http.ts";
 import { sendEmail } from "../_shared/email.ts";
 import { serviceRest } from "../_shared/turnstile.ts";
 import { sitioPublico } from "../_shared/site.ts";
 import { adminEmail, buyerEmail, type Orden } from "./plantillas.ts";
 import { enviarAvisosVendedores } from "./cola-vendedores.ts";
+import { enviarPushTienda } from "./push-tienda.ts";
 
 // Producción: siempre https://mcp930.org. Staging Docker: web local (SITE_URL), ver _shared/site.ts.
 const SITE = sitioPublico();
@@ -60,7 +63,9 @@ Deno.serve(async (req) => {
     if (body?.pendientes === true) {
       if (!(await isAuthorized(req, true))) return jsonResponse({ ok: false, error: "No autorizado." }, 401);
       const r = await enviarAvisosVendedores();
-      return jsonResponse({ ok: r.failed === 0, ...r });
+      let push = { sent: 0, failed: 0, sinTelefono: 0 };
+      try { push = await enviarPushTienda(); } catch (e) { console.error("Cola de push de la tienda", e); }
+      return jsonResponse({ ok: r.failed === 0, ...r, push });
     }
     if (!(await isAuthorized(req))) return jsonResponse({ ok: false, error: "No autorizado." }, 401);
     const ordenId = body?.orden_id;
@@ -78,7 +83,13 @@ Deno.serve(async (req) => {
       // El índice único es (orden_id, tipo, lower(destinatario)): al ser una expresión, PostgREST no puede usarlo en
       // on_conflict (error 42P10, la fila no se creaba). Se insertan una a una sin on_conflict; un 409 (otra invocación la
       // creó a la vez) equivale a «ya existe»; cualquier otro error se registra.
-      const correos = [...new Set(requiredEnv("CONTACT_EMAIL").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean))];
+      // 2026-12-17: + todos los superadmin activos (tienda_superadmin_correos); un fallo al leerlos no impide el correo principal.
+      let superadmin: string[] = [];
+      try {
+        const sa = await serviceRest("rpc/tienda_superadmin_correos", { method: "POST", body: "{}" });
+        if (sa.ok) superadmin = ((await sa.json()) as string[]) ?? [];
+      } catch (e) { console.error("No se pudieron leer los correos de superadmin", e); }
+      const correos = [...new Set([...requiredEnv("CONTACT_EMAIL").split(","), ...superadmin].map((e) => e.trim().toLowerCase()).filter(Boolean))];
       for (const email of correos) {
         const alta = await serviceRest("tienda_notificaciones", {
           method: "POST", headers: { Prefer: "return=minimal" },
@@ -118,7 +129,9 @@ Deno.serve(async (req) => {
     // RC7: avisos a los colaboradores de este pedido (y de cualquier otro evento pendiente). Un fallo aquí no afecta al pedido.
     let vendedores = { sent: 0, failed: 0 };
     try { vendedores = await enviarAvisosVendedores(); } catch (e) { console.error("Cola de avisos a colaboradores", e); }
-    return jsonResponse({ ok: failed === 0 && vendedores.failed === 0, sent, failed, vendedores });
+    let push = { sent: 0, failed: 0, sinTelefono: 0 };
+    try { push = await enviarPushTienda(); } catch (e) { console.error("Cola de push de la tienda", e); }
+    return jsonResponse({ ok: failed === 0 && vendedores.failed === 0, sent, failed, vendedores, push });
   } catch (error) {
     console.error(error);
     return jsonResponse({ ok: false, error: "No se pudieron enviar las notificaciones." }, 500);

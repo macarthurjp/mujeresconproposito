@@ -66,7 +66,7 @@ Deno.serve(async (req) => {
           : "Alguien escribió a través del formulario de contacto.",
         body: infoTable([
           { label: "Nombre", value: nombre },
-          { label: "Correo", value: `<a href="mailto:${esc(email)}" style="color:#a64b43;text-decoration:none;">${esc(email)}</a>`, html: true },
+          { label: "Correo", value: `<a href="mailto:${esc(email)}" style="color:#a44840;text-decoration:none;">${esc(email)}</a>`, html: true },
         ]) + messageBlock(isPrayer ? "Petición" : "Mensaje", cleanMessage),
         actions: [{ label: `Responder a ${firstName}`, url: `mailto:${email}` }],
         footnote: "También puedes responder directamente a este correo.",

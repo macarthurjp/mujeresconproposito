@@ -9,7 +9,7 @@
 //   (necesita BREVO_API_KEY y EMAIL_FROM en el entorno; por ejemplo, las variables del entorno Demo)
 //
 // Todos los datos son ficticios.
-import { adminEmail, buyerEmail, buyerPaymentEmail, type DatosVendedor, genericEmail, type Orden, vendorEmail } from "./plantillas.ts";
+import { adminEmail, buyerEmail, buyerPaymentEmail, type DatosVendedor, type DetalleAviso, genericEmail, internalEmail, type Orden, vendorEmail } from "./plantillas.ts";
 import { aBase64, type Constancia, constanciaPdf } from "./constancia.ts";
 import { sendEmail } from "../_shared/email.ts";
 import { invitacionColaboradorEmail } from "../manage-users/invitacion.ts";
@@ -56,6 +56,14 @@ const LIQUIDACION: DatosVendedor = {
   saldo: { esperado: 500, validado: 0, pendiente: 500, exceso: 0, regularizado: 0 },
 };
 
+// 2026-12-17: avisos internos con detalle (equipo y todos los superadmin).
+const TIENDA: DetalleAviso["tienda"] = { nombre: "Costura con Amor", codigo: "V0005", contacto: "Rosa Prueba", email: "rosa@ejemplo.test",
+  telefono: "809-555-0505", pais: "República Dominicana", acceso: "activo", aporte: 15 };
+const ARTICULO: DetalleAviso["articulo"] = { nombre: "Blusa bordada", sku: "C0005-2612171030", categoria: "Ropa", precio: 950, descuento_pct: 10,
+  descuento_desde: "2026-12-17", descuento_hasta: "2026-12-31", itbis_pct: 18, aporte_pct: 15, estado: "publicado", revision: "ninguna",
+  disponibles: 9, variantes: [{ talla: "S", color: "Vino", disponibles: 3 }, { talla: "M", color: "Vino", disponibles: 6 }],
+  descripcion: "Blusa de algodón bordada a mano por mujeres de la comunidad." };
+
 type Muestra = { id: string; para: string; correo: { subject: string; html: string }; adjunto?: boolean };
 const muestras: Muestra[] = [
   { id: "01-comprador-pedido", para: "Persona compradora", correo: buyerEmail(ORDEN, SITE) },
@@ -82,6 +90,23 @@ const muestras: Muestra[] = [
     tienda: "Costura con Amor", enlace: "https://mcp930.org/reset-password.html#ejemplo-de-enlace-seguro", site: SITE }) },
   { id: "16-invitacion-colaborador-existente", para: "Colaborador invitado (cuenta existente)", correo: invitacionColaboradorEmail({ nombre: "Ana",
     tienda: "Costura con Amor", site: SITE }) },
+  { id: "17-interno-articulo-modificado", para: "Equipo MCP930 y superadmin", correo: internalEmail({ generico: true, evento: "articulo_modificado",
+    titulo: "Artículo modificado · Blusa bordada", cuerpo: "Costura con Amor cambió: precio RD$ 900.00 → RD$ 950.00; descuento 0 % → 10 %.",
+    detalle: { moneda: "DOP", destino: { tipo: "articulo", id: "00000000-0000-0000-0000-00000000a001" }, tienda: TIENDA, articulo: ARTICULO } }, SITE) },
+  { id: "18-interno-colaborador-activo", para: "Equipo MCP930 y superadmin", correo: internalEmail({ generico: true, evento: "colaborador_activado",
+    titulo: "Colaborador activo · Costura con Amor", cuerpo: "Costura con Amor aceptó la invitación con rosa@ejemplo.test. Su cuenta ya está activa en Mi Tienda Solidaria.",
+    detalle: { moneda: "DOP", destino: { tipo: "vendedor", id: "00000000-0000-0000-0000-00000000v005" }, tienda: TIENDA } }, SITE) },
+  { id: "19-interno-pago-confirmado", para: "Equipo MCP930 y superadmin", correo: internalEmail({ generico: true, evento: "pago_confirmado",
+    titulo: "Pago confirmado · MCP-2026-000099-V0005", cuerpo: "Costura con Amor · pedido MCP-2026-000099. El colaborador confirmó que recibió el pago.",
+    detalle: { moneda: "DOP", destino: { tipo: "operacion", id: "op2", orden_id: ORDEN.id }, tienda: TIENDA, operacion: { pedido: ORDEN.numero, referencia: "MCP-2026-000099-V0005",
+      fecha: ORDEN.created_at, comprador: "Ana Prueba", telefono: "809-555-0101", email: "ana@ejemplo.test", estado: "confirmada", estado_pago: "pagado",
+      subtotal: 950, descuento: 95, itbis: 153.9, total: 1008.9, aporte: 128.25,
+      lineas: [{ articulo: "Blusa bordada", talla: "M", color: "Vino", cantidad: 1, precio: 950, itbis_pct: 18, total: 1008.9 }] } } }, SITE) },
+  { id: "20-interno-aporte-informado", para: "Equipo MCP930 y superadmin (con justificante)", correo: internalEmail({ generico: true, evento: "aporte_pendiente",
+    titulo: "Aporte informado · LIQ-V0005-000004", cuerpo: "Costura con Amor informa un pago de aporte con justificante. Regístralo como cobro (doble validación).",
+    detalle: { moneda: "DOP", destino: { tipo: "liquidacion", id: "00000000-0000-0000-0000-00000000l004" }, tienda: TIENDA,
+      liquidacion: { numero: "LIQ-V0005-000004", periodo_desde: "2026-12-01", periodo_hasta: "2026-12-15", estado: "validada", aporte_bruto: 263.25, ajustes: 0, aporte_neto: 263.25, operaciones: 2 },
+      pago: { tipo: "informado", importe: 263.25, fecha: "2026-12-16", referencia: "TRF-20261216-77", archivo: "recibo-transferencia.pdf" } } }, SITE) },
   { id: "14-aviso-generico", para: "Colaborador / equipo", correo: genericEmail({ titulo: "Nueva promoción activa", cuerpo: "Tu promoción «Navidad» ya está visible en la tienda hasta el 31/12/2026." }) },
 ];
 
@@ -100,10 +125,10 @@ for (const m of muestras) await Deno.writeTextFile(`${carpeta}/${m.id}.html`, m.
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 await Deno.writeTextFile(`${carpeta}/index.html`, `<!doctype html><meta charset="utf-8"><title>Correos de la Tienda Solidaria</title>
-<style>body{font:15px -apple-system,system-ui,sans-serif;margin:0;display:grid;grid-template-columns:340px 1fr;height:100vh;color:#3f2623}
-nav{overflow:auto;border-right:1px solid #efe3e0;padding:16px;background:#fbf7f6}h1{font-size:17px;margin:0 0 12px}
+<style>body{font:15px -apple-system,system-ui,sans-serif;margin:0;display:grid;grid-template-columns:340px 1fr;height:100vh;color:#1d1d1f}
+nav{overflow:auto;border-right:1px solid #e8e8ed;padding:16px;background:#fbf7f6}h1{font-size:17px;margin:0 0 12px}
 a{display:block;padding:9px 10px;border-radius:10px;color:inherit;text-decoration:none;margin-bottom:4px}a:hover{background:#f3e8e6}
-small{display:block;color:#7a605d}iframe{border:0;width:100%;height:100%}</style>
+small{display:block;color:#86868b}iframe{border:0;width:100%;height:100%}</style>
 <nav><h1>Correos de la Tienda Solidaria</h1>${muestras.map((m) => `<a href="${m.id}.html" target="v"><b>${esc(m.correo.subject)}</b><small>Para: ${esc(m.para)}${m.adjunto ? " · adjunta PDF" : ""}</small></a>`).join("")}
 <a href="Constancia-aportes-${CONSTANCIA.numero}.pdf" target="v"><b>Constancia en PDF (adjunto)</b><small>Se adjunta al correo «Liquidación cerrada»</small></a></nav>
 <iframe name="v" src="${muestras[0].id}.html"></iframe>`);

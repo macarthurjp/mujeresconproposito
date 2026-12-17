@@ -141,7 +141,7 @@ Deno.serve(async (req) => {
     const firstName = nombre || fullName.split(" ")[0];
     const rows = [
       { label: "Nombre", value: fullName },
-      { label: "Correo", value: email ? `<a href="mailto:${esc(email)}" style="color:#a64b43;text-decoration:none;">${esc(email)}</a>` : "", html: true },
+      { label: "Correo", value: email ? `<a href="mailto:${esc(email)}" style="color:#a44840;text-decoration:none;">${esc(email)}</a>` : "", html: true },
       { label: "Teléfono", value: telefono },
       { label: "Comunidad", value: comunidad, accent: true },
       { label: "Fecha de nacimiento", value: fechaNacimiento ? formatDateEs(fechaNacimiento) : "" },

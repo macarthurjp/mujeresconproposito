@@ -240,7 +240,7 @@
   async function cambiarVisible(a, visible) {
     const ok = await ask({ title: visible ? "Volver a publicar" : "Retirar temporalmente", text: visible ? `«${a.nombre}» vuelve a verse en la tienda con su versión aprobada.` : `«${a.nombre}» deja de verse en la tienda hasta que lo vuelvas a publicar. Los pedidos ya hechos no cambian.`, confirmLabel: visible ? "Publicar" : "Retirar" });
     if (!ok) return;
-    await rpc("tienda_portal_articulo_visible", { p_id: a.id, p_visible: visible }); toast(visible ? "Publicado de nuevo" : "Retirado de la tienda"); await renderArticulos();
+    await rpc("tienda_portal_articulo_visible", { p_id: a.id, p_visible: visible }); void procesarAvisos(); toast(visible ? "Publicado de nuevo" : "Retirado de la tienda"); await renderArticulos();
   }
   const nombreArchivo = (f) => { const ext = (f.type.split("/")[1] || "jpg").replace("jpeg", "jpg"); return `foto-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`; };
   function editorArticulo(a) {

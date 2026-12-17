@@ -58,7 +58,7 @@ Deno.serve(async (req) => {
         title: `¡Bienvenida, ${nombre}!`,
         intro: "Nos alegra mucho que ahora formes parte de esta comunidad de fe, crecimiento y propósito.",
         body: paragraph(comunidad
-          ? `Recibimos tu solicitud para la comunidad de <strong style="color:#a64b43;">${esc(comunidad)}</strong>. Muy pronto una de nuestras líderes se pondrá en contacto contigo.`
+          ? `Recibimos tu solicitud para la comunidad de <strong style="color:#a44840;">${esc(comunidad)}</strong>. Muy pronto una de nuestras líderes se pondrá en contacto contigo.`
           : "Recibimos tu solicitud correctamente. Muy pronto una de nuestras líderes se pondrá en contacto contigo.")
           + paragraph("Oramos para que este sea un tiempo de crecimiento, fe, bendición y propósito para tu vida.")
           + quoteBlock("El Señor cumplirá en mí su propósito.", "Salmo 138:8"),
