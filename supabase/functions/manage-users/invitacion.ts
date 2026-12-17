@@ -3,12 +3,12 @@
 // - Cuenta que ya existe: botón «Entrar en Mi Tienda»; la invitación se acepta al iniciar sesión.
 import { esc, noticeBand, paragraph, renderEmail, sectionTitle } from "../_shared/email-layout.ts";
 
-const B = (t: unknown) => `<b style="color:#3f2623;font-weight:700;">${esc(t)}</b>`;
+const B = (t: unknown) => `<b style="color:#1d1d1f;font-weight:700;">${esc(t)}</b>`;
 
 function lista(items: string[], numerada = false) {
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 20px;">${items.map((t, i) => `<tr>
-    <td width="34" style="padding:0 0 12px;vertical-align:top;"><div style="width:26px;height:26px;line-height:26px;border-radius:13px;background:${numerada ? "#a64b43" : "#fbeae6"};color:${numerada ? "#ffffff" : "#a64b43"};text-align:center;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;font-weight:700;">${numerada ? i + 1 : "✓"}</div></td>
-    <td style="padding:3px 0 12px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.5;color:#4a3330;">${t}</td></tr>`).join("")}</table>`;
+    <td width="34" style="padding:0 0 12px;vertical-align:top;"><div style="width:26px;height:26px;line-height:26px;border-radius:13px;background:${numerada ? "#a44840" : "#f5f5f7"};color:${numerada ? "#ffffff" : "#a44840"};text-align:center;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;font-weight:700;">${numerada ? i + 1 : "✓"}</div></td>
+    <td style="padding:3px 0 12px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.5;color:#424245;">${t}</td></tr>`).join("")}</table>`;
 }
 
 export type DatosInvitacion = { nombre?: string | null; tienda: string; enlace?: string | null; site: string };

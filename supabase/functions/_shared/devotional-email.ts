@@ -2,9 +2,8 @@
 // cover, title, verse, a short excerpt of the reflection and the categories.
 import { esc, quoteBlock } from "./email-layout.ts";
 
-const C = { ink: "#3f2623", muted: "#6d5250", wine: "#a64b43", line: "rgba(63,38,35,0.10)", sand: "#fbf1ec" };
+const C = { ink: "#1d1d1f", muted: "#6e6e73", wine: "#a44840", line: "#e8e8ed", sand: "#f5f5f7" };
 const SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
-const SERIF = "Georgia,'Times New Roman',serif";
 
 export type DevotionalFields = {
   titulo?: string | null;
@@ -54,12 +53,12 @@ export function devotionalSummaryHtml(f: DevotionalFields) {
     : "";
   const cats = (f.categorias || []).filter(Boolean);
   const chips = cats.length
-    ? `<div style="margin:0 0 16px;">${cats.map((c) => `<span style="display:inline-block;margin:0 6px 6px 0;padding:5px 11px;border-radius:999px;background:${C.sand};font-family:${SANS};font-size:12px;font-weight:700;color:${C.wine};">${esc(c)}</span>`).join("")}</div>`
+    ? `<div style="margin:0 0 16px;">${cats.map((c) => `<span style="display:inline-block;margin:0 6px 6px 0;padding:5px 11px;border-radius:999px;background:${C.sand};font-family:${SANS};font-size:12px;font-weight:600;color:${C.ink};">${esc(c)}</span>`).join("")}</div>`
     : "";
   const text = excerpt(f);
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid ${C.line};border-radius:18px;margin:0 0 22px;"><tr><td style="padding:20px 20px 6px;">
     ${img}
-    <div style="font-family:${SERIF};font-size:22px;line-height:1.3;color:${C.ink};margin:0 0 12px;">${esc(f.titulo || "Sin título")}</div>
+    <div style="font-family:${SANS};font-size:21px;font-weight:700;letter-spacing:-0.3px;line-height:1.25;color:${C.ink};margin:0 0 12px;">${esc(f.titulo || "Sin título")}</div>
     ${chips}
     ${verseBlock(f.versiculo)}
     ${text ? `<div style="font-family:${SANS};font-size:15px;line-height:1.65;color:${C.muted};margin:0 0 16px;">${esc(text)}</div>` : ""}

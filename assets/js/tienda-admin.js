@@ -1115,7 +1115,8 @@
     reembolso: "Reembolso", liquidacion_validada: "Liquidación validada", aporte_recibido: "Aporte recibido", liquidacion_cerrada: "Liquidación cerrada", liquidacion_descartada: "Liquidación descartada", ajuste: "Ajuste",
     nuevo_pedido: "Pedido nuevo", pago_confirmado: "Pago", pedido_entregado: "Entrega", stock_bajo: "Stock bajo", articulo_pendiente: "Artículo por revisar", articulo_aprobado: "Artículo aprobado",
     articulo_rechazado: "Artículo rechazado", acuerdo_modificado: "Acuerdo solidario", aporte_pendiente: "Aporte pendiente", liquidacion_preparada: "Liquidación preparada",
-    liquidacion_pendiente_validacion: "Liquidación por validar", liquidacion_confirmada: "Liquidación confirmada" };
+    liquidacion_pendiente_validacion: "Liquidación por validar", liquidacion_confirmada: "Liquidación confirmada", perfil_actualizado: "Perfil actualizado",
+    colaborador_activado: "Cuenta de colaborador", articulo_modificado: "Artículo modificado", promocion_modificada: "Promoción", aporte_registrado: "Aporte recibido" };
   const TIPO_AJUSTE = { reduccion_exigible: "Reducción del exigible", credito_vendedor: "Crédito a favor del colaborador" };
   // Columnas: [clave, título, tipo]. Tipos: t texto, m importe, d fecha, f fecha y hora, n número, b sí/no, x tasa, y función de etiqueta.
   const lbl = (map) => (v) => (Array.isArray(map[v]) ? map[v][0] : map[v]) || v;
@@ -1357,7 +1358,7 @@
     const avisos = (await must(client().rpc("tienda_mis_avisos", { p_limite: 100 }))) || [];
     state.noLeidos = avisos.filter((a) => !a.leida).length; showTabs();
     const marcar = state.noLeidos ? el("button", { class: "ta-btn small soft", type: "button", text: "Marcar todo como leído", onclick: () => run(async () => { await must(client().rpc("tienda_mis_avisos_leer", { p_id: null })); await renderMisAvisos(); }) }) : null;
-    pintar(turno, el("div", { class: "ta-head" }, [el("div", {}, [el("h2", { text: "Mis avisos" }), el("p", { text: "Avisos de la Tienda Solidaria para tu cuenta, según los eventos en los que te incluyeron (Configuración → Destinatarios)." })]), marcar ? el("div", { class: "acts" }, [marcar]) : null]),
+    pintar(turno, el("div", { class: "ta-head" }, [el("div", {}, [el("h2", { text: "Mis avisos" }), el("p", { text: "Avisos de la Tienda Solidaria para tu cuenta: los superadmin reciben todos; el resto del equipo, los eventos en los que lo incluyeron (Configuración → Destinatarios)." })]), marcar ? el("div", { class: "acts" }, [marcar]) : null]),
       avisos.length ? el("ul", { class: "ta-notifs" }, avisos.map((n) => { const caso = casoAviso(n);
         const abrir = caso ? () => run(async () => { if (!n.leida) { await must(client().rpc("tienda_mis_avisos_leer", { p_id: n.id })); state.noLeidos = Math.max(0, state.noLeidos - 1); } await caso[1](); }) : null;
         return el("li", { class: `ta-notif${n.leida ? "" : " nuevo"}${caso ? " clickable" : ""}`, tabindex: caso ? "0" : null, role: caso ? "button" : null, "aria-label": caso ? `${n.titulo || "Aviso"}. ${caso[0]}` : null,
@@ -1371,7 +1372,7 @@
   }
   async function renderAvisos() {
     const turno = ++state.turno;
-    const rows = await must(client().from("tienda_notificaciones").select("id,created_at,tipo,evento,destinatario,estado,intentos,ultimo_error,enviada_at,proveedor_id,financiero,reenvio_de,datos").neq("tipo", "interno").order("created_at", { ascending: false }).limit(200)) || [];
+    const rows = await must(client().from("tienda_notificaciones").select("id,created_at,tipo,evento,destinatario,estado,intentos,ultimo_error,enviada_at,proveedor_id,financiero,reenvio_de,datos").not("tipo", "in", "(interno,push)").order("created_at", { ascending: false }).limit(200)) || [];
     const ref = (n) => (n.datos && (n.datos.operacion || n.datos.liquidacion)) || "";
     const procesar = el("button", { class: "ta-btn small soft", type: "button", text: "Enviar avisos pendientes", onclick: () => run(async () => { await procesarAvisos(); await renderAvisos(); toast("Procesamiento solicitado"); }) });
     const lista = rows.map((n) => {
@@ -1646,7 +1647,7 @@
       // DR-UX05: destinatarios internos por evento (usuarios de MCP930 con el permiso del evento, o correo externo autorizado).
       // Misma tabla de destinatarios y misma cola de avisos de siempre; quien pierde el permiso deja de recibirlos.
       wrap.appendChild(el("h3", { class: "ta-h3", text: "Notificaciones y destinatarios" }));
-      wrap.appendChild(el("p", { class: "muted", text: "Los avisos se muestran en el centro MCP930 de «Mis avisos». Solo se pueden elegir usuarios con el permiso del evento; si lo pierden, su suscripción se desactiva sola. Los cambios de perfil usan el canal interno y no envían correo." }));
+      wrap.appendChild(el("p", { class: "muted", text: "Los superadmin reciben todos los avisos sin configurar nada: en «Mis avisos», por correo con los detalles y como notificación en su teléfono. Aquí eliges además a otras personas del equipo; solo se pueden elegir usuarios con el permiso del evento y, si lo pierden, su suscripción se desactiva sola." }));
       const box = el("div", { class: "mt-eventos" }); wrap.appendChild(box);
       const draw = async () => {
         const d = (await must(client().rpc("tienda_destinatarios_eventos"))) || {};
@@ -1709,6 +1710,13 @@
     }
     await loadShared(); await contarNoLeidos();
     show("app");
+    // 2026-12-17: enlace de un correo interno (?caso=operacion|liquidacion|articulo|vendedor&id=…&orden=…): abre el caso exacto.
+    const q = new URLSearchParams(location.search);
+    if (q.has("caso") && q.get("id")) {
+      const caso = casoAviso({ destino: { tipo: q.get("caso"), id: q.get("id"), orden_id: q.get("orden") } });
+      history.replaceState(null, "", location.pathname);
+      if (caso) { await caso[1](); return true; }
+    }
     if (new URLSearchParams(location.search).has("vendedor") && tabs.some(([k]) => k === "vendedores")) selectTab("vendedores");
     else selectTab(tabs[0][0]);
     return true;

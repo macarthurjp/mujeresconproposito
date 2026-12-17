@@ -540,10 +540,15 @@ function PromoCategoria({ cat, colaboradores, onClose, onSaved, guard, must }: {
 // ---------------- Avisos ----------------
 type Aviso = { id: string; created_at: string; tipo: string; evento: string; destinatario: string; estado: string; intentos: number; ultimo_error: string | null; financiero: boolean; datos: { operacion?: string; liquidacion?: string } | null };
 const EVENTO: Record<string, string> = { orden_nueva: 'Pedido nuevo', pedido_nuevo: 'Pedido nuevo', pago_registrado: 'Pago registrado', cancelacion: 'Cancelación', expiracion: 'Reserva vencida', prorroga: 'Prórroga',
-  reembolso: 'Reembolso', liquidacion_validada: 'Liquidación validada', aporte_recibido: 'Aporte recibido', liquidacion_cerrada: 'Liquidación cerrada', liquidacion_descartada: 'Liquidación descartada', ajuste: 'Ajuste' };
+  reembolso: 'Reembolso', liquidacion_validada: 'Liquidación validada', aporte_recibido: 'Aporte recibido', liquidacion_cerrada: 'Liquidación cerrada', liquidacion_descartada: 'Liquidación descartada', ajuste: 'Ajuste',
+  nuevo_pedido: 'Pedido nuevo', pago_confirmado: 'Pago', pedido_entregado: 'Entrega', stock_bajo: 'Stock bajo', articulo_pendiente: 'Artículo por revisar',
+  articulo_aprobado: 'Artículo aprobado', articulo_rechazado: 'Artículo rechazado', acuerdo_modificado: 'Acuerdo solidario', aporte_pendiente: 'Aporte pendiente',
+  liquidacion_preparada: 'Liquidación preparada', liquidacion_pendiente_validacion: 'Liquidación por validar', liquidacion_confirmada: 'Liquidación confirmada',
+  perfil_actualizado: 'Perfil actualizado', colaborador_activado: 'Cuenta de colaborador', articulo_modificado: 'Artículo modificado',
+  promocion_modificada: 'Promoción', aporte_registrado: 'Aporte recibido' };
 export function Avisos({ can, ask, guard, must, s }: GestionCtx) {
   const [rows, setRows] = useState<Aviso[] | null>(null);
-  const load = useCallback(async () => { setRows(await must(supabase.from('tienda_notificaciones').select('id,created_at,tipo,evento,destinatario,estado,intentos,ultimo_error,financiero,datos').order('created_at', { ascending: false }).limit(100)) as Aviso[]); }, [must]);
+  const load = useCallback(async () => { setRows(await must(supabase.from('tienda_notificaciones').select('id,created_at,tipo,evento,destinatario,estado,intentos,ultimo_error,financiero,datos').neq('tipo', 'push').order('created_at', { ascending: false }).limit(100)) as Aviso[]); }, [must]);
   useEffect(() => { const t = setTimeout(() => { void guard(load); }, 0); return () => clearTimeout(t); }, [load, guard]);
   const puede = (n: Aviso) => (n.financiero ? can('store_finance', 'prepare') || can('store_finance', 'settle') : can('store_orders', 'status'));
   return (

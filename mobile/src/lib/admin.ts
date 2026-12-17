@@ -176,7 +176,12 @@ export async function signInWithProvider(provider: 'apple' | 'google') {
   return true;
 }
 
-export const signOut = () => supabase.auth.signOut();
+/** Signs out; first unlinks this phone from the account so store pushes stop arriving here. */
+export async function signOut() {
+  // Carga diferida: notifications usa módulos nativos que admin.ts no necesita en el resto de casos.
+  await import('./notifications').then((n) => n.unlinkPushFromAccount()).catch(() => {});
+  return supabase.auth.signOut();
+}
 
 export async function sendPasswordReset(email: string) {
   const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {

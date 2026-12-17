@@ -6,6 +6,7 @@ import { router } from 'expo-router';
 import { Linking, Platform } from 'react-native';
 
 import { api } from './api';
+import { supabase } from './supabase';
 
 export const MEETING_CATEGORY = 'meeting';
 export const JOIN_ACTION = 'join';
@@ -210,6 +211,31 @@ export async function registerForMeetingAlerts(ask: boolean): Promise<PushStatus
     return 'error';
   }
   return 'granted';
+}
+
+/**
+ * 2026-12-17 · Links this phone to the signed-in superadmin account so every store notice (orders, payments, contributions,
+ * collaborator activity) arrives as a push. Asks for permission only when `ask` is true and it was never asked.
+ * Keeps the meeting-alert choice of this device as it was.
+ */
+export async function linkPushToAccount(ask: boolean) {
+  if (Platform.OS === 'web' || !Device.isDevice) return 'unsupported' as PushStatus;
+  const status = await registerForMeetingAlerts(ask);
+  if (status !== 'granted') return status;
+  const token = await deviceToken().catch(() => null);
+  if (!token) return 'error' as PushStatus;
+  await api.setMeetingAlerts(token, await getMeetingAlertsEnabled()).catch(() => {});
+  const { error } = await supabase.rpc('push_vincular_cuenta', { p_token: token });
+  if (error) console.warn('No se pudo vincular el teléfono a la cuenta', error.message);
+  return status;
+}
+
+/** Stops store pushes on this phone for the account that is signing out (meeting and birthday alerts stay). */
+export async function unlinkPushFromAccount() {
+  if (Platform.OS === 'web' || !Device.isDevice) return;
+  if ((await getPushStatus()) !== 'granted') return;
+  const token = await deviceToken().catch(() => null);
+  if (token) await supabase.rpc('push_desvincular_cuenta', { p_token: token });
 }
 
 /** Opens the meeting link carried by a "meeting_start" notification. */

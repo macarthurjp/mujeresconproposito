@@ -27,7 +27,7 @@ export function money(value: number, moneda: string) {
 }
 const mayus = (t: string) => t.charAt(0).toUpperCase() + t.slice(1).replaceAll("_", " ");
 /** Texto importante en negrita (escapado). */
-const B = (t: unknown) => `<b style="color:#3f2623;font-weight:700;">${esc(t)}</b>`;
+const B = (t: unknown) => `<b style="color:#1d1d1f;font-weight:700;">${esc(t)}</b>`;
 
 function variante(l: Linea) {
   return [l.talla && `Talla ${l.talla}`, l.color && l.color].filter(Boolean).join(" · ");
@@ -36,7 +36,7 @@ function tablaLineas(lineas: Linea[], moneda: string) {
   return dataTable(
     [{ label: "Artículo" }, { label: "Cant.", align: "center" }, { label: "Total", align: "right" }],
     lineas.map((l) => [
-      `<span style="font-weight:600;">${esc(l.nombre)}</span>${variante(l) ? `<br><span style="color:#7a605d;font-size:12px;">${esc(variante(l))}</span>` : ""}`,
+      `<span style="font-weight:600;">${esc(l.nombre)}</span>${variante(l) ? `<br><span style="color:#86868b;font-size:12px;">${esc(variante(l))}</span>` : ""}`,
       String(l.cantidad),
       `<b>${amountText(money(l.total, moneda))}</b>`,
     ]),
@@ -97,8 +97,8 @@ export function adminEmail(o: Orden, site: string) {
 
 function pasos(items: string[]) {
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 20px;">${items.map((t, i) => `<tr>
-    <td width="34" style="padding:0 0 12px;vertical-align:top;"><div style="width:26px;height:26px;line-height:26px;border-radius:13px;background:#a64b43;color:#ffffff;text-align:center;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;font-weight:700;">${i + 1}</div></td>
-    <td style="padding:3px 0 12px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.5;color:#4a3330;">${t}</td></tr>`).join("")}</table>`;
+    <td width="34" style="padding:0 0 12px;vertical-align:top;"><div style="width:26px;height:26px;line-height:26px;border-radius:13px;background:#a44840;color:#ffffff;text-align:center;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;font-weight:700;">${i + 1}</div></td>
+    <td style="padding:3px 0 12px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.5;color:#424245;">${t}</td></tr>`).join("")}</table>`;
 }
 
 export function buyerEmail(o: Orden, site: string) {
@@ -185,7 +185,7 @@ export function genericEmail(d: { titulo?: string; cuerpo?: string }) {
   const { titulo, referencia } = separarReferencia(original);
   const cuerpo = importesLegibles(d.cuerpo || "");
   const html = renderEmail({ preheader: original, eyebrow: "Tienda Solidaria · Mujeres con Propósito", title: titulo,
-    introHtml: (referencia ? `<span style="display:inline-block;margin:0 0 10px;padding:4px 10px;border-radius:999px;background:#f6ece9;color:#7a2e28;font-weight:700;font-size:14px;white-space:nowrap;">${esc(referencia)}</span><br>` : "")
+    introHtml: (referencia ? `<span style="display:inline-block;margin:0 0 10px;padding:4px 10px;border-radius:999px;background:#f5f5f7;color:#1d1d1f;font-weight:700;font-size:14px;white-space:nowrap;">${esc(referencia)}</span><br>` : "")
       + esc(cuerpo).replace(/(RD\$|€) ([\d,.]+)/g, '<b style="white-space:nowrap;">$1&nbsp;$2</b>'),
     body: "", actions: [], footnote: "Aviso informativo de la Tienda Solidaria. No es una factura ni un comprobante fiscal." });
   return { subject: `${original} · Tienda Solidaria`, html };
@@ -320,4 +320,162 @@ export function buyerPaymentEmail(d: DatosPagoComprador) {
     footnote: "Este correo confirma tu pago. No es una factura fiscal.",
   });
   return { subject: `Recibimos tu pago · ${d.pedido} · Mujeres con Propósito`, html };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// 2026-12-17 · Correo INTERNO con detalles (equipo de MCP930 y todos los superadmin). La base guarda en «detalle» la
+// instantánea del caso (artículo, operación o liquidación) y la tienda que hizo la acción: tienda_aviso_detalle().
+export type DetalleAviso = {
+  moneda?: string;
+  destino?: { tipo?: string; id?: string; orden_id?: string } | null;
+  tienda?: { nombre?: string; codigo?: string; contacto?: string; email?: string; telefono?: string; pais?: string; acceso?: string; aporte?: number | null } | null;
+  articulo?: {
+    nombre?: string; sku?: string; categoria?: string | null; descripcion?: string | null; precio?: number; descuento_pct?: number;
+    descuento_desde?: string | null; descuento_hasta?: string | null; itbis_pct?: number; aporte_pct?: number | null; estado?: string;
+    revision?: string; pendiente?: Record<string, string> | null; imagen?: string | null; disponibles?: number;
+    variantes?: { talla: string; color: string; disponibles: number }[] | null;
+  } | null;
+  operacion?: {
+    pedido?: string; referencia?: string; fecha?: string; comprador?: string; telefono?: string; email?: string | null; estado?: string; estado_pago?: string;
+    subtotal?: number; descuento?: number; itbis?: number; total?: number; aporte?: number; reserva_vence_at?: string | null;
+    lineas?: { articulo: string; talla: string; color: string; cantidad: number; precio: number; itbis_pct: number; total: number }[] | null;
+  } | null;
+  liquidacion?: { numero?: string; periodo_desde?: string; periodo_hasta?: string; estado?: string; aporte_bruto?: number; ajustes?: number; aporte_neto?: number; operaciones?: number } | null;
+  pago?: { tipo: "informado" | "validado"; importe?: number; moneda?: string; fecha?: string; referencia?: string | null; metodo?: string | null; archivo?: string | null } | null;
+};
+export type DatosInterno = { generico: true; titulo?: string; cuerpo?: string; evento?: string; detalle?: DetalleAviso };
+
+const ESTADO_ARTICULO: Record<string, string> = { publicado: "Publicado", borrador: "No visible (borrador)", agotado: "Agotado", desactivado: "Desactivado por MCP930" };
+const ESTADO_OP: Record<string, string> = { recibida: "Recibida", confirmada: "Confirmada", entregada: "Entregada", cancelada: "Cancelada", expirada: "Reserva vencida" };
+const ESTADO_PAGO: Record<string, string> = { pendiente: "Pago por recibir", pagado: "Pagado", reembolsado: "Reembolsado", reembolsado_parcial: "Reembolso parcial" };
+const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+const pct = (n: unknown) => `${Number(n ?? 0).toLocaleString("es-DO", { maximumFractionDigits: 2 })} %`;
+const nombreVariante = (t: string, c: string) => [t && `Talla ${t}`, c].filter(Boolean).join(" · ") || "Única";
+
+/** Enlace a la web de administración que abre el caso exacto (tienda-admin.js lee ?caso=…). */
+export function enlaceCaso(site: string, d?: DetalleAviso["destino"]) {
+  const base = `${site}/tienda-admin.html`;
+  if (!d?.tipo || !d.id) return base;
+  const q = new URLSearchParams({ caso: d.tipo, id: d.id });
+  if (d.orden_id) q.set("orden", d.orden_id);
+  return `${base}?${q.toString()}`;
+}
+
+/** Precio final de un artículo con la regla de la tienda: descuento sobre el precio sin ITBIS y después el ITBIS. */
+export function precioFinal(precio: number, descuentoPct: number, itbisPct: number) {
+  const neto = r2(precio - r2(precio * (descuentoPct || 0) / 100));
+  const itbis = r2(neto * (itbisPct || 0) / 100);
+  return { neto, itbis, total: r2(neto + itbis) };
+}
+
+function bloqueArticulo(a: NonNullable<DetalleAviso["articulo"]>, m: string) {
+  const precio = Number(a.precio ?? 0);
+  const desc = Number(a.descuento_pct ?? 0);
+  const f = precioFinal(precio, desc, Number(a.itbis_pct ?? 0));
+  const fechas = a.descuento_desde || a.descuento_hasta
+    ? ` (${[a.descuento_desde && `desde el ${formatDateEs(a.descuento_desde)}`, a.descuento_hasta && `hasta el ${formatDateEs(a.descuento_hasta)}`].filter(Boolean).join(" ")})` : "";
+  const foto = a.imagen && /^https:\/\//.test(a.imagen)
+    ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 18px;"><tr><td style="padding:0 14px 0 0;vertical-align:middle;"><img src="${esc(a.imagen)}" width="72" height="72" alt="" style="display:block;width:72px;height:72px;object-fit:cover;border-radius:14px;border:0;"></td>
+       <td style="vertical-align:middle;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;"><div style="font-size:17px;font-weight:600;color:#1d1d1f;">${esc(a.nombre)}</div>${a.categoria ? `<div style="font-size:13px;color:#86868b;margin-top:2px;">${esc(a.categoria)}</div>` : ""}</td></tr></table>`
+    : "";
+  const variantes = (a.variantes ?? []).length
+    ? sectionTitle("Existencias", `${a.disponibles ?? 0} disponibles en total`)
+      + dataTable([{ label: "Variante" }, { label: "Disponibles", align: "right" }], (a.variantes ?? []).map((v) => [esc(nombreVariante(v.talla, v.color)), String(v.disponibles)]))
+    : "";
+  const pendiente = a.pendiente && Object.keys(a.pendiente).length
+    ? messageBlock("Cambios esperando tu revisión", [a.pendiente.nombre && `Nombre: ${a.pendiente.nombre}`, a.pendiente.descripcion && `Descripción: ${a.pendiente.descripcion}`, a.pendiente.categoria_id && "Nueva categoría"].filter(Boolean).join("\n") || "Imágenes nuevas")
+    : "";
+  return foto + sectionTitle("Artículo") + infoTable([
+    { label: "Nombre", value: a.nombre ?? "", strong: true },
+    { label: "Código (SKU)", value: a.sku ?? "" },
+    { label: "Categoría", value: foto ? "" : a.categoria ?? "" },
+    { label: "Estado", value: [ESTADO_ARTICULO[a.estado ?? ""] ?? a.estado, a.revision === "pendiente" ? "cambios en revisión" : ""].filter(Boolean).join(" · ") },
+    { label: "Disponibles", value: (a.variantes ?? []).length ? "" : String(a.disponibles ?? 0) },
+    { label: "Descripción", value: a.descripcion ?? "" },
+  ]) + sectionTitle("Precio publicado") + amountTable([
+    { label: "Precio sin ITBIS", value: money(precio, m), strong: true },
+    { label: `Descuento ${pct(desc)}${fechas}`, value: desc > 0 ? `- ${money(r2(precio - f.neto), m)}` : "" },
+    { label: `ITBIS ${pct(a.itbis_pct)}`, value: money(f.itbis, m) },
+    { label: "Precio final para la compradora", value: money(f.total, m), accent: true },
+    { label: "Aporte solidario", value: a.aporte_pct == null ? "Por fijar" : pct(a.aporte_pct), strong: true, text: a.aporte_pct == null },
+  ]) + variantes + pendiente;
+}
+
+function bloqueOperacion(o: NonNullable<DetalleAviso["operacion"]>, m: string) {
+  const lineas = o.lineas ?? [];
+  return amountHero("Total de la operación", money(Number(o.total ?? 0), m), `Aporte solidario: <b style="white-space:nowrap;">${esc(money(Number(o.aporte ?? 0), m))}</b>`, true)
+    + infoTable([
+      { label: "Pedido", value: o.pedido ?? "", strong: true },
+      { label: "Operación", value: o.referencia ?? "" },
+      { label: "Fecha", value: o.fecha ? formatDateEs(o.fecha) : "" },
+      { label: "Estado", value: [ESTADO_OP[o.estado ?? ""] ?? o.estado, ESTADO_PAGO[o.estado_pago ?? ""] ?? o.estado_pago].filter(Boolean).join(" · ") },
+      { label: "Compradora / comprador", value: o.comprador ?? "", strong: true },
+      { label: "Teléfono", value: o.telefono ?? "" },
+      { label: "Correo", value: o.email ?? "" },
+      { label: "La reserva vence", value: o.reserva_vence_at && o.estado_pago === "pendiente" ? formatDateEs(o.reserva_vence_at) : "" },
+    ])
+    + (lineas.length ? sectionTitle("Artículos", `${lineas.length} ${lineas.length === 1 ? "línea" : "líneas"}`)
+      + dataTable([{ label: "Artículo" }, { label: "Cant.", align: "center" }, { label: "Total", align: "right" }],
+        lineas.map((l) => [`<span style="font-weight:600;">${esc(l.articulo)}</span>${l.talla || l.color ? `<br><span style="color:#86868b;font-size:12px;">${esc(nombreVariante(l.talla, l.color))}</span>` : ""}<br><span style="color:#86868b;font-size:12px;">${esc(money(l.precio, m))} c/u · ITBIS ${esc(pct(l.itbis_pct))}</span>`,
+          String(l.cantidad), amountText(money(l.total, m))])) : "")
+    + amountTable([
+      { label: "Subtotal", value: money(Number(o.subtotal ?? 0), m) },
+      { label: "Descuentos", value: Number(o.descuento ?? 0) > 0 ? `- ${money(Number(o.descuento), m)}` : "" },
+      { label: "ITBIS", value: money(Number(o.itbis ?? 0), m) },
+      { label: "Total", value: money(Number(o.total ?? 0), m), accent: true },
+      { label: "Aporte solidario", value: money(Number(o.aporte ?? 0), m), strong: true },
+    ]);
+}
+
+function bloqueLiquidacion(l: NonNullable<DetalleAviso["liquidacion"]>, p: DetalleAviso["pago"], m: string) {
+  const mp = p?.moneda ?? m;
+  return (p ? amountHero(p.tipo === "informado" ? "Pago informado por el colaborador" : "Pago recibido y validado", money(Number(p.importe ?? 0), mp),
+      p.fecha ? `el <b>${esc(formatDateEs(p.fecha))}</b>` : "", true)
+      + infoTable([
+        { label: "Referencia", value: p.referencia ?? "" }, { label: "Método", value: p.metodo ?? "" },
+        { label: "Justificante", value: p.archivo ? `${p.archivo} (adjunto)` : "" },
+      ]) : amountHero("Aporte a entregar", money(Number(l.aporte_neto ?? 0), m)))
+    + sectionTitle("Liquidación", l.numero ?? "")
+    + amountTable([
+      { label: "Periodo", value: l.periodo_desde && l.periodo_hasta ? `${formatDateEs(l.periodo_desde)} – ${formatDateEs(l.periodo_hasta)}` : "", text: true },
+      { label: "Operaciones incluidas", value: l.operaciones ? String(l.operaciones) : "" },
+      { label: "Aporte bruto", value: money(Number(l.aporte_bruto ?? 0), m) },
+      { label: "Créditos aplicados", value: Number(l.ajustes ?? 0) > 0 ? `- ${money(Number(l.ajustes), m)}` : "" },
+      { label: "Aporte a entregar", value: money(Number(l.aporte_neto ?? 0), m), accent: true },
+    ]);
+}
+
+function bloqueTienda(t: NonNullable<DetalleAviso["tienda"]>) {
+  const acceso: Record<string, string> = { activo: "Cuenta activa", invitado: "Invitación pendiente", bloqueado: "Vinculación bloqueada", sin_acceso: "Sin cuenta", suspendido: "Acceso suspendido" };
+  return sectionTitle("Tienda", t.codigo ? `Colaborador ${t.codigo}` : "") + infoTable([
+    { label: "Nombre", value: t.nombre ?? "", strong: true },
+    { label: "Contacto", value: t.contacto ?? "" },
+    { label: "Correo", value: t.email ?? "" },
+    { label: "Teléfono", value: t.telefono ?? "" },
+    { label: "País", value: t.pais ?? "" },
+    { label: "Acceso", value: acceso[t.acceso ?? ""] ?? t.acceso ?? "" },
+    { label: "Aporte del acuerdo", value: t.aporte != null ? pct(t.aporte) : "" },
+  ]);
+}
+
+export function internalEmail(d: DatosInterno, site: string) {
+  const original = d.titulo || "Aviso de la Tienda Solidaria";
+  const { titulo, referencia } = separarReferencia(original);
+  const det = d.detalle ?? {};
+  const m = det.moneda ?? "DOP";
+  const cuerpo = importesLegibles(d.cuerpo || "");
+  const caso = det.articulo ? bloqueArticulo(det.articulo, m)
+    : det.operacion ? bloqueOperacion(det.operacion, m)
+    : det.liquidacion ? bloqueLiquidacion(det.liquidacion, det.pago ?? null, m) : "";
+  const html = renderEmail({
+    preheader: `${original}${det.tienda?.nombre && !original.includes(det.tienda.nombre) ? ` · ${det.tienda.nombre}` : ""}`,
+    eyebrow: "Tienda Solidaria · Aviso interno",
+    title: titulo,
+    introHtml: (referencia ? `<span style="display:inline-block;margin:0 0 10px;padding:3px 10px;border-radius:999px;background:#f5f5f7;color:#1d1d1f;font-weight:600;font-size:13px;white-space:nowrap;">${esc(referencia)}</span><br>` : "")
+      + esc(cuerpo).replace(/(RD\$|€) ([\d,.]+)/g, '<b style="white-space:nowrap;color:#1d1d1f;">$1&nbsp;$2</b>'),
+    body: caso + (det.tienda ? bloqueTienda(det.tienda) : ""),
+    actions: [{ label: "Abrir en administración", url: enlaceCaso(site, det.destino) }],
+    footnote: "Aviso interno para el equipo de MCP930. Incluye el aporte solidario y datos de contacto: no lo reenvíes fuera del equipo.",
+  });
+  return { subject: `${original} · Tienda Solidaria`, html };
 }

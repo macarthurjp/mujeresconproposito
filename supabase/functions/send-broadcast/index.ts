@@ -61,7 +61,7 @@ async function sendNoticeEmails(people: Person[], titulo: string, mensaje: strin
             title: titulo,
             body: paragraph(esc(greeting)) + paragraph(esc(mensaje).replace(/\n/g, "<br>")),
             actions: [{ label: "Visitar la comunidad", url: "https://mcp930.org" }],
-            footnote: `Recibes este correo porque te registraste en Mujeres con Propósito. <a href="${esc(links.page)}" style="color:#a64b43;">Dejar de recibir avisos por correo</a>.`,
+            footnote: `Recibes este correo porque te registraste en Mujeres con Propósito. <a href="${esc(links.page)}" style="color:#a44840;">Dejar de recibir avisos por correo</a>.`,
           }),
         });
         delivered += 1;

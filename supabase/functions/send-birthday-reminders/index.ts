@@ -90,7 +90,7 @@ function buildEmail(members: Member[], targetISO: string) {
   ].join("\n");
 
   const people = rows.map(({ m, age, details, contact }) => infoTable([
-    { label: "Nombre", value: `${esc(fullName(m))}${age ? ` <span style="color:#a64b43;">· cumple ${age}</span>` : ""}`, html: true },
+    { label: "Nombre", value: `${esc(fullName(m))}${age ? ` <span style="color:#a44840;">· cumple ${age}</span>` : ""}`, html: true },
     { label: "Comunidad", value: details },
     { label: "Contacto", value: contact },
   ])).join("");
