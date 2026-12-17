@@ -155,8 +155,8 @@ function Detalle({ o, onClose, onDone }: { o: OperacionPortal; onClose: () => vo
           </View>
           <View style={m.card}>
             <Text style={x.seccion}>Importes de tu parte</Text>
-            <Importe label="Venta neta (sin ITBIS)" valor={money(o.venta_neta)} />
-            <Importe label="ITBIS" valor={money(o.itbis)} />
+            <Importe label={`Venta neta (sin ${o.impuesto_nombre || 'ITBIS'})`} valor={money(o.venta_neta)} />
+            <Importe label={o.impuesto_nombre || 'ITBIS'} valor={money(o.itbis)} />
             <View style={x.filaSep} />
             <Importe label="Total" valor={money(o.total)} fuerte />
             <Importe label="Aporte solidario" valor={money(o.aporte)} />
@@ -202,7 +202,7 @@ function Detalle({ o, onClose, onDone }: { o: OperacionPortal; onClose: () => vo
               </Campo>)}
               <Campo label="¿El comprador devolvió los artículos?"><Segmentado opciones={[['no', 'No'], ['si', 'Sí, a mis existencias']]} value={reemb.reponer ? 'si' : 'no'} onChange={(v) => setReemb({ ...reemb, reponer: v === 'si' })} /></Campo>
               </> : <>
-              <Text style={m.muted}>Por ejemplo, un descuento por un defecto o un retraso. El artículo sigue vendido y tus existencias no cambian; el ITBIS y el aporte se ajustan en proporción.</Text>
+              <Text style={m.muted}>Por ejemplo, un descuento por un defecto o un retraso. El artículo sigue vendido y tus existencias no cambian; el impuesto y el aporte se ajustan en proporción.</Text>
               {reembolsables.filter((l) => l.pendiente > 0).map((l) => <Campo key={l.id} label={`Importe devuelto · ${l.nombre}`} hint={`Máximo ${money(l.pendiente)}`}>
                 <Entrada value={reemb.importes[l.id] ?? ''} placeholder="0,00" keyboardType="decimal-pad" maxLength={10} onChangeText={(v) => setReemb({ ...reemb, importes: { ...reemb.importes, [l.id]: v.replace(/[^0-9.,]/g, '') } })} accessibilityLabel={`Importe devuelto de ${l.nombre}`} />
               </Campo>)}

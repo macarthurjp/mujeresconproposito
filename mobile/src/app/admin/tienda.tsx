@@ -11,7 +11,7 @@ import { supabase } from '@/lib/supabase';
 import { accionesOperacion, accionesOrden, money, restante, shareOrderPdf, textoBusqueda, whatsappUrl } from '@/lib/tienda';
 import { disponible, esAgotado, filtrarArticulos } from '@/lib/tienda-articulos';
 import { useAdmin } from '@/lib/use-admin';
-import { abrirWhatsapp, Avisos, Categorias, Finanzas, Vendedores, useReembolsoMovil } from '@/components/tienda-gestion';
+import { abrirWhatsapp, Avisos, Categorias, Finanzas, Impuestos, Vendedores, useReembolsoMovil } from '@/components/tienda-gestion';
 import type { AskField } from '@/components/tienda-gestion';
 import { hoyTienda } from '@/lib/tienda-pure';
 import { Segmentado } from '@/components/tienda-form';
@@ -94,7 +94,7 @@ export default function TiendaAdmin() {
     can('store_orders', 'view') && 'ordenes',
     (can('store_finance', 'view') || can('store_finance', 'contributions') || can('store_finance', 'prepare') || can('store_finance', 'settle')) && 'aportes',
     can('store_articles', 'view') && 'articulos', (can('store_vendors', 'view') || can('store_vendors', 'manage')) && 'vendedores',
-    can('store_settings', 'params') && 'categorias', (can('store_orders', 'view') || can('store_finance', 'view')) && 'avisos',
+    can('store_settings', 'params') && 'categorias', (can('store_settings', 'params') || can('store_articles', 'view')) && 'impuestos', (can('store_orders', 'view') || can('store_finance', 'view')) && 'avisos',
   ].filter(Boolean) as Tab[], [can]);
   // p. ej. «Ver ficha» desde Roles abre Colaboradores; un aviso abre el caso exacto: ?tab=ordenes&orden=…, ?tab=aportes&liquidacion=…, ?tab=vendedores&vendedor=…
   const { tab: tabInicial, orden: focoOrden, liquidacion: focoLiq, vendedor: focoVend } = useLocalSearchParams<{ tab?: string; orden?: string; liquidacion?: string; vendedor?: string }>();
@@ -137,6 +137,7 @@ export default function TiendaAdmin() {
         {active === 'articulos' ? <Articulos key={`r${version}`} can={can} ask={ask} guard={guard} must={must} /> : null}
         {active === 'vendedores' ? <Vendedores key={`v${version}`} foco={focoVend || null} onFoco={() => focoUsado('vendedor')} cfg={cfg} can={can} ask={ask} guard={guard} must={must} s={s} /> : null}
         {active === 'categorias' ? <Categorias key={`c${version}`} cfg={cfg} can={can} ask={ask} guard={guard} must={must} s={s} /> : null}
+        {active === 'impuestos' ? <Impuestos key={`i${version}`} cfg={cfg} can={can} ask={ask} guard={guard} must={must} s={s} /> : null}
         {active === 'avisos' ? <Avisos key={`n${version}`} cfg={cfg} can={can} ask={ask} guard={guard} must={must} s={s} /> : null}
       </ScrollView>
       {node}
@@ -144,8 +145,8 @@ export default function TiendaAdmin() {
   );
 }
 
-type Tab = 'ordenes' | 'aportes' | 'articulos' | 'vendedores' | 'categorias' | 'avisos';
-const TAB_LABEL: Record<Tab, string> = { ordenes: 'Órdenes', aportes: 'Aportes', articulos: 'Artículos', vendedores: 'Colaboradores', categorias: 'Categorías', avisos: 'Avisos' };
+type Tab = 'ordenes' | 'aportes' | 'articulos' | 'vendedores' | 'categorias' | 'impuestos' | 'avisos';
+const TAB_LABEL: Record<Tab, string> = { ordenes: 'Órdenes', aportes: 'Aportes', articulos: 'Artículos', vendedores: 'Colaboradores', categorias: 'Categorías', impuestos: 'Impuestos', avisos: 'Avisos' };
 // Tono de cada estado en las tarjetas de órdenes.
 type Tono = 'ok' | 'warn' | 'bad' | 'info' | 'neutral';
 const TONO_ESTADO: Record<string, Tono> = { recibida: 'info', en_proceso: 'info', completada: 'ok', entregada: 'ok', cancelada: 'bad', expirada: 'bad' };

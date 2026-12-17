@@ -91,7 +91,7 @@
           el("span", { class: "t-card-name", text: a.nombre }),
           a.vendedor && a.vendedor.nombre ? el("span", { class: "t-card-vendor", text: a.vendedor.nombre }) : null,
           el("span", { class: "t-price" }, [el("strong", { text: T.money(final, state.config) }), Number(a.descuento_pct) > 0 ? el("s", { text: T.money(a.precio, state.config) }) : null]),
-          el("span", { class: "t-tax", text: Number(a.itbis_pct) > 0 ? "+ ITBIS" : "Exento de ITBIS" }),
+          el("span", { class: "t-tax", text: Number(a.itbis_pct) > 0 ? `+ ${T.impuestoNombre(a)}` : `Exento de ${T.impuestoNombre(a)}` }),
         ]),
       ]);
       grid.appendChild(card);
@@ -166,7 +166,7 @@
           el("div", { class: "t-price" }, [el("strong", { style: "font-size:24px", text: T.money(T.precioConDescuento(a), state.config) }),
             Number(a.descuento_pct) > 0 ? el("s", { text: T.money(a.precio, state.config) }) : null,
             Number(a.descuento_pct) > 0 ? el("span", { class: "t-badge", style: "position:static", text: `-${Number(a.descuento_pct)}%` }) : null]),
-          el("div", { class: "t-tax", text: Number(a.itbis_pct) > 0 ? `+ ITBIS ${UI.pct(a.itbis_pct)}` : "Exento de ITBIS" }),
+          el("div", { class: "t-tax", text: Number(a.itbis_pct) > 0 ? `+ ${T.impuestoNombre(a)} ${UI.pct(a.itbis_pct)}` : `Exento de ${T.impuestoNombre(a)}` }),
           el("p", { class: "desc", text: a.descripcion }),
           tallas.length ? optionGroup("Talla", "talla", tallas) : null,
           colores.length ? optionGroup("Color", "color", colores) : null,
@@ -201,9 +201,12 @@
 
   // ---------- carrito y compra ----------
   function cartTotals() {
-    const t = { subtotal: 0, descuento: 0, itbis: 0, total: 0 };
-    state.cart.forEach((l) => { const c = T.calcLine(byId(l.articulo_id), l.cantidad); t.subtotal += c.subtotal; t.descuento += c.descuento; t.itbis += c.itbis; t.total += c.total; });
+    const t = { subtotal: 0, descuento: 0, itbis: 0, total: 0 }; const imp = {};
+    state.cart.forEach((l) => { const a = byId(l.articulo_id); const c = T.calcLine(a, l.cantidad); t.subtotal += c.subtotal; t.descuento += c.descuento; t.itbis += c.itbis; t.total += c.total;
+      const n = T.impuestoNombre(a); imp[n] = (imp[n] || 0) + c.itbis; });
     Object.keys(t).forEach((k) => { t[k] = Math.round(t[k] * 100) / 100; });
+    // Impuesto por país: una fila por impuesto (ITBIS, MwSt…); los que suman 0 se omiten si hay otro con importe.
+    t.impuestos = T.desgloseImpuestos({ impuestos: Object.entries(imp).map(([nombre, importe]) => ({ nombre, importe: Math.round(importe * 100) / 100 })), itbis_total: t.itbis });
     return t;
   }
   function renderCart() {
@@ -254,7 +257,7 @@
     box.appendChild(el("div", { class: "t-totals" }, [
       el("div", {}, [el("span", { text: "Subtotal" }), el("span", { text: T.money(t.subtotal, state.config) })]),
       t.descuento > 0 ? el("div", {}, [el("span", { text: "Descuentos" }), el("span", { text: `− ${T.money(t.descuento, state.config)}` })]) : null,
-      el("div", {}, [el("span", { text: "ITBIS" }), el("span", { text: T.money(t.itbis, state.config) })]),
+      ...t.impuestos.map((i) => el("div", {}, [el("span", { text: i.nombre }), el("span", { text: T.money(i.importe, state.config) })])),
       el("div", { class: "total" }, [el("span", { text: "Total" }), el("span", { text: T.money(t.total, state.config) })]),
     ]));
     box.appendChild(el("button", { class: "t-btn", type: "button", text: "Procesar orden", onclick: () => { state.step = "form"; renderCart(); } }));
@@ -282,7 +285,7 @@
     const form = el("form", { class: "t-form", novalidate: true, onsubmit: (e) => { e.preventDefault(); submitOrder({ nombre, apellido, email, telBox, wa, obs, priv, fail, submit, C }); } }, [
       el("div", { class: "t-summary", "aria-label": "Resumen del pedido" }, [el("div", {}, [el("span", { text: `${n} ${n === 1 ? "artículo" : "artículos"}` }), el("span", { text: T.money(t.subtotal, state.config) })]),
         t.descuento > 0 ? el("div", {}, [el("span", { text: "Descuentos" }), el("span", { text: `− ${T.money(t.descuento, state.config)}` })]) : null,
-        el("div", {}, [el("span", { text: "ITBIS" }), el("span", { text: T.money(t.itbis, state.config) })]), el("div", { class: "total" }, [el("span", { text: "Total" }), el("span", { text: T.money(t.total, state.config) })])]),
+        ...t.impuestos.map((i) => el("div", {}, [el("span", { text: i.nombre }), el("span", { text: T.money(i.importe, state.config) })])), el("div", { class: "total" }, [el("span", { text: "Total" }), el("span", { text: T.money(t.total, state.config) })])]),
       el("div", { class: "t-notice", role: "note" }, [el("strong", { text: "Importante: " }), `esta orden no constituye una confirmación de pago. Nuestro equipo te contactará para coordinar el pago y la entrega. Tus artículos quedan reservados por ${state.config.reserva_horas || 72} horas; pasado ese plazo sin coordinar el pago, la reserva se libera.`]),
       C.nombre, C.apellido, C.tel, el("label", { class: "t-check" }, [wa, "Este número tiene WhatsApp"]), C.email, C.obs,
       el("label", { class: "t-check" }, [priv, el("span", {}, ["He leído y acepto la ", el("a", { href: "privacidad.html", target: "_blank", rel: "noopener", text: "política de privacidad" }), "."])]),

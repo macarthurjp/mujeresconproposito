@@ -20,10 +20,10 @@ import {
 import { descartarSubidas, guardarArticulo, type Original } from '@/lib/tienda-articulos-save';
 import { useAdmin } from '@/lib/use-admin';
 import { calcLine, money } from '@/lib/tienda-pure';
-import { COLORES, colorHex, combinar, ordenarTallas, pct, SISTEMAS_TALLA, sistemaDe } from '@/lib/tienda-form';
+import { COLORES, colorHex, combinar, ordenarTallas, pais, pct, SISTEMAS_TALLA, sistemaDe } from '@/lib/tienda-form';
 
 type Cat = { id: string; nombre: string; activa: boolean; descuento_pct?: number; descuento_desde?: string | null; descuento_hasta?: string | null };
-type Vend = { id: string; codigo: string; nombre: string; activo: boolean; aporte_modo?: string; aporte_pct?: number | null };
+type Vend = { id: string; codigo: string; nombre: string; activo: boolean; aporte_modo?: string; aporte_pct?: number | null; pais?: string | null; impuesto?: { nombre: string; pct: number; pais: string } | null };
 type ArticuloDB = Omit<ArticuloForm, 'vendedor_id'> & { vendedor_id: string | null; id: string; estado: string; precio: number; descuento_pct: number; itbis_pct: number; aporte_pct: number | null; tienda_variantes: { id: string; talla: string; color: string; cantidad: number; reservada: number }[]; tienda_imagenes: { id: string; url: string; orden: number; principal: boolean }[] };
 
 const VACIO: ArticuloForm = { nombre: '', sku: '', descripcion: '', categoria_id: '', precio: '', descuento_pct: '0', descuento_desde: '', descuento_hasta: '', itbis_pct: '18', aporte_pct: '', usa_variantes: false, vendedor_id: '' };
@@ -110,6 +110,10 @@ export default function TiendaArticulo() {
   });
 
   const set = <K extends keyof ArticuloForm>(k: K, v: ArticuloForm[K]) => setF((p) => ({ ...p, [k]: v }));
+  // Impuesto por país (2026-12-18): el del colaborador; en un artículo nuevo se propone su porcentaje mientras no se toque a mano.
+  const impTocado = useRef(!!id);
+  const impVend = vends.find((y) => y.id === f.vendedor_id)?.impuesto ?? null;
+  const impN = impVend?.nombre || 'ITBIS';
   const setVar = (k: string, patch: Partial<VarianteForm>) => setVars((p) => p.map((v) => (v.key === k ? { ...v, ...patch } : v)));
 
   const elegir = async () => {
@@ -189,7 +193,7 @@ export default function TiendaArticulo() {
           <Campo label="SKU"><TextInput style={[s.input, ro && s.inputRo]} value={f.sku} onChangeText={(v) => set('sku', v)} editable={!ro} autoCapitalize="characters" maxLength={60} accessibilityLabel="SKU" /></Campo>
           <Campo label="Descripción"><TextInput style={[s.input, { height: 96, textAlignVertical: 'top' }, ro && s.inputRo]} multiline value={f.descripcion} onChangeText={(v) => set('descripcion', v)} editable={!ro} maxLength={4000} accessibilityLabel="Descripción" /></Campo>
           <CampoF label="Categoría" required><Selector disabled={ro} value={f.categoria_id} title="Categoría" placeholder={categorias.length ? 'Elige una categoría' : 'No hay categorías activas'} options={categorias.map((c) => ({ value: c.id, label: c.nombre }))} onChange={(x) => set('categoria_id', x)} /></CampoF>
-          <CampoF label="Colaborador" required hint={vendedores.length ? 'Obligatorio para publicar: cada artículo pertenece a un colaborador activo.' : 'No hay colaboradores activos.'}><Selector disabled={ro} value={f.vendedor_id} title="Colaborador" placeholder="Elige el colaborador" options={vendedores.map((v) => ({ value: v.id, label: v.nombre, sub: `${v.codigo}${v.activo ? '' : ' · inactivo'}` }))} onChange={(x) => { set('vendedor_id', x); const vv = vends.find((y) => y.id === x); if (vv?.aporte_modo === 'general' && vv.aporte_pct != null) set('aporte_pct', String(Number(vv.aporte_pct))); }} /></CampoF>
+          <CampoF label="Colaborador" required hint={vendedores.length ? 'Obligatorio para publicar: cada artículo pertenece a un colaborador activo.' : 'No hay colaboradores activos.'}><Selector disabled={ro} value={f.vendedor_id} title="Colaborador" placeholder="Elige el colaborador" options={vendedores.map((v) => ({ value: v.id, label: v.nombre, sub: `${v.codigo}${v.activo ? '' : ' · inactivo'}` }))} onChange={(x) => { set('vendedor_id', x); const vv = vends.find((y) => y.id === x); if (!impTocado.current && vv?.impuesto) set('itbis_pct', String(Number(vv.impuesto.pct))); if (vv?.aporte_modo === 'general' && vv.aporte_pct != null) set('aporte_pct', String(Number(vv.aporte_pct))); }} /></CampoF>
         </View>
 
         <View style={s.section}>
@@ -197,15 +201,15 @@ export default function TiendaArticulo() {
           {(() => { const acuerdo = acuerdoGeneral;
             const hint = acuerdo ? `Fijado por el acuerdo general con ${acuerdo.nombre}: ${pct(Number(acuerdo.aporte_pct))}. Se cambia en la ficha del colaborador.`
               : !puedeAcuerdo ? (aporteOriginal ? 'Lo modifica quien tiene el permiso «Gestionar acuerdos solidarios».' : 'Pendiente: lo fija quien tiene el permiso «Gestionar acuerdos solidarios» antes de publicar.')
-              : 'Porcentaje de la venta neta (sin ITBIS) que el colaborador aporta a la comunidad. Mayor que 0 % y hasta 100 %.';
+              : 'Porcentaje de la venta neta (sin impuestos) que el colaborador aporta a la comunidad. Mayor que 0 % y hasta 100 %.';
             return <>
               <View style={s.row2}>
-                <View style={{ flex: 1.3 }}><CampoF label="Precio sin ITBIS" required><EntradaConUnidad prefijo="RD$" value={f.precio} onChangeText={(v) => set('precio', v)} editable={!ro} accessibilityLabel="Precio unitario sin ITBIS" /></CampoF></View>
+                <View style={{ flex: 1.3 }}><CampoF label={`Precio sin ${impN}`} required><EntradaConUnidad prefijo="RD$" value={f.precio} onChangeText={(v) => set('precio', v)} editable={!ro} accessibilityLabel="Precio unitario sin ITBIS" /></CampoF></View>
                 <View style={{ flex: 1 }}><CampoF label="Descuento"><EntradaConUnidad unidad="%" value={f.descuento_pct} onChangeText={(v) => set('descuento_pct', v)} editable={!ro} accessibilityLabel="Descuento en porcentaje" /></CampoF></View>
               </View>
               <DescuentoFechas pct={Number(String(f.descuento_pct).replace(',', '.')) || 0} desde={f.descuento_desde ?? ''} hasta={f.descuento_hasta ?? ''} readOnly={ro} otras={promosCol.filter((x) => !x.categoria_id || x.categoria_id === f.categoria_id).map((x) => ({ titulo: tituloPromo({ categoria: x.categoria_id ? cats.find((c) => c.id === x.categoria_id)?.nombre ?? 'su categoría' : null }, 'colaborador'), descuento_pct: x.descuento_pct, descuento_desde: x.descuento_desde, descuento_hasta: x.descuento_hasta }))} categoria={(() => { const c = cats.find((x) => x.id === f.categoria_id); return c ? { nombre: c.nombre, descuento_pct: Number(c.descuento_pct ?? 0), descuento_desde: c.descuento_desde ?? null, descuento_hasta: c.descuento_hasta ?? null } : null; })()} onChange={(k, v) => set(k, v)} />
               <View style={s.row2}>
-                <View style={{ flex: 1 }}><CampoF label="ITBIS"><EntradaConUnidad unidad="%" value={f.itbis_pct} onChangeText={(v) => set('itbis_pct', v)} editable={!ro} accessibilityLabel="ITBIS en porcentaje" /></CampoF></View>
+                <View style={{ flex: 1 }}><CampoF label={impN} hint={impVend ? `${impVend.nombre} ${pct(impVend.pct)} en ${pais(impVend.pais)?.name ?? impVend.pais}; cámbialo si el artículo está exento.` : undefined}><EntradaConUnidad unidad="%" value={f.itbis_pct} onChangeText={(v) => { impTocado.current = true; set('itbis_pct', v); }} editable={!ro} accessibilityLabel={`${impN} en porcentaje`} /></CampoF></View>
                 <View style={{ flex: 1 }}><CampoF label="Aporte solidario" required={puedeAcuerdo}>
                   <EntradaConUnidad unidad="%" value={acuerdo ? String(Number(acuerdo.aporte_pct)) : f.aporte_pct} onChangeText={(v) => set('aporte_pct', v)} editable={!ro && !acuerdo && puedeAcuerdo} accessibilityLabel="Aporte solidario en porcentaje" /></CampoF></View>
               </View>
@@ -219,7 +223,7 @@ export default function TiendaArticulo() {
             const c = calcLine({ precio: p, descuento_pct: d, itbis_pct: i }, 1); const apImp = ap > 0 ? Math.round(Math.round(c.neta * 100) * ap / 100) / 100 : null;
             const fila = (l: string, v: string, fuerte?: boolean) => <View style={s.calcRow}><Text style={[s.calcL, fuerte && s.calcHl]}>{l}</Text><Text style={[s.calcV, fuerte && s.calcHl]}>{v}</Text></View>;
             return <View style={s.calc} accessible accessibilityLabel={`Desglose por unidad: neto ${money(c.neta)}, aporte solidario ${apImp != null ? money(apImp) : 'sin definir'}`}>
-              {fila('Precio', money(c.subtotal))}{d > 0 ? fila(`Descuento ${pct(d)}`, `− ${money(c.descuento)}`) : null}{fila('Neto (base del aporte)', money(c.neta))}{fila(`ITBIS ${pct(i)}`, money(c.itbis))}{fila('Precio al comprador', money(c.total))}
+              {fila('Precio', money(c.subtotal))}{d > 0 ? fila(`Descuento ${pct(d)}`, `− ${money(c.descuento)}`) : null}{fila('Neto (base del aporte)', money(c.neta))}{fila(`${impN} ${pct(i)}`, money(c.itbis))}{fila('Precio al comprador', money(c.total))}
               {fila(ap > 0 ? `Aporte solidario ${pct(ap)}` : 'Aporte solidario —', apImp != null ? money(apImp) : '—', true)}
               <Text style={s.hint}>Informativo por unidad. El servidor recalcula cada pedido con las mismas reglas.</Text></View>;
           })()}

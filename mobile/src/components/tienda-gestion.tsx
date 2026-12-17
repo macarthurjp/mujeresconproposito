@@ -337,7 +337,7 @@ function VendedorSheet({ v, cfg, visible, onClose, onSaved, must, canEdit = true
             <View style={t.section}>
               <Text style={t.sectionTitle}>Identificación</Text>
               <Campo label="Nombre comercial" required error={err.nombre_comercial} hint="Es el nombre que ve el comprador."><Entrada editable={!ro} value={f.nombre_comercial} error={err.nombre_comercial} onChangeText={(x) => set('nombre_comercial', x)} maxLength={120} accessibilityLabel="Nombre comercial" /></Campo>
-              <Campo label="País" required={!v} error={err.pais} hint={f.pais ? 'No cambia la moneda de la tienda, el ITBIS ni las fórmulas.' : 'País donde opera el colaborador.'}>
+              <Campo label="País" required={!v} error={err.pais} hint={f.pais ? 'Define el impuesto de sus artículos nuevos (Tienda → Impuestos); no cambia la moneda ni los pedidos ya hechos.' : 'País donde opera el colaborador. Define el impuesto de sus artículos nuevos.'}>
                 <Selector disabled={ro} value={f.pais} options={opcionesPais(!!v && !v.pais)} title="País" placeholder="Elige un país" error={err.pais} onChange={(x) => { set('pais', x); setF((p) => ({ ...p, pais: x, ct: p.ct.numero ? p.ct : { ...p.ct, pais: x || p.ct.pais }, tp: p.tp.numero ? p.tp : { ...p.tp, pais: x || p.tp.pais } })); }} />
               </Campo>
               <Campo label="Nombre legal" optional><Entrada editable={!ro} value={f.nombre_legal} onChangeText={(x) => set('nombre_legal', x)} maxLength={200} accessibilityLabel="Nombre legal" /></Campo>
@@ -530,6 +530,92 @@ function PromoCategoria({ cat, colaboradores, onClose, onSaved, guard, must }: {
             </View>
             {aviso ? <View style={g.promoAviso}><Ionicons name="notifications-outline" size={16} color={C.muted} /><Text style={[t.hint, { flex: 1 }]}>{aviso}</Text></View> : null}
             {tenia ? <Button label="Quitar promoción" variant="ghost" onPress={() => guardar(true)} /> : null}
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </View>
+    </SheetModal>
+  );
+}
+
+// ---------------- Impuestos por país (2026-12-18) ----------------
+type ImpuestoPais = { pais: string; nombre: string | null; pct: number | null; configurado: boolean; colaboradores: number; articulos: number; distintos: number };
+/** Impuesto de cada país (ITBIS en RD, MwSt en Alemania…): los artículos nuevos de un colaborador toman el de su país. */
+export function Impuestos({ cfg, can, guard, must, s }: GestionCtx) {
+  const [rows, setRows] = useState<ImpuestoPais[] | null>(null);
+  const [editar, setEditar] = useState<ImpuestoPais | 'nuevo' | null>(null);
+  const load = useCallback(async () => { setRows(await must(supabase.rpc('tienda_impuestos_resumen')) as ImpuestoPais[]); }, [must]);
+  useEffect(() => { const t0 = setTimeout(() => { void guard(load); }, 0); return () => clearTimeout(t0); }, [load, guard]);
+  const defecto = Number((cfg as { itbis_pct_default?: number } | null)?.itbis_pct_default ?? 18);
+  const puede = can('store_settings', 'params');
+  const quitar = (it: ImpuestoPais) => void guard(async () => {
+    const ok = await confirmar(`Quitar el impuesto de ${pais(it.pais)?.name ?? it.pais}`, `Los artículos nuevos de ese país usarán «Impuesto» con el ${pct(defecto)} por defecto. Los artículos y pedidos actuales no cambian.`, 'Quitar');
+    if (!ok) return;
+    await must(supabase.rpc('tienda_impuesto_pais_quitar', { p_pais: it.pais })); await load();
+  });
+  return (
+    <View style={{ gap: 12 }}>
+      <Text style={s.muted}>Cada artículo nuevo toma el impuesto del país de su colaborador (sin país: República Dominicana). Puedes cambiar el porcentaje de un artículo concreto en su ficha, por ejemplo si está exento. El impuesto se calcula después del descuento; el aporte solidario sigue sobre la venta neta.</Text>
+      {puede ? <Button label="Añadir país" icon="add-circle-outline" onPress={() => setEditar('nuevo')} /> : null}
+      {!rows ? <ActivityIndicator color={C.wine} /> : (
+        <View style={g.lista}>
+          {rows.map((it, i) => {
+            const p = pais(it.pais); const n = Number(it.colaboradores), a = Number(it.articulos), d = Number(it.distintos);
+            const det = [`${n} ${n === 1 ? 'colaborador' : 'colaboradores'}`, `${a} ${a === 1 ? 'artículo' : 'artículos'}`, d ? `${d} con otro porcentaje` : ''].filter(Boolean).join(' · ');
+            return (
+              <View key={it.pais} style={[g.catRow, i > 0 && g.catSep]}>
+                <Pressable accessibilityRole="button" disabled={!puede} accessibilityLabel={`${p?.name ?? it.pais}: ${it.configurado ? `${it.nombre} ${pct(it.pct ?? 0)}` : 'sin configurar'}. ${puede ? 'Cambiar' : ''}`}
+                  style={{ flex: 1 }} onPress={() => setEditar(it)}>
+                  <Text style={g.title}>{p ? `${p.flag} ${p.name}` : it.pais}</Text>
+                  <Text style={g.code}>{it.configurado ? `${it.nombre} ${pct(it.pct ?? 0)}` : `Sin configurar: «Impuesto» ${pct(defecto)}`} · {det}</Text>
+                </Pressable>
+                {puede && it.configurado && it.pais !== 'DO' ? <Pressable accessibilityRole="button" accessibilityLabel={`Quitar el impuesto de ${p?.name ?? it.pais}`} hitSlop={8} onPress={() => quitar(it)}>
+                  <Ionicons name="trash-outline" size={20} color={C.muted} /></Pressable> : null}
+                {puede ? <Ionicons name="chevron-forward" size={18} color={C.muted} /> : null}
+              </View>);
+          })}
+        </View>)}
+      {editar ? <ImpuestoSheet it={editar === 'nuevo' ? null : editar} usados={(rows ?? []).filter((x) => x.configurado).map((x) => x.pais)} onClose={() => setEditar(null)}
+        onSaved={() => { setEditar(null); void guard(load); }} guard={guard} must={must} /> : null}
+    </View>
+  );
+}
+
+function ImpuestoSheet({ it, usados, onClose, onSaved, guard, must }: { it: ImpuestoPais | null; usados: string[]; onClose: () => void; onSaved: () => void } & Pick<GestionCtx, 'guard' | 'must'>) {
+  const [codigo, setCodigo] = useState(it?.pais ?? ''); const [nombre, setNombre] = useState(it?.nombre ?? ''); const [porc, setPorc] = useState(it?.pct != null ? String(Number(it.pct)) : '');
+  const [aplicar, setAplicar] = useState(false); const [busy, setBusy] = useState(false);
+  const art = Number(it?.articulos ?? 0);
+  const guardar = () => void guard(async () => {
+    const p = Number(porc.replace(',', '.'));
+    if (!codigo) return Alert.alert('Falta el país', 'Elige el país.');
+    if (!nombre.trim()) return Alert.alert('Falta el nombre', 'Escribe el nombre del impuesto, por ejemplo ITBIS, IVA, MwSt, TVA o Sales tax.');
+    const e = errorPorcentaje(porc); if (e) return Alert.alert('Porcentaje no válido', e);
+    if (aplicar && !(await confirmar('¿Cambiar el porcentaje de los artículos?', 'Todos los artículos activos de colaboradores de este país tendrán este porcentaje, también los que estén exentos (0 %). Los pedidos ya hechos no cambian.', 'Sí, cambiar'))) return;
+    setBusy(true);
+    try {
+      const r = await must(supabase.rpc('tienda_impuesto_pais_guardar', { p_pais: codigo, p_nombre: nombre.trim(), p_pct: p, p_aplicar: aplicar })) as { articulos?: number } | null;
+      if (r?.articulos) Alert.alert('Impuesto guardado', `${r.articulos} ${r.articulos === 1 ? 'artículo actualizado' : 'artículos actualizados'}.`);
+      onSaved();
+    } finally { setBusy(false); }
+  });
+  return (
+    <SheetModal visible onRequestClose={onClose}>
+      <View style={{ flex: 1, backgroundColor: C.bg }}>
+        <SheetHeader eyebrow="Impuesto por país" title={it ? (pais(it.pais)?.name ?? it.pais) : 'Añadir país'} left={{ label: 'Cancelar', onPress: onClose }} right={{ label: busy ? '…' : 'Guardar', strong: true, disabled: busy, onPress: guardar }} />
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
+            <View style={t.section}>
+              {!it ? <Campo label="País" required><Selector value={codigo} options={opcionesPais().filter((o) => !usados.includes(o.value))} title="País" placeholder="Elige un país" onChange={setCodigo} /></Campo> : null}
+              <Campo label="Nombre del impuesto" required hint="Lo ve el comprador en la tienda, el carrito, los correos y los recibos. Por ejemplo: ITBIS, IVA, MwSt, TVA, Sales tax.">
+                <Entrada value={nombre} onChangeText={setNombre} maxLength={24} autoCorrect={false} placeholder="Ej. MwSt" accessibilityLabel="Nombre del impuesto" />
+              </Campo>
+              <Campo label="Porcentaje" required hint="De 0 % a 100 %. Los pedidos ya hechos no cambian.">
+                <EntradaConUnidad unidad="%" value={porc} onChangeText={setPorc} keyboardType="decimal-pad" placeholder="Ej. 19" accessibilityLabel="Porcentaje del impuesto" />
+              </Campo>
+            </View>
+            <View style={[t.section, { flexDirection: 'row', alignItems: 'center', gap: 12 }]}>
+              <Text style={[t.hint, { flex: 1, color: C.ink, fontSize: 15 }]}>{art ? `Poner también este porcentaje en ${art === 1 ? 'el artículo' : `los ${art} artículos`} de colaboradores de este país` : 'Poner también este porcentaje en los artículos de colaboradores de este país'}</Text>
+              <Switch value={aplicar} onValueChange={setAplicar} accessibilityLabel="Aplicar a los artículos del país" trackColor={{ true: '#34a853', false: '#e3dedc' }} thumbColor="#fff" ios_backgroundColor="#e3dedc" />
+            </View>
           </ScrollView>
         </KeyboardAvoidingView>
       </View>

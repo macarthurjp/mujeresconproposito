@@ -57,7 +57,26 @@ export function errorFechasDescuento(desde?: string | null, hasta?: string | nul
   return desde && hasta && hasta < desde ? 'La fecha de fin del descuento no puede ser anterior a la de inicio.' : null;
 }
 
-/** Precio unitario con descuento (sin ITBIS), solo para mostrar. */
+/** 2026-12-18 · Impuesto por país: nombre del impuesto de un artículo, línea u operación (antes todo era «ITBIS»). */
+export const impuestoNombre = (x?: { impuesto_nombre?: string | null } | null) => (x && x.impuesto_nombre) || 'ITBIS';
+/** Desglose de impuestos de una orden ([{nombre, importe}]); con varios se omiten los que suman 0. Sin desglose (orden anterior), una fila. */
+export function desgloseImpuestos(o: { impuestos?: { nombre: string; importe: number }[] | null; impuesto_nombre?: string | null; itbis_total?: number; itbis?: number }) {
+  const l = (o.impuestos ?? []).map((i) => ({ nombre: i.nombre || 'ITBIS', importe: Number(i.importe || 0) }));
+  const con = l.filter((i) => i.importe !== 0);
+  if (con.length) return con;
+  if (l.length) return [l[0]];
+  return [{ nombre: o.impuesto_nombre || 'ITBIS', importe: Number(o.itbis_total ?? o.itbis ?? 0) }];
+}
+/** Desglose a partir de líneas con nombre (carrito, recibo del colaborador). */
+export function impuestosDeLineas(lineas: { itbis: number; impuesto_nombre?: string | null }[], total: number) {
+  const g = new Map<string, number>();
+  lineas.forEach((l) => { const n = impuestoNombre(l); g.set(n, Math.round(((g.get(n) ?? 0) + Number(l.itbis || 0)) * 100) / 100); });
+  return desgloseImpuestos({ impuestos: [...g].map(([nombre, importe]) => ({ nombre, importe })), itbis_total: total });
+}
+/** Etiqueta de una columna de impuesto: el nombre si es uno solo, «Impuesto» si hay varios. */
+export const etiquetaImpuesto = (lineas: { impuesto_nombre?: string | null }[]) => { const n = [...new Set(lineas.map(impuestoNombre))]; return n.length === 1 ? n[0] : n.length ? 'Impuesto' : 'ITBIS'; };
+
+/** Precio unitario con descuento (sin impuestos), solo para mostrar. */
 /** Agotado también cuando ninguna variante tiene existencias, aunque el artículo siga «Publicado» (el servidor solo marca el estado manual). */
 export const conAgotado = <A extends Pick<TiendaArticulo, 'agotado' | 'variantes'>>(a: A): A => ({ ...a, agotado: !!a.agotado || ((a.variantes ?? []).length > 0 && a.variantes.every((v) => !(Number(v.disponible) > 0))) });
 export const precioConDescuento = (a: Pick<TiendaArticulo, 'precio' | 'descuento_pct'>) => Math.round(cents(a.precio) * (1 - Number(a.descuento_pct) / 100)) / 100;
@@ -107,7 +126,7 @@ export function orderHtml(o: OrdenPdf, config: Pick<TiendaConfigPublica, 'simbol
   const n = (v: number) => esc(money(v, config).replace(`${config?.simbolo || 'RD$'} `, ''));   // cifra sin símbolo (el símbolo va en la cabecera de la tabla)
   const c = o.comprador;
   const fila = (l: TiendaOrdenPublica['lineas'][number]) => `<tr><td class="art"><b>${esc(l.nombre)}</b>${l.sku ? `<small>${esc(l.sku)}</small>` : ''}</td><td class="var">${esc([l.talla, l.color].filter(Boolean).join(' / ') || '—')}</td><td class="num c">${l.cantidad}</td><td class="num">${n(l.precio_unitario)}</td><td class="num">${Number(l.descuento) > 0 ? `−${n(l.descuento)}` : '—'}</td><td class="num">${n(l.itbis)}</td><td class="num tot-l">${n(l.total)}</td></tr>`;
-  const tabla = (ls: TiendaOrdenPublica['lineas']) => `<table class="lin"><colgroup><col style="width:31%"><col style="width:15%"><col style="width:7%"><col style="width:13%"><col style="width:10%"><col style="width:11%"><col style="width:13%"></colgroup><thead><tr><th>Artículo</th><th>Talla / Color</th><th class="c">Cant.</th><th class="r">Precio unit.</th><th class="r">Desc.</th><th class="r">ITBIS</th><th class="r">Total</th></tr></thead><tbody>${ls.map(fila).join('')}</tbody></table>`;
+  const tabla = (ls: TiendaOrdenPublica['lineas']) => `<table class="lin"><colgroup><col style="width:31%"><col style="width:15%"><col style="width:7%"><col style="width:13%"><col style="width:10%"><col style="width:11%"><col style="width:13%"></colgroup><thead><tr><th>Artículo</th><th>Talla / Color</th><th class="c">Cant.</th><th class="r">Precio unit.</th><th class="r">Desc.</th><th class="r">${esc(etiquetaImpuesto(ls))}</th><th class="r">Total</th></tr></thead><tbody>${ls.map(fila).join('')}</tbody></table>`;
   const grupos = gruposOrden(o);
   const porVendedor = grupos.length > 1 || !!grupos[0]?.op?.nombre;
   const varios = grupos.length > 1;
@@ -151,7 +170,7 @@ table.lin .r,.r{text-align:right} table.lin .c,.c{text-align:center}
 <div class="info"><div class="caja"><div class="eti">Comprador</div><div><b>${esc(`${c.nombre} ${c.apellido}`.trim())}</b></div><div>Tel.: ${esc(c.telefono)}${c.whatsapp ? ' (WhatsApp)' : ''}</div>${c.email ? `<div>${esc(c.email)}</div>` : ''}</div>${varios ? `<div class="caja"><div class="eti">Compra con ${grupos.length} colaboradores</div><div>Cada colaborador tiene su propia sección, su importe y sus datos de pago.</div></div>` : ''}</div>
 ${cuerpo}
 <div class="mon">Importes en ${simbolo}</div>
-<div class="pie">${resumen}<div class="tot"><div><span>Subtotal</span><span>${m(o.subtotal)}</span></div>${Number(o.descuento_total) > 0 ? `<div><span>Descuentos</span><span>- ${m(o.descuento_total)}</span></div>` : ''}<div><span>ITBIS</span><span>${m(o.itbis_total)}</span></div>${reemb.lista.length ? `<div><span>Total del pedido</span><span>${m(o.total)}</span></div>${reemb.lista.map((r) => `<div class="rem"><span>Reembolsado · ${esc(fechaCorta(r.fecha))}</span><span>- ${m(r.total)}</span></div>`).join('')}<div class="big"><span>Total final</span><span>${m(reemb.final)}</span></div>` : `<div class="big"><span>Total a pagar</span><span>${m(o.total)}</span></div>`}${interno && o.aporte_total !== undefined ? `<div><span>Aporte a la comunidad${reemb.aporteReembolsado > 0 ? ' (tras reembolsos)' : ''}</span><span>${m(Number(o.aporte_total) - reemb.aporteReembolsado)}</span></div>` : ''}</div></div>
+<div class="pie">${resumen}<div class="tot"><div><span>Subtotal</span><span>${m(o.subtotal)}</span></div>${Number(o.descuento_total) > 0 ? `<div><span>Descuentos</span><span>- ${m(o.descuento_total)}</span></div>` : ''}${desgloseImpuestos(o).map((i) => `<div><span>${esc(i.nombre)}</span><span>${m(i.importe)}</span></div>`).join('')}${reemb.lista.length ? `<div><span>Total del pedido</span><span>${m(o.total)}</span></div>${reemb.lista.map((r) => `<div class="rem"><span>Reembolsado · ${esc(fechaCorta(r.fecha))}</span><span>- ${m(r.total)}</span></div>`).join('')}<div class="big"><span>Total final</span><span>${m(reemb.final)}</span></div>` : `<div class="big"><span>Total a pagar</span><span>${m(o.total)}</span></div>`}${interno && o.aporte_total !== undefined ? `<div><span>Aporte a la comunidad${reemb.aporteReembolsado > 0 ? ' (tras reembolsos)' : ''}</span><span>${m(Number(o.aporte_total) - reemb.aporteReembolsado)}</span></div>` : ''}</div></div>
 ${o.observaciones ? `<div class="obs caja"><div class="eti">Observaciones</div>${esc(o.observaciones)}</div>` : ''}
 <div class="foot"><b style="color:#a64b43">Este documento no constituye una factura fiscal ni un comprobante de pago.</b><br>${varios ? 'Cada colaborador coordinará contigo el pago y la entrega de su parte por separado.' : 'Nuestro equipo se pondrá en contacto contigo para coordinar el pago y la entrega.'}<br>Contacto: ${contacto}</div>
 <div class="gracias"><b>¡Muchas gracias por tu compra!</b>Recuerda que cada compra es también un apoyo a la comunidad.</div>

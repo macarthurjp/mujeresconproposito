@@ -79,6 +79,8 @@
   async function loadShared() {
     state.config = (await must(client().from("tienda_config").select("*").maybeSingle())) || {};
     state.categorias = (await must(client().from("tienda_categorias").select("*").order("orden").order("nombre"))) || [];
+    // 2026-12-18 · Impuesto por país (sin la migración, lista vacía: todo sigue como «ITBIS»).
+    try { state.impuestos = (await must(client().from("tienda_impuestos_pais").select("*").order("pais"))) || []; } catch (_) { state.impuestos = []; }
     await loadVendedores();
   }
   async function loadVendedores() {
@@ -86,6 +88,14 @@
     if (!(can("store_articles", "view") || can("store_vendors", "view") || can("store_vendors", "manage"))) return;
     try { state.vendedores = (await must(client().rpc("tienda_vendedores_opciones"))) || []; } catch (_) { state.vendedores = []; }
   }
+  /** Impuesto que corresponde a un colaborador según su país ({nombre, pct, pais}); sin colaborador o sin país, República Dominicana. */
+  const impuestoDe = (vid) => {
+    const v = state.vendedores.find((x) => x.id === vid);
+    if (v && v.impuesto) return v.impuesto;
+    const pais = (v && v.pais ? String(v.pais).toUpperCase() : "DO"); const i = (state.impuestos || []).find((x) => x.pais === pais);
+    return i ? { nombre: i.nombre, pct: Number(i.pct), pais } : { nombre: pais === "DO" ? "ITBIS" : "Impuesto", pct: Number(state.config.itbis_pct_default ?? 18), pais };
+  };
+  const impuestoTexto = (imp) => `${imp.nombre} · ${UI.paisTexto(imp.pais)}`;
   const vendedorNombre = (id) => { const v = state.vendedores.find((x) => x.id === id); return v ? v.nombre : ""; };
   function showTabs() {
     const tabs = tabsAllowed();
@@ -259,8 +269,8 @@
       imgs.length ? el("div", { class: "ta-img-list", style: "margin-bottom:16px" }, imgs.map((im, i) => el("div", { class: `ta-img${i === 0 ? " main" : ""}` }, [el("img", { src: im.url, alt: `Imagen ${i + 1}` }), i === 0 ? el("span", { class: "star", text: "Principal" }) : null]))) : null,
       kvSec("Información general", [["Estado", badge(ESTADO_ART, a.estado)], ["SKU", a.sku], ["Categoría", cat ? cat.nombre : "—"], ["Colaborador", v ? `${v.nombre} (${v.codigo})` : "Sin colaborador"],
         ["Descripción", el("span", { style: "white-space:pre-line", text: a.descripcion })]]),
-      kvSec("Precio y aporte solidario", [["Precio unitario sin ITBIS", money(a.precio), 1], Number(a.descuento_pct) > 0 ? ["Descuento", `${UI.pct(a.descuento_pct)} (− ${money(c.descuento)})`, 1] : null,
-        ["ITBIS", Number(a.itbis_pct) > 0 ? UI.pct(a.itbis_pct) : "Exento", 1], ["Precio al comprador", el("strong", { text: money(c.total) }), 1],
+      kvSec("Precio y aporte solidario", [[`Precio unitario sin ${impuestoDe(a.vendedor_id).nombre}`, money(a.precio), 1], Number(a.descuento_pct) > 0 ? ["Descuento", `${UI.pct(a.descuento_pct)} (− ${money(c.descuento)})`, 1] : null,
+        [impuestoDe(a.vendedor_id).nombre, Number(a.itbis_pct) > 0 ? UI.pct(a.itbis_pct) : "Exento", 1], ["Precio al comprador", el("strong", { text: money(c.total) }), 1],
         ["Aporte solidario", `${UI.pct(a.aporte_pct)} → ${money(apImp)} por unidad${v && v.aporte_modo === "general" ? " · fijado por el acuerdo del colaborador" : ""}`, 1]]),
       el("section", { class: "ta-detail-sec" }, [el("h3", { text: "Inventario" }),
         vars.length ? el("div", { class: "ta-table-wrap" }, [el("table", { class: "ta-table" }, [el("thead", {}, [el("tr", {}, [el("th", { text: "Combinación" }), el("th", { class: "num", text: "Existencias" }), el("th", { class: "num", text: "Reservadas" })])]),
@@ -444,7 +454,7 @@
   function openArticleEditor(article) {
     const isNew = !article;
     const readOnly = !isNew && !can("store_articles", "edit");
-    const a = article || { id: (crypto.randomUUID ? crypto.randomUUID() : null), estado: "borrador", itbis_pct: state.config.itbis_pct_default ?? 18, descuento_pct: 0, aporte_pct: "", usa_variantes: false, tienda_variantes: [], tienda_imagenes: [] };
+    const a = article || { id: (crypto.randomUUID ? crypto.randomUUID() : null), estado: "borrador", itbis_pct: impuestoDe(null).pct, descuento_pct: 0, aporte_pct: "", usa_variantes: false, tienda_variantes: [], tienda_imagenes: [] };
     const model = {
       variantes: (a.tienda_variantes || []).map((v) => ({ ...v })),
       imagenes: (a.tienda_imagenes || []).slice().sort((x, y) => x.orden - y.orden).map((i) => ({ ...i })),
@@ -452,9 +462,9 @@
     };
     if (!model.variantes.length) model.variantes.push({ id: null, talla: "", color: "", cantidad: 0, reservada: 0 });
     const simbolo = (state.config && state.config.simbolo) || "RD$";
-    const precio = UI.importe({ value: a.precio ?? "", simbolo, ariaLabel: "Precio sin ITBIS" });
+    const precio = UI.importe({ value: a.precio ?? "", simbolo, ariaLabel: "Precio sin impuestos" });
     const descuento = UI.porcentaje({ value: a.descuento_pct ?? 0, ariaLabel: "Descuento" });
-    const itbis = UI.porcentaje({ value: a.itbis_pct ?? 18, ariaLabel: "ITBIS" });
+    const itbis = UI.porcentaje({ value: a.itbis_pct ?? 18, ariaLabel: "Impuesto" });
     const aporte = UI.porcentaje({ value: a.aporte_pct ?? "", min: 0.01, ariaLabel: "Aporte solidario" });
     const f = {
       nombre: el("input", { type: "text", maxlength: "160", value: a.nombre || "" }), sku: el("input", { type: "text", maxlength: "60", value: a.sku || "", autocapitalize: "characters", spellcheck: "false" }),
@@ -468,9 +478,9 @@
       nombre: UI.campo("Nombre", f.nombre, { required: true }), sku: UI.campo("Código SKU", f.sku, { required: true, hint: "Único por artículo." }),
       descripcion: UI.campo("Descripción", f.descripcion, { required: true, full: true }), categoria: UI.campo("Categoría", f.categoria, { required: true }),
       vendedor: UI.campo("Colaborador", f.vendedor, { required: true, hint: "Obligatorio para publicar." }),
-      precio: UI.campo("Precio sin ITBIS", precio, { required: true }),
-      descuento: UI.campo("Descuento", descuento), itbis: UI.campo("ITBIS", itbis),
-      aporte: UI.campo("Aporte solidario", aporte, { required: true, hint: "Porcentaje de la venta neta (sin ITBIS) que el colaborador aporta a la comunidad. Mayor que 0 % y hasta 100 %." }),
+      precio: UI.campo("Precio sin impuestos", precio, { required: true }),
+      descuento: UI.campo("Descuento", descuento), itbis: UI.campo("Impuesto", itbis, { hint: " " }),
+      aporte: UI.campo("Aporte solidario", aporte, { required: true, hint: "Porcentaje de la venta neta (sin impuestos) que el colaborador aporta a la comunidad. Mayor que 0 % y hasta 100 %." }),
     };
     // DR-UX04: el aporte por artículo solo lo fija quien tiene el permiso de acuerdos; un cambio exige justificación.
     const puedeAcuerdo = can("store_agreements", "manage");
@@ -492,7 +502,7 @@
         el("div", {}, [el("span", { text: "Precio" }), el("span", { text: money(c.subtotal) })]),
         d > 0 ? el("div", {}, [el("span", { text: `Descuento ${UI.pct(d)}` }), el("span", { text: `− ${money(c.descuento)}` })]) : null,
         el("div", {}, [el("span", { text: "Importe neto (base del aporte)" }), el("span", { text: money(c.neta) })]),
-        el("div", {}, [el("span", { text: `ITBIS ${UI.pct(i)}` }), el("span", { text: money(c.itbis) })]),
+        el("div", {}, [el("span", { text: `${impuestoDe(f.vendedor.value || null).nombre} ${UI.pct(i)}` }), el("span", { text: money(c.itbis) })]),
         el("div", {}, [el("span", { text: "Precio al comprador" }), el("span", { text: money(c.total) })]),
         el("div", { class: "hl" }, [el("span", { text: ap > 0 ? `Aporte solidario ${UI.pct(ap)}` : "Aporte solidario —" }), el("span", { text: aporteImp != null ? money(aporteImp) : "—" })]),
         el("small", { text: "El servidor recalcula cada pedido con estas mismas reglas y redondeo." }));
@@ -507,8 +517,17 @@
       f.aporte.disabled = readOnly || fijo || !puedeAcuerdo;
       if (aporteHint) aporteHint.textContent = fijo ? `Fijado por el acuerdo general con ${v.nombre}: ${UI.pct(v.aporte_pct)}. Se cambia en la ficha del colaborador.`
         : (!puedeAcuerdo ? (aporteOriginal ? "Lo modifica quien tiene el permiso «Gestionar acuerdos solidarios»." : "Pendiente: lo fija quien tiene el permiso «Gestionar acuerdos solidarios» antes de publicar.") : hintBase);
-      pintarMotivo(); drawCalc();
+      syncImpuesto(); pintarMotivo(); drawCalc();
     };
+    // Impuesto por país: el del país del colaborador. En un artículo nuevo se propone su porcentaje (mientras no se toque a mano).
+    const impHint = C.itbis.querySelector(".ui-field-hint"); let impTocado = !isNew;
+    f.itbis.addEventListener("input", () => { impTocado = true; });
+    const syncImpuesto = () => {
+      const imp = impuestoDe(f.vendedor.value || null);
+      if (!impTocado && !readOnly) f.itbis.value = String(Number(imp.pct));
+      if (impHint) impHint.textContent = `${impuestoTexto(imp)}: ${UI.pct(imp.pct)} según Configuración. Puedes cambiarlo en este artículo (p. ej. 0 % si está exento).`;
+    };
+    syncImpuesto();
     f.vendedor.onChange = syncAporte;
 
     // ---- Inventario e imágenes: editores compartidos del kit (también los usa Mi Tienda Solidaria) ----
@@ -520,7 +539,7 @@
     const dlg = openModal(isNew ? "Nuevo artículo" : (readOnly ? a.nombre : "Editar artículo"), el("div", {}, [
       !isNew ? el("p", { class: "muted", style: "margin:0 0 8px" }, ["Estado: ", badge(ESTADO_ART, a.estado), " · se cambia con Publicar, Retirar o Desactivar en la lista."]) : el("p", { class: "ta-note", text: "Se guarda como borrador. Publícalo desde la lista cuando esté listo." }),
       UI.seccion("Información general", [C.nombre, C.sku, C.descripcion, C.categoria, C.vendedor]),
-      (() => { // Como en la app: precio + descuento y ITBIS + aporte en dos filas alineadas; la explicación del aporte, debajo y a lo ancho.
+      (() => { // Como en la app: precio + descuento e impuesto + aporte en dos filas alineadas; la explicación del aporte, debajo y a lo ancho.
         const sec = UI.seccion("Precio y aporte solidario", [C.precio, C.descuento, C.itbis, C.aporte, el("div", { class: "full ta-precio-nota" }, aporteHint ? [aporteHint] : []), C.aporteMotivo, el("div", { class: "full" }, [calc])]);
         sec.classList.add("ta-precios"); return sec; })(),
       el("section", { class: "ui-section" }, [el("h3", { class: "ui-section-title", text: "Imágenes" }), el("div", { style: "margin-top:12px" }, [imgBox])]),
@@ -554,7 +573,7 @@
     const dec2 = (v) => Number.isFinite(v) && Math.round(v * 100) === Math.round(v * 100 * 1e6) / 1e6;
     set("precio", pr >= 0 && dec2(pr) ? "" : "El precio debe ser un importe de 0 o más, con hasta 2 decimales.");
     set("descuento", d >= 0 && d <= 100 && dec2(d) ? "" : "El descuento debe estar entre 0 % y 100 %.");
-    set("itbis", i >= 0 && i <= 100 && dec2(i) ? "" : "El ITBIS debe estar entre 0 % y 100 %.");
+    set("itbis", i >= 0 && i <= 100 && dec2(i) ? "" : "El impuesto debe estar entre 0 % y 100 %.");
     set("aporte", !f.puedeAcuerdo && f.aporte.value.trim() === "" ? "" : (ap > 0 && ap <= 100 && dec2(ap) ? "" : "El aporte solidario debe ser mayor que 0 % y no superar el 100 % (hasta 2 decimales)."));
     if (C && C.aporteMotivo && !C.aporteMotivo.hidden) set("aporteMotivo", f.aporteMotivo.value.trim().length >= 10 ? "" : "Explica el cambio de aporte (mínimo 10 caracteres).");
     const seen = new Set();
@@ -688,7 +707,7 @@
       o.observaciones ? el("p", { class: "ta-od-note", text: o.observaciones }) : null,
       waUrl ? el("a", { class: "ta-btn small soft", href: waUrl, target: "_blank", rel: "noopener noreferrer", text: "Contactar por WhatsApp" }) : (c.whatsapp ? el("p", { class: "muted", text: "El teléfono no tiene un formato válido para WhatsApp." }) : null)]);
     const sums = el("div", { class: "ta-calc ta-od-sums" }, [el("div", {}, [el("span", { text: "Subtotal" }), el("span", { text: money(o.subtotal) })]), Number(o.descuento_total) > 0 ? el("div", {}, [el("span", { text: "Descuentos" }), el("span", { text: `− ${money(o.descuento_total)}` })]) : null,
-      el("div", {}, [el("span", { text: "ITBIS" }), el("span", { text: money(o.itbis_total) })]), el("div", {}, [el("strong", { text: "Total del pedido" }), el("strong", { text: money(o.total) })]),
+      ...T.desgloseImpuestos(o).map((i) => el("div", {}, [el("span", { text: i.nombre }), el("span", { text: money(i.importe) })])), el("div", {}, [el("strong", { text: "Total del pedido" }), el("strong", { text: money(o.total) })]),
       el("div", { class: "hl" }, [el("span", { text: "Aporte solidario total" }), el("span", { text: money(o.aporte_total) })])]);
     const actions = el("div", { class: "ta-dialog-actions", style: "flex-wrap:wrap" });
     let dlg;
@@ -698,7 +717,7 @@
     const button = (box, label, fn, cls) => box.appendChild(el("button", { class: `ta-btn small ${cls || "soft"}`, type: "button", text: label, onclick: () => run(async () => { const done = await fn(); if (done !== false) await after(); }) }));
     const act = (label, fn, cls) => button(actions, label, fn, cls);
     const call = (fn, args) => must(client().rpc(fn, args));
-    const lineTable = (lineas, conAporte) => el("div", { class: "ta-table-wrap", style: "margin:8px 0" }, [el("table", { class: "ta-table" }, [el("thead", {}, [el("tr", {}, [["Artículo"], ["Cant.", 1], ["P. unit.", 1], ["Desc.", 1], ["ITBIS", 1], ["Total", 1], conAporte ? ["Aporte solidario", 1] : null].filter(Boolean).map(([h, n]) => el("th", { class: n ? "num" : null, text: h })))]),
+    const lineTable = (lineas, conAporte) => el("div", { class: "ta-table-wrap", style: "margin:8px 0" }, [el("table", { class: "ta-table" }, [el("thead", {}, [el("tr", {}, [["Artículo"], ["Cant.", 1], ["P. unit.", 1], ["Desc.", 1], [T.etiquetaImpuesto(lineas), 1], ["Total", 1], conAporte ? ["Aporte solidario", 1] : null].filter(Boolean).map(([h, n]) => el("th", { class: n ? "num" : null, text: h })))]),
       el("tbody", {}, lineas.map((l) => el("tr", {}, [
         el("td", { class: "wrap" }, [el("strong", { text: l.nombre }), el("span", { class: "sub", text: [l.talla && `Talla ${l.talla}`, l.color].filter(Boolean).join(" · ") }),
           Number(l.reemb_total) > 0 ? el("span", { class: "sub", text: `Reembolsado ${money(l.reemb_total)}${l.cantidad_reembolsada ? ` (${l.cantidad_reembolsada} u.)` : ""}` }) : null]),
@@ -950,7 +969,7 @@
         : vacio("Sin aportes", "No hay operaciones con estos filtros."));
     };
     estSel.addEventListener("change", draw); draw();
-    return el("div", {}, [el("p", { class: "ta-note", text: "Base del aporte = venta neta (precio con descuento, sin ITBIS). El porcentaje es el de cada artículo; si una operación mezcla artículos con porcentajes distintos, se indica «variable». Lo recibido se registra por liquidación." }),
+    return el("div", {}, [el("p", { class: "ta-note", text: "Base del aporte = venta neta (precio con descuento, sin impuestos). El porcentaje es el de cada artículo; si una operación mezcla artículos con porcentajes distintos, se indica «variable». Lo recibido se registra por liquidación." }),
       el("div", { class: "ta-bar" }, [UI.campo("Estado del aporte", estSel)]), box]);
   }
 
@@ -1089,7 +1108,7 @@
     const kpi = (l, v) => el("div", { class: "ta-stat" }, [el("span", { text: l }), el("strong", { text: v })]);
     return el("div", {}, [await avisoMonedas(),
       el("div", { class: "ta-cards" }, [kpi("Ventas pagadas", money(d.ventas_pagadas || 0)), kpi("Pagos por recibir", money(d.ventas_pendientes_pago || 0)), d.reembolsos !== undefined ? kpi("Reembolsos", money(d.reembolsos || 0)) : null,
-        kpi("Descuentos", money(d.total_descuentos || 0)), kpi("ITBIS", money(d.total_itbis || 0)), kpi("Pedidos", String(d.ordenes.total))]),
+        kpi("Descuentos", money(d.total_descuentos || 0)), kpi("Impuestos", money(d.total_itbis || 0)), kpi("Pedidos", String(d.ordenes.total))]),
       el("div", { class: "ta-bar" }, [UI.campo("Informe", tipoSel), UI.campo("Estado del pedido", sel("estado", [["", "Todos"], ...Object.entries(ESTADO_ORD).map(([k, [t]]) => [k, t])], "Estado del pedido")),
         UI.campo("Pago", sel("pago", [["", "Todos"], ...Object.entries(ESTADO_PAGO).map(([k, [t]]) => [k, t])], "Pago")), UI.campo("Categoría", sel("categoria", [["", "Todas"], ...state.categorias.map((x) => [x.id, x.nombre])], "Categoría")),
         can("store_finance", "export") ? el("div", { style: "display:flex;gap:8px;margin-left:auto" }, [el("button", { class: "ta-btn small ghost", type: "button", text: "Exportar Excel", onclick: () => run(() => exportReport(a2, "xlsx")) }),
@@ -1123,17 +1142,17 @@
   const INFORMES = {
     // RC7: sin teléfono del comprador (minimización: no se muestra en el informe y el servidor lo excluye de las exportaciones).
     pedidos: { titulo: "Pedidos", cols: [["numero", "Pedido", "t"], ["fecha", "Fecha", "f"], ["comprador", "Comprador", "t"], ["estado", "Estado", lbl(ESTADO_ORD)], ["estado_pago", "Pago", lbl(ESTADO_PAGO)],
-      ["operaciones", "Colaboradores", "n"], ["subtotal", "Subtotal", "m"], ["descuento", "Desc.", "m"], ["itbis", "ITBIS", "m"], ["total", "Total", "m"], ["reembolsado", "Reembolsado", "m"], ["aporte", "Aporte", "m"], ["aporte_tipo", "Tipo", lbl(TIPO_APORTE)], ["estado_aporte", "Estado del aporte", lbl(ESTADO_APORTE)]] },
+      ["operaciones", "Colaboradores", "n"], ["subtotal", "Subtotal", "m"], ["descuento", "Desc.", "m"], ["itbis", "Impuestos", "m"], ["total", "Total", "m"], ["reembolsado", "Reembolsado", "m"], ["aporte", "Aporte", "m"], ["aporte_tipo", "Tipo", lbl(TIPO_APORTE)], ["estado_aporte", "Estado del aporte", lbl(ESTADO_APORTE)]] },
     operaciones: { titulo: "Operaciones por colaborador", cols: [["referencia", "Operación", "t"], ["pedido", "Pedido", "t"], ["fecha", "Fecha", "f"], ["vendedor", "Colaborador", "t"], ["estado", "Estado", lbl(ESTADO_ORD)], ["estado_pago", "Pago", lbl(ESTADO_PAGO)],
       ["entregada_at", "Entregada", "f"], ["total", "Total", "m"], ["reembolsado", "Reembolsado", "m"], ["aporte", "Aporte", "m"], ["aporte_vivo", "Aporte vigente", "m"], ["estado_aporte", "Estado del aporte", lbl(ESTADO_APORTE)], ["liquidacion", "Liquidación", "t"]] },
     lineas: { titulo: "Líneas vendidas", cols: [["pedido", "Pedido", "t"], ["fecha", "Fecha", "f"], ["operacion", "Operación", "t"], ["vendedor", "Colaborador", "t"], ["sku", "SKU", "t"], ["articulo", "Artículo", "t"], ["categoria", "Categoría", "t"],
-      ["cantidad", "Cant.", "n"], ["precio_unitario", "P. unit.", "m"], ["descuento", "Desc.", "m"], ["itbis", "ITBIS", "m"], ["total", "Total", "m"], ["aporte_pct", "Aporte solidario (%)", "n"], ["aporte", "Aporte", "m"],
+      ["cantidad", "Cant.", "n"], ["precio_unitario", "P. unit.", "m"], ["descuento", "Desc.", "m"], ["impuesto_nombre", "Impuesto", "t"], ["itbis", "Importe del impuesto", "m"], ["total", "Total", "m"], ["aporte_pct", "Aporte solidario (%)", "n"], ["aporte", "Aporte", "m"],
       ["cantidad_reembolsada", "Cant. reemb.", "n"], ["reembolsado", "Reembolsado", "m"], ["aporte_reembolsado", "Aporte reemb.", "m"], ["estado_aporte", "Estado del aporte", lbl(ESTADO_APORTE)]] },
-    articulos: { titulo: "Por artículo", cols: [["sku", "SKU", "t"], ["articulo", "Artículo", "t"], ["vendedor", "Colaborador", "t"], ["unidades", "Unidades", "n"], ["unidades_reembolsadas", "Reembolsadas", "n"], ["venta_neta", "Venta neta", "m"], ["itbis", "ITBIS", "m"], ["total_pagado", "Total pagado", "m"], ["reembolsado", "Reembolsado", "m"], ["aporte", "Aporte", "m"]] },
+    articulos: { titulo: "Por artículo", cols: [["sku", "SKU", "t"], ["articulo", "Artículo", "t"], ["vendedor", "Colaborador", "t"], ["unidades", "Unidades", "n"], ["unidades_reembolsadas", "Reembolsadas", "n"], ["venta_neta", "Venta neta", "m"], ["itbis", "Impuestos", "m"], ["total_pagado", "Total pagado", "m"], ["reembolsado", "Reembolsado", "m"], ["aporte", "Aporte", "m"]] },
     vendedores: { titulo: "Por colaborador (saldos)", cols: [["codigo", "Código", "t"], ["vendedor", "Colaborador", "t"], ["activo", "Activo", "b"], ["operaciones", "Operaciones", "n"], ["ventas_pagadas", "Ventas pagadas", "m"], ["reembolsos", "Reembolsos", "m"], ["aporte_exigible", "Aporte exigible", "m"],
       ["pendiente_liquidacion", "Pendiente de liquidar", "m"], ["liquidaciones_abiertas", "Liquidaciones abiertas", "n"], ["liquidado_neto", "Liquidado (neto)", "m"], ["recibido", "Recibido y validado", "m"], ["en_validacion", "Cobros en validación", "m"],
       ["saldo_pendiente", "Saldo pendiente", "m"], ["exceso_pendiente", "Exceso sin tratar", "m"], ["saldo_favor_vendedor", "Saldo a favor del colaborador", "m"]] },
-    reembolsos: { titulo: "Reembolsos", cols: [["fecha", "Fecha", "d"], ["operacion", "Operación", "t"], ["vendedor", "Colaborador", "t"], ["tipo", "Tipo", "t"], ["motivo", "Motivo", "t"], ["referencia", "Referencia", "t"], ["total", "Total", "m"], ["itbis", "ITBIS", "m"], ["aporte", "Aporte", "m"],
+    reembolsos: { titulo: "Reembolsos", cols: [["fecha", "Fecha", "d"], ["operacion", "Operación", "t"], ["vendedor", "Colaborador", "t"], ["tipo", "Tipo", "t"], ["motivo", "Motivo", "t"], ["referencia", "Referencia", "t"], ["total", "Total", "m"], ["itbis", "Impuestos", "m"], ["aporte", "Aporte", "m"],
       ["aporte_ya_liquidado", "Aporte ya liquidado", "b"], ["estado_ejecucion", "Ejecución (declarada)", lbl(EJECUCION)], ["excepcional", "Excepcional (RC6)", "b"]] },
     ajustes: { titulo: "Ajustes por colaborador", cols: [["fecha", "Fecha", "f"], ["vendedor", "Colaborador", "t"], ["operacion", "Operación", "t"], ["tipo", "Tipo", lbl(TIPO_AJUSTE)], ["importe", "Importe", "m"], ["aplicado", "Compensado", "m"], ["saldo", "Saldo", "m"], ["motivo", "Motivo", "t"]] },
     liquidaciones: { titulo: "Liquidaciones", cols: [["numero", "Número", "t"], ["vendedor", "Colaborador", "t"], ["estado", "Estado", lbl(ESTADO_LIQ)], ["periodo_desde", "Desde", "d"], ["periodo_hasta", "Hasta", "d"], ["preparada_at", "Preparada", "f"], ["fecha_confirmacion", "Confirmada", "d"],
@@ -1469,7 +1488,7 @@
     const C = {
       nombre_comercial: UI.campo("Nombre comercial", f.nombre_comercial, { required: true, hint: "Es el nombre que ve el comprador." }), nombre_legal: UI.campo("Nombre legal", f.nombre_legal, { optional: true }),
       identificacion_fiscal: UI.campo("Identificación fiscal", f.identificacion_fiscal, { optional: true, hint: "RNC, NIF u otro identificador del país del colaborador." }),
-      pais: UI.campo("País", f.pais, { required: isNew, hint: isNew ? "País donde opera el colaborador. No cambia la moneda de la tienda, el ITBIS ni las fórmulas." : (d.pais ? "No cambia la moneda de la tienda, el ITBIS ni las fórmulas." : "Este colaborador no tiene país registrado: complétalo si lo conoces.") }),
+      pais: UI.campo("País", f.pais, { required: isNew, hint: isNew ? "País donde opera el colaborador. Define el impuesto de sus artículos nuevos (Configuración → Impuestos por país); no cambia la moneda de la tienda." : (d.pais ? "Define el impuesto de sus artículos nuevos (Configuración → Impuestos por país); no cambia la moneda ni los pedidos ya hechos." : "Este colaborador no tiene país registrado: complétalo si lo conoces.") }),
       contacto_nombre: UI.campo("Persona de contacto", f.contacto_nombre, { optional: true }), contacto_email: UI.campo("Correo de contacto", f.contacto_email, { optional: !isNew, hint: isNew ? "Obligatorio para invitar. No cambia el correo de acceso a MCP930." : "Recibe los avisos de sus operaciones. El correo de acceso se administra por separado." }),
       contacto_telefono: UI.campo("Teléfono de contacto (WhatsApp)", f.contacto_telefono, { optional: !isNew }),
       telefono_publico: UI.campo("Teléfono para compradores", f.telefono_publico, { optional: true, hint: "Aparece en el correo y el PDF de la orden." }),
@@ -1553,6 +1572,51 @@
   // ====================================================================================
   // CONFIGURACIÓN
   // ====================================================================================
+  /** Impuestos por país: cada artículo nuevo toma el del país de su colaborador; los pedidos guardan el nombre y el porcentaje aplicados. */
+  async function tarjetaImpuestos() {
+    let lista = [];
+    try { lista = (await must(client().rpc("tienda_impuestos_resumen"))) || []; }
+    catch (_) { return el("div", { class: "ta-card" }, [el("p", { class: "muted", text: "Los impuestos por país aún no están disponibles en este servidor." })]); }
+    const defecto = Number(state.config.itbis_pct_default ?? 18);
+    const editar = async (it) => {
+      const nuevo = !it || !it.configurado; const art = it ? Number(it.articulos || 0) : 0;
+      const usados = new Set(lista.filter((x) => x.configurado).map((x) => x.pais));
+      const opciones = UI.paises().filter((p) => !usados.has(p.code)).map((p) => [p.code, `${p.flag} ${p.name}`]).sort((x, y) => x[1].localeCompare(y[1], "es"));
+      const r = await ask({ title: nuevo ? (it ? `Impuesto de ${UI.paisTexto(it.pais)}` : "Añadir país") : `Impuesto de ${UI.paisTexto(it.pais)}`, confirmLabel: "Guardar",
+        text: "El nombre y el porcentaje se muestran al comprador en la tienda, el carrito, los correos y los recibos. Los pedidos ya hechos no cambian.",
+        fields: [
+          !it ? { key: "pais", type: "select", label: "País", options: opciones, required: true } : null,
+          { key: "nombre", label: "Nombre del impuesto", required: true, max: 24, value: (it && it.nombre) || "", hint: "Por ejemplo: ITBIS, IVA, MwSt, TVA, Sales tax." },
+          { key: "pct", type: "number", label: "Porcentaje", required: true, value: it && it.pct != null ? String(Number(it.pct)) : "", step: "0.01", min: "0" },
+          { key: "aplicar", type: "checkbox", label: art ? `Poner también este porcentaje en ${art === 1 ? "el artículo" : `los ${art} artículos`} de colaboradores de este país` : "Poner también este porcentaje en los artículos de colaboradores de este país", checked: false },
+        ].filter(Boolean),
+        validate: (v) => { const n = Number(String(v.pct).replace(",", ".")); return n >= 0 && n <= 100 && /^\d+([.,]\d{1,2})?$/.test(String(v.pct)) ? "" : "El porcentaje debe estar entre 0 % y 100 %, con hasta 2 decimales."; } });
+      if (!r) return;
+      if (r.aplicar && !(await ask({ title: "¿Cambiar el porcentaje de los artículos?", text: "Todos los artículos activos de colaboradores de este país tendrán este porcentaje, también los que tengas como exentos (0 %). Los pedidos ya hechos no cambian.", confirmLabel: "Sí, cambiar" }))) return;
+      const res = await must(client().rpc("tienda_impuesto_pais_guardar", { p_pais: it ? it.pais : r.pais, p_nombre: r.nombre, p_pct: Number(String(r.pct).replace(",", ".")), p_aplicar: !!r.aplicar }));
+      await loadShared(); await loadVendedores(); await renderConfig();
+      toast(res && res.articulos ? `Impuesto guardado · ${res.articulos} ${res.articulos === 1 ? "artículo actualizado" : "artículos actualizados"}` : "Impuesto guardado");
+    };
+    const quitar = async (it) => {
+      if (!(await ask({ title: `¿Quitar el impuesto de ${UI.paisTexto(it.pais)}?`, text: `Los artículos nuevos de ese país usarán «Impuesto» con el ${UI.pct(defecto)} por defecto. Los artículos y pedidos actuales no cambian.`, confirmLabel: "Quitar", danger: true }))) return;
+      await must(client().rpc("tienda_impuesto_pais_quitar", { p_pais: it.pais }));
+      await loadShared(); await loadVendedores(); await renderConfig(); toast("Impuesto quitado");
+    };
+    const puede = can("store_settings", "params");
+    const items = lista.map((it) => {
+      const n = Number(it.colaboradores || 0), a = Number(it.articulos || 0), dif = Number(it.distintos || 0);
+      const det = [`${n} ${n === 1 ? "colaborador" : "colaboradores"}`, `${a} ${a === 1 ? "artículo" : "artículos"}`, dif ? `${dif} con otro porcentaje` : null].filter(Boolean).join(" · ");
+      return el("li", { class: "ta-cat" }, [
+        el("div", { class: "ta-cat-txt" }, [el("strong", { text: UI.paisTexto(it.pais) }),
+          el("small", { text: it.configurado ? `${it.nombre} ${UI.pct(it.pct)} · ${det}` : `Sin configurar: se usa «Impuesto» ${UI.pct(defecto)} · ${det}` })]),
+        puede ? el("button", { class: "ta-btn small ghost", type: "button", text: it.configurado ? "Editar" : "Configurar", onclick: () => run(() => editar(it)) }) : null,
+        puede && it.configurado && it.pais !== "DO" ? el("button", { class: "ta-btn small ghost", type: "button", text: "Quitar", onclick: () => run(() => quitar(it)) }) : null]);
+    });
+    return el("section", { class: "ta-card ta-cat-card" }, [
+      el("p", { class: "ta-note", text: "Cada artículo nuevo toma el impuesto del país de su colaborador (sin país: República Dominicana). Puedes cambiar el porcentaje de un artículo concreto en su ficha, por ejemplo si está exento. El impuesto se calcula después del descuento; el aporte solidario sigue sobre la venta neta." }),
+      el("ul", { class: "ta-cat-list" }, items),
+      puede ? el("div", { class: "ta-dialog-actions", style: "justify-content:flex-start" }, [el("button", { class: "ta-btn small soft", type: "button", text: "Añadir país", onclick: () => run(() => editar(null)) })]) : null]);
+  }
   async function renderConfig() {
     const turno = ++state.turno;
     const wrap = el("div", {});
@@ -1563,7 +1627,7 @@
       const PEND = { pedidos_sin_pagar: "pedidos sin pagar", aportes_sin_liquidar: "aportes sin liquidar", liquidaciones_abiertas: "liquidaciones abiertas",
         reembolsos_sin_ejecutar: "reembolsos sin ejecutar", regularizaciones_pendientes: "ajustes pendientes", creditos_con_saldo: "créditos a favor con saldo" };
       const bloqueada = !!(mon && !mon.cambio_permitido);
-      const itbis = UI.porcentaje({ value: cfg.itbis_pct_default ?? 18, ariaLabel: "ITBIS por defecto" });
+      const itbis = UI.porcentaje({ value: cfg.itbis_pct_default ?? 18, ariaLabel: "Impuesto para países sin configurar" });
       const reserva = el("div", { class: "ui-affix" }, [el("input", { type: "number", inputmode: "numeric", min: "1", max: "720", step: "1", value: cfg.reserva_horas ?? 72, "aria-label": "Duración de la reserva" }), el("span", { class: "ui-suffix", text: "horas" })]);
       reserva.input = reserva.querySelector("input");
       const f = { activa: el("input", { type: "checkbox", role: "switch" }), moneda: UI.comboMoneda(cfg.moneda || "DOP", { ariaLabel: "Moneda de la tienda" }), itbis,
@@ -1573,7 +1637,7 @@
       const monHint = bloqueada
         ? `No se puede cambiar ahora: hay ${Object.entries(mon.pendientes || {}).filter(([, n]) => Number(n) > 0).map(([k, n]) => `${n} ${PEND[k] || k}`).join(", ")}.`
         : "Una sola moneda operativa. Los precios, pedidos, cobros y liquidaciones nuevos usan esta moneda; los anteriores conservan la suya. Sin conversiones.";
-      const C = { moneda: UI.campo("Moneda de la tienda", f.moneda, { hint: monHint }), itbis: UI.campo("ITBIS por defecto", itbis, { hint: "Para artículos nuevos. Los precios se registran sin ITBIS." }),
+      const C = { moneda: UI.campo("Moneda de la tienda", f.moneda, { hint: monHint }), itbis: UI.campo("Impuesto para países sin configurar", itbis, { hint: "Para artículos nuevos de un país que no está en «Impuestos por país». Los precios se registran sin impuestos." }),
         email: UI.campo("Correo de contacto", f.email, { optional: true }), tel: UI.campo("Teléfono de contacto", f.tel, { optional: true }),
         reserva: UI.campo("Duración de la reserva", reserva, { hint: "De 1 a 720 horas. Solo para órdenes nuevas." }), msg: UI.campo("Mensaje de confirmación de la orden", f.msg, { required: true, full: true, hint: "El primer párrafo es el título; deja una línea en blanco entre párrafos." }) };
       const guardar = el("button", { class: "ta-btn", type: "button", text: "Guardar parámetros", onclick: () => run(async () => {
@@ -1581,7 +1645,7 @@
         const tel = f.tel.analizar(); const it = Number(itbis.input.value); const rh = Number(reserva.input.value);
         const probs = []; const set = (k, m) => { C[k].setError(m); if (m) probs.push(m); };
         set("email", UI.errorEmail(email, false)); set("tel", tel.empty ? "" : tel.error);
-        set("itbis", it >= 0 && it <= 100 ? "" : "El ITBIS debe estar entre 0 % y 100 %."); set("reserva", Number.isInteger(rh) && rh >= 1 && rh <= 720 ? "" : "Indica un número entero de horas entre 1 y 720.");
+        set("itbis", it >= 0 && it <= 100 ? "" : "El impuesto debe estar entre 0 % y 100 %."); set("reserva", Number.isInteger(rh) && rh >= 1 && rh <= 720 ? "" : "Indica un número entero de horas entre 1 y 720.");
         set("msg", f.msg.value.trim() ? "" : "Este campo es obligatorio.");
         if (probs.length) return;
         await must(client().from("tienda_config").update({ activa: f.activa.checked, moneda: f.moneda.value, itbis_pct_default: it, contacto_email: email || null, contacto_telefono: tel.empty ? null : tel.e164, mensaje_confirmacion: f.msg.value.trim(), reserva_horas: rh }).eq("id", true));
@@ -1598,7 +1662,7 @@
           el("dl", { class: "ta-kv" }, [
             ...fila("Tienda", pill(cfg.activa ? "Activa · visible al público" : "Inactiva · oculta al público", cfg.activa ? "ok" : "")),
             ...fila("Moneda", mon ? `${mon.code} — ${mon.name} (${mon.symbol})` : (cfg.moneda || "—")),
-            ...fila("ITBIS por defecto", UI.pct(cfg.itbis_pct_default ?? 18)),
+            ...fila("Impuesto para países sin configurar", UI.pct(cfg.itbis_pct_default ?? 18)),
             ...fila("Correo de contacto", cfg.contacto_email || "—"),
             ...fila("Teléfono de contacto", cfg.contacto_telefono ? UI.formatoTelefono(cfg.contacto_telefono) : "—"),
             ...fila("Duración de la reserva", `${cfg.reserva_horas ?? 72} horas`),
@@ -1608,6 +1672,9 @@
         el("label", { class: "ta-check", style: "justify-content:space-between" }, [el("span", {}, [el("strong", { text: "Tienda activa" }), el("span", { class: "muted", style: "display:block;font-size:13px", text: "Visible al público en la web y en la app." })]), f.activa]),
         UI.seccion("Moneda e impuestos", [C.moneda, C.itbis]), UI.seccion("Contacto", [C.email, C.tel]), UI.seccion("Pedidos", [C.reserva, C.msg]),
         el("div", { class: "ta-dialog-actions" }, [el("button", { class: "ta-btn ghost", type: "button", text: "Cancelar", onclick: () => { state.configEditando = false; run(() => renderConfig()); } }), guardar])]));
+      // 2026-12-18 · Impuestos por país: nombre y porcentaje del impuesto de cada país (ITBIS en RD, MwSt en Alemania…).
+      wrap.appendChild(el("h3", { class: "ta-h3", text: "Impuestos por país" }));
+      wrap.appendChild(await tarjetaImpuestos());
       // Categorías: una tarjeta compacta con buscador, filtro por estado y número de artículos por categoría.
       wrap.appendChild(el("h3", { class:"ta-h3", text:"Categorías y variantes" }));
       let usos = {}; try { (await must(client().from("tienda_articulos").select("categoria_id").neq("estado", "desactivado"))).forEach((x) => { usos[x.categoria_id] = (usos[x.categoria_id] || 0) + 1; }); } catch (_) { usos = {}; }

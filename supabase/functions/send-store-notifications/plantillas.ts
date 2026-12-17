@@ -8,6 +8,8 @@ import {
 export type Linea = {
   nombre: string; sku: string; talla: string; color: string; cantidad: number;
   precio_unitario: number; descuento: number; itbis: number; total: number; orden_vendedor_id?: string | null;
+  /** 2026-12-18 · nombre del impuesto aplicado (ITBIS, MwSt…); los pedidos anteriores no lo traen → «ITBIS». */
+  impuesto_nombre?: string | null;
 };
 export type Operacion = {
   id: string; referencia: string; vendedor_nombre: string | null; vendedor_telefono: string | null; vendedor_instrucciones: string | null;
@@ -32,6 +34,16 @@ const B = (t: unknown) => `<b style="color:#1d1d1f;font-weight:700;">${esc(t)}</
 function variante(l: Linea) {
   return [l.talla && `Talla ${l.talla}`, l.color && l.color].filter(Boolean).join(" · ");
 }
+/** Impuesto por país: una fila por impuesto (ITBIS, MwSt…) a partir de las líneas. Con varios, se omiten los que suman 0;
+ *  sin desglose posible, una sola fila con el total y el nombre indicado (o «ITBIS»). */
+export function filasImpuesto(lineas: { itbis: number; impuesto_nombre?: string | null }[], total: number, m: string, nombre?: string | null) {
+  const g = new Map<string, number>();
+  for (const l of lineas) { const n = l.impuesto_nombre || nombre || "ITBIS"; g.set(n, r2((g.get(n) ?? 0) + Number(l.itbis || 0))); }
+  let f = [...g].filter(([, v]) => v !== 0);
+  if (!f.length) f = [[[...g.keys()][0] ?? nombre ?? "ITBIS", Number(total || 0)]];
+  return f.map(([label, v]) => ({ label, value: money(v, m) }));
+}
+
 function tablaLineas(lineas: Linea[], moneda: string) {
   return dataTable(
     [{ label: "Artículo" }, { label: "Cant.", align: "center" }, { label: "Total", align: "right" }],
@@ -124,7 +136,7 @@ export function buyerEmail(o: Orden, site: string) {
       + amountTable([
         { label: "Subtotal", value: money(o.subtotal, o.moneda) },
         { label: "Descuentos", value: o.descuento_total > 0 ? `- ${money(o.descuento_total, o.moneda)}` : "" },
-        { label: "ITBIS", value: money(o.itbis_total, o.moneda) },
+        ...filasImpuesto(o.tienda_orden_lineas ?? [], o.itbis_total, o.moneda),
         { label: "Total a pagar", value: money(o.total, o.moneda), accent: true },
       ])
       + (o.reserva_vence_at ? paragraph(`Tus artículos quedan reservados hasta el ${B(formatDateEs(o.reserva_vence_at))}. Si el pago no se coordina antes de esa fecha, la reserva se libera y tendrás que hacer una nueva orden.`) : "")
@@ -140,8 +152,9 @@ export function buyerEmail(o: Orden, site: string) {
 // la liquidación de ESE colaborador. Sin enlaces ni tokens (nada que dé acceso), sin justificantes adjuntos y sin correo del
 // comprador: solo su nombre y teléfono, lo mínimo para coordinar el cobro y la entrega.
 export type LineaVendedor = { articulo: string; sku: string; talla: string; color: string; cantidad: number; precio_unitario: number;
-  subtotal: number; descuento: number; itbis: number; total: number; aporte: number };
+  subtotal: number; descuento: number; itbis: number; total: number; aporte: number; impuesto_nombre?: string | null };
 export type DatosVendedor = {
+  impuesto_nombre?: string | null;
   evento: string; pedido?: string; operacion?: string; vendedor?: string; estado?: string; estado_pago?: string; reserva_vence_at?: string | null;
   moneda?: string; comprador?: { nombre: string; telefono: string | null }; lineas?: LineaVendedor[];
   subtotal?: number; descuento?: number; itbis?: number; total?: number; aporte?: number; aporte_exigible?: number; aporte_tipo?: string;
@@ -224,7 +237,7 @@ export function vendorEmail(d: DatosVendedor) {
       + amountTable([
         { label: "Subtotal", value: money(d.subtotal ?? 0, m) },
         { label: "Descuentos", value: (d.descuento ?? 0) > 0 ? `- ${money(d.descuento ?? 0, m)}` : "" },
-        { label: "ITBIS", value: money(d.itbis ?? 0, m) },
+        { label: d.impuesto_nombre || "ITBIS", value: money(d.itbis ?? 0, m) },
         { label: "Total de tu operación", value: money(d.total ?? 0, m), accent: true },
         { label: aporteEtiqueta, value: money(aporte, m), strong: true },
         ...(d.reembolso ? [{ label: "Efecto en el aporte", strong: true, text: true, value: d.reembolso.efecto_aporte === "credito_a_favor"
@@ -287,7 +300,7 @@ export type DatosPagoComprador = {
   para: "comprador"; evento: "pago_registrado"; pedido: string; operacion: string; nombre?: string | null; moneda?: string;
   colaborador?: string | null; telefono?: string | null; fecha_pago?: string;
   lineas?: { articulo: string; talla: string; color: string; cantidad: number; total: number }[];
-  subtotal?: number; descuento?: number; itbis?: number; total?: number; pendientes?: number;
+  subtotal?: number; descuento?: number; itbis?: number; total?: number; pendientes?: number; impuesto_nombre?: string | null;
 };
 
 export function buyerPaymentEmail(d: DatosPagoComprador) {
@@ -312,7 +325,7 @@ export function buyerPaymentEmail(d: DatosPagoComprador) {
       + amountTable([
         { label: "Subtotal", value: money(d.subtotal ?? 0, m) },
         { label: "Descuentos", value: (d.descuento ?? 0) > 0 ? `- ${money(d.descuento ?? 0, m)}` : "" },
-        { label: "ITBIS", value: money(d.itbis ?? 0, m) },
+        { label: d.impuesto_nombre || "ITBIS", value: money(d.itbis ?? 0, m) },
         { label: "Total pagado", value: money(d.total ?? 0, m), accent: true },
       ])
       + paragraph("<b>¡Muchas gracias por tu compra!</b> Recuerda que cada compra es también un apoyo a la comunidad."),
@@ -331,14 +344,14 @@ export type DetalleAviso = {
   tienda?: { nombre?: string; codigo?: string; contacto?: string; email?: string; telefono?: string; pais?: string; acceso?: string; aporte?: number | null } | null;
   articulo?: {
     nombre?: string; sku?: string; categoria?: string | null; descripcion?: string | null; precio?: number; descuento_pct?: number;
-    descuento_desde?: string | null; descuento_hasta?: string | null; itbis_pct?: number; aporte_pct?: number | null; estado?: string;
+    descuento_desde?: string | null; descuento_hasta?: string | null; itbis_pct?: number; impuesto_nombre?: string | null; aporte_pct?: number | null; estado?: string;
     revision?: string; pendiente?: Record<string, string> | null; imagen?: string | null; disponibles?: number;
     variantes?: { talla: string; color: string; disponibles: number }[] | null;
   } | null;
   operacion?: {
     pedido?: string; referencia?: string; fecha?: string; comprador?: string; telefono?: string; email?: string | null; estado?: string; estado_pago?: string;
-    subtotal?: number; descuento?: number; itbis?: number; total?: number; aporte?: number; reserva_vence_at?: string | null;
-    lineas?: { articulo: string; talla: string; color: string; cantidad: number; precio: number; itbis_pct: number; total: number }[] | null;
+    subtotal?: number; descuento?: number; itbis?: number; total?: number; aporte?: number; reserva_vence_at?: string | null; impuesto_nombre?: string | null;
+    lineas?: { articulo: string; talla: string; color: string; cantidad: number; precio: number; itbis_pct: number; total: number; impuesto_nombre?: string | null }[] | null;
   } | null;
   liquidacion?: { numero?: string; periodo_desde?: string; periodo_hasta?: string; estado?: string; aporte_bruto?: number; ajustes?: number; aporte_neto?: number; operaciones?: number } | null;
   pago?: { tipo: "informado" | "validado"; importe?: number; moneda?: string; fecha?: string; referencia?: string | null; metodo?: string | null; archivo?: string | null } | null;
@@ -361,7 +374,7 @@ export function enlaceCaso(site: string, d?: DetalleAviso["destino"]) {
   return `${base}?${q.toString()}`;
 }
 
-/** Precio final de un artículo con la regla de la tienda: descuento sobre el precio sin ITBIS y después el ITBIS. */
+/** Precio final de un artículo con la regla de la tienda: descuento sobre el precio sin impuestos y después el impuesto (ITBIS, MwSt…). */
 export function precioFinal(precio: number, descuentoPct: number, itbisPct: number) {
   const neto = r2(precio - r2(precio * (descuentoPct || 0) / 100));
   const itbis = r2(neto * (itbisPct || 0) / 100);
@@ -393,9 +406,9 @@ function bloqueArticulo(a: NonNullable<DetalleAviso["articulo"]>, m: string) {
     { label: "Disponibles", value: (a.variantes ?? []).length ? "" : String(a.disponibles ?? 0) },
     { label: "Descripción", value: a.descripcion ?? "" },
   ]) + sectionTitle("Precio publicado") + amountTable([
-    { label: "Precio sin ITBIS", value: money(precio, m), strong: true },
+    { label: `Precio sin ${a.impuesto_nombre || "ITBIS"}`, value: money(precio, m), strong: true },
     { label: `Descuento ${pct(desc)}${fechas}`, value: desc > 0 ? `- ${money(r2(precio - f.neto), m)}` : "" },
-    { label: `ITBIS ${pct(a.itbis_pct)}`, value: money(f.itbis, m) },
+    { label: `${a.impuesto_nombre || "ITBIS"} ${pct(a.itbis_pct)}`, value: money(f.itbis, m) },
     { label: "Precio final para la compradora", value: money(f.total, m), accent: true },
     { label: "Aporte solidario", value: a.aporte_pct == null ? "Por fijar" : pct(a.aporte_pct), strong: true, text: a.aporte_pct == null },
   ]) + variantes + pendiente;
@@ -416,12 +429,12 @@ function bloqueOperacion(o: NonNullable<DetalleAviso["operacion"]>, m: string) {
     ])
     + (lineas.length ? sectionTitle("Artículos", `${lineas.length} ${lineas.length === 1 ? "línea" : "líneas"}`)
       + dataTable([{ label: "Artículo" }, { label: "Cant.", align: "center" }, { label: "Total", align: "right" }],
-        lineas.map((l) => [`<span style="font-weight:600;">${esc(l.articulo)}</span>${l.talla || l.color ? `<br><span style="color:#86868b;font-size:12px;">${esc(nombreVariante(l.talla, l.color))}</span>` : ""}<br><span style="color:#86868b;font-size:12px;">${esc(money(l.precio, m))} c/u · ITBIS ${esc(pct(l.itbis_pct))}</span>`,
+        lineas.map((l) => [`<span style="font-weight:600;">${esc(l.articulo)}</span>${l.talla || l.color ? `<br><span style="color:#86868b;font-size:12px;">${esc(nombreVariante(l.talla, l.color))}</span>` : ""}<br><span style="color:#86868b;font-size:12px;">${esc(money(l.precio, m))} c/u · ${esc(l.impuesto_nombre || o.impuesto_nombre || "ITBIS")} ${esc(pct(l.itbis_pct))}</span>`,
           String(l.cantidad), amountText(money(l.total, m))])) : "")
     + amountTable([
       { label: "Subtotal", value: money(Number(o.subtotal ?? 0), m) },
       { label: "Descuentos", value: Number(o.descuento ?? 0) > 0 ? `- ${money(Number(o.descuento), m)}` : "" },
-      { label: "ITBIS", value: money(Number(o.itbis ?? 0), m) },
+      { label: o.impuesto_nombre || "ITBIS", value: money(Number(o.itbis ?? 0), m) },
       { label: "Total", value: money(Number(o.total ?? 0), m), accent: true },
       { label: "Aporte solidario", value: money(Number(o.aporte ?? 0), m), strong: true },
     ]);

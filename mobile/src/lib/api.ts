@@ -76,14 +76,16 @@ async function submitContact(payload: { nombre: string; email: string; mensaje: 
 export type TiendaConfigPublica = { activa: boolean; visible?: boolean; moneda: string; simbolo: string; contacto_email?: string | null; contacto_telefono?: string | null; mensaje_confirmacion: string; reserva_horas?: number; categorias: { id: string; nombre: string }[] };
 export type TiendaVariante = { id: string; talla: string; color: string; disponible: number };
 export type TiendaVendedorPublico = { id: string; codigo: string; nombre: string };
-export type TiendaArticulo = { id: string; nombre: string; descripcion: string; categoria_id: string | null; precio: number; descuento_pct: number; descuento_hasta?: string | null; descuento_origen?: 'articulo' | 'categoria' | 'colaborador' | null; itbis_pct: number; agotado: boolean; usa_variantes: boolean; imagenes: { url: string; principal: boolean }[]; variantes: TiendaVariante[]; vendedor?: TiendaVendedorPublico | null };
+export type TiendaArticulo = { id: string; nombre: string; descripcion: string; categoria_id: string | null; precio: number; descuento_pct: number; descuento_hasta?: string | null; descuento_origen?: 'articulo' | 'categoria' | 'colaborador' | null; itbis_pct: number; impuesto_nombre?: string | null; agotado: boolean; usa_variantes: boolean; imagenes: { url: string; principal: boolean }[]; variantes: TiendaVariante[]; vendedor?: TiendaVendedorPublico | null };
 /** RC6 (DR-47): una operación por colaborador; lo que ve el comprador (nunca el aporte). */
-export type TiendaOperacionPublica = { referencia: string; vendedor: string | null; telefono?: string | null; instrucciones_pago?: string | null; estado?: string; estado_pago?: string; subtotal?: number; descuento?: number; itbis?: number; total: number };
+export type TiendaOperacionPublica = { referencia: string; vendedor: string | null; telefono?: string | null; instrucciones_pago?: string | null; estado?: string; estado_pago?: string; subtotal?: number; descuento?: number; itbis?: number; impuesto_nombre?: string | null; total: number };
 export type TiendaOrdenPublica = {
   numero: string; fecha: string; estado: string; estado_pago: string; moneda: string; reserva_vence_at?: string | null;
   comprador: { nombre: string; apellido: string; email: string | null; telefono: string; whatsapp: boolean }; observaciones: string | null;
   subtotal: number; descuento_total: number; itbis_total: number; total: number;
-  lineas: { nombre: string; sku?: string; talla: string; color: string; cantidad: number; precio_unitario: number; descuento: number; itbis: number; total: number; operacion?: string; vendedor?: string | null }[];
+  /** 2026-12-18 · impuesto por país: nombre del pedido («Impuestos» si mezcla países) y desglose por nombre. */
+  impuesto_nombre?: string | null; impuestos?: { nombre: string; importe: number }[] | null;
+  lineas: { nombre: string; sku?: string; talla: string; color: string; cantidad: number; precio_unitario: number; descuento: number; itbis: number; impuesto_nombre?: string | null; total: number; operacion?: string; vendedor?: string | null }[];
   operaciones?: TiendaOperacionPublica[];
 };
 export type StoreOrderPayload = {

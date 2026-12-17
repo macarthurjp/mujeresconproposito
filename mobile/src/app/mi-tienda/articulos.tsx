@@ -36,12 +36,14 @@ export default function MisArticulos() {
   const [promos, setPromos] = useState<PromocionPortal[]>([]);
   const [perfil, setPerfil] = useState<{ id: string; aporte_modo: string; aporte_pct: number | null } | null>(null);
   const [itbis, setItbis] = useState(18);
+  const [impNombre, setImpNombre] = useState('ITBIS');   // impuesto del país del colaborador (2026-12-18)
   const [edit, setEdit] = useState<{ a: ArticuloPortal | null } | null>(null);
   const cargar = useCallback(async () => {
     const [a, c, p, cfg] = await Promise.all([supabase.rpc('tienda_portal_articulos'), supabase.from('tienda_categorias').select('id,nombre,activa,descuento_pct,descuento_desde,descuento_hasta').order('orden').order('nombre'),
       supabase.rpc('tienda_portal_perfil'), supabase.rpc('tienda_portal_config')]);
     const pr = await supabase.rpc('tienda_portal_promociones'); setPromos((pr.data as PromocionPortal[]) ?? []);
-    setArts((a.data as ArticuloPortal[]) ?? []); setCats((c.data as Cat[]) ?? []); setPerfil(p.data as typeof perfil); setItbis(Number((cfg.data as { itbis_pct_default?: number } | null)?.itbis_pct_default ?? 18));
+    setArts((a.data as ArticuloPortal[]) ?? []); setCats((c.data as Cat[]) ?? []); setPerfil(p.data as typeof perfil); const cf = cfg.data as { itbis_pct_default?: number; impuesto?: { nombre?: string; pct?: number } } | null;
+    setItbis(Number(cf?.impuesto?.pct ?? cf?.itbis_pct_default ?? 18)); setImpNombre(cf?.impuesto?.nombre || 'ITBIS');
   }, []);
   useFocusEffect(useCallback(() => { void cargar(); }, [cargar]));
   // Desde un aviso: /mi-tienda/articulos?articulo=<id> abre ese artículo.
@@ -73,12 +75,12 @@ export default function MisArticulos() {
           const acciones = accionesArticulo(a);
           return <View key={a.id} style={l.card}>
             {/* Toda la tarjeta abre el artículo; la acción de publicación, si aplica, va en su propia fila. */}
-            <PressScale scale={0.99} accessibilityLabel={`${a.nombre}. ${money(precioConDescuento({ precio: a.precio, descuento_pct: a.descuento_vigente ?? a.descuento_pct }))} sin ITBIS, ${stock} disponibles, ${e.label}. Ver y editar`} onPress={() => setEdit({ a })} style={l.main}>
+            <PressScale scale={0.99} accessibilityLabel={`${a.nombre}. ${money(precioConDescuento({ precio: a.precio, descuento_pct: a.descuento_vigente ?? a.descuento_pct }))} sin ${a.impuesto_nombre || impNombre}, ${stock} disponibles, ${e.label}. Ver y editar`} onPress={() => setEdit({ a })} style={l.main}>
               {img ? <Image source={{ uri: img.url }} style={l.thumb} contentFit="cover" accessibilityIgnoresInvertColors /> : <View style={[l.thumb, { backgroundColor: C.sand }]} />}
               <View style={{ flex: 1, gap: 4, minWidth: 0 }}>
                 <Text style={l.name}>{a.nombre}</Text>
                 {a.sku ? <Text style={l.sku} selectable>Código {sinCortes(a.sku)}</Text> : null}
-                <Text style={l.price}>{money(precioConDescuento({ precio: a.precio, descuento_pct: a.descuento_vigente ?? a.descuento_pct }))} <Text style={l.priceNote}>sin ITBIS</Text></Text>
+                <Text style={l.price}>{money(precioConDescuento({ precio: a.precio, descuento_pct: a.descuento_vigente ?? a.descuento_pct }))} <Text style={l.priceNote}>sin {a.impuesto_nombre || impNombre}</Text></Text>
                 {(() => { const cd = a.categoria_descuento;
                   const tp = a.descuento_origen === 'colaborador' ? promosDelArticulo(promos, a.categoria_id).filter((x) => Number(x.vigente) > 0).sort((x, y) => Number(y.vigente) - Number(x.vigente))[0] : undefined;
                   if (tp) return <Text style={[l.priceNote, { color: '#1f7a4a' }]}>−{Number(tp.descuento_pct)} % · tu promoción{tp.categoria ? ` en «${tp.categoria}»` : ''}{tp.descuento_hasta ? `, hasta el ${fechaDescuento(tp.descuento_hasta)}` : ''}</Text>;
@@ -98,12 +100,12 @@ export default function MisArticulos() {
           </View>;
         }) : <View style={m.vacio}><Text style={m.vacioTit}>Todavía no tienes artículos</Text><Text style={[m.muted, { textAlign: 'center' }]}>Crea el primero: MCP930 lo revisará antes de publicarlo.</Text></View>}
       </ScrollView>
-      {edit && perfil ? <Editor key={edit.a?.id ?? 'nuevo'} a={edit.a} cats={cats} promos={promos} perfil={perfil} itbis={itbis} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); void cargar(); }} /> : null}
+      {edit && perfil ? <Editor key={edit.a?.id ?? 'nuevo'} a={edit.a} cats={cats} promos={promos} perfil={perfil} itbis={itbis} impNombre={impNombre} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); void cargar(); }} /> : null}
     </>
   );
 }
 
-function Editor({ a, cats, promos, perfil, itbis, onClose, onSaved }: { a: ArticuloPortal | null; cats: Cat[]; promos: PromocionPortal[]; perfil: { id: string; aporte_modo: string; aporte_pct: number | null }; itbis: number; onClose: () => void; onSaved: () => void }) {
+function Editor({ a, cats, promos, perfil, itbis, impNombre, onClose, onSaved }: { a: ArticuloPortal | null; cats: Cat[]; promos: PromocionPortal[]; perfil: { id: string; aporte_modo: string; aporte_pct: number | null }; itbis: number; impNombre: string; onClose: () => void; onSaved: () => void }) {
   const p = (a?.contenido_pendiente ?? {}) as Partial<Record<'nombre' | 'descripcion' | 'categoria_id', string>> & { imagenes?: { url: string; principal: boolean }[] };
   const [f, setF] = useState<FormArticuloPortal>({ nombre: p.nombre ?? a?.nombre ?? '', descripcion: p.descripcion ?? a?.descripcion ?? '', categoria_id: p.categoria_id ?? a?.categoria_id ?? '',
     precio: a ? String(a.precio) : '', descuento_pct: a ? String(Number(a.descuento_pct)) : '0', descuento_desde: a?.descuento_desde ?? '', descuento_hasta: a?.descuento_hasta ?? '' });
@@ -114,6 +116,7 @@ function Editor({ a, cats, promos, perfil, itbis, onClose, onSaved }: { a: Artic
   const [err, setErr] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const bloqueado = a?.estado_visible === 'desactivado';
+  const impN = a?.impuesto_nombre || impNombre;
   const aprobado = !!a?.aprobado_at;
   const aporte = a ? a.aporte_pct : (perfil.aporte_modo === 'general' ? perfil.aporte_pct : null);
   const set = <K extends keyof FormArticuloPortal>(key: K, v: string) => { setF((x) => ({ ...x, [key]: v })); if (err[key]) setErr((e) => ({ ...e, [key]: '' })); };
@@ -176,13 +179,13 @@ function Editor({ a, cats, promos, perfil, itbis, onClose, onSaved }: { a: Artic
             <View style={m.card}>
               <Text style={m.h3}>Precio</Text>
               <View style={l.priceRow}>
-                <View style={{ flex: 3 }}><Campo label="Precio sin ITBIS" required error={err.precio}><EntradaConUnidad prefijo="RD$" editable={!bloqueado} value={f.precio} error={err.precio} onChangeText={(x) => set('precio', x)} accessibilityLabel="Precio unitario sin ITBIS" /></Campo></View>
+                <View style={{ flex: 3 }}><Campo label={`Precio sin ${impN}`} required error={err.precio}><EntradaConUnidad prefijo="RD$" editable={!bloqueado} value={f.precio} error={err.precio} onChangeText={(x) => set('precio', x)} accessibilityLabel="Precio unitario sin ITBIS" /></Campo></View>
                 <View style={{ flex: 2 }}><Campo label="Descuento" error={err.descuento_pct}><EntradaConUnidad unidad="%" editable={!bloqueado} value={f.descuento_pct} error={err.descuento_pct} onChangeText={(x) => set('descuento_pct', x)} accessibilityLabel="Descuento en porcentaje" /></Campo></View>
               </View>
               <DescuentoFechas pct={Number(String(f.descuento_pct).replace(',', '.')) || 0} desde={f.descuento_desde ?? ''} hasta={f.descuento_hasta ?? ''} readOnly={bloqueado} otras={promosDelArticulo(promos, f.categoria_id).map((x) => ({ titulo: tituloPromo(x), descuento_pct: x.descuento_pct, descuento_desde: x.descuento_desde, descuento_hasta: x.descuento_hasta }))} categoria={(() => { const c = cats.find((x) => x.id === f.categoria_id); return c ? { nombre: c.nombre, descuento_pct: Number(c.descuento_pct ?? 0), descuento_desde: c.descuento_desde ?? null, descuento_hasta: c.descuento_hasta ?? null } : null; })()} onChange={(k, v) => set(k, v)} />
               {calc ? <View style={l.breakdown} accessible accessibilityLabel={`Precio al comprador ${money(calc.total)}`}>
                 {calc.descuento > 0 ? <View style={l.bRow}><Text style={l.bLabel}>Precio con descuento</Text><Text style={l.bVal}>{money(calc.neta)}</Text></View> : null}
-                <View style={l.bRow}><Text style={l.bLabel}>ITBIS {pct(a?.itbis_pct ?? itbis)} <Text style={l.bNote}>· lo fija MCP930</Text></Text><Text style={l.bVal}>{money(calc.itbis)}</Text></View>
+                <View style={l.bRow}><Text style={l.bLabel}>{impN} {pct(a?.itbis_pct ?? itbis)} <Text style={l.bNote}>· lo fija MCP930</Text></Text><Text style={l.bVal}>{money(calc.itbis)}</Text></View>
                 <View style={[l.bRow, l.bTotalRow]}><Text style={l.bTotalLabel}>Precio al comprador</Text><Text style={l.bTotal}>{money(calc.total)}</Text></View>
                 <View style={l.bRow}><Text style={l.bLabel}>Aporte solidario{aporte != null ? ` ${pct(aporte)}` : ''}</Text><Text style={l.bVal}>{aporte != null ? money(Math.round(Math.round(calc.neta * 100) * Number(aporte) / 100) / 100) : 'lo fija MCP930'}</Text></View>
               </View> : <Text style={m.muted}>Introduce el precio para ver el desglose.</Text>}

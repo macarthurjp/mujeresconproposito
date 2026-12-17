@@ -7,16 +7,16 @@ import type { OrdenPdf } from './tienda-pure.ts';
 export type EstadoArticulo = 'borrador' | 'pendiente' | 'rechazado' | 'publicado' | 'publicado_cambios' | 'retirado' | 'agotado' | 'desactivado';
 export type ArticuloPortal = {
   id: string; sku: string; nombre: string; descripcion: string; categoria_id: string; precio: number; descuento_pct: number; descuento_desde?: string | null; descuento_hasta?: string | null; descuento_vigente?: number; descuento_origen?: 'articulo' | 'categoria' | 'colaborador' | null;
-  categoria_descuento?: { nombre: string; pct: number; desde: string | null; hasta: string | null; vigente: number } | null; itbis_pct: number; aporte_pct: number | null;
+  categoria_descuento?: { nombre: string; pct: number; desde: string | null; hasta: string | null; vigente: number } | null; itbis_pct: number; impuesto_nombre?: string | null; aporte_pct: number | null;
   usa_variantes: boolean; estado: string; estado_visible: EstadoArticulo; revision_estado: string; revision_motivo: string | null; contenido_pendiente: Record<string, unknown> | null;
   aprobado_at: string | null; variantes: { id: string; talla: string; color: string; cantidad: number; reservada: number }[]; imagenes: { id: string; url: string; orden: number; principal: boolean }[];
 };
 export type OperacionPortal = {
-  id: string; referencia: string; pedido: string; fecha: string; estado: string; estado_pago: string; venta_neta: number; itbis: number; total: number; aporte: number;
+  id: string; referencia: string; pedido: string; fecha: string; estado: string; estado_pago: string; venta_neta: number; itbis: number; impuesto_nombre?: string | null; total: number; aporte: number;
   colab_pago_declarado_at: string | null; colab_entrega_declarada_at: string | null; colab_cancelacion_solicitada_at: string | null; colab_reembolso_solicitado_at: string | null; colab_nota: string | null;
   comprador: { nombre: string; apellido: string; telefono: string; whatsapp: boolean; email: string | null };
   liquidacion: { numero: string; estado: string } | null;
-  lineas: { id?: string; cantidad_reembolsada?: number; reemb_total?: number; nombre: string; sku: string; talla: string; color: string; cantidad: number; precio_unitario?: number; descuento?: number; itbis?: number; total: number; aporte_pct: number; aporte: number }[] | null;
+  lineas: { id?: string; cantidad_reembolsada?: number; reemb_total?: number; nombre: string; sku: string; talla: string; color: string; cantidad: number; precio_unitario?: number; descuento?: number; itbis?: number; impuesto_nombre?: string | null; total: number; aporte_pct: number; aporte: number }[] | null;
   reembolsado?: number;
   reembolsos?: { fecha: string; total: number; aporte: number; aporte_ya_liquidado: boolean; motivo: string; referencia: string | null }[] | null;
 };
@@ -34,10 +34,10 @@ export function informePortalCsv(ops: OperacionPortal[], liquidaciones: Liquidac
     return `"${s.replaceAll('"', '""')}"`;
   };
   // Estados con su texto (no el código interno); reembolsos por línea y en su propia sección (REE-2/REE-3), igual que la web.
-  const filas: unknown[][] = [['Referencia', 'Pedido', 'Fecha', 'Estado', 'Pago', 'Artículo', 'SKU', 'Talla', 'Color', 'Cantidad', 'Precio unitario', 'Descuento', 'ITBIS', 'Total', 'Aporte %', 'Aporte', 'Uds. reembolsadas', 'Importe reembolsado']];
+  const filas: unknown[][] = [['Referencia', 'Pedido', 'Fecha', 'Estado', 'Pago', 'Artículo', 'SKU', 'Talla', 'Color', 'Cantidad', 'Precio unitario', 'Descuento', 'Impuesto', 'Importe del impuesto', 'Total', 'Aporte %', 'Aporte', 'Uds. reembolsadas', 'Importe reembolsado']];
   for (const o of ops) for (const l of o.lineas ?? []) filas.push([
     o.referencia, o.pedido, o.fecha, ESTADO_OP[o.estado] ?? o.estado, ESTADO_PAGO[o.estado_pago] ?? o.estado_pago, l.nombre, l.sku, l.talla, l.color, l.cantidad,
-    l.precio_unitario, l.descuento, l.itbis, l.total, l.aporte_pct, l.aporte, Number(l.cantidad_reembolsada ?? 0), Number(l.reemb_total ?? 0),
+    l.precio_unitario, l.descuento, l.impuesto_nombre || o.impuesto_nombre || 'ITBIS', l.itbis, l.total, l.aporte_pct, l.aporte, Number(l.cantidad_reembolsada ?? 0), Number(l.reemb_total ?? 0),
   ]);
   const reembolsos = ops.flatMap((o) => (o.reembolsos ?? []).map((r) => [o.referencia, o.pedido, r.fecha, r.total, r.aporte,
     r.aporte_ya_liquidado ? 'Crédito en tu próxima liquidación' : 'Reduce el aporte exigible', r.motivo, r.referencia ?? '']));
@@ -146,7 +146,7 @@ export function validarArticuloPortal(f: FormArticuloPortal, variantes: { talla:
   for (const v of variantes) { const q = Number(v.cantidad); if (!Number.isInteger(q) || q < 0) otros.push('Las existencias deben ser números enteros de 0 o más.'); else if (q < v.reservada) otros.push('Las existencias no pueden ser menores que lo reservado.'); }
   return otros.length ? { ...e, otros: [...new Set(otros)].join(' ') } : e;
 }
-/** Datos que acepta el servidor: nunca ITBIS ni aporte (los fija MCP930). */
+/** Datos que acepta el servidor: nunca el impuesto ni el aporte (los fija MCP930). */
 export function datosArticulo(f: FormArticuloPortal) {
   return { nombre: f.nombre.trim(), descripcion: f.descripcion.trim(), categoria_id: f.categoria_id, precio: num(f.precio), descuento_pct: num(f.descuento_pct || '0') || 0,
     // Sin descuento no se guardan fechas; con descuento, vacío = sin límite.
@@ -172,9 +172,9 @@ export const cents = (n: number) => Math.round(Number(n) * 100);
 /** Operación del colaborador → forma del PDF de orden (solo su parte). */
 export function ordenPdfDeOperacion(o: OperacionPortal): OrdenPdf {
   const lineas = (o.lineas ?? []).map((l) => ({ nombre: l.nombre, sku: l.sku, talla: l.talla, color: l.color, cantidad: l.cantidad,
-    precio_unitario: Number(l.precio_unitario ?? 0), descuento: Number(l.descuento ?? 0), itbis: Number(l.itbis ?? 0), total: Number(l.total) }));
+    precio_unitario: Number(l.precio_unitario ?? 0), descuento: Number(l.descuento ?? 0), itbis: Number(l.itbis ?? 0), impuesto_nombre: l.impuesto_nombre ?? o.impuesto_nombre, total: Number(l.total) }));
   return {
-    numero: o.pedido, fecha: o.fecha, estado: o.estado, estado_pago: o.estado_pago, moneda: 'DOP',
+    numero: o.pedido, impuesto_nombre: o.impuesto_nombre, fecha: o.fecha, estado: o.estado, estado_pago: o.estado_pago, moneda: 'DOP',
     comprador: { nombre: o.comprador.nombre, apellido: o.comprador.apellido, email: o.comprador.email, telefono: o.comprador.telefono, whatsapp: o.comprador.whatsapp },
     observaciones: null,
     subtotal: lineas.reduce((t, l) => t + l.precio_unitario * l.cantidad, 0), descuento_total: lineas.reduce((t, l) => t + l.descuento, 0),

@@ -96,7 +96,7 @@ export default function Aportes() {
   if (!res) return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={C.wine} /></View>;
   return (
     <ScrollView contentContainerStyle={m.page} refreshControl={<RefreshControl refreshing={false} onRefresh={() => void cargar()} tintColor={C.wine} />} keyboardShouldPersistTaps="handled">
-      <Nota>El aporte solidario se calcula sobre la venta neta (sin ITBIS) y es exigible con el pedido pagado y entregado.</Nota>
+      <Nota>El aporte solidario se calcula sobre la venta neta (sin impuestos) y es exigible con el pedido pagado y entregado.</Nota>
       <View style={m.kpis}><Kpi label="Generado" value={money(res.aporte_generado ?? 0)} /><Kpi label="Exigible" value={money(res.aporte_exigible ?? 0)} /><Kpi label="Recibido" value={money(res.aporte_recibido ?? 0)} /><Kpi label="Pendiente" value={money(res.aporte_pendiente ?? 0)} fuerte /></View>
       {Number(res.creditos ?? 0) > 0 ? <Nota>Tienes {money(Number(res.creditos))} de crédito a tu favor (aporte ya pagado de ventas que reembolsaste). Se descuenta de tu próxima liquidación.</Nota> : null}
       <Text style={m.h3}>Liquidaciones</Text>

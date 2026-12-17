@@ -90,7 +90,7 @@ export default function MiTienda() {
         <Text style={m.h2}>Invitación de MCP930</Text>
         <Text style={m.muted}>MCP930 te invita a gestionar <Text style={{ fontWeight: '700', color: C.ink }}>{inv.colaborador}</Text> ({inv.codigo}) en Mi Tienda Solidaria.</Text>
         <Text style={m.muted}>{inv.vigente ? `Válida hasta el ${new Date(inv.expira_at).toLocaleDateString('es-DO', { dateStyle: 'medium' })}. Solo se puede usar una vez.` : 'Esta invitación caducó. Pide a MCP930 una nueva.'}</Text>
-        <Nota>Verás solo tus artículos, pedidos, ventas, aportes y perfil. El ITBIS y el aporte solidario los fija MCP930 en tu acuerdo.</Nota>
+        <Nota>Verás solo tus artículos, pedidos, ventas, aportes y perfil. El impuesto de tu país y el aporte solidario los fija MCP930 en tu acuerdo.</Nota>
         {inv.vigente ? <Button label={aceptando ? 'Aceptando…' : 'Aceptar y entrar'} icon="checkmark-circle-outline" onPress={() => void aceptar()} /> : null}
       </View> : null}
       {/* Sin perfil de colaborador: nunca un callejón sin salida. Cuentas de administración → su panel; resto → volver o cambiar de cuenta. */}
@@ -152,7 +152,7 @@ export default function MiTienda() {
           <View style={{ flex: 1 }}><Text style={type.footnote}>Recibido por MCP930</Text><Text style={[d.apVal, { color: T.ok }]}>{money(r.aporte_recibido ?? 0)}</Text></View>
         </View>
         <View style={d.apPendCentro} accessible accessibilityLabel={`Aporte pendiente, todas las fechas: ${money(r.aporte_pendiente ?? 0)}`}><Text style={[type.callout, { textAlign: 'center' }]}>Pendiente (todas las fechas)</Text><Text style={[d.apVal, { fontSize: 20, textAlign: 'center' }]}>{money(r.aporte_pendiente ?? 0)}</Text></View>
-        <Text style={type.footnote}>{ac?.modo === 'general' ? `Tu acuerdo: aporte solidario general del ${pct(ac.pct ?? 0)} sobre la venta neta (sin ITBIS) de todos tus artículos.` : 'Tu acuerdo: aporte solidario definido por MCP930 en cada artículo.'} Los cambios se notifican y solo afectan a pedidos nuevos.</Text>
+        <Text style={type.footnote}>{ac?.modo === 'general' ? `Tu acuerdo: aporte solidario general del ${pct(ac.pct ?? 0)} sobre la venta neta (sin impuestos) de todos tus artículos.` : 'Tu acuerdo: aporte solidario definido por MCP930 en cada artículo.'} Los cambios se notifican y solo afectan a pedidos nuevos.</Text>
       </Surface>
 
       <SectionHeader title="Gestión" />

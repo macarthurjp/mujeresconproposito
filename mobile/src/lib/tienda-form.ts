@@ -98,7 +98,7 @@ export function telefonoParaEditar(guardado: string | null | undefined, paisPorD
 export const formatoTelefono = (t?: string | null) => { const r = analizarTelefono(t ?? ''); return r.valid ? r.international : (t ?? ''); };
 
 export const pct = (n: number | string) => `${Number(n).toLocaleString('es-DO', { maximumFractionDigits: 2 })} %`;
-/** Porcentaje válido (0 < x ≤ 100 para el aporte, 0 ≤ x ≤ 100 para descuento e ITBIS) con hasta 2 decimales. */
+/** Porcentaje válido (0 < x ≤ 100 para el aporte, 0 ≤ x ≤ 100 para descuento e impuesto) con hasta 2 decimales. */
 export function errorPorcentaje(v: string, { min0 = false, nombre = 'El porcentaje' } = {}) {
   const t = String(v ?? '').trim().replace(',', '.');
   if (!t) return 'Este campo es obligatorio.';

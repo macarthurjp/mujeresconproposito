@@ -161,7 +161,7 @@ export function FichaColaborador({ v, detalle, historial, frecuencia, bloqueAcce
         <View style={f.destacado}>
           <Text style={f.destLabel}>{v.aporte_modo === 'general' ? 'Aporte solidario general' : 'Aporte solidario'}</Text>
           <Text style={f.destValor}>{v.aporte_modo === 'general' ? pct(v.aporte_pct || 0) : 'Por artículo'}</Text>
-          <Text style={f.destNota}>{v.aporte_modo === 'general' ? 'Sobre la venta neta (sin ITBIS) de todos sus artículos.' : 'MCP930 fija el porcentaje en cada artículo.'}</Text>
+          <Text style={f.destNota}>{v.aporte_modo === 'general' ? 'Sobre la venta neta (sin impuestos) de todos sus artículos.' : 'MCP930 fija el porcentaje en cada artículo.'}</Text>
         </View>
         <Grupo titulo="Liquidación">
           <Fila icon="repeat-outline" label="Frecuencia de liquidación" valor={frecuencia} />
