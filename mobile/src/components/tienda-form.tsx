@@ -7,6 +7,7 @@ import { FlatList, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput,
 
 import { SheetHeader } from '@/components/sheet-header';
 import { SheetModal } from '@/components/sheet-modal';
+import { RuedaSheet } from '@/components/wheel-picker';
 import { tapFeedback } from '@/components/ui';
 import { C, sans } from '@/constants/theme';
 import { colorHex, formatearMientras, monedas, pais, paises } from '@/lib/tienda-form';
@@ -54,7 +55,10 @@ export function EntradaConUnidad({ unidad, prefijo, error, ...props }: TextInput
   );
 }
 
-/** Selector en hoja con búsqueda y lista desplazable. */
+/** Hasta cuántas opciones se usa la rueda de iOS en vez de la lista con búsqueda. */
+export const MAX_RUEDA = 12;
+
+/** Selector: rueda de iOS para listas cortas; hoja con búsqueda y lista desplazable para las largas. */
 export function Selector({ value, options, placeholder, title, onChange, disabled, searchable = true, accessibilityLabel, error, compact }: {
   value: string; options: Opcion[]; placeholder?: string; title: string; onChange: (v: string) => void; disabled?: boolean; searchable?: boolean; accessibilityLabel?: string; error?: string; compact?: boolean;
 }) {
@@ -64,14 +68,21 @@ export function Selector({ value, options, placeholder, title, onChange, disable
   const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
   const lista = useMemo(() => { const x = norm(textoBusqueda(q)); return x ? options.filter((o) => norm(`${o.label} ${o.sub ?? ''} ${o.value}`).includes(x)) : options; }, [q, options]);
   const cerrar = () => { setOpen(false); setQ(''); };
+  // En iPhone, las listas cortas se eligen con la rueda de iOS (Cancelar · Listo), como el resto de la app.
+  // Las largas (países, prefijos…) siguen con búsqueda.
+  const rueda = Platform.OS === 'ios' && options.length > 0 && options.length <= MAX_RUEDA && !options.some((o) => o.disabled);
+  const [draft, setDraft] = useState(value);
   return (
     <>
       <Pressable accessibilityRole="button" accessibilityLabel={`${accessibilityLabel ?? title}: ${sel ? sel.label : 'sin seleccionar'}`} accessibilityState={{ disabled: !!disabled }} accessibilityHint="Abre la lista de opciones"
-        disabled={disabled} onPress={() => { tapFeedback(); setOpen(true); }} style={({ pressed }) => [t.input, t.select, compact && t.compact, !!error && t.inputErr, disabled && t.inputRo, pressed && { opacity: 0.7 }]}>
+        disabled={disabled} onPress={() => { tapFeedback(); setDraft(sel ? value : options[0]?.value ?? ''); setOpen(true); }} style={({ pressed }) => [t.input, t.select, compact && t.compact, !!error && t.inputErr, disabled && t.inputRo, pressed && { opacity: 0.7 }]}>
         <Text style={[t.selText, compact && t.selTextCompact, !sel && { color: '#a99a97' }]} numberOfLines={1}>{sel ? [compact ? sel.leading : sel.leading, compact ? sel.sub ?? sel.label : sel.label].filter(Boolean).join('  ') : (placeholder ?? 'Seleccionar')}</Text>
         {!disabled ? <Ionicons name="chevron-down" size={16} color={C.muted} /> : null}
       </Pressable>
-      {open ? <SheetModal visible onRequestClose={cerrar}>
+      {open && rueda ? <RuedaSheet visible title={title} value={draft} onChange={setDraft} onClose={cerrar}
+        options={options.map((o) => ({ value: o.value, label: [o.leading, o.label].filter(Boolean).join('  ') }))}
+        onDone={() => { if (draft !== value) onChange(draft); cerrar(); }} /> : null}
+      {open && !rueda ? <SheetModal visible onRequestClose={cerrar}>
         <View style={t.sheet}>
           <SheetHeader title={title} onClose={cerrar} closeLabel={Platform.OS === 'ios' ? 'Cancelar' : 'Cerrar'} />
           {searchable ? <View style={t.search}><Ionicons name="search" size={17} color={C.muted} />

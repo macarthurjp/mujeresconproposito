@@ -32,7 +32,6 @@ export function WheelPicker({
   renderValue?: (option: WheelOption | undefined) => string;
   style?: object;
 }) {
-  const insets = useSafeAreaInsets();
   const [open, setOpen] = useState(false);
   const androidRef = useRef<Picker<string>>(null);
   const [draft, setDraft] = useState(value);
@@ -69,25 +68,36 @@ export function WheelPicker({
         <Ionicons name="chevron-expand" size={16} color={C.wine} />
       </Pressable>
 
-      <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
-        <Pressable style={w.backdrop} onPress={() => setOpen(false)}>
-          <Pressable style={[w.sheet, { paddingBottom: insets.bottom + 6 }]} onPress={() => {}}>
-            <View style={w.bar}>
-              <Pressable onPress={() => setOpen(false)} hitSlop={10}><Text style={w.cancel}>Cancelar</Text></Pressable>
-              <Text style={w.title} numberOfLines={1}>{title}</Text>
-              <Pressable
-                onPress={() => { tapFeedback(); onChange(draft); setOpen(false); }}
-                hitSlop={10}>
-                <Text style={w.done}>Listo</Text>
-              </Pressable>
-            </View>
-            <Picker selectedValue={draft} onValueChange={(v) => setDraft(String(v))} itemStyle={w.item}>
-              {options.map((o) => <Picker.Item key={o.value} label={o.label} value={o.value} />)}
-            </Picker>
-          </Pressable>
-        </Pressable>
-      </Modal>
+      <RuedaSheet visible={open} title={title} options={options} value={draft} onChange={setDraft}
+        onDone={() => { onChange(draft); setOpen(false); }} onClose={() => setOpen(false)} />
     </>
+  );
+}
+
+/**
+ * Hoja inferior compacta con la rueda de iOS (Cancelar · título · Listo).
+ * La comparten WheelPicker y las listas cortas de la Tienda (Selector, PickerSheet).
+ */
+export function RuedaSheet({ visible, title, options, value, onChange, onDone, onClose }: {
+  visible: boolean; title: string; options: WheelOption[]; value: string;
+  onChange: (value: string) => void; onDone: () => void; onClose: () => void;
+}) {
+  const insets = useSafeAreaInsets();
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <Pressable style={w.backdrop} onPress={onClose} accessibilityLabel="Cerrar sin cambiar">
+        <Pressable style={[w.sheet, { paddingBottom: insets.bottom + 6 }]} onPress={() => {}}>
+          <View style={w.bar}>
+            <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button"><Text style={w.cancel}>Cancelar</Text></Pressable>
+            <Text style={w.title} numberOfLines={1} accessibilityRole="header">{title}</Text>
+            <Pressable onPress={() => { tapFeedback(); onDone(); }} hitSlop={10} accessibilityRole="button"><Text style={w.done}>Listo</Text></Pressable>
+          </View>
+          <Picker selectedValue={value} onValueChange={(v) => onChange(String(v))} itemStyle={w.item} accessibilityLabel={title}>
+            {options.map((o) => <Picker.Item key={o.value} label={o.label} value={o.value} />)}
+          </Picker>
+        </Pressable>
+      </Pressable>
+    </Modal>
   );
 }
 
