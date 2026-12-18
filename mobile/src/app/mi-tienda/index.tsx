@@ -1,13 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect, type Href } from 'expo-router';
 import { useCallback, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { FadeIn, PressScale } from '@/components/glass';
+import { FadeIn } from '@/components/glass';
 import { Fila, m, Nota, Pill } from '@/components/mi-tienda-ui';
 import { EmptyState, ESCALA, Metric, R, SectionHeader, Surface, T, type } from '@/components/tienda-ds';
 import { Segmentado } from '@/components/tienda-form';
-import { Button } from '@/components/ui';
+import { Button, tapFeedback } from '@/components/ui';
 import { C } from '@/constants/theme';
 import { AvisoContenido } from '@/components/aviso-tienda';
 import { destinoAviso, estructurarAviso, horaAviso, tiendaKind, type DestinoAviso, type DestinoCaso } from '@/lib/avisos-tienda';
@@ -34,12 +34,8 @@ function desdeDe(p: string) {
 
 export default function MiTienda() {
   const [perfil, setPerfil] = useState<Perfil | null>(null);
-  // Tarjetas de pendientes con el mismo ancho exacto (medido), también en iPhone SE.
-  const [filaW, setFilaW] = useState(0);
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null); const avisosY = useRef(0);
-  // Con tamaños de texto de accesibilidad las tarjetas se apilan (patrón iOS) en lugar de partir palabras.
-  const { fontScale } = useWindowDimensions();
-  const apilar = fontScale > 1.4;
+  const irAvisos = useCallback(() => scrollRef.current?.scrollTo({ y: Math.max(avisosY.current - 12, 0), animated: true }), []);
   const [inv, setInv] = useState<Invitacion | null>(null);
   const [sinAcceso, setSinAcceso] = useState(false);
   const [res, setRes] = useState<Resumen | null>(null);
@@ -112,8 +108,9 @@ export default function MiTienda() {
   const noLeidos = avisos.filter((a) => !a.leida).length;
   const iniciales = perfil.nombre_comercial.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join('');
   const pendPago = r.pendientes_pago ?? 0, pendEntrega = r.pendientes_entrega ?? 0;
-  const nTodo = [pendPago, pendEntrega, noLeidos].filter(Boolean).length;
-  const celda = apilar ? { width: '100%' as const } : filaW && nTodo ? { width: (filaW - 10 * (nTodo - 1)) / nTodo } : d.todoCell;
+  // Pendientes como lista agrupada de iOS (Ajustes): una fila por tarea, sin huecos aunque solo haya una.
+  const ultimo = noLeidos ? 'avisos' : pendEntrega ? 'entrega' : 'pago';
+  const aPedidos = () => router.push('/mi-tienda/pedidos' as Href);
   return (
     <ScrollView ref={scrollRef} style={{ backgroundColor: T.ivory }} contentContainerStyle={m.page} refreshControl={<RefreshControl refreshing={false} onRefresh={() => void cargar()} tintColor={T.terracotta} />}>
       <FadeIn style={d.identity}>
@@ -128,13 +125,13 @@ export default function MiTienda() {
       </FadeIn>
 
       {pendPago || pendEntrega || noLeidos ? (
-        <View style={[d.todo, apilar && { flexDirection: 'column' }]} onLayout={(e) => setFilaW(e.nativeEvent.layout.width)}>
-          {pendPago ? <View style={celda}><Pendiente n={pendPago} label={pendPago === 1 ? 'Pago por recibir' : 'Pagos por recibir'} icon="card-outline" tint="#b26a00"
-            a11y={`${pendPago} pedidos con el pago por recibir`} onPress={() => router.push('/mi-tienda/pedidos' as Href)} /></View> : null}
-          {pendEntrega ? <View style={celda}><Pendiente n={pendEntrega} label="Por entregar" icon="cube-outline" tint="#2f6f9f"
-            a11y={`${pendEntrega} pedidos pendientes de entrega`} onPress={() => router.push('/mi-tienda/pedidos' as Href)} /></View> : null}
-          {noLeidos ? <View style={celda}><Pendiente n={noLeidos} label={noLeidos === 1 ? 'Aviso nuevo' : 'Avisos nuevos'} icon="notifications" tint={T.terracotta}
-            a11y={`${noLeidos} avisos nuevos. Ver avisos`} onPress={() => scrollRef.current?.scrollTo({ y: Math.max(avisosY.current - 12, 0), animated: true })} /></View> : null}
+        <View style={d.todo}>
+          {pendPago ? <Pendiente n={pendPago} label={pendPago === 1 ? 'Pago por recibir' : 'Pagos por recibir'} sub="Confírmalos en Pedidos" icon="card" tint="#c27c0e"
+            a11y={`${pendPago} pedidos con el pago por recibir`} onPress={aPedidos} ultimo={ultimo === 'pago'} /> : null}
+          {pendEntrega ? <Pendiente n={pendEntrega} label="Por entregar" sub="Confirma la entrega en Pedidos" icon="cube" tint="#2f6f9f"
+            a11y={`${pendEntrega} pedidos pendientes de entrega`} onPress={aPedidos} ultimo={ultimo === 'entrega'} /> : null}
+          {noLeidos ? <Pendiente n={noLeidos} label={noLeidos === 1 ? 'Aviso nuevo' : 'Avisos nuevos'} sub="Toca para leerlos" icon="notifications" tint={T.terracotta}
+            a11y={`${noLeidos} avisos nuevos. Ver avisos`} onPress={irAvisos} ultimo /> : null}
         </View>) : null}
 
       <SectionHeader title="Actividad" />
@@ -186,16 +183,19 @@ export default function MiTienda() {
 }
 
 /** 2026-12-18 · Tarjeta de pendiente (pagos, entregas, avisos): icono en círculo de color, número grande y flecha, sin la franja lateral. */
-function Pendiente({ n, label, icon, tint, a11y, onPress }: { n: number; label: string; icon: keyof typeof Ionicons.glyphMap; tint: string; a11y: string; onPress: () => void }) {
+function Pendiente({ n, label, sub, icon, tint, a11y, onPress, ultimo }: { n: number; label: string; sub: string; icon: keyof typeof Ionicons.glyphMap; tint: string; a11y: string; onPress: () => void; ultimo: boolean }) {
   return (
-    <PressScale style={d.todoCard} accessibilityLabel={a11y} onPress={onPress}>
-      <View style={d.todoTop}>
-        <View style={[d.todoIcon, { backgroundColor: tint }]}><Ionicons name={icon} size={17} color="#fff" /></View>
-        <Ionicons name="chevron-forward" size={16} color={T.muted} />
+    <Pressable accessibilityRole="button" accessibilityLabel={a11y} onPress={() => { tapFeedback(); onPress(); }} style={({ pressed }) => [d.todoFila, pressed && { backgroundColor: T.ivory }]}>
+      <View style={[d.todoIcon, { backgroundColor: tint }]}><Ionicons name={icon} size={18} color="#fff" /></View>
+      <View style={[d.todoTexto, !ultimo && d.todoSep]}>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={d.todoLabel} numberOfLines={2} maxFontSizeMultiplier={ESCALA.titulo}>{label}</Text>
+          <Text style={d.todoSub} numberOfLines={1} maxFontSizeMultiplier={ESCALA.titulo}>{sub}</Text>
+        </View>
+        <View style={[d.todoBadge, { backgroundColor: tint }]}><Text style={d.todoNum} maxFontSizeMultiplier={1.3}>{n}</Text></View>
+        <Ionicons name="chevron-forward" size={17} color="#c4bcb9" />
       </View>
-      <Text style={d.todoNum} maxFontSizeMultiplier={ESCALA.titulo}>{n}</Text>
-      <Text style={d.todoLabel} numberOfLines={2} maxFontSizeMultiplier={ESCALA.titulo}>{label}</Text>
-    </PressScale>
+    </Pressable>
   );
 }
 
@@ -203,15 +203,16 @@ const d = StyleSheet.create({
   identity: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   avatar: { width: 56, height: 56, borderRadius: 18, backgroundColor: T.terracotta, alignItems: 'center', justifyContent: 'center' },
   avatarText: { color: T.white, fontSize: 20, fontWeight: '700', letterSpacing: 0.5 },
-  todo: { flexDirection: 'row', gap: 10 },
-  // Celdas del mismo ancho (también en iPhone SE); la tarjeta ocupa toda la celda para que las tres midan igual.
-  todoCell: { flexGrow: 1, flexShrink: 1, flexBasis: 0 },
-  todoCard: { flexGrow: 1, minHeight: 112, backgroundColor: T.white, borderRadius: 22, padding: 14, gap: 2,
-    shadowColor: '#3a2a26', shadowOpacity: 0.07, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 2 },
-  todoTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
-  todoIcon: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  todoNum: { fontSize: 30, fontWeight: '700', color: T.charcoal, letterSpacing: -0.5, fontVariant: ['tabular-nums'] },
-  todoLabel: { fontSize: 13, fontWeight: '600', color: T.muted },
+  todo: { backgroundColor: T.white, borderRadius: 18, overflow: 'hidden',
+    shadowColor: '#3a2a26', shadowOpacity: 0.06, shadowRadius: 14, shadowOffset: { width: 0, height: 4 }, elevation: 2 },
+  todoFila: { flexDirection: 'row', alignItems: 'center', paddingLeft: 14, gap: 12 },
+  todoIcon: { width: 34, height: 34, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  todoTexto: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 62, paddingVertical: 10, paddingRight: 14 },
+  todoSep: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(60,60,67,0.18)' },
+  todoLabel: { fontSize: 16, fontWeight: '600', color: T.charcoal, letterSpacing: -0.2 },
+  todoSub: { fontSize: 13, color: T.muted, marginTop: 1 },
+  todoBadge: { minWidth: 28, height: 28, borderRadius: 14, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center' },
+  todoNum: { fontSize: 15, fontWeight: '700', color: '#fff', fontVariant: ['tabular-nums'] },
   apRow: { flexDirection: 'row', gap: 12 },
   apVal: { fontSize: 17, fontWeight: '700', color: T.charcoal, fontVariant: ['tabular-nums'], marginTop: 2 },
   // Pendiente del aporte: etiqueta e importe centrados uno sobre otro (con flexWrap en columna se desplazaban a la izquierda).
