@@ -53,6 +53,12 @@ beforeEach(() => { mockCalls.length = 0; mockBack.mockClear(); delete mockParams
 
 async function fill(label: string, value: string) { fireEvent.changeText(await screen.findByLabelText(label), value); }
 
+/** Listas cortas en iPhone: rueda de iOS → girar hasta el valor y pulsar «Listo». */
+async function girarRueda(titulo: string, valor: string) {
+  fireEvent(await screen.findByLabelText(titulo, { exact: true }), 'valueChange', valor);
+  fireEvent.press(screen.getByText('Listo'));
+}
+
 test('rol de solo lectura: ve el aviso y no puede guardar ni agregar imágenes', async () => {
   mockAccess = ['store_articles.view']; mockParams.id = 'a1';
   render(<TiendaArticulo />);
@@ -80,8 +86,8 @@ test('nuevo artículo válido con una imagen: sube, inserta artículo, variantes
   await screen.findByText('Nuevo artículo');
   await fill('Nombre del artículo', 'Camiseta'); await fill('SKU', 'CAM-1'); await fill('Descripción', 'Algodón');
   // Rediseño: categoría y colaborador con selector en hoja; porcentajes con sufijo %.
-  fireEvent.press(await screen.findByLabelText('Categoría: sin seleccionar')); fireEvent.press(await screen.findByText('Ropa'));
-  fireEvent.press(await screen.findByLabelText('Colaborador: sin seleccionar')); fireEvent.press(await screen.findByText('Taller Ana'));
+  fireEvent.press(await screen.findByLabelText('Categoría: sin seleccionar')); await girarRueda('Categoría', 'c1');
+  fireEvent.press(await screen.findByLabelText('Colaborador: sin seleccionar')); await girarRueda('Colaborador', 'vd1');
   await fill('Precio unitario sin ITBIS', '1000'); await fill('Aporte solidario en porcentaje', '20'); await fill('Cantidad disponible', '5');
   expect(screen.getByText('Aporte solidario 20 %')).toBeTruthy();                 // desglose informativo con la unidad
   expect(screen.getByText('RD$ 200.00')).toBeTruthy();
@@ -179,7 +185,7 @@ test('acuerdo general: al elegir un colaborador con aporte fijo, el porcentaje a
   render(<TiendaArticulo />);
   await screen.findByText('Nuevo artículo');
   expect(screen.getByLabelText('Aporte solidario en porcentaje').props.editable).not.toBe(false);
-  fireEvent.press(await screen.findByLabelText('Colaborador: sin seleccionar')); fireEvent.press(await screen.findByText('Cerámica Luz'));
+  fireEvent.press(await screen.findByLabelText('Colaborador: sin seleccionar')); await girarRueda('Colaborador', 'vd2');
   const campo = await screen.findByLabelText('Aporte solidario en porcentaje');
   expect(campo.props.editable).toBe(false);
   expect(campo.props.value).toBe('12.5');

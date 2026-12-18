@@ -9,6 +9,7 @@ import { FlatList, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput,
 import { MaterialFill } from '@/components/glass';
 import { SheetHeader } from '@/components/sheet-header';
 import { SheetModal } from '@/components/sheet-modal';
+import { RuedaSheet } from '@/components/wheel-picker';
 import { tapFeedback } from '@/components/ui';
 import { sans, serif } from '@/constants/theme';
 import { textoBusqueda } from '@/lib/tienda-pure';
@@ -229,7 +230,18 @@ export function PickerSheet({ visible, title, items, value, onChange, onClose }:
   const [q, setQ] = useState('');
   const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
   const list = textoBusqueda(q) ? items.filter((i) => norm(i.label).includes(norm(textoBusqueda(q)))) : items;
-  const close = () => { setQ(''); onClose(); };
+  const [draft, setDraft] = useState<string | null>(null);
+  const close = () => { setQ(''); setDraft(null); onClose(); };
+  // En iPhone, pocas opciones → rueda de iOS (Cancelar · Listo); muchas → lista con búsqueda.
+  const rueda = Platform.OS === 'ios' && items.length > 0 && items.length <= 12;
+  const clave = (id: string | null) => id ?? '__all';
+  if (rueda) {
+    return (
+      <RuedaSheet visible={visible} title={title} value={draft ?? clave(value)} onChange={setDraft} onClose={close}
+        options={items.map((i) => ({ value: clave(i.id), label: i.count != null ? `${i.label} (${i.count})` : i.label }))}
+        onDone={() => { const it = items.find((i) => clave(i.id) === (draft ?? clave(value))); if (it && it.id !== value) onChange(it.id); close(); }} />
+    );
+  }
   return (
     <SheetModal visible={visible} onRequestClose={close}>
       <View style={ds.sheet}>
