@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import { api, type CalendarioBloqueo } from './api';
+import { cubreDia, cubreReunion } from './bloqueos-pure';
 
 /**
  * Blocked calendar periods (holidays). No meetings are held or announced on
@@ -41,9 +42,12 @@ export function useBloqueos(): CalendarioBloqueo[] {
 export const dayKey = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
+/** Every block on that day: for all meetings or only some. */
 export function bloqueosDelDia(d: Date, bloqueos: CalendarioBloqueo[]) {
   const key = dayKey(d);
-  return bloqueos.filter((b) => key >= b.fecha_inicio && key <= b.fecha_fin);
+  return bloqueos.filter((b) => cubreDia(b, key));
 }
 
-export const diaBloqueado = (d: Date, bloqueos: CalendarioBloqueo[]) => bloqueosDelDia(d, bloqueos).length > 0;
+/** Is this meeting cancelled that day? Without a meeting, only blocks for every meeting count. */
+export const diaBloqueado = (d: Date, bloqueos: CalendarioBloqueo[], eventoId?: number | string | null) =>
+  bloqueos.some((b) => cubreReunion(b, dayKey(d), eventoId));

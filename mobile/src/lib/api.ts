@@ -148,7 +148,8 @@ export type Evento = {
   zona_horaria: string | null;
   orden: number;
 };
-export type CalendarioBloqueo = { id: string; titulo: string; mensaje: string | null; fecha_inicio: string; fecha_fin: string };
+/** Blocked days. `dias` = loose days (null on older rows = the whole range); `eventos` = cancelled meetings (null = all). */
+export type CalendarioBloqueo = { id: string; titulo: string; mensaje: string | null; fecha_inicio: string; fecha_fin: string; dias?: string[] | null; eventos?: number[] | null };
 
 export type Destacada = { id: string; foto_url: string; nombre: string; titulo: string | null; inscripcion_abierta?: boolean | null; cupo?: number | null; fecha_evento?: string | null; lugar?: string | null };
 export type Foto = { id: string; foto_url: string; categoria: string; texto: string | null; orden: number | null; portada: boolean | null };
@@ -181,7 +182,7 @@ export type CuentaAporte = {
 export const api = {
   confetti,
   eventos: () => rest<Evento[]>('eventos?select=*&activa=eq.true&order=orden.asc'),
-  calendarioBloqueos: () => rest<CalendarioBloqueo[]>('calendario_bloqueos?select=id,titulo,mensaje,fecha_inicio,fecha_fin&activa=eq.true&order=fecha_inicio.asc'),
+  calendarioBloqueos: () => rest<CalendarioBloqueo[]>('calendario_bloqueos?select=*&activa=eq.true&order=fecha_inicio.asc'),
   destacadas: () => rest<Destacada[]>('destacadas?select=*&activa=eq.true&order=orden.asc'),
   galeria: () => rest<Foto[]>('galeria?select=id,foto_url,categoria,texto,orden,portada&activa=eq.true&order=orden.asc'),
   videos: () => rest<Video[]>('youtube?select=id,video_id,titulo,subtitulo,etiqueta&activa=eq.true&order=orden.asc'),

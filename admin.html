@@ -321,16 +321,25 @@
             <button type="button" class="btn" id="adminEventoOpen"><i class="fa-solid fa-plus"></i> Nuevo evento</button>
           </div>
           <div class="admin-card" id="calendarBlockAdmin">
-            <h3>Periodos bloqueados</h3>
-            <p class="admin-card-subtitle">Publica cierres o vacaciones en el calendario. Ejemplo: Navidad, del 24 de diciembre al 5 de enero.</p>
+            <h3>Días sin reunión</h3>
+            <p class="admin-card-subtitle">Vacaciones (todas las reuniones) o una reunión cancelada algunos días. Ejemplo: no hay Oración Vespertina el 24, 25 y 31 de diciembre, ni el 1, 2 y 4 de enero.</p>
             <form id="calendarBlockForm" class="admin-form admin-evt-form">
               <div class="admin-evt-row">
-                <label>Nombre del periodo<input id="calendarBlockTitle" maxlength="120" placeholder="Vacaciones de Navidad" required /></label>
-                <label>Mensaje<input id="calendarBlockMessage" maxlength="500" placeholder="No habrá actividades durante estas fechas." /></label>
-                <label>Desde<input id="calendarBlockStart" type="date" required /></label>
-                <label>Hasta<input id="calendarBlockEnd" type="date" required /></label>
+                <label>Nombre<input id="calendarBlockTitle" maxlength="120" placeholder="Vacaciones de Navidad · Oración Vespertina" required /></label>
+                <label>Mensaje (opcional; si lo dejas vacío se escribe solo)<input id="calendarBlockMessage" maxlength="500" placeholder="Se escribe solo al elegir los días" /></label>
               </div>
-              <div class="admin-yt-submit-row"><span id="calendarBlockMsg" class="form-message" style="display:none"></span><button class="btn" type="submit"><i class="fa-solid fa-lock" aria-hidden="true"></i> Bloquear periodo</button></div>
+              <div class="cb-split">
+                <div>
+                  <span class="cb-label">Días <small>(toca cada día; vuelve a tocarlo para quitarlo)</small></span>
+                  <div id="calendarBlockDays" class="cb-days"></div>
+                </div>
+                <div>
+                  <span class="cb-label">Reuniones</span>
+                  <label class="cb-check cb-all"><input type="checkbox" id="calendarBlockAll" checked /> <span><strong>Todas las reuniones</strong><small>Vacaciones: ninguna reunión esos días</small></span></label>
+                  <div id="calendarBlockMeetings" class="cb-meetings" hidden></div>
+                </div>
+              </div>
+              <div class="admin-yt-submit-row"><span id="calendarBlockMsg" class="form-message" style="display:none"></span><button class="btn" type="submit"><i class="fa-solid fa-calendar-xmark" aria-hidden="true"></i> Guardar días sin reunión</button></div>
             </form>
             <div id="calendarBlocksList" class="admin-content-list"></div>
           </div>
@@ -977,7 +986,7 @@
   <script src="assets/js/poster-guide.js?v=20261120-2"></script>
   <script src="assets/js/admin-permissions.js?v=20261117-1"></script>
   <script src="assets/js/main.js?v=20261204-owner-fixes-1"></script>
-  <script src="assets/js/calendar-blocks-admin.js?v=20261223-2"></script>
+  <script src="assets/js/calendar-blocks-admin.js?v=20261223-dias-3"></script>
   <script src="assets/js/devocionales-admin.js?v=20261120-lectura-4"></script>
   <script src="assets/js/promo-banner-admin.js?v=20261119-confetti-1"></script>
   <script src="assets/js/confetti-admin.js?v=20261119-1"></script>

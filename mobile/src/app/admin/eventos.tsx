@@ -8,7 +8,7 @@ import { AdminLogin } from '@/components/admin-login';
 import { C, sans } from '@/constants/theme';
 import { canAdmin, deleteEvento, deletePeriodoBloqueado, listEventos, listPeriodosBloqueados, setEventoActiva, setEventoOrden, setPeriodoActivo, type AdminEvento, type PeriodoBloqueado } from '@/lib/admin';
 import { loadBloqueos } from '@/lib/bloqueos';
-import { diasPeriodo, ETIQUETA_ESTADO, estadoPeriodo, rangoPeriodo } from '@/lib/bloqueos-pure';
+import { diasDe, ETIQUETA_ESTADO, estadoPeriodo, resumenDias } from '@/lib/bloqueos-pure';
 import { meetingPlatform , EventArtwork } from '@/components/meeting-card';
 import { AdminGestureRow } from '@/components/admin-gesture-row';
 import { useAdmin } from '@/lib/use-admin';
@@ -61,7 +61,7 @@ export default function AdminEventos() {
   };
 
   const removePeriodo = (p: PeriodoBloqueado) =>
-    Alert.alert('Eliminar periodo', `¿Eliminar «${p.titulo.trim()}»? Dejará de verse en la web y la app, y los avisos de reuniones volverán a enviarse esas fechas. Esta acción no se puede deshacer.`, [
+    Alert.alert('Eliminar', `¿Eliminar «${p.titulo.trim()}»? Esas reuniones volverán a mostrarse en la web y la app y a avisarse esos días. Esta acción no se puede deshacer.`, [
       { text: 'Cancelar', style: 'cancel' },
       { text: 'Eliminar', style: 'destructive', onPress: async () => {
         try { await deletePeriodoBloqueado(p.id); void loadBloqueos(true); await load(); }
@@ -212,30 +212,35 @@ export default function AdminEventos() {
         {items ? (
           <View>
             <View style={s.sectionHead}>
-              <Text style={s.sectionTitle}>Periodos bloqueados</Text>
-              <Text style={s.sectionZone}><Ionicons name="lock-closed-outline" size={12} color={C.muted} /> Vacaciones y cierres</Text>
+              <Text style={s.sectionTitle}>Días sin reunión</Text>
+              <Text style={s.sectionZone}><Ionicons name="lock-closed-outline" size={12} color={C.muted} /> Vacaciones y cancelaciones</Text>
             </View>
             <View style={s.group}>
               {periodosError ? <Text style={s.periodNote}>{periodosError}</Text> : null}
               {!periodosError && !periodos ? <ActivityIndicator color={C.wine} style={{ marginVertical: 16 }} /> : null}
               {(periodos ?? []).map((p, index) => {
                 const estado = estadoPeriodo(p);
-                const dias = diasPeriodo(p.fecha_inicio, p.fecha_fin);
+                const lista = diasDe(p);
+                const dias = lista.length;
+                const resumen = resumenDias(lista);
+                const afectadas = p.eventos?.length ? (items ?? []).filter((e) => p.eventos!.some((id) => String(id) === String(e.id))).map((e) => e.titulo.trim()) : [];
+                const alcance = p.eventos?.length ? (afectadas.length ? afectadas.join(', ') : `${p.eventos.length} ${p.eventos.length === 1 ? 'reunión' : 'reuniones'}`) : 'Todas las reuniones';
                 const open = () => { tapFeedback(); router.push({ pathname: '/admin/periodo', params: { id: p.id } }); };
                 return (
                   <View key={p.id}>
                     <View style={s.rowWrap}>
                       <View style={s.rowSwipe}>
                         <AdminGestureRow onEdit={canAdmin(access,'events','edit') ? open : undefined} onDelete={canAdmin(access,'events','delete') ? () => removePeriodo(p) : undefined} stepHeight={ROW_HEIGHT}>
-                          <Pressable accessibilityRole="button" accessibilityLabel={`${p.titulo}, ${rangoPeriodo(p.fecha_inicio, p.fecha_fin)}, ${ETIQUETA_ESTADO[estado]}`} onPress={canAdmin(access,'events','edit') ? open : undefined} style={({ pressed }) => [s.row, pressed && s.rowPressed]}>
+                          <Pressable accessibilityRole="button" accessibilityLabel={`${p.titulo}, ${resumen}, ${alcance}, ${ETIQUETA_ESTADO[estado]}`} onPress={canAdmin(access,'events','edit') ? open : undefined} style={({ pressed }) => [s.row, s.periodRow, pressed && s.rowPressed]}>
                             <View style={[s.rowInner, (estado === 'pausado' || estado === 'terminado') && s.dimmed]}>
-                              <View style={[s.icon, s.lockIcon]}><Ionicons name="lock-closed" size={20} color={C.wine} /></View>
+                              <View style={[s.icon, s.lockIcon]}><Ionicons name={p.eventos?.length ? 'close' : 'lock-closed'} size={p.eventos?.length ? 24 : 20} color={C.wine} /></View>
                               <View style={s.rowText}>
                                 <Text style={s.title} numberOfLines={1}>{p.titulo.trim()}</Text>
-                                <Text style={s.when} numberOfLines={1}><Text style={s.time}>{rangoPeriodo(p.fecha_inicio, p.fecha_fin)}</Text>{`  ·  ${dias} ${dias === 1 ? 'día' : 'días'}`}</Text>
+                                <Text style={[s.when, s.time]}>{resumen}</Text>
                                 <View style={s.meta}>
                                   <Text style={[s.metaText, estado === 'en_curso' && s.liveText]}>{ETIQUETA_ESTADO[estado]}</Text>
-                                  {p.mensaje ? <><Text style={s.metaDot}>·</Text><Text style={[s.metaText, { flexShrink: 1 }]} numberOfLines={1}>{p.mensaje}</Text></> : null}
+                                  <Text style={s.metaDot}>·</Text><Text style={s.metaText}>{`${dias} ${dias === 1 ? 'día' : 'días'}`}</Text>
+                                  <Text style={s.metaDot}>·</Text><Text style={[s.metaText, { flexShrink: 1 }]} numberOfLines={2}>{alcance}</Text>
                                 </View>
                               </View>
                             </View>
@@ -258,11 +263,11 @@ export default function AdminEventos() {
                   </View>
                 );
               })}
-              {periodos && !periodos.length && !periodosError ? <Text style={s.periodNote}>Sin periodos. Añade uno para tus vacaciones o cierres: esos días no se muestran reuniones ni se envían avisos.</Text> : null}
+              {periodos && !periodos.length && !periodosError ? <Text style={s.periodNote}>Nada programado. Añade tus vacaciones (todas las reuniones) o cancela una reunión concreta algunos días: esos días no se muestra ni se envían avisos.</Text> : null}
               {canAdmin(access,'events','create') && !periodosError ? (
-                <Pressable accessibilityRole="button" accessibilityLabel="Añadir periodo bloqueado" onPress={() => { tapFeedback(); router.push('/admin/periodo'); }} style={({ pressed }) => [s.addRow, pressed && s.rowPressed]}>
+                <Pressable accessibilityRole="button" accessibilityLabel="Añadir días sin reunión" onPress={() => { tapFeedback(); router.push('/admin/periodo'); }} style={({ pressed }) => [s.addRow, pressed && s.rowPressed]}>
                   <Ionicons name="add-circle" size={22} color={C.wine} />
-                  <Text style={s.addText}>Añadir periodo bloqueado</Text>
+                  <Text style={s.addText}>Añadir días sin reunión</Text>
                 </Pressable>
               ) : null}
             </View>
@@ -296,6 +301,7 @@ const s = StyleSheet.create({
   dimmed: { opacity: 0.45 },
   icon: { width: 42, height: 42, borderRadius: 11, backgroundColor: C.blush, alignItems: 'center', justifyContent: 'center' },
   rowText: { flex: 1, minWidth: 0 },
+  periodRow: { paddingVertical: 12 },
   title: { fontFamily: sans, fontSize: 16, fontWeight: '600', letterSpacing: -0.2, color: C.ink },
   when: { fontFamily: sans, fontSize: 14, color: C.muted, marginTop: 2 },
   time: { fontWeight: '700', color: C.ink, fontVariant: ['tabular-nums'] },

@@ -38,7 +38,7 @@ export default function AdminLayout() {
       <Stack.Screen name="index" options={{ title: 'Administración', headerLeft: () => <Volver label="Atrás" onPress={() => (router.canGoBack() ? router.back() : router.navigate('/(tabs)/mas'))} />, headerRight: () => <UsuarioConectado access={access} /> }} />
       <Stack.Screen name="eventos" options={{ title: 'Eventos' }} />
       <Stack.Screen name="evento" options={{ title: 'Evento', presentation: 'modal' }} />
-      <Stack.Screen name="periodo" options={{ title: 'Periodo bloqueado', presentation: 'modal' }} />
+      <Stack.Screen name="periodo" options={{ title: 'Días sin reunión', presentation: 'modal' }} />
       <Stack.Screen name="galeria" options={{ title: 'Galería', presentation: 'modal' }} />
       <Stack.Screen name="usuarios" options={{ title: 'Usuarios y roles' }} />
       <Stack.Screen name="roles" options={{ title: 'Roles y permisos' }} />

@@ -304,15 +304,19 @@ export async function deleteEvento(id: string) {
 
 // ---------- Blocked calendar periods (holidays) ----------
 // No meetings are shown or announced on those days. Same permissions as Eventos.
-export type PeriodoBloqueado = { id: string; titulo: string; mensaje: string | null; fecha_inicio: string; fecha_fin: string; activa: boolean };
+/** `dias` = loose days (null on older rows = the whole range); `eventos` = cancelled meetings (null = all). */
+export type PeriodoBloqueado = { id: string; titulo: string; mensaje: string | null; fecha_inicio: string; fecha_fin: string; dias: string[] | null; eventos: number[] | null; activa: boolean };
+/** fecha_inicio/fecha_fin are filled in by the database from `dias`. */
 export type PeriodoBloqueadoInput = Omit<PeriodoBloqueado, 'id'>;
 
 /** Database/RLS errors arrive in English: show a clear message instead. */
 function errorPeriodo(error: { message?: string; code?: string }): Error {
   const m = `${error.message ?? ''} ${error.code ?? ''}`;
-  if (/row-level security|permission denied|42501/i.test(m)) return new Error('Tu rol no tiene permiso para gestionar periodos bloqueados (módulo Eventos).');
-  if (/calendario_bloqueos_rango_check/.test(m)) return new Error('La fecha «Hasta» debe ser igual o posterior a «Desde».');
-  if (/calendario_bloqueos|PGRST205|42P01/i.test(m)) return new Error('Los periodos bloqueados aún no están disponibles en el servidor.');
+  if (/row-level security|permission denied|42501/i.test(m)) return new Error('Tu rol no tiene permiso para gestionar los días sin reunión (módulo Eventos).');
+  if (/calendario_bloqueos_rango_check|calendario_bloqueos_dias_check|Elige al menos un día/.test(m)) return new Error('Toca en el calendario al menos un día sin reunión.');
+  if (/calendario_bloqueos_eventos_check/.test(m)) return new Error('Elige como máximo 200 reuniones.');
+  if (/column .*(dias|eventos)|PGRST204/i.test(m)) return new Error('El servidor aún no admite días sueltos. Inténtalo más tarde.');
+  if (/calendario_bloqueos|PGRST205|42P01/i.test(m)) return new Error('Los días sin reunión aún no están disponibles en el servidor.');
   return new Error('No se pudo completar. Revisa tu conexión e inténtalo de nuevo.');
 }
 
@@ -321,7 +325,7 @@ export const cachedPeriodo = (id: string) => periodoCache.get(id) ?? null;
 
 export async function listPeriodosBloqueados() {
   const { data, error } = await supabase.from('calendario_bloqueos')
-    .select('id,titulo,mensaje,fecha_inicio,fecha_fin,activa').order('fecha_inicio', { ascending: false });
+    .select('id,titulo,mensaje,fecha_inicio,fecha_fin,dias,eventos,activa').order('fecha_inicio', { ascending: false });
   if (error) throw errorPeriodo(error);
   const rows = (data ?? []) as PeriodoBloqueado[];
   periodoCache.clear();

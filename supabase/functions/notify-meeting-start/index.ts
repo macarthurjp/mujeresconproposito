@@ -55,12 +55,16 @@ function localDateKey(date: Date, timeZone: string) {
   return `${get("year")}-${get("month")}-${get("day")}`;
 }
 
-type Bloqueo = { fecha_inicio: string; fecha_fin: string };
+// dias: loose days (null on older rows = every day of the range); eventos: cancelled meetings (null = all).
+type Bloqueo = { fecha_inicio: string; fecha_fin: string; dias?: string[] | null; eventos?: (number | string)[] | null };
 
-// True when the occurrence falls on a blocked day (holidays), in the event's own time zone.
-function enPeriodoBloqueado(inicio: Date, zone: string, bloqueos: Bloqueo[]) {
+// True when this meeting is cancelled on that day (holidays or only this meeting), in the event's own time zone.
+function enPeriodoBloqueado(inicio: Date, zone: string, bloqueos: Bloqueo[], eventoId: number | string) {
   const key = localDateKey(inicio, zone);
-  return bloqueos.some((periodo) => key >= periodo.fecha_inicio && key <= periodo.fecha_fin);
+  return bloqueos.some((b) => {
+    const dia = b.dias?.length ? b.dias.includes(key) : key >= b.fecha_inicio && key <= b.fecha_fin;
+    return dia && (!b.eventos?.length || b.eventos.some((id) => String(id) === String(eventoId)));
+  });
 }
 
 function timingSafeEqual(a: string, b: string) {
@@ -112,7 +116,7 @@ Deno.serve(async (req) => {
     // Blocked periods must never stop the reminders: if they can't be read, send as usual.
     let bloqueos: Bloqueo[] = [];
     const { data: bloqueosData, error: bloqueosError } = await supabase.from("calendario_bloqueos")
-      .select("fecha_inicio,fecha_fin").eq("activa", true);
+      .select("*").eq("activa", true);
     if (bloqueosError) console.warn("calendario_bloqueos no disponible; se envían los avisos", bloqueosError.message);
     else bloqueos = (bloqueosData || []) as Bloqueo[];
 
@@ -134,7 +138,7 @@ Deno.serve(async (req) => {
         : /europ/i.test(evento.titulo || "") ? "Europe/Luxembourg" : "America/Santo_Domingo";
       const link = safeLink(evento.link);
 
-      const bloqueada = (inicio: Date) => enPeriodoBloqueado(inicio, zone, bloqueos);
+      const bloqueada = (inicio: Date) => enPeriodoBloqueado(inicio, zone, bloqueos, evento.id);
 
       // Starts within the next 5..15 minutes (cron runs every minute).
       const soon = startedOccurrence(schedule, zone, new Date(now.getTime() + SOON_MINUTES * 60_000), 10);
