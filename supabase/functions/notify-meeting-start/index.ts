@@ -49,6 +49,20 @@ function safeLink(value: string | null) {
   }
 }
 
+function localDateKey(date: Date, timeZone: string) {
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(date);
+  const get = (type: string) => parts.find((part) => part.type === type)?.value || "";
+  return `${get("year")}-${get("month")}-${get("day")}`;
+}
+
+type Bloqueo = { fecha_inicio: string; fecha_fin: string };
+
+// True when the occurrence falls on a blocked day (holidays), in the event's own time zone.
+function enPeriodoBloqueado(inicio: Date, zone: string, bloqueos: Bloqueo[]) {
+  const key = localDateKey(inicio, zone);
+  return bloqueos.some((periodo) => key >= periodo.fecha_inicio && key <= periodo.fecha_fin);
+}
+
 function timingSafeEqual(a: string, b: string) {
   if (!a || a.length !== b.length) return false;
   let diff = 0;
@@ -95,6 +109,12 @@ Deno.serve(async (req) => {
       .eq("activa", true)
       .eq("notificar", true);
     if (eventosError) throw eventosError;
+    // Blocked periods must never stop the reminders: if they can't be read, send as usual.
+    let bloqueos: Bloqueo[] = [];
+    const { data: bloqueosData, error: bloqueosError } = await supabase.from("calendario_bloqueos")
+      .select("fecha_inicio,fecha_fin").eq("activa", true);
+    if (bloqueosError) console.warn("calendario_bloqueos no disponible; se envían los avisos", bloqueosError.message);
+    else bloqueos = (bloqueosData || []) as Bloqueo[];
 
     // Two alerts per occurrence: a heads-up 15 minutes before, and "started".
     type Kind = "soon" | "start";
@@ -114,15 +134,21 @@ Deno.serve(async (req) => {
         : /europ/i.test(evento.titulo || "") ? "Europe/Luxembourg" : "America/Santo_Domingo";
       const link = safeLink(evento.link);
 
+      const bloqueada = (inicio: Date) => enPeriodoBloqueado(inicio, zone, bloqueos);
+
       // Starts within the next 5..15 minutes (cron runs every minute).
       const soon = startedOccurrence(schedule, zone, new Date(now.getTime() + SOON_MINUTES * 60_000), 10);
-      if (soon && !(evento.ultimo_aviso_previo && new Date(evento.ultimo_aviso_previo).getTime() >= soon.getTime())) {
+      if (soon && !bloqueada(soon) && !(evento.ultimo_aviso_previo && new Date(evento.ultimo_aviso_previo).getTime() >= soon.getTime())) {
         due.push({ evento, inicio: soon, link, kind: "soon" });
+      } else if (soon && bloqueada(soon)) {
+        skipped.push({ id: evento.id, reason: `periodo bloqueado: ${localDateKey(soon, zone)}` });
       }
 
       const inicio = startedOccurrence(schedule, zone, now);
-      if (inicio && !(evento.ultimo_aviso_inicio && new Date(evento.ultimo_aviso_inicio).getTime() >= inicio.getTime())) {
+      if (inicio && !bloqueada(inicio) && !(evento.ultimo_aviso_inicio && new Date(evento.ultimo_aviso_inicio).getTime() >= inicio.getTime())) {
         due.push({ evento, inicio, link, kind: "start" });
+      } else if (inicio && bloqueada(inicio)) {
+        skipped.push({ id: evento.id, reason: `periodo bloqueado: ${localDateKey(inicio, zone)}` });
       }
     }
 

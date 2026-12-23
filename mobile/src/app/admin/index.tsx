@@ -119,7 +119,7 @@ export default function AdminHome() {
       ) : (
         <>
           {canEvents || canContent || canGallery || canDevotionals || canBanner ? <Group header="Contenido" footer="Lo que la comunidad ve en la web y en la app.">
-            {canEvents ? <Row icon="calendar" label="Eventos" sub="Reuniones y horarios" onPress={() => router.push('/admin/eventos')} /> : null}
+            {canEvents ? <Row icon="calendar" label="Eventos" sub="Reuniones, horarios y vacaciones" onPress={() => router.push('/admin/eventos')} /> : null}
             {canContent ? <Row icon="heart" tint="#c0577a" label="Destacadas" sub="Conferencistas y pósters" onPress={() => router.push({ pathname: '/admin/contenido', params: { tipo: 'destacadas' } } as Href)} /> : null}
             {canGallery ? <Row icon="images" tint="#c08a3e" label="Galería" sub="Fotos por comunidad y álbum" onPress={() => router.push('/admin/galeria')} /> : null}
             {canContent ? <Row icon="logo-youtube" tint="#d64545" label="YouTube" sub="Videos y conferencias" onPress={() => router.push({ pathname: '/admin/contenido', params: { tipo: 'youtube' } } as Href)} /> : null}

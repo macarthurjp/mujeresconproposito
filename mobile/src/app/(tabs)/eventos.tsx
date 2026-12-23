@@ -1,12 +1,15 @@
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useMemo, useState } from 'react';
 import { Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { eventStatus } from '@/components/event-card';
 import { AgendaRow, MeetingHero } from '@/components/meeting-card';
+import { VacationCard } from '@/components/vacation-card';
 import { ErrorNote, Eyebrow, Loading, Reveal, Screen, tapFeedback, Title, useAsync } from '@/components/ui';
 import { C, sans } from '@/constants/theme';
 import { api, type Evento } from '@/lib/api';
+import { bloqueosDelDia, loadBloqueos, useBloqueos } from '@/lib/bloqueos';
 import { isValidTimeZone, occurrencesBetween, parseSchedule } from '@/lib/schedule';
 
 // iOS opens webcal:// straight in Calendar; Android goes through Google Calendar.
@@ -29,8 +32,10 @@ type Occurrence = { e: Evento; start: Date; live: boolean };
 export default function Eventos() {
   const { data, error, loading, reload } = useAsync(api.eventos);
   const bdays = useAsync(api.birthdays);
+  const bloqueos = useBloqueos();
   const [now, setNow] = useState(() => new Date());
-  const [selected, setSelected] = useState(0); // day offset from today
+  const [selectedDate, setSelectedDate] = useState(() => startOfDay(new Date()));
+  const [month, setMonth] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
 
   useEffect(() => {
     const id = setInterval(() => setNow(new Date()), 30_000);
@@ -39,12 +44,12 @@ export default function Eventos() {
 
   const dayKey = startOfDay(now).getTime();
   const today = useMemo(() => new Date(dayKey), [dayKey]);
-  const week = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(today, i)), [today]);
-
-  // Every occurrence in the next 7 days, in the visitor's local time.
+  // Every occurrence in the visible grid, in the visitor's local time.
   const occurrences = useMemo(() => {
-    const from = addDays(today, 0);
-    const to = addDays(today, 7);
+    // The whole visible grid (it also shows the neighbouring months' days).
+    const offset = (new Date(month.getFullYear(), month.getMonth(), 1).getDay() + 6) % 7;
+    const from = new Date(month.getFullYear(), month.getMonth(), 1 - offset);
+    const to = new Date(month.getFullYear(), month.getMonth() + 1, 7);
     const list: Occurrence[] = [];
     for (const e of data ?? []) {
       const schedule = parseSchedule(e.horario);
@@ -55,13 +60,13 @@ export default function Eventos() {
       }
     }
     return list.sort((a, b) => a.start.getTime() - b.start.getTime());
-  }, [data, now, today]);
+  }, [data, now, month]);
 
   const hero = useMemo(() => {
-    const items = (data ?? []).map((e) => ({ e, ...eventStatus(e, now) })).filter((x) => x.next);
+    const items = (data ?? []).map((e) => ({ e, ...eventStatus(e, now, bloqueos) })).filter((x) => x.next);
     items.sort((a, b) => Number(b.live) - Number(a.live) || a.next!.getTime() - b.next!.getTime());
     return items[0] ?? null;
-  }, [data, now]);
+  }, [data, now, bloqueos]);
 
   const birthdaysOn = (d: Date) => {
     const list = [
@@ -70,17 +75,35 @@ export default function Eventos() {
     ];
     return list.filter((p) => typeof p.dias === 'number' && addDays(today, p.dias).getTime() === d.getTime());
   };
-  const dayBirthdays = birthdaysOn(addDays(today, selected));
-  const dayItems = occurrences.filter((o) => startOfDay(o.start).getTime() === addDays(today, selected).getTime());
-  const hasMeetings = (d: Date) => occurrences.some((o) => startOfDay(o.start).getTime() === d.getTime()) || birthdaysOn(d).length > 0;
-  const selectedDate = addDays(today, selected);
-  const selectedLabel = selected === 0 ? 'Hoy' : selected === 1 ? 'Mañana' : (() => {
+  const dayBirthdays = birthdaysOn(selectedDate);
+  // No meetings are held on blocked days (holidays): those days show only the period's message.
+  const blocksOn = (d: Date) => bloqueosDelDia(d, bloqueos);
+  const meetingsOn = (d: Date) => (blocksOn(d).length ? [] : occurrences.filter((o) => startOfDay(o.start).getTime() === d.getTime()));
+  const dayItems = meetingsOn(selectedDate);
+  const hasMeetings = (d: Date) => meetingsOn(d).length > 0;
+  const selectedLabel = selectedDate.getTime() === today.getTime() ? 'Hoy' : (() => {
     const t = new Intl.DateTimeFormat('es', { weekday: 'long', day: 'numeric', month: 'long' }).format(selectedDate);
     return t.charAt(0).toUpperCase() + t.slice(1);
   })();
+  // Full weeks (Monday first), with the neighbouring months' days shown lighter.
+  const firstOffset = (new Date(month.getFullYear(), month.getMonth(), 1).getDay() + 6) % 7;
+  const monthDays = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
+  const cellCount = Math.ceil((firstOffset + monthDays) / 7) * 7;
+  const cells = Array.from({ length: cellCount }, (_, i) => new Date(month.getFullYear(), month.getMonth(), i - firstOffset + 1));
+  const monthName = (() => { const t = new Intl.DateTimeFormat('es', { month: 'long' }).format(month); return t.charAt(0).toUpperCase() + t.slice(1); })();
+  const stepMonth = (delta: number) => { tapFeedback(); setMonth((m) => new Date(m.getFullYear(), m.getMonth() + delta, 1)); };
+  const blocksSelected = blocksOn(selectedDate);
+  // When meetings resume after a period: the first meeting after its last day that is not blocked.
+  const resumesAfter = (fin: string) => {
+    const [y, m, d] = fin.split('-').map(Number);
+    const from = new Date(y, m - 1, d + 1);
+    const next = (data ?? []).map((e) => eventStatus(e, from, bloqueos).next).filter((x): x is Date => !!x).sort((a, b) => a.getTime() - b.getTime())[0];
+    return next ?? null;
+  };
+  const pickDay = (d: Date) => { setSelectedDate(d); if (d.getMonth() !== month.getMonth() || d.getFullYear() !== month.getFullYear()) setMonth(new Date(d.getFullYear(), d.getMonth(), 1)); };
 
   return (
-    <Screen onRefresh={() => { reload(); bdays.reload(); }} refreshing={loading && !!data}>
+    <Screen onRefresh={() => { reload(); bdays.reload(); void loadBloqueos(true); }} refreshing={loading && !!data}>
       <View style={{ paddingHorizontal: 20 }}>
         <Eyebrow>Agenda</Eyebrow>
         <Title>Reuniones</Title>
@@ -93,32 +116,58 @@ export default function Eventos() {
 
         {data ? (
           <>
-            <View style={s.weekHead}>
-              <Text style={s.group}>Esta semana</Text>
-            </View>
-            <View style={s.week}>
-              {week.map((d, i) => {
-                const on = i === selected;
-                const dot = hasMeetings(d);
-                return (
-                  <Pressable
-                    key={d.toISOString()}
-                    accessibilityRole="tab"
-                    accessibilityState={{ selected: on }}
-                    accessibilityLabel={new Intl.DateTimeFormat('es', { weekday: 'long', day: 'numeric' }).format(d)}
-                    onPress={() => { tapFeedback(); setSelected(i); }}
-                    style={[s.day, on && s.dayOn]}>
-                    <Text style={[s.dayName, on && { color: 'rgba(255,255,255,0.85)' }]}>
-                      {new Intl.DateTimeFormat('es', { weekday: 'short' }).format(d).replace('.', '').slice(0, 3).toUpperCase()}
-                    </Text>
-                    <Text style={[s.dayNum, on && { color: '#fff' }, i === 0 && !on && { color: C.wine }]}>{d.getDate()}</Text>
-                    <View style={[s.dot, !dot && { opacity: 0 }, on && { backgroundColor: '#fff' }]} />
-                  </Pressable>
-                );
-              })}
+            <View style={s.calCard}>
+              <LinearGradient colors={['#8f3f38', '#6e2c27', '#4f201c']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+              <View style={s.calHead}>
+                <View accessible accessibilityRole="header" accessibilityLabel={`${monthName} de ${month.getFullYear()}`}>
+                  <Text style={s.calYear}>{month.getFullYear()}</Text>
+                  <Text style={s.calMonth}>{monthName}</Text>
+                </View>
+                <View style={s.calButtons}>
+                  <Pressable accessibilityRole="button" accessibilityLabel="Mes anterior" hitSlop={6} onPress={() => stepMonth(-1)} style={({ pressed }) => [s.calButton, pressed && s.calButtonPressed]}><Ionicons name="chevron-back" size={20} color="#fff" /></Pressable>
+                  <Pressable accessibilityRole="button" accessibilityLabel="Mes siguiente" hitSlop={6} onPress={() => stepMonth(1)} style={({ pressed }) => [s.calButton, pressed && s.calButtonPressed]}><Ionicons name="chevron-forward" size={20} color="#fff" /></Pressable>
+                </View>
+              </View>
+              <View style={s.calGrid}>
+                {['LUN', 'MAR', 'MIÉ', 'JUE', 'VIE', 'SÁB', 'DOM'].map((d) => <Text key={d} style={s.calWeekday} importantForAccessibility="no">{d}</Text>)}
+                {cells.map((d) => {
+                  const inMonth = d.getMonth() === month.getMonth();
+                  const weekend = d.getDay() === 0 || d.getDay() === 6;
+                  const on = d.getTime() === selectedDate.getTime();
+                  const isToday = d.getTime() === today.getTime();
+                  const blocked = blocksOn(d).length > 0;
+                  const meeting = hasMeetings(d);
+                  const birthday = birthdaysOn(d).length > 0;
+                  return (
+                    <View key={d.toISOString()} style={s.calCell}>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: on }}
+                        accessibilityLabel={`${new Intl.DateTimeFormat('es', { weekday: 'long', day: 'numeric', month: 'long' }).format(d)}${isToday ? ', hoy' : ''}${blocked ? ', periodo bloqueado' : ''}${meeting ? ', con reunión' : ''}${birthday ? ', cumpleaños' : ''}`}
+                        onPress={() => { tapFeedback(); setSelectedDate(d); if (!inMonth) setMonth(new Date(d.getFullYear(), d.getMonth(), 1)); }}
+                        style={[s.calDay, blocked && !on && s.calDayBlocked, isToday && !on && s.calDayToday, on && s.calDayOn]}>
+                        <Text style={[s.calDayText, (!inMonth || weekend) && s.calDayDim, !inMonth && s.calDayOut, blocked && s.calDayBlockedText, isToday && s.calDayTodayText, on && s.calDayOnText]}>{d.getDate()}</Text>
+                        <View style={s.calMarks}>
+                          {blocked ? <Ionicons name="lock-closed" size={8} color={on ? C.wine : '#ffd9d3'} />
+                            : <>
+                              {meeting ? <View style={[s.calDot, { backgroundColor: on ? C.gold2 : '#e6c48d' }, !inMonth && s.calDotOut]} /> : null}
+                              {birthday ? <View style={[s.calDot, { backgroundColor: on ? '#d9566b' : '#f4a3ae' }, !inMonth && s.calDotOut]} /> : null}
+                            </>}
+                        </View>
+                      </Pressable>
+                    </View>
+                  );
+                })}
+              </View>
+              <View style={s.calLegend}>
+                <View style={s.calLegendItem}><View style={[s.calDot, { backgroundColor: '#e6c48d' }]} /><Text style={s.calLegendText}>Reunión</Text></View>
+                <View style={s.calLegendItem}><View style={[s.calDot, { backgroundColor: '#f4a3ae' }]} /><Text style={s.calLegendText}>Cumpleaños</Text></View>
+                <View style={s.calLegendItem}><Ionicons name="lock-closed" size={9} color="#ffd9d3" /><Text style={s.calLegendText}>Sin reuniones</Text></View>
+              </View>
             </View>
 
             <Text style={s.dayTitle}>{selectedLabel}</Text>
+            {blocksSelected.map((b) => <VacationCard key={b.id} bloqueo={b} selected={selectedDate} onSelect={pickDay} resumes={resumesAfter(b.fecha_fin)} />)}
             {dayItems.length || dayBirthdays.length ? (
               <View style={s.list}>
                 {dayBirthdays.map((p) => (
@@ -133,7 +182,7 @@ export default function Eventos() {
                 ))}
                 {dayItems.map((o, i) => <Reveal key={`${o.e.id}-${o.start.getTime()}`} index={i}><AgendaRow evento={o.e} start={o.start} live={o.live} now={now} /></Reveal>)}
               </View>
-            ) : (
+            ) : blocksSelected.length ? null : (
               <View style={s.empty}>
                 <Ionicons name="cafe-outline" size={20} color={C.wine} />
                 <Text style={s.emptyText}>No hay reuniones este día. Descansa y vuelve pronto.</Text>
@@ -160,14 +209,32 @@ export default function Eventos() {
 
 const s = StyleSheet.create({
   intro: { fontFamily: sans, color: C.muted, fontSize: 15, lineHeight: 21, marginTop: 8, marginBottom: 18 },
-  weekHead: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginTop: 30, marginBottom: 12 },
-  group: { fontFamily: sans, fontSize: 22, fontWeight: '700', letterSpacing: -0.5, color: C.ink },
-  week: { flexDirection: 'row', gap: 6, padding: 6, borderRadius: 20, backgroundColor: C.card, boxShadow: '0 1px 2px rgba(63,38,35,0.04), 0 6px 18px rgba(63,38,35,0.05)' },
-  day: { flex: 1, alignItems: 'center', paddingVertical: 9, borderRadius: 14, gap: 3 },
-  dayOn: { backgroundColor: C.wine, boxShadow: '0 6px 14px rgba(166,75,67,0.3)' },
-  dayName: { fontFamily: sans, fontSize: 11, fontWeight: '700', letterSpacing: 0.4, color: C.muted },
-  dayNum: { fontFamily: sans, fontSize: 18, fontWeight: '700', color: C.ink, fontVariant: ['tabular-nums'] },
-  dot: { width: 5, height: 5, borderRadius: 3, backgroundColor: C.wine },
+  calCard: { marginTop: 26, borderRadius: 28, overflow: 'hidden', paddingHorizontal: 14, paddingTop: 18, paddingBottom: 14, boxShadow: '0 10px 28px rgba(79,32,28,0.28)' },
+  calHead: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', paddingHorizontal: 8, marginBottom: 14 },
+  calYear: { fontFamily: sans, fontSize: 14, fontWeight: '500', color: 'rgba(255,255,255,0.62)', fontVariant: ['tabular-nums'] },
+  calMonth: { fontFamily: sans, fontSize: 30, fontWeight: '700', letterSpacing: -0.6, color: '#fff', marginTop: 1 },
+  calButtons: { flexDirection: 'row', gap: 10 },
+  calButton: { width: 46, height: 46, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.12)' },
+  calButtonPressed: { backgroundColor: 'rgba(255,255,255,0.22)' },
+  calGrid: { flexDirection: 'row', flexWrap: 'wrap' },
+  calWeekday: { width: '14.2857%', textAlign: 'center', fontFamily: sans, fontSize: 11, fontWeight: '600', letterSpacing: 0.6, color: 'rgba(255,255,255,0.55)', marginBottom: 8 },
+  calCell: { width: '14.2857%', height: 52, alignItems: 'center', justifyContent: 'center' },
+  calDay: { width: 44, height: 46, borderRadius: 14, alignItems: 'center', justifyContent: 'center', paddingTop: 4 },
+  calDayOn: { backgroundColor: '#fff', boxShadow: '0 4px 12px rgba(0,0,0,0.22)' },
+  calDayToday: { borderWidth: 1.5, borderColor: 'rgba(230,196,141,0.75)' },
+  calDayBlocked: { backgroundColor: 'rgba(255,217,211,0.14)' },
+  calDayText: { fontFamily: sans, fontSize: 18, fontWeight: '600', color: '#fff', fontVariant: ['tabular-nums'] },
+  calDayDim: { color: 'rgba(255,255,255,0.6)' },
+  calDayOut: { color: 'rgba(255,255,255,0.32)' },
+  calDayBlockedText: { color: '#ffd9d3' },
+  calDayTodayText: { color: '#e6c48d', fontWeight: '700' },
+  calDayOnText: { color: C.ink, fontWeight: '700' },
+  calMarks: { height: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3, marginTop: 1 },
+  calDot: { width: 5, height: 5, borderRadius: 3 },
+  calDotOut: { opacity: 0.45 },
+  calLegend: { flexDirection: 'row', justifyContent: 'center', gap: 16, marginTop: 8, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.16)' },
+  calLegendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  calLegendText: { fontFamily: sans, fontSize: 12, fontWeight: '500', color: 'rgba(255,255,255,0.7)' },
   dayTitle: { fontFamily: sans, fontSize: 15, fontWeight: '700', color: C.muted, marginTop: 20, marginBottom: 10, marginLeft: 4 },
   list: { gap: 10 },
   bday: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 18, backgroundColor: '#fdf1ee' },

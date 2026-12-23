@@ -2,20 +2,30 @@ import { Image } from 'expo-image';
 import { Linking, StyleSheet, Text, View } from 'react-native';
 
 import { C, sans } from '@/constants/theme';
-import type { Evento } from '@/lib/api';
-import { isValidTimeZone, nextOccurrence, parseSchedule } from '@/lib/schedule';
+import type { CalendarioBloqueo, Evento } from '@/lib/api';
+import { diaBloqueado } from '@/lib/bloqueos';
+import { isValidTimeZone, nextOccurrence, occurrencesBetween, parseSchedule } from '@/lib/schedule';
 
 import { Button, Card } from './ui';
 
 const LIVE_MINUTES = 90;
 
-export function eventStatus(evento: Evento, now = new Date()) {
+/** Live/next occurrence. Occurrences on blocked days (holidays) are skipped. */
+export function eventStatus(evento: Evento, now = new Date(), bloqueos: CalendarioBloqueo[] = []) {
   const schedule = parseSchedule(evento.horario);
   const zone = evento.zona_horaria && isValidTimeZone(evento.zona_horaria)
     ? evento.zona_horaria
     : /europ/i.test(evento.titulo) ? 'Europe/Luxembourg' : 'America/Santo_Domingo';
   if (!schedule) return { live: false, next: null as Date | null };
-  const next = nextOccurrence(schedule, zone, now, LIVE_MINUTES);
+  let next = nextOccurrence(schedule, zone, now, LIVE_MINUTES);
+  if (next && bloqueos.length && diaBloqueado(next, bloqueos)) {
+    // Look far enough ahead to get past a holiday period of several weeks.
+    const from = new Date(now.getTime() - LIVE_MINUTES * 60_000);
+    const to = new Date(now.getTime() + 120 * 86_400_000);
+    next = occurrencesBetween(schedule, zone, from, to)
+      .sort((a, b) => a.getTime() - b.getTime())
+      .find((d) => !diaBloqueado(d, bloqueos)) ?? null;
+  }
   const live = !!next && next.getTime() <= now.getTime();
   return { live, next };
 }
