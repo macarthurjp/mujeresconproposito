@@ -78,6 +78,54 @@ function fold(line) {
 
 const pad = (n) => String(n).padStart(2, "0");
 
+// Days without this meeting (calendario_bloqueos): every listed day (or the whole range on older rows)
+// of active blocks for every meeting or that name this one. Days are in the meeting's own time zone,
+// like the reminders (notify-meeting-start).
+export function blockedDays(evento, bloqueos = []) {
+  return blockedEntries(evento, bloqueos).map((x) => x.dia);
+}
+
+// Each cancelled day with the block that cancels it (first one wins).
+export function blockedEntries(evento, bloqueos = []) {
+  const out = new Map();
+  for (const b of bloqueos) {
+    if (!b || b.activa === false) continue;
+    const ids = Array.isArray(b.eventos) ? b.eventos : [];
+    if (ids.length && !ids.some((id) => String(id) === String(evento.id))) continue;
+    let dias = Array.isArray(b.dias) && b.dias.length ? b.dias : [];
+    if (!dias.length && b.fecha_inicio && b.fecha_fin) {
+      const d = new Date(`${b.fecha_inicio}T00:00:00Z`), end = new Date(`${b.fecha_fin}T00:00:00Z`);
+      for (let n = 0; d <= end && n < 400; n += 1, d.setUTCDate(d.getUTCDate() + 1)) dias.push(d.toISOString().slice(0, 10));
+    }
+    for (const dia of dias) if (/^\d{4}-\d{2}-\d{2}$/.test(dia) && !out.has(dia)) out.set(dia, { dia, bloqueo: b, dias });
+  }
+  return [...out.values()].sort((a, b) => a.dia.localeCompare(b.dia));
+}
+
+// Notice written from the days and meetings when the message is empty (same text as the app's avisoAutomatico).
+export const autoNotice = (lista, reuniones, titulo) => {
+  const dias = Array.from(new Set((lista || []).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)))).sort();
+  if (!dias.length) return "";
+  const toDate = d => new Date(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8));
+  const next = (a, b) => Math.round((toDate(b) - toDate(a)) / 86400000) === 1;
+  const y = xs => xs.length > 1 ? xs.slice(0, -1).join(", ") + " y " + xs[xs.length - 1] : xs[0];
+  const grupos = [];
+  dias.forEach(d => { const g = grupos[grupos.length - 1]; if (g && g[0].slice(0, 7) === d.slice(0, 7)) g.push(d); else grupos.push([d]); });
+  const textos = grupos.map(g => {
+    const partes = [];
+    for (let i = 0; i < g.length;) {
+      let j = i; while (j + 1 < g.length && next(g[j], g[j + 1])) j++;
+      if (j - i >= 2) partes.push("del " + +g[i].slice(8) + " al " + +g[j].slice(8)); else for (let k = i; k <= j; k++) partes.push(String(+g[k].slice(8)));
+      i = j + 1;
+    }
+    return (partes[0].startsWith("del ") ? "" : "el ") + y(partes) + " de " + toDate(g[0]).toLocaleDateString("es-ES", { month: "long" });
+  });
+  const t = String(titulo || "").trim();
+  const quien = !(reuniones && reuniones.length) ? "reuniones" : reuniones.length === 1 && t && String(reuniones[0]).trim().toLowerCase().startsWith(t.toLowerCase()) ? t : reuniones.map(r => String(r).trim()).join(" ni ");
+  return "No tendremos " + quien + " " + textos.join(", ni ") + ".";
+};
+
+
 function firstMatchingDate(days) {
   const date = new Date(Date.UTC(ANCHOR.year, ANCHOR.month - 1, ANCHOR.day));
   for (let i = 0; i < 7; i += 1) {
@@ -102,7 +150,7 @@ function safeLink(value) {
   }
 }
 
-export function buildCalendar(eventos, S, birthdays = [], today = new Date()) {
+export function buildCalendar(eventos, S, birthdays = [], today = new Date(), bloqueos = []) {
   const zonesUsed = new Set();
   const vevents = [];
   const skipped = [];
@@ -117,7 +165,12 @@ export function buildCalendar(eventos, S, birthdays = [], today = new Date()) {
     zonesUsed.add(zone);
     const titulo = String(evento.titulo || "Actividad").trim();
     const link = safeLink(evento.link);
-    const start = `${firstMatchingDate(schedule.days)}T${pad(Math.floor(schedule.minutes / 60))}${pad(schedule.minutes % 60)}00`;
+    const hhmmss = `${pad(Math.floor(schedule.minutes / 60))}${pad(schedule.minutes % 60)}00`;
+    const start = `${firstMatchingDate(schedule.days)}T${hhmmss}`;
+    // Cancelled days drop out of the series in people's calendars (EXDATE), only on days it would happen.
+    const cancelled = blockedEntries(evento, bloqueos)
+      .filter((x) => schedule.days.includes(new Date(`${x.dia}T00:00:00Z`).getUTCDay()));
+    const exdates = cancelled.map((x) => `${x.dia.replace(/-/g, "")}T${hhmmss}`);
     const description = [
       link ? `Únete aquí: ${link}` : "",
       `Horario: ${String(evento.horario || "").trim()}`,
@@ -131,12 +184,32 @@ export function buildCalendar(eventos, S, birthdays = [], today = new Date()) {
       `DTSTART;TZID=${zone}:${start}`,
       "DURATION:PT1H",
       `RRULE:FREQ=WEEKLY;BYDAY=${schedule.days.map((d) => BYDAY[d]).join(",")}`,
+      ...exdates.map((x) => `EXDATE;TZID=${zone}:${x}`),
       `SUMMARY:${escapeText(titulo)}`,
       `DESCRIPTION:${escapeText(description)}`,
       link ? `URL:${link}` : "",
       `LOCATION:${escapeText(link || "En línea")}`,
       "END:VEVENT",
     ].filter(Boolean));
+
+    // The cancelled day still shows at its usual time as «❌ Cancelada · …» (free, no alarm), with the notice.
+    for (const { dia, bloqueo, dias } of cancelled) {
+      const ids = Array.isArray(bloqueo.eventos) ? bloqueo.eventos : [];
+      const names = ids.length ? eventos.filter((e) => ids.some((id) => String(id) === String(e.id))).map((e) => String(e.titulo || "").trim()) : [];
+      const aviso = String(bloqueo.mensaje || "").trim() || autoNotice(dias, names, bloqueo.titulo);
+      vevents.push([
+        "BEGIN:VEVENT",
+        `UID:cancelada-${evento.id}-${dia}@mcp930.org`,
+        `DTSTAMP:${utcStamp()}`,
+        `DTSTART;TZID=${zone}:${dia.replace(/-/g, "")}T${hhmmss}`,
+        "DURATION:PT1H",
+        `SUMMARY:${escapeText(`❌ Cancelada · ${titulo}`)}`,
+        `DESCRIPTION:${escapeText(aviso)}`,
+        "STATUS:CONFIRMED",
+        "TRANSP:TRANSPARENT",
+        "END:VEVENT",
+      ]);
+    }
   }
 
   // Upcoming birthdays (next 7 days, first name only — same data the public
@@ -192,6 +265,14 @@ async function main() {
   if (!response.ok) throw new Error(`Supabase respondió ${response.status}`);
   const eventos = await response.json();
   const S = await loadSchedule();
+  // Days without meetings; if this fails the feed still goes out with every meeting.
+  let bloqueos = [];
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/calendario_bloqueos?select=*&activa=eq.true`, { headers: { apikey: ANON_KEY, Authorization: `Bearer ${ANON_KEY}` } });
+    bloqueos = res.ok ? await res.json() : [];
+  } catch (error) {
+    console.warn("No se pudieron leer los días sin reunión:", error?.message || error);
+  }
   let birthdays = [];
   try {
     const res = await fetch(`${SUPABASE_URL}/functions/v1/get-today-birthdays`, { headers: { apikey: ANON_KEY } });
@@ -201,7 +282,7 @@ async function main() {
     console.warn("No se pudieron leer los cumpleaños:", error?.message || error);
   }
   const lux = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Luxembourg", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
-  const { ics, count, skipped } = buildCalendar(eventos, S, birthdays, new Date(`${lux}T00:00:00Z`));
+  const { ics, count, skipped } = buildCalendar(eventos, S, birthdays, new Date(`${lux}T00:00:00Z`), bloqueos);
   await writeFile(OUT_FILE, ics, "utf8");
   console.log(`calendario.ics: ${count} eventos (incluye ${birthdays.length} cumpleaños).`);
   if (skipped.length) console.log(`Horarios no reconocidos (omitidos): ${skipped.join("; ")}`);

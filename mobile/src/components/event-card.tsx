@@ -10,7 +10,7 @@ import { Button, Card } from './ui';
 
 const LIVE_MINUTES = 90;
 
-/** Live/next occurrence. Occurrences on blocked days (holidays) are skipped. */
+/** Live/next occurrence. Occurrences cancelled by a block (holidays, or this meeting only) are skipped. */
 export function eventStatus(evento: Evento, now = new Date(), bloqueos: CalendarioBloqueo[] = []) {
   const schedule = parseSchedule(evento.horario);
   const zone = evento.zona_horaria && isValidTimeZone(evento.zona_horaria)
@@ -18,13 +18,13 @@ export function eventStatus(evento: Evento, now = new Date(), bloqueos: Calendar
     : /europ/i.test(evento.titulo) ? 'Europe/Luxembourg' : 'America/Santo_Domingo';
   if (!schedule) return { live: false, next: null as Date | null };
   let next = nextOccurrence(schedule, zone, now, LIVE_MINUTES);
-  if (next && bloqueos.length && diaBloqueado(next, bloqueos)) {
+  if (next && bloqueos.length && diaBloqueado(next, bloqueos, evento.id)) {
     // Look far enough ahead to get past a holiday period of several weeks.
     const from = new Date(now.getTime() - LIVE_MINUTES * 60_000);
     const to = new Date(now.getTime() + 120 * 86_400_000);
     next = occurrencesBetween(schedule, zone, from, to)
       .sort((a, b) => a.getTime() - b.getTime())
-      .find((d) => !diaBloqueado(d, bloqueos)) ?? null;
+      .find((d) => !diaBloqueado(d, bloqueos, evento.id)) ?? null;
   }
   const live = !!next && next.getTime() <= now.getTime();
   return { live, next };

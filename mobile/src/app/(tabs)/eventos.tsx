@@ -9,7 +9,8 @@ import { VacationCard } from '@/components/vacation-card';
 import { ErrorNote, Eyebrow, Loading, Reveal, Screen, tapFeedback, Title, useAsync } from '@/components/ui';
 import { C, sans } from '@/constants/theme';
 import { api, type Evento } from '@/lib/api';
-import { bloqueosDelDia, loadBloqueos, useBloqueos } from '@/lib/bloqueos';
+import { bloqueosDelDia, diaBloqueado, loadBloqueos, useBloqueos } from '@/lib/bloqueos';
+import { esGeneral } from '@/lib/bloqueos-pure';
 import { isValidTimeZone, occurrencesBetween, parseSchedule } from '@/lib/schedule';
 
 // iOS opens webcal:// straight in Calendar; Android goes through Google Calendar.
@@ -76,9 +77,9 @@ export default function Eventos() {
     return list.filter((p) => typeof p.dias === 'number' && addDays(today, p.dias).getTime() === d.getTime());
   };
   const dayBirthdays = birthdaysOn(selectedDate);
-  // No meetings are held on blocked days (holidays): those days show only the period's message.
+  // Blocks cancel every meeting that day (holidays) or only some meetings (e.g. only the evening prayer).
   const blocksOn = (d: Date) => bloqueosDelDia(d, bloqueos);
-  const meetingsOn = (d: Date) => (blocksOn(d).length ? [] : occurrences.filter((o) => startOfDay(o.start).getTime() === d.getTime()));
+  const meetingsOn = (d: Date) => occurrences.filter((o) => startOfDay(o.start).getTime() === d.getTime() && !diaBloqueado(d, bloqueos, o.e.id));
   const dayItems = meetingsOn(selectedDate);
   const hasMeetings = (d: Date) => meetingsOn(d).length > 0;
   const selectedLabel = selectedDate.getTime() === today.getTime() ? 'Hoy' : (() => {
@@ -93,13 +94,15 @@ export default function Eventos() {
   const monthName = (() => { const t = new Intl.DateTimeFormat('es', { month: 'long' }).format(month); return t.charAt(0).toUpperCase() + t.slice(1); })();
   const stepMonth = (delta: number) => { tapFeedback(); setMonth((m) => new Date(m.getFullYear(), m.getMonth() + delta, 1)); };
   const blocksSelected = blocksOn(selectedDate);
-  // When meetings resume after a period: the first meeting after its last day that is not blocked.
-  const resumesAfter = (fin: string) => {
-    const [y, m, d] = fin.split('-').map(Number);
-    const from = new Date(y, m - 1, d + 1);
-    const next = (data ?? []).map((e) => eventStatus(e, from, bloqueos).next).filter((x): x is Date => !!x).sort((a, b) => a.getTime() - b.getTime())[0];
+  // When the cancelled meetings come back: the first one after the selected day that is not blocked.
+  const resumesAfter = (b: (typeof bloqueos)[number]) => {
+    const from = addDays(selectedDate, 1);
+    const afectadas = (data ?? []).filter((e) => esGeneral(b) || b.eventos!.some((id) => String(id) === String(e.id)));
+    const next = afectadas.map((e) => eventStatus(e, from, bloqueos).next).filter((x): x is Date => !!x).sort((a, b2) => a.getTime() - b2.getTime())[0];
     return next ?? null;
   };
+  const nombresDe = (b: (typeof bloqueos)[number]) => esGeneral(b) ? [] : (data ?? []).filter((e) => b.eventos!.some((id) => String(id) === String(e.id))).map((e) => e.titulo);
+  const hayParcial = cells.some((d) => blocksOn(d).length > 0 && !diaBloqueado(d, bloqueos));
   const pickDay = (d: Date) => { setSelectedDate(d); if (d.getMonth() !== month.getMonth() || d.getFullYear() !== month.getFullYear()) setMonth(new Date(d.getFullYear(), d.getMonth(), 1)); };
 
   return (
@@ -135,7 +138,8 @@ export default function Eventos() {
                   const weekend = d.getDay() === 0 || d.getDay() === 6;
                   const on = d.getTime() === selectedDate.getTime();
                   const isToday = d.getTime() === today.getTime();
-                  const blocked = blocksOn(d).length > 0;
+                  const blocked = diaBloqueado(d, bloqueos); // every meeting cancelled
+                  const partial = !blocked && blocksOn(d).length > 0; // only some meetings cancelled
                   const meeting = hasMeetings(d);
                   const birthday = birthdaysOn(d).length > 0;
                   return (
@@ -143,7 +147,7 @@ export default function Eventos() {
                       <Pressable
                         accessibilityRole="button"
                         accessibilityState={{ selected: on }}
-                        accessibilityLabel={`${new Intl.DateTimeFormat('es', { weekday: 'long', day: 'numeric', month: 'long' }).format(d)}${isToday ? ', hoy' : ''}${blocked ? ', periodo bloqueado' : ''}${meeting ? ', con reunión' : ''}${birthday ? ', cumpleaños' : ''}`}
+                        accessibilityLabel={`${new Intl.DateTimeFormat('es', { weekday: 'long', day: 'numeric', month: 'long' }).format(d)}${isToday ? ', hoy' : ''}${blocked ? ', sin reuniones' : ''}${partial ? ', alguna reunión cancelada' : ''}${meeting ? ', con reunión' : ''}${birthday ? ', cumpleaños' : ''}`}
                         onPress={() => { tapFeedback(); setSelectedDate(d); if (!inMonth) setMonth(new Date(d.getFullYear(), d.getMonth(), 1)); }}
                         style={[s.calDay, blocked && !on && s.calDayBlocked, isToday && !on && s.calDayToday, on && s.calDayOn]}>
                         <Text style={[s.calDayText, (!inMonth || weekend) && s.calDayDim, !inMonth && s.calDayOut, blocked && s.calDayBlockedText, isToday && s.calDayTodayText, on && s.calDayOnText]}>{d.getDate()}</Text>
@@ -152,6 +156,7 @@ export default function Eventos() {
                           {blocked ? <Ionicons name="lock-closed" size={8} color={on ? C.wine : '#ffd9d3'} />
                             : meeting ? <View style={[s.calDot, { backgroundColor: on ? C.gold2 : '#e6c48d' }, !inMonth && s.calDotOut]} /> : null}
                           {birthday ? <View style={[s.calDot, { backgroundColor: on ? '#d9566b' : '#f4a3ae' }, !inMonth && s.calDotOut]} /> : null}
+                          {partial ? <Ionicons name="close-circle" size={8} color={on ? C.wine : '#ffd9d3'} /> : null}
                         </View>
                       </Pressable>
                     </View>
@@ -162,11 +167,12 @@ export default function Eventos() {
                 <View style={s.calLegendItem}><View style={[s.calDot, { backgroundColor: '#e6c48d' }]} /><Text style={s.calLegendText}>Reunión</Text></View>
                 <View style={s.calLegendItem}><View style={[s.calDot, { backgroundColor: '#f4a3ae' }]} /><Text style={s.calLegendText}>Cumpleaños</Text></View>
                 <View style={s.calLegendItem}><Ionicons name="lock-closed" size={9} color="#ffd9d3" /><Text style={s.calLegendText}>Sin reuniones</Text></View>
+                {hayParcial ? <View style={s.calLegendItem}><Ionicons name="close-circle" size={9} color="#ffd9d3" /><Text style={s.calLegendText}>Cancelada</Text></View> : null}
               </View>
             </View>
 
             <Text style={s.dayTitle}>{selectedLabel}</Text>
-            {blocksSelected.map((b) => <VacationCard key={b.id} bloqueo={b} selected={selectedDate} onSelect={pickDay} resumes={resumesAfter(b.fecha_fin)} />)}
+            {blocksSelected.map((b) => <VacationCard key={b.id} bloqueo={b} selected={selectedDate} onSelect={pickDay} resumes={resumesAfter(b)} reuniones={nombresDe(b)} />)}
             {dayItems.length || dayBirthdays.length ? (
               <View style={s.list}>
                 {dayBirthdays.map((p) => (
@@ -231,7 +237,7 @@ const s = StyleSheet.create({
   calMarks: { height: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3, marginTop: 1 },
   calDot: { width: 5, height: 5, borderRadius: 3 },
   calDotOut: { opacity: 0.45 },
-  calLegend: { flexDirection: 'row', justifyContent: 'center', gap: 16, marginTop: 8, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.16)' },
+  calLegend: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: 16, rowGap: 6, marginTop: 8, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.16)' },
   calLegendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   calLegendText: { fontFamily: sans, fontSize: 12, fontWeight: '500', color: 'rgba(255,255,255,0.7)' },
   dayTitle: { fontFamily: sans, fontSize: 15, fontWeight: '700', color: C.muted, marginTop: 20, marginBottom: 10, marginLeft: 4 },

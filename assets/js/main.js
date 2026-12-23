@@ -2266,7 +2266,7 @@ function renderGaleria(galeria) {
             .eq("activa", true)
             .order("orden", { ascending: true }),
 	          getTodayBirthdaysFromEdgeFunction(),
-	          supabaseBrowserClient.from("calendario_bloqueos").select("id,titulo,mensaje,fecha_inicio,fecha_fin").eq("activa", true)
+	          supabaseBrowserClient.from("calendario_bloqueos").select("*").eq("activa", true)
 	        ]);
 
         const inviteesResult = inviteesRequest.status === "fulfilled" ? inviteesRequest.value : null;
@@ -2410,12 +2410,14 @@ function renderContactCalendar(apiData = {}) {
       : [];
 
   const sourceActivities = rawEventos.map(item => ({
+        id: item.id,
         title: getField(item, ["title", "titulo", "Titulo", "nombre", "Nombre"], "Actividad"),
         schedule: getField(item, ["schedule", "horario", "Horario", "fecha", "Fecha"], "Próximamente"),
         zona_horaria: item.zona_horaria || "",
         description: getField(item, ["description", "descripcion", "Descripcion", "detalle", "Detalle"], "")
       }));
-  // Blocked periods (holidays): no meetings are held or announced on those days.
+  // Days without meetings: holidays (every meeting) or only some meetings (eventos), on loose days (dias)
+  // or, for older rows, every day from fecha_inicio to fecha_fin.
   const blocks = (Array.isArray(apiData.bloqueos) ? apiData.bloqueos : []).filter(b => b && b.fecha_inicio && b.fecha_fin);
   // Local preview only (*.localhost, never on mcp930.org):
   // ?vista-bloqueo=2026-12-24,2026-12-28,Vacaciones de Navidad,Mensaje opcional
@@ -2425,22 +2427,65 @@ function renderContactCalendar(apiData = {}) {
     if (/^\d{4}-\d{2}-\d{2}$/.test(desde || "") && /^\d{4}-\d{2}-\d{2}$/.test(hasta || "")) {
       blocks.push({ id: "vista-local", titulo: titulo || "Periodo bloqueado", mensaje: mensaje || null, fecha_inicio: desde, fecha_fin: hasta });
     }
+    // ?vista-dias=2026-12-24;2026-12-25;2026-12-31&vista-reuniones=3&vista-titulo=Oración Vespertina
+    const params = new URLSearchParams(window.location.search);
+    const dias = String(params.get("vista-dias") || "").split(";").map(v => v.trim()).filter(v => /^\d{4}-\d{2}-\d{2}$/.test(v)).sort();
+    if (dias.length) {
+      const eventos = String(params.get("vista-reuniones") || "").split(";").map(v => v.trim()).filter(Boolean);
+      blocks.push({ id: "vista-dias", titulo: params.get("vista-titulo") || "Días sin reunión", mensaje: params.get("vista-mensaje") || null, fecha_inicio: dias[0], fecha_fin: dias[dias.length - 1], dias, eventos: eventos.length ? eventos : null });
+    }
   }
   const dayIso = d => d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0");
-  const blocksOn = d => { const key = dayIso(d); return blocks.filter(b => key >= b.fecha_inicio && key <= b.fecha_fin); };
-  const isBlocked = d => blocksOn(d).length > 0;
+  const coversDay = (b, key) => Array.isArray(b.dias) && b.dias.length ? b.dias.includes(key) : key >= b.fecha_inicio && key <= b.fecha_fin;
+  const isGeneral = b => !(Array.isArray(b.eventos) && b.eventos.length);
+  const blocksOn = d => { const key = dayIso(d); return blocks.filter(b => coversDay(b, key)); };
+  // Every meeting cancelled that day (holidays).
+  const isBlocked = d => blocksOn(d).some(isGeneral);
+  // Is this activity cancelled that day (holidays, or only this meeting)?
+  const isCancelled = (activity, d) => blocksOn(d).some(b => isGeneral(b) || b.eventos.some(id => String(id) === String(activity && activity.id)));
+  const meetingNames = b => isGeneral(b) ? [] : sourceActivities.filter(a => b.eventos.some(id => String(id) === String(a.id))).map(a => a.title);
 
   // Month picker. It has no list of its own: tapping a day changes the
   // «Actividades de hoy» list below (one single list, no duplicates).
   const activitiesTitle = activitiesList.closest(".calendar-block")?.querySelector(".cal-block-title, h4");
   let renderTodayActivities = null; // set below, once the schedule helpers are ready
-  const blockItem = b => `
+  // Notice written from the days and meetings when the message is empty (same text as the app's avisoAutomatico).
+  const autoNotice = (lista, reuniones, titulo) => {
+    const dias = Array.from(new Set((lista || []).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)))).sort();
+    if (!dias.length) return "";
+    const toDate = d => new Date(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8));
+    const next = (a, b) => Math.round((toDate(b) - toDate(a)) / 86400000) === 1;
+    const y = xs => xs.length > 1 ? xs.slice(0, -1).join(", ") + " y " + xs[xs.length - 1] : xs[0];
+    const grupos = [];
+    dias.forEach(d => { const g = grupos[grupos.length - 1]; if (g && g[0].slice(0, 7) === d.slice(0, 7)) g.push(d); else grupos.push([d]); });
+    const textos = grupos.map(g => {
+      const partes = [];
+      for (let i = 0; i < g.length;) {
+        let j = i; while (j + 1 < g.length && next(g[j], g[j + 1])) j++;
+        if (j - i >= 2) partes.push("del " + +g[i].slice(8) + " al " + +g[j].slice(8)); else for (let k = i; k <= j; k++) partes.push(String(+g[k].slice(8)));
+        i = j + 1;
+      }
+      return (partes[0].startsWith("del ") ? "" : "el ") + y(partes) + " de " + toDate(g[0]).toLocaleDateString("es-ES", { month: "long" });
+    });
+    const t = String(titulo || "").trim();
+    const quien = !(reuniones && reuniones.length) ? "reuniones" : reuniones.length === 1 && t && String(reuniones[0]).trim().toLowerCase().startsWith(t.toLowerCase()) ? t : reuniones.map(r => String(r).trim()).join(" ni ");
+    return "No tendremos " + quien + " " + textos.join(", ni ") + ".";
+  };
+  const blockItem = b => {
+    const names = meetingNames(b);
+    const kicker = isGeneral(b) ? "Sin reuniones" : (names.length > 1 ? "Reuniones canceladas" : "Reunión cancelada");
+    // Don't repeat the meeting when the notice already carries its name («Oración Vespertina»).
+    const title = String(b.titulo || "").trim().toLowerCase();
+    const shown = names.length === 1 && (names[0].toLowerCase().startsWith(title) || title.startsWith(names[0].toLowerCase())) ? [] : names;
+    return `
         <div class="calendar-item calendar-period-block">
           <div class="calendar-item-copy">
+            <div class="calendar-item-desc" style="display:block"><span style="font-weight:800;letter-spacing:.06em;text-transform:uppercase;font-size:11px;color:#a44840">${escapeHtml(kicker)}</span>${shown.length ? '<span style="font-weight:600"> · ' + escapeHtml(shown.join(", ")) + "</span>" : ""}</div>
             <div class="calendar-item-title">${escapeHtml(b.titulo)}</div>
-            <div class="calendar-item-desc">${escapeHtml(b.mensaje || "Periodo bloqueado")}</div>
+            <div class="mcp-block-note"><span class="mcp-block-note-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="#a44840"><path d="M12 3C6.5 3 2 6.8 2 11.5c0 2.4 1.2 4.6 3.1 6.1L4.4 21l3.9-2c1.2.4 2.4.6 3.7.6 5.5 0 10-3.8 10-8.5S17.5 3 12 3zm-4.5 9.7a1.2 1.2 0 110-2.4 1.2 1.2 0 010 2.4zm4.5 0a1.2 1.2 0 110-2.4 1.2 1.2 0 010 2.4zm4.5 0a1.2 1.2 0 110-2.4 1.2 1.2 0 010 2.4z"/></svg></span><div><span class="mcp-block-note-label">Aviso</span><p>${escapeHtml(String(b.mensaje || "").trim() || autoNotice(b.dias || [], isGeneral(b) ? [] : meetingNames(b), b.titulo) || "Ese día no hay reuniones.")}</p></div></div>
           </div>
         </div>`;
+  };
   const calendarCard = document.getElementById("calendarCard");
   if (calendarCard && !document.getElementById("mcpDateCalendar")) {
     const chooser = document.createElement("section"); chooser.id = "mcpDateCalendar"; chooser.className = "mcp-date-calendar";
@@ -2464,15 +2509,16 @@ function renderContactCalendar(apiData = {}) {
       }
       if (activitiesTitle) activitiesTitle.textContent = "Actividades del " + picked.toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" });
       const pickedBlocks = blocksOn(picked);
-      if (pickedBlocks.length) { activitiesList.innerHTML = pickedBlocks.map(blockItem).join(""); return; }
+      const blocksHtml = pickedBlocks.map(blockItem).join("");
+      if (isBlocked(picked)) { activitiesList.innerHTML = blocksHtml; return; }
       const S = window.MCPSchedule, rows = [];
-      if (S) sourceActivities.forEach(a => {
+      if (S) sourceActivities.filter(a => !isCancelled(a, picked)).forEach(a => {
         S.occurrences(eventOf(a), new Date(picked.getFullYear(), picked.getMonth(), picked.getDate()), 1)
           .filter(d => dayIso(d) === key)
           .forEach(d => rows.push({ at: d, html: '<div class="calendar-item"><span class="calendar-item-time">' + escCal(S.formatTime(d)) + '</span><div class="calendar-item-copy"><div class="calendar-item-title">' + escCal(a.title) + '</div><div class="calendar-item-desc">' + escCal([String(S.localScheduleLabel(eventOf(a), d) || a.schedule).split("·")[0].trim(), a.description].filter(Boolean).join(" · ")) + '</div></div></div>' }));
       });
       rows.sort((x, y) => x.at - y.at);
-      activitiesList.innerHTML = rows.map(r => r.html).join("") || '<div class="calendar-empty">No hay actividades programadas para este día.</div>';
+      activitiesList.innerHTML = blocksHtml + (rows.map(r => r.html).join("") || (blocksHtml ? "" : '<div class="calendar-empty">No hay actividades programadas para este día.</div>'));
     }
     function paintDateCalendar() {
       monthLabel.textContent = firstUpper(month.toLocaleDateString("es-ES", { month:"long", year:"numeric" }));
@@ -2480,8 +2526,9 @@ function renderContactCalendar(apiData = {}) {
       grid.innerHTML = Array.from({length:offset},()=>'<span aria-hidden="true"></span>').join("") + Array.from({length:count},(_,i)=>{
         const d = new Date(month.getFullYear(),month.getMonth(),i+1), key = dayIso(d);
         const block = isBlocked(d);
-        const hasEvent = !block && sourceActivities.some(a => window.MCPSchedule && window.MCPSchedule.occurrences(eventOf(a), d, 1).some(x => dayIso(x)===key));
-        return '<button type="button" role="gridcell" aria-label="'+escCal(d.toLocaleDateString("es-ES",{dateStyle:"full"})+(block?", periodo bloqueado":"")+(hasEvent?", con actividad":""))+'" aria-pressed="'+(key===dayIso(picked))+'" class="mcp-date-day'+(key===dayIso(picked)?' is-selected':'')+(key===todayKey?' is-today':'')+(hasEvent?' has-event':'')+(block?' is-blocked':'')+'" data-date="'+key+'">'+(i+1)+'</button>';
+        const hasEvent = !block && sourceActivities.some(a => !isCancelled(a, d) && window.MCPSchedule && window.MCPSchedule.occurrences(eventOf(a), d, 1).some(x => dayIso(x)===key));
+        const partial = !block && blocksOn(d).length > 0;
+        return '<button type="button" role="gridcell" aria-label="'+escCal(d.toLocaleDateString("es-ES",{dateStyle:"full"})+(block?", sin reuniones":"")+(partial?", alguna reunión cancelada":"")+(hasEvent?", con actividad":""))+'" aria-pressed="'+(key===dayIso(picked))+'" class="mcp-date-day'+(key===dayIso(picked)?' is-selected':'')+(key===todayKey?' is-today':'')+(hasEvent?' has-event':'')+(block?' is-blocked':'')+(partial?' is-partial':'')+'" data-date="'+key+'">'+(i+1)+'</button>';
       }).join("");
     }
     chooser.addEventListener("click", e=>{ const step=e.target.closest("[data-month-step]"); if(step){month.setMonth(month.getMonth()+Number(step.dataset.monthStep));paintDateCalendar();return;} const day=e.target.closest("[data-date]");if(day){picked=new Date(day.dataset.date+"T12:00:00");month=new Date(picked.getFullYear(),picked.getMonth(),1);paintDateCalendar();paintSelectedDay();} });
@@ -2498,7 +2545,7 @@ function renderContactCalendar(apiData = {}) {
     const planned = sourceActivities.map(item => {
       const event = { titulo: item.title, horario: item.schedule, zona_horaria: item.zona_horaria };
       // Long enough to find the next meeting after a blocked period of several weeks.
-      const occurrences = S.occurrences(event, startOfToday, 60).filter(d => !isBlocked(d));
+      const occurrences = S.occurrences(event, startOfToday, 60).filter(d => !isCancelled(item, d));
       const localLabel = S.localScheduleLabel(event, now);
       return {
         title: item.title,
@@ -2527,9 +2574,10 @@ function renderContactCalendar(apiData = {}) {
       .sort((a, b) => a.at - b.at);
 
     renderTodayActivities = () => {
-      const todayBlocks = blocksOn(now);
-      if (todayBlocks.length) {
-        activitiesList.innerHTML = todayBlocks.map(blockItem).join("");
+      // Cancelled meetings are already left out of «today»; their notice goes first.
+      const todayBlocks = blocksOn(now).map(blockItem).join("");
+      if (todayBlocks) {
+        activitiesList.innerHTML = todayBlocks + today.map(x => calendarItem(S.formatTime(x.at), x.item)).join("");
       } else if (today.length) {
         activitiesList.innerHTML = today.map(x => calendarItem(S.formatTime(x.at), x.item)).join("");
       } else if (upcoming.length) {
