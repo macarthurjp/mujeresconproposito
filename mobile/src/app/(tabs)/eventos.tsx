@@ -148,11 +148,10 @@ export default function Eventos() {
                         style={[s.calDay, blocked && !on && s.calDayBlocked, isToday && !on && s.calDayToday, on && s.calDayOn]}>
                         <Text style={[s.calDayText, (!inMonth || weekend) && s.calDayDim, !inMonth && s.calDayOut, blocked && s.calDayBlockedText, isToday && s.calDayTodayText, on && s.calDayOnText]}>{d.getDate()}</Text>
                         <View style={s.calMarks}>
+                          {/* Blocked days only cancel meetings: birthdays keep their dot next to the lock. */}
                           {blocked ? <Ionicons name="lock-closed" size={8} color={on ? C.wine : '#ffd9d3'} />
-                            : <>
-                              {meeting ? <View style={[s.calDot, { backgroundColor: on ? C.gold2 : '#e6c48d' }, !inMonth && s.calDotOut]} /> : null}
-                              {birthday ? <View style={[s.calDot, { backgroundColor: on ? '#d9566b' : '#f4a3ae' }, !inMonth && s.calDotOut]} /> : null}
-                            </>}
+                            : meeting ? <View style={[s.calDot, { backgroundColor: on ? C.gold2 : '#e6c48d' }, !inMonth && s.calDotOut]} /> : null}
+                          {birthday ? <View style={[s.calDot, { backgroundColor: on ? '#d9566b' : '#f4a3ae' }, !inMonth && s.calDotOut]} /> : null}
                         </View>
                       </Pressable>
                     </View>
