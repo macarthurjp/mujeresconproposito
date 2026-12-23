@@ -1165,6 +1165,19 @@ body.theme-premium {
 }
 
 /* ---------- Reveal on scroll ---------- */
+.theme-premium .mcp-date-calendar { margin: 0 0 22px; padding: 18px; border: 1px solid var(--p-line); border-radius: 20px; background: rgba(255,255,255,.62); }
+.theme-premium .mcp-date-head { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.theme-premium .mcp-date-head button { width:36px;height:36px;border:0;border-radius:50%;background:#fff;color:var(--p-wine);font-size:25px;cursor:pointer; }
+.theme-premium .mcp-date-week,.theme-premium .mcp-date-grid { display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center; }
+.theme-premium .mcp-date-week { margin:14px 0 6px;color:var(--p-muted);font-size:11px;font-weight:700; }
+.theme-premium .mcp-date-day { aspect-ratio:1;border:0;border-radius:50%;background:transparent;color:var(--p-ink);font:inherit;position:relative;cursor:pointer; }
+.theme-premium .mcp-date-day:hover { background:#fff; }
+.theme-premium .mcp-date-day.is-selected { color:white;background:var(--p-wine); }
+.theme-premium .mcp-date-day.has-event::after,.theme-premium .mcp-date-day.is-blocked::before { content:"";position:absolute;width:5px;height:5px;border-radius:50%;bottom:3px;left:calc(50% - 2px);background:var(--p-gold); }
+.theme-premium .mcp-date-day.is-blocked::before { width:7px;height:7px;top:3px;left:auto;right:3px;background:#a44840; }
+.theme-premium .mcp-date-day.is-selected::after { background:#fff; }
+.theme-premium .mcp-date-calendar [data-selected-label] { margin:16px 0 10px; }
+.theme-premium .calendar-period-block { border-color:rgba(164,72,64,.18);background:rgba(164,72,64,.06); }
 .theme-premium .p-reveal {
   opacity: 0;
   transform: translateY(28px);

@@ -2238,12 +2238,13 @@ function renderGaleria(galeria) {
 
     let eventos = [];
     let youtubeVideos = null;
+    let bloqueosCalendario = [];
 
     const supabaseBrowserClient = getSupabaseBrowserClient();
 
     if (supabaseBrowserClient) {
       try {
-        const [inviteesRequest, galleryRequest, eventsRequest, youtubeRequest, birthdaysRequest] = await Promise.allSettled([
+        const [inviteesRequest, galleryRequest, eventsRequest, youtubeRequest, birthdaysRequest, blocksRequest] = await Promise.allSettled([
 		          supabaseBrowserClient
 		            .from("destacadas")
 	            .select("*")
@@ -2264,7 +2265,8 @@ function renderGaleria(galeria) {
             .select("video_id,titulo,subtitulo,etiqueta,orden,activa")
             .eq("activa", true)
             .order("orden", { ascending: true }),
-	          getTodayBirthdaysFromEdgeFunction()
+	          getTodayBirthdaysFromEdgeFunction(),
+	          supabaseBrowserClient.from("calendario_bloqueos").select("id,titulo,mensaje,fecha_inicio,fecha_fin").eq("activa", true)
 	        ]);
 
         const inviteesResult = inviteesRequest.status === "fulfilled" ? inviteesRequest.value : null;
@@ -2272,6 +2274,8 @@ function renderGaleria(galeria) {
         const eventsResult = eventsRequest.status === "fulfilled" ? eventsRequest.value : null;
         const youtubeResult = youtubeRequest.status === "fulfilled" ? youtubeRequest.value : null;
         const birthdaysResult = birthdaysRequest.status === "fulfilled" ? birthdaysRequest.value : null;
+        const blocksResult = blocksRequest.status === "fulfilled" ? blocksRequest.value : null;
+        if (blocksResult && !blocksResult.error && Array.isArray(blocksResult.data)) bloqueosCalendario = blocksResult.data;
 
 		        if (inviteesResult && !inviteesResult.error && Array.isArray(inviteesResult.data)) {
 		          hasSupabaseInviteesResponse = true;
@@ -2296,7 +2300,7 @@ function renderGaleria(galeria) {
           window.MCPMeetings?.setBirthdays([...data.cumpleanerasHoy.map((p) => ({ ...p, dias: 0 })), ...data.proximosCumpleanos]);
         }
 
-        [inviteesRequest, galleryRequest, eventsRequest, youtubeRequest, birthdaysRequest].forEach((request) => {
+        [inviteesRequest, galleryRequest, eventsRequest, youtubeRequest, birthdaysRequest, blocksRequest].forEach((request) => {
           if (request.status === "rejected") {
             console.warn("Un servicio dinámico no respondió; se mantiene el contenido disponible.", request.reason);
           }
@@ -2310,7 +2314,7 @@ function renderGaleria(galeria) {
     renderGaleria(galeria);
     renderEvents(eventos);
     renderYoutubeVideos(youtubeVideos);
-    renderContactCalendar({ ...data, eventos });
+    renderContactCalendar({ ...data, eventos, bloqueos: bloqueosCalendario });
   }
 
   /* -----------------------------------------
@@ -2411,6 +2415,78 @@ function renderContactCalendar(apiData = {}) {
         zona_horaria: item.zona_horaria || "",
         description: getField(item, ["description", "descripcion", "Descripcion", "detalle", "Detalle"], "")
       }));
+  // Blocked periods (holidays): no meetings are held or announced on those days.
+  const blocks = (Array.isArray(apiData.bloqueos) ? apiData.bloqueos : []).filter(b => b && b.fecha_inicio && b.fecha_fin);
+  // Local preview only (*.localhost, never on mcp930.org):
+  // ?vista-bloqueo=2026-12-24,2026-12-28,Vacaciones de Navidad,Mensaje opcional
+  if (/\.localhost$/.test(window.location.hostname)) {
+    const vista = new URLSearchParams(window.location.search).get("vista-bloqueo");
+    const [desde, hasta, titulo, mensaje] = String(vista || "").split(",").map(v => v.trim());
+    if (/^\d{4}-\d{2}-\d{2}$/.test(desde || "") && /^\d{4}-\d{2}-\d{2}$/.test(hasta || "")) {
+      blocks.push({ id: "vista-local", titulo: titulo || "Periodo bloqueado", mensaje: mensaje || null, fecha_inicio: desde, fecha_fin: hasta });
+    }
+  }
+  const dayIso = d => d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0");
+  const blocksOn = d => { const key = dayIso(d); return blocks.filter(b => key >= b.fecha_inicio && key <= b.fecha_fin); };
+  const isBlocked = d => blocksOn(d).length > 0;
+
+  // Month picker. It has no list of its own: tapping a day changes the
+  // «Actividades de hoy» list below (one single list, no duplicates).
+  const activitiesTitle = activitiesList.closest(".calendar-block")?.querySelector(".cal-block-title, h4");
+  let renderTodayActivities = null; // set below, once the schedule helpers are ready
+  const blockItem = b => `
+        <div class="calendar-item calendar-period-block">
+          <div class="calendar-item-copy">
+            <div class="calendar-item-title">${escapeHtml(b.titulo)}</div>
+            <div class="calendar-item-desc">${escapeHtml(b.mensaje || "Periodo bloqueado")}</div>
+          </div>
+        </div>`;
+  const calendarCard = document.getElementById("calendarCard");
+  if (calendarCard && !document.getElementById("mcpDateCalendar")) {
+    const chooser = document.createElement("section"); chooser.id = "mcpDateCalendar"; chooser.className = "mcp-date-calendar";
+    chooser.setAttribute("aria-label", "Elegir un día del calendario");
+    chooser.innerHTML = '<div class="mcp-date-head"><button type="button" data-month-step="-1" aria-label="Mes anterior">‹</button><strong data-month-label aria-live="polite"></strong><button type="button" data-month-step="1" aria-label="Mes siguiente">›</button></div><div class="mcp-date-week" aria-hidden="true"><span>Lu</span><span>Ma</span><span>Mi</span><span>Ju</span><span>Vi</span><span>Sá</span><span>Do</span></div><div class="mcp-date-grid" role="grid"></div>';
+    const head = calendarCard.querySelector(".calendar-head");
+    if (head) head.insertAdjacentElement("afterend", chooser); else calendarCard.insertBefore(chooser, calendarCard.firstChild);
+    const monthLabel = chooser.querySelector("[data-month-label]"), grid = chooser.querySelector(".mcp-date-grid");
+    const todayKey = dayIso(now);
+    let month = new Date(now.getFullYear(), now.getMonth(), 1), picked = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const escCal = value => escapeHtml(String(value || ""));
+    // Spanish style: only the first letter in capitals («Diciembre de 2026»).
+    const firstUpper = text => text.charAt(0).toUpperCase() + text.slice(1);
+    const eventOf = a => ({ titulo: a.title, horario: a.schedule, zona_horaria: a.zona_horaria });
+    function paintSelectedDay() {
+      const key = dayIso(picked);
+      if (key === todayKey) {
+        if (activitiesTitle) activitiesTitle.textContent = "Actividades de hoy";
+        if (renderTodayActivities) renderTodayActivities();
+        return;
+      }
+      if (activitiesTitle) activitiesTitle.textContent = "Actividades del " + picked.toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" });
+      const pickedBlocks = blocksOn(picked);
+      if (pickedBlocks.length) { activitiesList.innerHTML = pickedBlocks.map(blockItem).join(""); return; }
+      const S = window.MCPSchedule, rows = [];
+      if (S) sourceActivities.forEach(a => {
+        S.occurrences(eventOf(a), new Date(picked.getFullYear(), picked.getMonth(), picked.getDate()), 1)
+          .filter(d => dayIso(d) === key)
+          .forEach(d => rows.push({ at: d, html: '<div class="calendar-item"><span class="calendar-item-time">' + escCal(S.formatTime(d)) + '</span><div class="calendar-item-copy"><div class="calendar-item-title">' + escCal(a.title) + '</div><div class="calendar-item-desc">' + escCal([String(S.localScheduleLabel(eventOf(a), d) || a.schedule).split("·")[0].trim(), a.description].filter(Boolean).join(" · ")) + '</div></div></div>' }));
+      });
+      rows.sort((x, y) => x.at - y.at);
+      activitiesList.innerHTML = rows.map(r => r.html).join("") || '<div class="calendar-empty">No hay actividades programadas para este día.</div>';
+    }
+    function paintDateCalendar() {
+      monthLabel.textContent = firstUpper(month.toLocaleDateString("es-ES", { month:"long", year:"numeric" }));
+      const offset = (month.getDay()+6)%7, count = new Date(month.getFullYear(),month.getMonth()+1,0).getDate();
+      grid.innerHTML = Array.from({length:offset},()=>'<span aria-hidden="true"></span>').join("") + Array.from({length:count},(_,i)=>{
+        const d = new Date(month.getFullYear(),month.getMonth(),i+1), key = dayIso(d);
+        const block = isBlocked(d);
+        const hasEvent = !block && sourceActivities.some(a => window.MCPSchedule && window.MCPSchedule.occurrences(eventOf(a), d, 1).some(x => dayIso(x)===key));
+        return '<button type="button" role="gridcell" aria-label="'+escCal(d.toLocaleDateString("es-ES",{dateStyle:"full"})+(block?", periodo bloqueado":"")+(hasEvent?", con actividad":""))+'" aria-pressed="'+(key===dayIso(picked))+'" class="mcp-date-day'+(key===dayIso(picked)?' is-selected':'')+(key===todayKey?' is-today':'')+(hasEvent?' has-event':'')+(block?' is-blocked':'')+'" data-date="'+key+'">'+(i+1)+'</button>';
+      }).join("");
+    }
+    chooser.addEventListener("click", e=>{ const step=e.target.closest("[data-month-step]"); if(step){month.setMonth(month.getMonth()+Number(step.dataset.monthStep));paintDateCalendar();return;} const day=e.target.closest("[data-date]");if(day){picked=new Date(day.dataset.date+"T12:00:00");month=new Date(picked.getFullYear(),picked.getMonth(),1);paintDateCalendar();paintSelectedDay();} });
+    paintDateCalendar();
+  }
 
   // Converts each schedule (written in its own time zone) to the visitor's
   // local time, so summer/winter time changes are always correct.
@@ -2421,7 +2497,8 @@ function renderContactCalendar(apiData = {}) {
 
     const planned = sourceActivities.map(item => {
       const event = { titulo: item.title, horario: item.schedule, zona_horaria: item.zona_horaria };
-      const occurrences = S.occurrences(event, startOfToday, 8);
+      // Long enough to find the next meeting after a blocked period of several weeks.
+      const occurrences = S.occurrences(event, startOfToday, 60).filter(d => !isBlocked(d));
       const localLabel = S.localScheduleLabel(event, now);
       return {
         title: item.title,
@@ -2449,13 +2526,19 @@ function renderContactCalendar(apiData = {}) {
       .filter(x => x.at)
       .sort((a, b) => a.at - b.at);
 
-    if (today.length) {
-      activitiesList.innerHTML = today.map(x => calendarItem(S.formatTime(x.at), x.item)).join("");
-    } else if (upcoming.length) {
-      activitiesList.innerHTML = '<div class="calendar-empty">Hoy no hay reuniones programadas.</div>';
-    } else {
-      activitiesList.innerHTML = '<div class="calendar-empty">No hay actividades programadas para hoy.</div>';
-    }
+    renderTodayActivities = () => {
+      const todayBlocks = blocksOn(now);
+      if (todayBlocks.length) {
+        activitiesList.innerHTML = todayBlocks.map(blockItem).join("");
+      } else if (today.length) {
+        activitiesList.innerHTML = today.map(x => calendarItem(S.formatTime(x.at), x.item)).join("");
+      } else if (upcoming.length) {
+        activitiesList.innerHTML = '<div class="calendar-empty">Hoy no hay reuniones programadas.</div>';
+      } else {
+        activitiesList.innerHTML = '<div class="calendar-empty">No hay actividades programadas para hoy.</div>';
+      }
+    };
+    renderTodayActivities();
 
     if (nextActivityList) {
       const next = upcoming[0];

@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { C, sans, TAB_BAR_SPACE } from '@/constants/theme';
 import { api, type Evento } from '@/lib/api';
+import { useBloqueos } from '@/lib/bloqueos';
 
 import { refreshLiveActivities } from '@/lib/live-activity';
 
@@ -25,6 +26,7 @@ export function LiveBanner({ onVisibleChange }: { onVisibleChange?: (visible: bo
   const [eventos, setEventos] = useState<Evento[]>([]);
   const [now, setNow] = useState(() => new Date());
   const [dismissed, setDismissed] = useState<string[]>([]);
+  const bloqueos = useBloqueos();
 
   useEffect(() => {
     let alive = true;
@@ -42,7 +44,7 @@ export function LiveBanner({ onVisibleChange }: { onVisibleChange?: (visible: bo
     for (const evento of eventos) {
       const link = evento.link && /^https?:\/\//i.test(evento.link) ? evento.link : null;
       if (!link) continue;
-      const { live: isLive, next } = eventStatus(evento, now);
+      const { live: isLive, next } = eventStatus(evento, now, bloqueos);
       if (!isLive || !next) continue;
       const key = `${evento.id}@${next.toISOString()}`;
       if (!dismissed.includes(key)) return { evento, link, key };

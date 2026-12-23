@@ -6,7 +6,9 @@ import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleS
 import { tapFeedback } from '@/components/ui';
 import { AdminLogin } from '@/components/admin-login';
 import { C, sans } from '@/constants/theme';
-import { canAdmin, deleteEvento, listEventos, setEventoActiva, setEventoOrden, type AdminEvento } from '@/lib/admin';
+import { canAdmin, deleteEvento, deletePeriodoBloqueado, listEventos, listPeriodosBloqueados, setEventoActiva, setEventoOrden, setPeriodoActivo, type AdminEvento, type PeriodoBloqueado } from '@/lib/admin';
+import { loadBloqueos } from '@/lib/bloqueos';
+import { diasPeriodo, ETIQUETA_ESTADO, estadoPeriodo, rangoPeriodo } from '@/lib/bloqueos-pure';
 import { meetingPlatform , EventArtwork } from '@/components/meeting-card';
 import { AdminGestureRow } from '@/components/admin-gesture-row';
 import { useAdmin } from '@/lib/use-admin';
@@ -35,13 +37,37 @@ export default function AdminEventos() {
   const { access, ready } = useAdmin();
   const [items, setItems] = useState<AdminEvento[] | null>(null);
   const [loading, setLoading] = useState(false);
+  const [periodos, setPeriodos] = useState<PeriodoBloqueado[] | null>(null);
+  const [periodosError, setPeriodosError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
+    // Blocked periods load on their own: a problem there never hides the meetings.
+    listPeriodosBloqueados()
+      .then((rows) => { setPeriodos(rows); setPeriodosError(null); })
+      .catch((e: unknown) => setPeriodosError(e instanceof Error ? e.message : 'No se pudieron cargar.'));
     try { setItems(await listEventos()); }
     catch (e) { Alert.alert('No se pudieron cargar', e instanceof Error ? e.message : ''); }
     finally { setLoading(false); }
   }, []);
+
+  const togglePeriodo = async (p: PeriodoBloqueado, activa: boolean) => {
+    setPeriodos((list) => list?.map((x) => (x.id === p.id ? { ...x, activa } : x)) ?? null);
+    try { await setPeriodoActivo(p.id, activa); void loadBloqueos(true); }
+    catch (e) {
+      setPeriodos((list) => list?.map((x) => (x.id === p.id ? { ...x, activa: !activa } : x)) ?? null);
+      Alert.alert('No se pudo actualizar', e instanceof Error ? e.message : '');
+    }
+  };
+
+  const removePeriodo = (p: PeriodoBloqueado) =>
+    Alert.alert('Eliminar periodo', `¿Eliminar «${p.titulo.trim()}»? Dejará de verse en la web y la app, y los avisos de reuniones volverán a enviarse esas fechas. Esta acción no se puede deshacer.`, [
+      { text: 'Cancelar', style: 'cancel' },
+      { text: 'Eliminar', style: 'destructive', onPress: async () => {
+        try { await deletePeriodoBloqueado(p.id); void loadBloqueos(true); await load(); }
+        catch (e) { Alert.alert('No se pudo eliminar', e instanceof Error ? e.message : ''); }
+      } },
+    ]);
 
   // Reload whenever we come back from the editor.
   useFocusEffect(useCallback(() => {
@@ -183,6 +209,65 @@ export default function AdminEventos() {
             </View>
           );
         })}
+        {items ? (
+          <View>
+            <View style={s.sectionHead}>
+              <Text style={s.sectionTitle}>Periodos bloqueados</Text>
+              <Text style={s.sectionZone}><Ionicons name="lock-closed-outline" size={12} color={C.muted} /> Vacaciones y cierres</Text>
+            </View>
+            <View style={s.group}>
+              {periodosError ? <Text style={s.periodNote}>{periodosError}</Text> : null}
+              {!periodosError && !periodos ? <ActivityIndicator color={C.wine} style={{ marginVertical: 16 }} /> : null}
+              {(periodos ?? []).map((p, index) => {
+                const estado = estadoPeriodo(p);
+                const dias = diasPeriodo(p.fecha_inicio, p.fecha_fin);
+                const open = () => { tapFeedback(); router.push({ pathname: '/admin/periodo', params: { id: p.id } }); };
+                return (
+                  <View key={p.id}>
+                    <View style={s.rowWrap}>
+                      <View style={s.rowSwipe}>
+                        <AdminGestureRow onEdit={canAdmin(access,'events','edit') ? open : undefined} onDelete={canAdmin(access,'events','delete') ? () => removePeriodo(p) : undefined} stepHeight={ROW_HEIGHT}>
+                          <Pressable accessibilityRole="button" accessibilityLabel={`${p.titulo}, ${rangoPeriodo(p.fecha_inicio, p.fecha_fin)}, ${ETIQUETA_ESTADO[estado]}`} onPress={canAdmin(access,'events','edit') ? open : undefined} style={({ pressed }) => [s.row, pressed && s.rowPressed]}>
+                            <View style={[s.rowInner, (estado === 'pausado' || estado === 'terminado') && s.dimmed]}>
+                              <View style={[s.icon, s.lockIcon]}><Ionicons name="lock-closed" size={20} color={C.wine} /></View>
+                              <View style={s.rowText}>
+                                <Text style={s.title} numberOfLines={1}>{p.titulo.trim()}</Text>
+                                <Text style={s.when} numberOfLines={1}><Text style={s.time}>{rangoPeriodo(p.fecha_inicio, p.fecha_fin)}</Text>{`  ·  ${dias} ${dias === 1 ? 'día' : 'días'}`}</Text>
+                                <View style={s.meta}>
+                                  <Text style={[s.metaText, estado === 'en_curso' && s.liveText]}>{ETIQUETA_ESTADO[estado]}</Text>
+                                  {p.mensaje ? <><Text style={s.metaDot}>·</Text><Text style={[s.metaText, { flexShrink: 1 }]} numberOfLines={1}>{p.mensaje}</Text></> : null}
+                                </View>
+                              </View>
+                            </View>
+                          </Pressable>
+                        </AdminGestureRow>
+                      </View>
+                      <View style={s.switchBox}>
+                        <Switch
+                          accessibilityLabel={p.activa ? `${p.titulo.trim()}: activo en la web y la app` : `${p.titulo.trim()}: pausado`}
+                          value={p.activa}
+                          disabled={!canAdmin(access,'events','edit')}
+                          onValueChange={(value) => { tapFeedback(); void togglePeriodo(p, value); }}
+                          trackColor={{ true: C.wine, false: '#e5dcda' }}
+                          thumbColor="#fff"
+                          ios_backgroundColor="#e5dcda"
+                        />
+                      </View>
+                    </View>
+                    <View style={s.separator} />
+                  </View>
+                );
+              })}
+              {periodos && !periodos.length && !periodosError ? <Text style={s.periodNote}>Sin periodos. Añade uno para tus vacaciones o cierres: esos días no se muestran reuniones ni se envían avisos.</Text> : null}
+              {canAdmin(access,'events','create') && !periodosError ? (
+                <Pressable accessibilityRole="button" accessibilityLabel="Añadir periodo bloqueado" onPress={() => { tapFeedback(); router.push('/admin/periodo'); }} style={({ pressed }) => [s.addRow, pressed && s.rowPressed]}>
+                  <Ionicons name="add-circle" size={22} color={C.wine} />
+                  <Text style={s.addText}>Añadir periodo bloqueado</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          </View>
+        ) : null}
         {items?.length ? <Text style={s.hint}>{canAdmin(access,'events','edit')
           ? 'Toca una reunión para editarla. Desliza para editar o eliminar y mantén pulsado para ordenar. El interruptor la muestra u oculta en la web y la app.'
           : 'Tienes acceso de solo lectura a las reuniones.'}</Text> : null}
@@ -218,6 +303,11 @@ const s = StyleSheet.create({
   metaText: { fontFamily: sans, fontSize: 12, color: C.muted },
   metaDot: { fontFamily: sans, fontSize: 12, color: C.muted, marginHorizontal: 2 },
   hiddenText: { fontWeight: '600', color: C.ink },
+  lockIcon: { backgroundColor: '#f8e5e2' },
+  liveText: { fontWeight: '700', color: C.wine },
+  periodNote: { fontFamily: sans, fontSize: 13, lineHeight: 18, color: C.muted, paddingHorizontal: 16, paddingVertical: 14 },
+  addRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 14 },
+  addText: { fontFamily: sans, fontSize: 16, fontWeight: '600', color: C.wine },
   separator: { height: StyleSheet.hairlineWidth, backgroundColor: C.separator, marginLeft: 68 },
   hint: { fontFamily: sans, fontSize: 12, lineHeight: 17, color: C.muted, textAlign: 'center', marginTop: 18, paddingHorizontal: 12 },
   empty: { alignItems: 'center', paddingVertical: 48, gap: 6 },

@@ -302,6 +302,52 @@ export async function deleteEvento(id: string) {
   if (error) throw error;
 }
 
+// ---------- Blocked calendar periods (holidays) ----------
+// No meetings are shown or announced on those days. Same permissions as Eventos.
+export type PeriodoBloqueado = { id: string; titulo: string; mensaje: string | null; fecha_inicio: string; fecha_fin: string; activa: boolean };
+export type PeriodoBloqueadoInput = Omit<PeriodoBloqueado, 'id'>;
+
+/** Database/RLS errors arrive in English: show a clear message instead. */
+function errorPeriodo(error: { message?: string; code?: string }): Error {
+  const m = `${error.message ?? ''} ${error.code ?? ''}`;
+  if (/row-level security|permission denied|42501/i.test(m)) return new Error('Tu rol no tiene permiso para gestionar periodos bloqueados (módulo Eventos).');
+  if (/calendario_bloqueos_rango_check/.test(m)) return new Error('La fecha «Hasta» debe ser igual o posterior a «Desde».');
+  if (/calendario_bloqueos|PGRST205|42P01/i.test(m)) return new Error('Los periodos bloqueados aún no están disponibles en el servidor.');
+  return new Error('No se pudo completar. Revisa tu conexión e inténtalo de nuevo.');
+}
+
+const periodoCache = new Map<string, PeriodoBloqueado>();
+export const cachedPeriodo = (id: string) => periodoCache.get(id) ?? null;
+
+export async function listPeriodosBloqueados() {
+  const { data, error } = await supabase.from('calendario_bloqueos')
+    .select('id,titulo,mensaje,fecha_inicio,fecha_fin,activa').order('fecha_inicio', { ascending: false });
+  if (error) throw errorPeriodo(error);
+  const rows = (data ?? []) as PeriodoBloqueado[];
+  periodoCache.clear();
+  rows.forEach((row) => periodoCache.set(row.id, row));
+  return rows;
+}
+
+export async function savePeriodoBloqueado(values: PeriodoBloqueadoInput, id?: string) {
+  const query = id
+    ? supabase.from('calendario_bloqueos').update(values).eq('id', id).select('id')
+    : supabase.from('calendario_bloqueos').insert(values).select('id');
+  const { data, error } = await query;
+  if (error) throw errorPeriodo(error);
+  if (!data?.length) throw errorPeriodo({ code: '42501' });
+}
+
+export async function setPeriodoActivo(id: string, activa: boolean) {
+  const { error } = await supabase.from('calendario_bloqueos').update({ activa }).eq('id', id);
+  if (error) throw errorPeriodo(error);
+}
+
+export async function deletePeriodoBloqueado(id: string) {
+  const { error } = await supabase.from('calendario_bloqueos').delete().eq('id', id);
+  if (error) throw errorPeriodo(error);
+}
+
 // ---------- Images (same optimisation profiles as the website) ----------
 const PROFILES: Record<string, { max: number; quality: number }> = {
   eventos: { max: 512, quality: 0.82 },

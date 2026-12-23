@@ -320,6 +320,20 @@
             <div><h3>Eventos</h3></div>
             <button type="button" class="btn" id="adminEventoOpen"><i class="fa-solid fa-plus"></i> Nuevo evento</button>
           </div>
+          <div class="admin-card" id="calendarBlockAdmin">
+            <h3>Periodos bloqueados</h3>
+            <p class="admin-card-subtitle">Publica cierres o vacaciones en el calendario. Ejemplo: Navidad, del 24 de diciembre al 5 de enero.</p>
+            <form id="calendarBlockForm" class="admin-form admin-evt-form">
+              <div class="admin-evt-row">
+                <label>Nombre del periodo<input id="calendarBlockTitle" maxlength="120" placeholder="Vacaciones de Navidad" required /></label>
+                <label>Mensaje<input id="calendarBlockMessage" maxlength="500" placeholder="No habrá actividades durante estas fechas." /></label>
+                <label>Desde<input id="calendarBlockStart" type="date" required /></label>
+                <label>Hasta<input id="calendarBlockEnd" type="date" required /></label>
+              </div>
+              <div class="admin-yt-submit-row"><span id="calendarBlockMsg" class="form-message" style="display:none"></span><button class="btn" type="submit"><i class="fa-solid fa-lock" aria-hidden="true"></i> Bloquear periodo</button></div>
+            </form>
+            <div id="calendarBlocksList" class="admin-content-list"></div>
+          </div>
           <div class="admin-card admin-list-card">
             <h3>Eventos publicados</h3>
             <p class="admin-reorder-hint">Mantén pulsado y arrastra para cambiar el orden.</p>
@@ -963,6 +977,7 @@
   <script src="assets/js/poster-guide.js?v=20261120-2"></script>
   <script src="assets/js/admin-permissions.js?v=20261117-1"></script>
   <script src="assets/js/main.js?v=20261204-owner-fixes-1"></script>
+  <script src="assets/js/calendar-blocks-admin.js?v=20261223-2"></script>
   <script src="assets/js/devocionales-admin.js?v=20261120-lectura-4"></script>
   <script src="assets/js/promo-banner-admin.js?v=20261119-confetti-1"></script>
   <script src="assets/js/confetti-admin.js?v=20261119-1"></script>

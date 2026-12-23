@@ -5,6 +5,7 @@ import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { C, sans } from '@/constants/theme';
 import type { Evento } from '@/lib/api';
+import { useBloqueos } from '@/lib/bloqueos';
 
 import { eventStatus } from './event-card';
 import { tapFeedback } from './ui';
@@ -48,14 +49,15 @@ const safeLink = (value: string | null) => (value && /^https?:\/\//i.test(value)
  */
 export function Agenda({ eventos, limit = 5 }: { eventos: Evento[]; limit?: number }) {
   const now = useNow();
+  const bloqueos = useBloqueos();
   const items = useMemo(
     () =>
       eventos
-        .map((evento) => ({ evento, ...eventStatus(evento, now) }))
+        .map((evento) => ({ evento, ...eventStatus(evento, now, bloqueos) }))
         .filter((item) => item.next)
         .sort((a, b) => Number(b.live) - Number(a.live) || a.next!.getTime() - b.next!.getTime())
         .slice(0, limit),
-    [eventos, now, limit],
+    [eventos, now, limit, bloqueos],
   );
 
   if (!items.length) {
