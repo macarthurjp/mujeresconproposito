@@ -64,10 +64,70 @@ DTSTAMP:20260619T204957Z
 DTSTART;TZID=America/Santo_Domingo:20260101T050000
 DURATION:PT1H
 RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR
+EXDATE;TZID=America/Santo_Domingo:20261224T050000
+EXDATE;TZID=America/Santo_Domingo:20261225T050000
+EXDATE;TZID=America/Santo_Domingo:20261231T050000
+EXDATE;TZID=America/Santo_Domingo:20270101T050000
+EXDATE;TZID=America/Santo_Domingo:20270104T050000
 SUMMARY:Oración Matutina - América
 DESCRIPTION:Horario: Lunes a Viernes · 5h\nMás información: https://mcp9
  30.org/#events
 LOCATION:En línea
+END:VEVENT
+BEGIN:VEVENT
+UID:cancelada-2-2026-12-24@mcp930.org
+DTSTAMP:20260101T000000Z
+DTSTART;TZID=America/Santo_Domingo:20261224T050000
+DURATION:PT1H
+SUMMARY:❌ Cancelada · Oración Matutina - América
+DESCRIPTION:No tendremos reuniones el 24\, 25 y 31 de diciembre\, ni el 1\,
+  2 y 4 de enero.
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:cancelada-2-2026-12-25@mcp930.org
+DTSTAMP:20260101T000000Z
+DTSTART;TZID=America/Santo_Domingo:20261225T050000
+DURATION:PT1H
+SUMMARY:❌ Cancelada · Oración Matutina - América
+DESCRIPTION:No tendremos reuniones el 24\, 25 y 31 de diciembre\, ni el 1\,
+  2 y 4 de enero.
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:cancelada-2-2026-12-31@mcp930.org
+DTSTAMP:20260101T000000Z
+DTSTART;TZID=America/Santo_Domingo:20261231T050000
+DURATION:PT1H
+SUMMARY:❌ Cancelada · Oración Matutina - América
+DESCRIPTION:No tendremos reuniones el 24\, 25 y 31 de diciembre\, ni el 1\,
+  2 y 4 de enero.
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:cancelada-2-2027-01-01@mcp930.org
+DTSTAMP:20260101T000000Z
+DTSTART;TZID=America/Santo_Domingo:20270101T050000
+DURATION:PT1H
+SUMMARY:❌ Cancelada · Oración Matutina - América
+DESCRIPTION:No tendremos reuniones el 24\, 25 y 31 de diciembre\, ni el 1\,
+  2 y 4 de enero.
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:cancelada-2-2027-01-04@mcp930.org
+DTSTAMP:20260101T000000Z
+DTSTART;TZID=America/Santo_Domingo:20270104T050000
+DURATION:PT1H
+SUMMARY:❌ Cancelada · Oración Matutina - América
+DESCRIPTION:No tendremos reuniones el 24\, 25 y 31 de diciembre\, ni el 1\,
+  2 y 4 de enero.
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:evento-3@mcp930.org
@@ -75,6 +135,12 @@ DTSTAMP:20260619T204957Z
 DTSTART;TZID=America/Santo_Domingo:20260101T150000
 DURATION:PT1H
 RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR,SA
+EXDATE;TZID=America/Santo_Domingo:20261224T150000
+EXDATE;TZID=America/Santo_Domingo:20261225T150000
+EXDATE;TZID=America/Santo_Domingo:20261231T150000
+EXDATE;TZID=America/Santo_Domingo:20270101T150000
+EXDATE;TZID=America/Santo_Domingo:20270102T150000
+EXDATE;TZID=America/Santo_Domingo:20270104T150000
 SUMMARY:Oración Vespertina - América
 DESCRIPTION:Únete aquí: https://meet.google.com/wmq-swuc-iza\nHorario: Lu
  nes\, Martes\, Miércoles\, Jueves\, Viernes y Sábado · 15h\nMás inform
@@ -83,11 +149,79 @@ URL:https://meet.google.com/wmq-swuc-iza
 LOCATION:https://meet.google.com/wmq-swuc-iza
 END:VEVENT
 BEGIN:VEVENT
+UID:cancelada-3-2026-12-24@mcp930.org
+DTSTAMP:20260101T000000Z
+DTSTART;TZID=America/Santo_Domingo:20261224T150000
+DURATION:PT1H
+SUMMARY:❌ Cancelada · Oración Vespertina - América
+DESCRIPTION:No tendremos reuniones el 24\, 25 y 31 de diciembre\, ni el 1\,
+  2 y 4 de enero.
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:cancelada-3-2026-12-25@mcp930.org
+DTSTAMP:20260101T000000Z
+DTSTART;TZID=America/Santo_Domingo:20261225T150000
+DURATION:PT1H
+SUMMARY:❌ Cancelada · Oración Vespertina - América
+DESCRIPTION:No tendremos reuniones el 24\, 25 y 31 de diciembre\, ni el 1\,
+  2 y 4 de enero.
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:cancelada-3-2026-12-31@mcp930.org
+DTSTAMP:20260101T000000Z
+DTSTART;TZID=America/Santo_Domingo:20261231T150000
+DURATION:PT1H
+SUMMARY:❌ Cancelada · Oración Vespertina - América
+DESCRIPTION:No tendremos reuniones el 24\, 25 y 31 de diciembre\, ni el 1\,
+  2 y 4 de enero.
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:cancelada-3-2027-01-01@mcp930.org
+DTSTAMP:20260101T000000Z
+DTSTART;TZID=America/Santo_Domingo:20270101T150000
+DURATION:PT1H
+SUMMARY:❌ Cancelada · Oración Vespertina - América
+DESCRIPTION:No tendremos reuniones el 24\, 25 y 31 de diciembre\, ni el 1\,
+  2 y 4 de enero.
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:cancelada-3-2027-01-02@mcp930.org
+DTSTAMP:20260101T000000Z
+DTSTART;TZID=America/Santo_Domingo:20270102T150000
+DURATION:PT1H
+SUMMARY:❌ Cancelada · Oración Vespertina - América
+DESCRIPTION:No tendremos reuniones el 24\, 25 y 31 de diciembre\, ni el 1\,
+  2 y 4 de enero.
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:cancelada-3-2027-01-04@mcp930.org
+DTSTAMP:20260101T000000Z
+DTSTART;TZID=America/Santo_Domingo:20270104T150000
+DURATION:PT1H
+SUMMARY:❌ Cancelada · Oración Vespertina - América
+DESCRIPTION:No tendremos reuniones el 24\, 25 y 31 de diciembre\, ni el 1\,
+  2 y 4 de enero.
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
 UID:evento-13@mcp930.org
 DTSTAMP:20260829T233432Z
 DTSTART;TZID=Europe/Luxembourg:20260101T200000
 DURATION:PT1H
 RRULE:FREQ=WEEKLY;BYDAY=TH
+EXDATE;TZID=Europe/Luxembourg:20261224T200000
+EXDATE;TZID=Europe/Luxembourg:20261231T200000
 SUMMARY:Oración - Europa
 DESCRIPTION:Únete aquí: https://meet.google.com/wwi-brjz-upq\nHorario: Ju
  eves · 20h\nMás información: https://mcp930.org/#events
@@ -95,11 +229,35 @@ URL:https://meet.google.com/wwi-brjz-upq
 LOCATION:https://meet.google.com/wwi-brjz-upq
 END:VEVENT
 BEGIN:VEVENT
+UID:cancelada-13-2026-12-24@mcp930.org
+DTSTAMP:20260101T000000Z
+DTSTART;TZID=Europe/Luxembourg:20261224T200000
+DURATION:PT1H
+SUMMARY:❌ Cancelada · Oración - Europa
+DESCRIPTION:No tendremos reuniones el 24\, 25 y 31 de diciembre\, ni el 1\,
+  2 y 4 de enero.
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:cancelada-13-2026-12-31@mcp930.org
+DTSTAMP:20260101T000000Z
+DTSTART;TZID=Europe/Luxembourg:20261231T200000
+DURATION:PT1H
+SUMMARY:❌ Cancelada · Oración - Europa
+DESCRIPTION:No tendremos reuniones el 24\, 25 y 31 de diciembre\, ni el 1\,
+  2 y 4 de enero.
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
 UID:evento-4@mcp930.org
 DTSTAMP:20260619T204957Z
 DTSTART;TZID=Europe/Luxembourg:20260102T200000
 DURATION:PT1H
 RRULE:FREQ=WEEKLY;BYDAY=FR
+EXDATE;TZID=Europe/Luxembourg:20261225T200000
+EXDATE;TZID=Europe/Luxembourg:20270101T200000
 SUMMARY:Reunión - Comunidad Europa
 DESCRIPTION:Únete aquí: https://meet.google.com/hoi-rdok-sym\nHorario: Vi
  ernes · 20h\nMás información: https://mcp930.org/#events
@@ -107,11 +265,34 @@ URL:https://meet.google.com/hoi-rdok-sym
 LOCATION:https://meet.google.com/hoi-rdok-sym
 END:VEVENT
 BEGIN:VEVENT
+UID:cancelada-4-2026-12-25@mcp930.org
+DTSTAMP:20260101T000000Z
+DTSTART;TZID=Europe/Luxembourg:20261225T200000
+DURATION:PT1H
+SUMMARY:❌ Cancelada · Reunión - Comunidad Europa
+DESCRIPTION:No tendremos reuniones el 24\, 25 y 31 de diciembre\, ni el 1\,
+  2 y 4 de enero.
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:cancelada-4-2027-01-01@mcp930.org
+DTSTAMP:20260101T000000Z
+DTSTART;TZID=Europe/Luxembourg:20270101T200000
+DURATION:PT1H
+SUMMARY:❌ Cancelada · Reunión - Comunidad Europa
+DESCRIPTION:No tendremos reuniones el 24\, 25 y 31 de diciembre\, ni el 1\,
+  2 y 4 de enero.
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
 UID:evento-12@mcp930.org
 DTSTAMP:20260829T233003Z
 DTSTART;TZID=America/Santo_Domingo:20260103T100000
 DURATION:PT1H
 RRULE:FREQ=WEEKLY;BYDAY=SA
+EXDATE;TZID=America/Santo_Domingo:20270102T100000
 SUMMARY:Estudio Bíblico - América
 DESCRIPTION:Únete aquí: https://meet.google.com/hoi-rdok-sym\nHorario: S
  ábado · 10h\nMás información: https://mcp930.org/#events
@@ -119,15 +300,38 @@ URL:https://meet.google.com/hoi-rdok-sym
 LOCATION:https://meet.google.com/hoi-rdok-sym
 END:VEVENT
 BEGIN:VEVENT
+UID:cancelada-12-2027-01-02@mcp930.org
+DTSTAMP:20260101T000000Z
+DTSTART;TZID=America/Santo_Domingo:20270102T100000
+DURATION:PT1H
+SUMMARY:❌ Cancelada · Estudio Bíblico - América
+DESCRIPTION:No tendremos reuniones el 24\, 25 y 31 de diciembre\, ni el 1\,
+  2 y 4 de enero.
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
 UID:evento-5@mcp930.org
 DTSTAMP:20260619T204957Z
 DTSTART;TZID=America/Santo_Domingo:20260103T140000
 DURATION:PT1H
 RRULE:FREQ=WEEKLY;BYDAY=SA
+EXDATE;TZID=America/Santo_Domingo:20270102T140000
 SUMMARY:Propósito Kids
 DESCRIPTION:Únete aquí: https://meet.google.com/hoi-rdok-sym\nHorario: S
  ábado · 14h\nMás información: https://mcp930.org/#events
 URL:https://meet.google.com/hoi-rdok-sym
 LOCATION:https://meet.google.com/hoi-rdok-sym
+END:VEVENT
+BEGIN:VEVENT
+UID:cancelada-5-2027-01-02@mcp930.org
+DTSTAMP:20260101T000000Z
+DTSTART;TZID=America/Santo_Domingo:20270102T140000
+DURATION:PT1H
+SUMMARY:❌ Cancelada · Propósito Kids
+DESCRIPTION:No tendremos reuniones el 24\, 25 y 31 de diciembre\, ni el 1\,
+  2 y 4 de enero.
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
 END:VEVENT
 END:VCALENDAR
