@@ -35,18 +35,6 @@ TZNAME:CET
 END:STANDARD
 END:VTIMEZONE
 BEGIN:VEVENT
-UID:evento-11@mcp930.org
-DTSTAMP:20260624T094847Z
-DTSTART;TZID=Europe/Luxembourg:20260106T200000
-DURATION:PT1H
-RRULE:FREQ=WEEKLY;BYDAY=TU
-SUMMARY:Estudio Bíblico - Europa
-DESCRIPTION:Únete aquí: https://meet.google.com/wwi-brjz-upq\nHorario: Ma
- rtes · 20h\nMás información: https://mcp930.org/#events
-URL:https://meet.google.com/wwi-brjz-upq
-LOCATION:https://meet.google.com/wwi-brjz-upq
-END:VEVENT
-BEGIN:VEVENT
 UID:evento-1@mcp930.org
 DTSTAMP:20260619T204957Z
 DTSTART;TZID=America/Santo_Domingo:20260104T160000
@@ -57,6 +45,18 @@ DESCRIPTION:Únete aquí: https://meet.google.com/hoi-rdok-sym\nHorario: Do
  mingo · 16h\nMás información: https://mcp930.org/#events
 URL:https://meet.google.com/hoi-rdok-sym
 LOCATION:https://meet.google.com/hoi-rdok-sym
+END:VEVENT
+BEGIN:VEVENT
+UID:evento-11@mcp930.org
+DTSTAMP:20260624T094847Z
+DTSTART;TZID=Europe/Luxembourg:20260106T200000
+DURATION:PT1H
+RRULE:FREQ=WEEKLY;BYDAY=TU
+SUMMARY:Estudio Bíblico - Europa
+DESCRIPTION:Únete aquí: https://meet.google.com/wwi-brjz-upq\nHorario: Ma
+ rtes · 20h\nMás información: https://mcp930.org/#events
+URL:https://meet.google.com/wwi-brjz-upq
+LOCATION:https://meet.google.com/wwi-brjz-upq
 END:VEVENT
 BEGIN:VEVENT
 UID:evento-2@mcp930.org
